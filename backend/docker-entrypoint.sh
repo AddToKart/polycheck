@@ -19,8 +19,12 @@ if [ "${1:-}" = "migrate" ]; then
     node -e '
       const { PrismaClient, createPrismaAdapter } = require("/app/backend/dist-seed/src/prisma/client.js")
       const client = new PrismaClient({ adapter: createPrismaAdapter() })
+      // `finished_at IS NULL` alone also matches rows a previous heal already
+      // marked rolled back (rolled_back_at set) — those are historical
+      // bookkeeping, not blockers. Only never-finished, never-rolled-back
+      // rows are the failed migrations P3009 refuses to run past.
       client.$queryRawUnsafe(
-        "SELECT \"migration_name\" FROM \"_prisma_migrations\" WHERE \"finished_at\" IS NULL ORDER BY \"started_at\"",
+        "SELECT \"migration_name\" FROM \"_prisma_migrations\" WHERE \"finished_at\" IS NULL AND \"rolled_back_at\" IS NULL ORDER BY \"started_at\"",
       )
         .then((rows) => {
           console.log(rows.map((row) => row.migration_name).join("\n"))

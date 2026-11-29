@@ -42,16 +42,24 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- Backfill: every distinct room string becomes a catalog room so the
 -- availability engine works on day one; the super admin curates the list.
+-- The GROUP BY lower(code) matters: a plain NOT EXISTS only sees rooms already
+-- in the table, not the other rows of this same INSERT, so two source strings
+-- that differ only in case ("CS Lab 1" / "cs lab 1") would both be inserted and
+-- the second would violate the case-insensitive unique index below.
 INSERT INTO "Room" ("id", "code", "name", "isActive", "createdAt", "updatedAt")
-SELECT 'rm-' || substr(md5(lower(v.code)), 1, 24), v.code, v.code, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+SELECT 'rm-' || substr(md5(g.lc), 1, 24), g.code, g.code, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 FROM (
-    SELECT DISTINCT btrim("room") AS code FROM "Section" WHERE "room" IS NOT NULL AND btrim("room") <> ''
-    UNION
-    SELECT DISTINCT btrim("room") FROM "ScheduleDay" WHERE "room" IS NOT NULL AND btrim("room") <> ''
-    UNION
-    SELECT DISTINCT btrim("room") FROM "Session" WHERE "room" IS NOT NULL AND btrim("room") <> ''
-) AS v
-WHERE NOT EXISTS (SELECT 1 FROM "Room" r WHERE lower(r."code") = lower(v.code));
+    SELECT lower(v.code) AS lc, min(v.code) AS code
+    FROM (
+        SELECT DISTINCT btrim("room") AS code FROM "Section" WHERE "room" IS NOT NULL AND btrim("room") <> ''
+        UNION
+        SELECT DISTINCT btrim("room") FROM "ScheduleDay" WHERE "room" IS NOT NULL AND btrim("room") <> ''
+        UNION
+        SELECT DISTINCT btrim("room") FROM "Session" WHERE "room" IS NOT NULL AND btrim("room") <> ''
+    ) AS v
+    GROUP BY lower(v.code)
+) AS g
+WHERE NOT EXISTS (SELECT 1 FROM "Room" r WHERE lower(r."code") = g.lc);
 
 -- Link existing rows by case-insensitive exact code match.
 UPDATE "Section" s SET "roomId" = r.id
