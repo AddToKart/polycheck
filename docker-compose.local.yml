@@ -162,6 +162,10 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://polycheck:${POSTGRES_PASSWORD:-polycheck_local_db_2026}@postgres:5432/polycheck?schema=public
+      # An interrupted deploy leaves an unfinished migration row that blocks
+      # every later `migrate deploy` (P3009); the entrypoint resolves it and
+      # retries. 0 restores the old fail-fast behavior.
+      MIGRATE_RESOLVE_ATTEMPTS: ${MIGRATE_RESOLVE_ATTEMPTS:-3}
     command: ["sh", "docker-entrypoint.sh", "migrate"]
 
   frontend:
