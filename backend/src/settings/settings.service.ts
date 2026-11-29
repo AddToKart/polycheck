@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import {
   AI_DAILY_LIMIT_MAX,
+  AI_SHEET_READING_SETTING,
+  AI_VISION_API_KEY_SETTING,
+  AI_VISION_BASE_URL_SETTING,
+  AI_VISION_MODEL_SETTING,
   DEFAULT_MAINTENANCE_MESSAGE,
   INSTITUTION_CAMPUS_KEY,
   INSTITUTION_LOGO_KEY,
@@ -52,9 +56,15 @@ const BOOLEAN_SETTING_KEYS = [
   'maintenance_mode_enabled',
   'activation_email_enabled',
   'registration_enabled',
+  AI_SHEET_READING_SETTING,
 ] as const
 
-const OPTIONAL_STRING_SETTING_KEYS = ['ai_base_url', 'ai_model'] as const
+const OPTIONAL_STRING_SETTING_KEYS = [
+  'ai_base_url',
+  'ai_model',
+  AI_VISION_BASE_URL_SETTING,
+  AI_VISION_MODEL_SETTING,
+] as const
 
 /** Free-text settings (trimmed, may be cleared with an empty value). */
 const OPTIONAL_TEXT_SETTING_KEYS = ['maintenance_message'] as const
@@ -68,6 +78,9 @@ function canReadAdministrativeSettings(actor: { role: string; isItCoordinator?: 
 }
 
 export const AI_API_KEY_SETTING = 'ai_api_key'
+
+/** Stored sealed and never returned. */
+export const SECRET_SETTING_KEYS: readonly string[] = [AI_API_KEY_SETTING, AI_VISION_API_KEY_SETTING]
 
 /**
  * Keys a plain teacher legitimately needs. `GET /settings` is reachable by
@@ -93,6 +106,7 @@ export const INSTITUTION_SETTING_KEYS = [
   ...OPTIONAL_TEXT_SETTING_KEYS,
   ...OPTIONAL_DATETIME_SETTING_KEYS,
   AI_API_KEY_SETTING,
+  AI_VISION_API_KEY_SETTING,
   ...Object.keys(INTEGER_SETTING_RANGES),
 ] as const
 
@@ -144,7 +158,7 @@ export class SettingsService {
     return this.prisma.institutionSetting.findMany({
       where: restricted
         ? { key: { in: [...TEACHER_VISIBLE_SETTING_KEYS] } }
-        : { key: { notIn: [AI_API_KEY_SETTING, INSTITUTION_LOGO_KEY] } },
+        : { key: { notIn: [...SECRET_SETTING_KEYS, INSTITUTION_LOGO_KEY] } },
       orderBy: { key: 'asc' },
     })
   }
@@ -284,18 +298,27 @@ export class SettingsService {
 
   /** Decrypted AI API key stored by a super admin, or null when unset. */
   async getAiApiKey(): Promise<string | null> {
+    return this.readSecret(AI_API_KEY_SETTING)
+  }
+
+  /** The separate key for a sheet-reading endpoint, or null when unset. */
+  async getAiVisionApiKey(): Promise<string | null> {
+    return this.readSecret(AI_VISION_API_KEY_SETTING)
+  }
+
+  private async readSecret(key: string): Promise<string | null> {
     const setting = await this.prisma.institutionSetting.findUnique({
-      where: { key: AI_API_KEY_SETTING },
+      where: { key },
       select: { value: true },
     })
     if (!setting?.value) return null
     if (!isSealedSecret(setting.value)) {
-      this.logger.warn('Stored ai_api_key is not sealed; treating it as a legacy plaintext value')
+      this.logger.warn(`Stored ${key} is not sealed; treating it as a legacy plaintext value`)
       return setting.value
     }
     const decrypted = openSecret(setting.value, this.encryptionSecret())
     if (decrypted === null) {
-      this.logger.warn('Stored ai_api_key could not be decrypted; re-enter it in Institution Settings')
+      this.logger.warn(`Stored ${key} could not be decrypted; re-enter it in Institution Settings`)
       return null
     }
     return decrypted
@@ -303,7 +326,7 @@ export class SettingsService {
 
   async set(key: string, value: string, updatedBy: string, actor?: { role: string; ip?: string }) {
     const normalized = this.validate(key, value)
-    if (key === AI_API_KEY_SETTING) {
+    if (SECRET_SETTING_KEYS.includes(key)) {
       if (!normalized) {
         await this.prisma.institutionSetting.deleteMany({ where: { key } })
         return { key, value: '', updatedBy, updatedAt: new Date() }
@@ -422,7 +445,7 @@ export class SettingsService {
       }
       return trimmed
     }
-    if (key === AI_API_KEY_SETTING) {
+    if (SECRET_SETTING_KEYS.includes(key)) {
       if (trimmed.length === 0) return ''
       if (/\s/.test(trimmed)) throw new BadRequestException('The AI API key must not contain whitespace')
       if (trimmed.length < 8 || trimmed.length > 500) {
@@ -430,24 +453,24 @@ export class SettingsService {
       }
       return trimmed
     }
-    if (key === 'ai_base_url') {
+    if (key === 'ai_base_url' || key === AI_VISION_BASE_URL_SETTING) {
       if (trimmed.length === 0) return ''
-      if (trimmed.length > 500) throw new BadRequestException('ai_base_url must be 500 characters or fewer')
+      if (trimmed.length > 500) throw new BadRequestException(`${key} must be 500 characters or fewer`)
       let url: URL
       try {
         url = new URL(trimmed)
       } catch {
-        throw new BadRequestException('ai_base_url must be a valid URL')
+        throw new BadRequestException(`${key} must be a valid URL`)
       }
       if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-        throw new BadRequestException('ai_base_url must use http or https')
+        throw new BadRequestException(`${key} must use http or https`)
       }
       return trimmed.replace(/\/+$/, '')
     }
-    if (key === 'ai_model') {
+    if (key === 'ai_model' || key === AI_VISION_MODEL_SETTING) {
       if (trimmed.length === 0) return ''
       if (trimmed.length > 100 || /\s/.test(trimmed)) {
-        throw new BadRequestException('ai_model must be 100 characters or fewer without spaces')
+        throw new BadRequestException(`${key} must be 100 characters or fewer without spaces`)
       }
       return trimmed
     }

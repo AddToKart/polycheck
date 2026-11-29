@@ -16,6 +16,8 @@ export interface ScheduleDay {
   startTime: string
   endTime: string
   room?: string
+  /** Catalog room link (per-meeting override); `room` stays the display snapshot. */
+  roomId?: string
 }
 
 export type DayOfWeek = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun'
@@ -33,6 +35,8 @@ export interface Section {
    */
   course?: string
   room: string
+  /** Catalog room link for the section's default room; `room` stays the display snapshot. */
+  roomId?: string
   schedule: ScheduleDay[]
   semester: string
   teacherId: string

@@ -139,6 +139,9 @@ abstract class Session with _$Session {
     @Default('') String startTime,
     @Default('') String endTime,
     String? room,
+
+    /// Catalog room link; `room` stays the display snapshot.
+    String? roomId,
     @Default(SessionMode.inPerson) SessionMode mode,
     @Default(15) int qrValidityMinutes,
     @Default(15) int gracePeriodMinutes,

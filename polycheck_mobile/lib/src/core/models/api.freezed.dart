@@ -838,7 +838,7 @@ as String?,
 /// @nodoc
 mixin _$CreateSectionScheduleSlot {
 
- String get day; String get startTime; String get endTime; String? get room;
+ String get day; String get startTime; String get endTime; String? get room; String? get roomId;
 /// Create a copy of CreateSectionScheduleSlot
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -851,16 +851,16 @@ $CreateSectionScheduleSlotCopyWith<CreateSectionScheduleSlot> get copyWith => _$
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateSectionScheduleSlot&&(identical(other.day, day) || other.day == day)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateSectionScheduleSlot&&(identical(other.day, day) || other.day == day)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,day,startTime,endTime,room);
+int get hashCode => Object.hash(runtimeType,day,startTime,endTime,room,roomId);
 
 @override
 String toString() {
-  return 'CreateSectionScheduleSlot(day: $day, startTime: $startTime, endTime: $endTime, room: $room)';
+  return 'CreateSectionScheduleSlot(day: $day, startTime: $startTime, endTime: $endTime, room: $room, roomId: $roomId)';
 }
 
 
@@ -871,7 +871,7 @@ abstract mixin class $CreateSectionScheduleSlotCopyWith<$Res>  {
   factory $CreateSectionScheduleSlotCopyWith(CreateSectionScheduleSlot value, $Res Function(CreateSectionScheduleSlot) _then) = _$CreateSectionScheduleSlotCopyWithImpl;
 @useResult
 $Res call({
- String day, String startTime, String endTime, String? room
+ String day, String startTime, String endTime, String? room, String? roomId
 });
 
 
@@ -888,12 +888,13 @@ class _$CreateSectionScheduleSlotCopyWithImpl<$Res>
 
 /// Create a copy of CreateSectionScheduleSlot
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? day = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? day = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,Object? roomId = freezed,}) {
   return _then(CreateSectionScheduleSlot(
 day: null == day ? _self.day : day // ignore: cast_nullable_to_non_nullable
 as String,startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
+as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -979,10 +980,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String day,  String startTime,  String endTime,  String? room)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String day,  String startTime,  String endTime,  String? room,  String? roomId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CreateSectionScheduleSlot() when $default != null:
-return $default(_that.day,_that.startTime,_that.endTime,_that.room);case _:
+return $default(_that.day,_that.startTime,_that.endTime,_that.room,_that.roomId);case _:
   return orElse();
 
 }
@@ -1000,10 +1001,10 @@ return $default(_that.day,_that.startTime,_that.endTime,_that.room);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String day,  String startTime,  String endTime,  String? room)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String day,  String startTime,  String endTime,  String? room,  String? roomId)  $default,) {final _that = this;
 switch (_that) {
 case _CreateSectionScheduleSlot():
-return $default(_that.day,_that.startTime,_that.endTime,_that.room);case _:
+return $default(_that.day,_that.startTime,_that.endTime,_that.room,_that.roomId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1020,10 +1021,10 @@ return $default(_that.day,_that.startTime,_that.endTime,_that.room);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String day,  String startTime,  String endTime,  String? room)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String day,  String startTime,  String endTime,  String? room,  String? roomId)?  $default,) {final _that = this;
 switch (_that) {
 case _CreateSectionScheduleSlot() when $default != null:
-return $default(_that.day,_that.startTime,_that.endTime,_that.room);case _:
+return $default(_that.day,_that.startTime,_that.endTime,_that.room,_that.roomId);case _:
   return null;
 
 }
@@ -1035,13 +1036,14 @@ return $default(_that.day,_that.startTime,_that.endTime,_that.room);case _:
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true)
 class _CreateSectionScheduleSlot implements CreateSectionScheduleSlot {
-  const _CreateSectionScheduleSlot({required this.day, required this.startTime, required this.endTime, this.room});
+  const _CreateSectionScheduleSlot({required this.day, required this.startTime, required this.endTime, this.room, this.roomId});
   factory _CreateSectionScheduleSlot.fromJson(Map<String, dynamic> json) => _$CreateSectionScheduleSlotFromJson(json);
 
 @override final  String day;
 @override final  String startTime;
 @override final  String endTime;
 @override final  String? room;
+@override final  String? roomId;
 
 /// Create a copy of CreateSectionScheduleSlot
 /// with the given fields replaced by the non-null parameter values.
@@ -1056,16 +1058,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateSectionScheduleSlot&&(identical(other.day, day) || other.day == day)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateSectionScheduleSlot&&(identical(other.day, day) || other.day == day)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,day,startTime,endTime,room);
+int get hashCode => Object.hash(runtimeType,day,startTime,endTime,room,roomId);
 
 @override
 String toString() {
-  return 'CreateSectionScheduleSlot(day: $day, startTime: $startTime, endTime: $endTime, room: $room)';
+  return 'CreateSectionScheduleSlot(day: $day, startTime: $startTime, endTime: $endTime, room: $room, roomId: $roomId)';
 }
 
 
@@ -1076,7 +1078,7 @@ abstract mixin class _$CreateSectionScheduleSlotCopyWith<$Res> implements $Creat
   factory _$CreateSectionScheduleSlotCopyWith(_CreateSectionScheduleSlot value, $Res Function(_CreateSectionScheduleSlot) _then) = __$CreateSectionScheduleSlotCopyWithImpl;
 @override @useResult
 $Res call({
- String day, String startTime, String endTime, String? room
+ String day, String startTime, String endTime, String? room, String? roomId
 });
 
 
@@ -1093,12 +1095,13 @@ class __$CreateSectionScheduleSlotCopyWithImpl<$Res>
 
 /// Create a copy of CreateSectionScheduleSlot
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? day = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? day = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,Object? roomId = freezed,}) {
   return _then(_CreateSectionScheduleSlot(
 day: null == day ? _self.day : day // ignore: cast_nullable_to_non_nullable
 as String,startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
+as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -1110,7 +1113,7 @@ as String?,
 /// @nodoc
 mixin _$CreateSectionInput {
 
- String get subjectId; String get section; String? get course; String get room; List<CreateSectionScheduleSlot> get schedule; String get semester;
+ String get subjectId; String get section; String? get course; String get room; String? get roomId; List<CreateSectionScheduleSlot> get schedule; String get semester;
 /// Create a copy of CreateSectionInput
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1123,16 +1126,16 @@ $CreateSectionInputCopyWith<CreateSectionInput> get copyWith => _$CreateSectionI
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateSectionInput&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&const DeepCollectionEquality().equals(other.schedule, schedule)&&(identical(other.semester, semester) || other.semester == semester));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateSectionInput&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&const DeepCollectionEquality().equals(other.schedule, schedule)&&(identical(other.semester, semester) || other.semester == semester));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,subjectId,section,course,room,const DeepCollectionEquality().hash(schedule),semester);
+int get hashCode => Object.hash(runtimeType,subjectId,section,course,room,roomId,const DeepCollectionEquality().hash(schedule),semester);
 
 @override
 String toString() {
-  return 'CreateSectionInput(subjectId: $subjectId, section: $section, course: $course, room: $room, schedule: $schedule, semester: $semester)';
+  return 'CreateSectionInput(subjectId: $subjectId, section: $section, course: $course, room: $room, roomId: $roomId, schedule: $schedule, semester: $semester)';
 }
 
 
@@ -1143,7 +1146,7 @@ abstract mixin class $CreateSectionInputCopyWith<$Res>  {
   factory $CreateSectionInputCopyWith(CreateSectionInput value, $Res Function(CreateSectionInput) _then) = _$CreateSectionInputCopyWithImpl;
 @useResult
 $Res call({
- String subjectId, String section, String? course, String room, List<CreateSectionScheduleSlot> schedule, String semester
+ String subjectId, String section, String? course, String room, String? roomId, List<CreateSectionScheduleSlot> schedule, String semester
 });
 
 
@@ -1160,13 +1163,14 @@ class _$CreateSectionInputCopyWithImpl<$Res>
 
 /// Create a copy of CreateSectionInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? subjectId = null,Object? section = null,Object? course = freezed,Object? room = null,Object? schedule = null,Object? semester = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? subjectId = null,Object? section = null,Object? course = freezed,Object? room = null,Object? roomId = freezed,Object? schedule = null,Object? semester = null,}) {
   return _then(CreateSectionInput(
 subjectId: null == subjectId ? _self.subjectId : subjectId // ignore: cast_nullable_to_non_nullable
 as String,section: null == section ? _self.section : section // ignore: cast_nullable_to_non_nullable
 as String,course: freezed == course ? _self.course : course // ignore: cast_nullable_to_non_nullable
 as String?,room: null == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
-as String,schedule: null == schedule ? _self.schedule : schedule // ignore: cast_nullable_to_non_nullable
+as String,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
+as String?,schedule: null == schedule ? _self.schedule : schedule // ignore: cast_nullable_to_non_nullable
 as List<CreateSectionScheduleSlot>,semester: null == semester ? _self.semester : semester // ignore: cast_nullable_to_non_nullable
 as String,
   ));
@@ -1253,10 +1257,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String subjectId,  String section,  String? course,  String room,  List<CreateSectionScheduleSlot> schedule,  String semester)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String subjectId,  String section,  String? course,  String room,  String? roomId,  List<CreateSectionScheduleSlot> schedule,  String semester)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CreateSectionInput() when $default != null:
-return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.schedule,_that.semester);case _:
+return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester);case _:
   return orElse();
 
 }
@@ -1274,10 +1278,10 @@ return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.sche
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String subjectId,  String section,  String? course,  String room,  List<CreateSectionScheduleSlot> schedule,  String semester)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String subjectId,  String section,  String? course,  String room,  String? roomId,  List<CreateSectionScheduleSlot> schedule,  String semester)  $default,) {final _that = this;
 switch (_that) {
 case _CreateSectionInput():
-return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.schedule,_that.semester);case _:
+return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1294,10 +1298,10 @@ return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.sche
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String subjectId,  String section,  String? course,  String room,  List<CreateSectionScheduleSlot> schedule,  String semester)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String subjectId,  String section,  String? course,  String room,  String? roomId,  List<CreateSectionScheduleSlot> schedule,  String semester)?  $default,) {final _that = this;
 switch (_that) {
 case _CreateSectionInput() when $default != null:
-return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.schedule,_that.semester);case _:
+return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester);case _:
   return null;
 
 }
@@ -1309,13 +1313,14 @@ return $default(_that.subjectId,_that.section,_that.course,_that.room,_that.sche
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true)
 class _CreateSectionInput implements CreateSectionInput {
-  const _CreateSectionInput({required this.subjectId, required this.section, this.course, required this.room,  List<CreateSectionScheduleSlot> schedule = const <CreateSectionScheduleSlot>[], required this.semester}): _schedule = schedule;
+  const _CreateSectionInput({required this.subjectId, required this.section, this.course, required this.room, this.roomId,  List<CreateSectionScheduleSlot> schedule = const <CreateSectionScheduleSlot>[], required this.semester}): _schedule = schedule;
   factory _CreateSectionInput.fromJson(Map<String, dynamic> json) => _$CreateSectionInputFromJson(json);
 
 @override final  String subjectId;
 @override final  String section;
 @override final  String? course;
 @override final  String room;
+@override final  String? roomId;
  final  List<CreateSectionScheduleSlot> _schedule;
 @override@JsonKey() List<CreateSectionScheduleSlot> get schedule {
   if (_schedule is EqualUnmodifiableListView) return _schedule;
@@ -1338,16 +1343,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateSectionInput&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&const DeepCollectionEquality().equals(other._schedule, _schedule)&&(identical(other.semester, semester) || other.semester == semester));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateSectionInput&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&const DeepCollectionEquality().equals(other._schedule, _schedule)&&(identical(other.semester, semester) || other.semester == semester));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,subjectId,section,course,room,const DeepCollectionEquality().hash(_schedule),semester);
+int get hashCode => Object.hash(runtimeType,subjectId,section,course,room,roomId,const DeepCollectionEquality().hash(_schedule),semester);
 
 @override
 String toString() {
-  return 'CreateSectionInput(subjectId: $subjectId, section: $section, course: $course, room: $room, schedule: $schedule, semester: $semester)';
+  return 'CreateSectionInput(subjectId: $subjectId, section: $section, course: $course, room: $room, roomId: $roomId, schedule: $schedule, semester: $semester)';
 }
 
 
@@ -1358,7 +1363,7 @@ abstract mixin class _$CreateSectionInputCopyWith<$Res> implements $CreateSectio
   factory _$CreateSectionInputCopyWith(_CreateSectionInput value, $Res Function(_CreateSectionInput) _then) = __$CreateSectionInputCopyWithImpl;
 @override @useResult
 $Res call({
- String subjectId, String section, String? course, String room, List<CreateSectionScheduleSlot> schedule, String semester
+ String subjectId, String section, String? course, String room, String? roomId, List<CreateSectionScheduleSlot> schedule, String semester
 });
 
 
@@ -1375,13 +1380,14 @@ class __$CreateSectionInputCopyWithImpl<$Res>
 
 /// Create a copy of CreateSectionInput
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? subjectId = null,Object? section = null,Object? course = freezed,Object? room = null,Object? schedule = null,Object? semester = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? subjectId = null,Object? section = null,Object? course = freezed,Object? room = null,Object? roomId = freezed,Object? schedule = null,Object? semester = null,}) {
   return _then(_CreateSectionInput(
 subjectId: null == subjectId ? _self.subjectId : subjectId // ignore: cast_nullable_to_non_nullable
 as String,section: null == section ? _self.section : section // ignore: cast_nullable_to_non_nullable
 as String,course: freezed == course ? _self.course : course // ignore: cast_nullable_to_non_nullable
 as String?,room: null == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
-as String,schedule: null == schedule ? _self._schedule : schedule // ignore: cast_nullable_to_non_nullable
+as String,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
+as String?,schedule: null == schedule ? _self._schedule : schedule // ignore: cast_nullable_to_non_nullable
 as List<CreateSectionScheduleSlot>,semester: null == semester ? _self.semester : semester // ignore: cast_nullable_to_non_nullable
 as String,
   ));
@@ -1394,7 +1400,7 @@ as String,
 /// @nodoc
 mixin _$CreateSessionInput {
 
- String get sectionId; String get subjectName; String get date; String get startTime; String get endTime; String? get room; SessionMode? get mode; int? get qrValidityMinutes; int? get gracePeriodMinutes; int? get startQrValiditySeconds; int? get startGraceMinutes; int? get endQrValiditySeconds; GeofenceConfig? get geofence; String get teacherId; bool? get isRescheduled; String? get rescheduledFromDate; String? get originalScheduleTime; String? get originalRoom;
+ String get sectionId; String get subjectName; String get date; String get startTime; String get endTime; String? get room; String? get roomId; SessionMode? get mode; int? get qrValidityMinutes; int? get gracePeriodMinutes; int? get startQrValiditySeconds; int? get startGraceMinutes; int? get endQrValiditySeconds; GeofenceConfig? get geofence; String get teacherId; bool? get allowRoomOverlap; bool? get isRescheduled; String? get rescheduledFromDate; String? get originalScheduleTime; String? get originalRoom;
 /// Create a copy of CreateSessionInput
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1407,16 +1413,16 @@ $CreateSessionInputCopyWith<CreateSessionInput> get copyWith => _$CreateSessionI
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.date, date) || other.date == date)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.isRescheduled, isRescheduled) || other.isRescheduled == isRescheduled)&&(identical(other.rescheduledFromDate, rescheduledFromDate) || other.rescheduledFromDate == rescheduledFromDate)&&(identical(other.originalScheduleTime, originalScheduleTime) || other.originalScheduleTime == originalScheduleTime)&&(identical(other.originalRoom, originalRoom) || other.originalRoom == originalRoom));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.date, date) || other.date == date)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.allowRoomOverlap, allowRoomOverlap) || other.allowRoomOverlap == allowRoomOverlap)&&(identical(other.isRescheduled, isRescheduled) || other.isRescheduled == isRescheduled)&&(identical(other.rescheduledFromDate, rescheduledFromDate) || other.rescheduledFromDate == rescheduledFromDate)&&(identical(other.originalScheduleTime, originalScheduleTime) || other.originalScheduleTime == originalScheduleTime)&&(identical(other.originalRoom, originalRoom) || other.originalRoom == originalRoom));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,sectionId,subjectName,date,startTime,endTime,room,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId,isRescheduled,rescheduledFromDate,originalScheduleTime,originalRoom);
+int get hashCode => Object.hashAll([runtimeType,sectionId,subjectName,date,startTime,endTime,room,roomId,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId,allowRoomOverlap,isRescheduled,rescheduledFromDate,originalScheduleTime,originalRoom]);
 
 @override
 String toString() {
-  return 'CreateSessionInput(sectionId: $sectionId, subjectName: $subjectName, date: $date, startTime: $startTime, endTime: $endTime, room: $room, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId, isRescheduled: $isRescheduled, rescheduledFromDate: $rescheduledFromDate, originalScheduleTime: $originalScheduleTime, originalRoom: $originalRoom)';
+  return 'CreateSessionInput(sectionId: $sectionId, subjectName: $subjectName, date: $date, startTime: $startTime, endTime: $endTime, room: $room, roomId: $roomId, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId, allowRoomOverlap: $allowRoomOverlap, isRescheduled: $isRescheduled, rescheduledFromDate: $rescheduledFromDate, originalScheduleTime: $originalScheduleTime, originalRoom: $originalRoom)';
 }
 
 
@@ -1427,7 +1433,7 @@ abstract mixin class $CreateSessionInputCopyWith<$Res>  {
   factory $CreateSessionInputCopyWith(CreateSessionInput value, $Res Function(CreateSessionInput) _then) = _$CreateSessionInputCopyWithImpl;
 @useResult
 $Res call({
- String sectionId, String subjectName, String date, String startTime, String endTime, String? room, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId, bool? isRescheduled, String? rescheduledFromDate, String? originalScheduleTime, String? originalRoom
+ String sectionId, String subjectName, String date, String startTime, String endTime, String? room, String? roomId, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId, bool? allowRoomOverlap, bool? isRescheduled, String? rescheduledFromDate, String? originalScheduleTime, String? originalRoom
 });
 
 
@@ -1444,7 +1450,7 @@ class _$CreateSessionInputCopyWithImpl<$Res>
 
 /// Create a copy of CreateSessionInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? sectionId = null,Object? subjectName = null,Object? date = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,Object? isRescheduled = freezed,Object? rescheduledFromDate = freezed,Object? originalScheduleTime = freezed,Object? originalRoom = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? sectionId = null,Object? subjectName = null,Object? date = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,Object? roomId = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,Object? allowRoomOverlap = freezed,Object? isRescheduled = freezed,Object? rescheduledFromDate = freezed,Object? originalScheduleTime = freezed,Object? originalRoom = freezed,}) {
   return _then(CreateSessionInput(
 sectionId: null == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
 as String,subjectName: null == subjectName ? _self.subjectName : subjectName // ignore: cast_nullable_to_non_nullable
@@ -1452,6 +1458,7 @@ as String,date: null == date ? _self.date : date // ignore: cast_nullable_to_non
 as String,startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
+as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String?,mode: freezed == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
 as SessionMode?,qrValidityMinutes: freezed == qrValidityMinutes ? _self.qrValidityMinutes : qrValidityMinutes // ignore: cast_nullable_to_non_nullable
 as int?,gracePeriodMinutes: freezed == gracePeriodMinutes ? _self.gracePeriodMinutes : gracePeriodMinutes // ignore: cast_nullable_to_non_nullable
@@ -1460,7 +1467,8 @@ as int?,startGraceMinutes: freezed == startGraceMinutes ? _self.startGraceMinute
 as int?,endQrValiditySeconds: freezed == endQrValiditySeconds ? _self.endQrValiditySeconds : endQrValiditySeconds // ignore: cast_nullable_to_non_nullable
 as int?,geofence: freezed == geofence ? _self.geofence : geofence // ignore: cast_nullable_to_non_nullable
 as GeofenceConfig?,teacherId: null == teacherId ? _self.teacherId : teacherId // ignore: cast_nullable_to_non_nullable
-as String,isRescheduled: freezed == isRescheduled ? _self.isRescheduled : isRescheduled // ignore: cast_nullable_to_non_nullable
+as String,allowRoomOverlap: freezed == allowRoomOverlap ? _self.allowRoomOverlap : allowRoomOverlap // ignore: cast_nullable_to_non_nullable
+as bool?,isRescheduled: freezed == isRescheduled ? _self.isRescheduled : isRescheduled // ignore: cast_nullable_to_non_nullable
 as bool?,rescheduledFromDate: freezed == rescheduledFromDate ? _self.rescheduledFromDate : rescheduledFromDate // ignore: cast_nullable_to_non_nullable
 as String?,originalScheduleTime: freezed == originalScheduleTime ? _self.originalScheduleTime : originalScheduleTime // ignore: cast_nullable_to_non_nullable
 as String?,originalRoom: freezed == originalRoom ? _self.originalRoom : originalRoom // ignore: cast_nullable_to_non_nullable
@@ -1561,10 +1569,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String date,  String startTime,  String endTime,  String? room,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? isRescheduled,  String? rescheduledFromDate,  String? originalScheduleTime,  String? originalRoom)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String date,  String startTime,  String endTime,  String? room,  String? roomId,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? allowRoomOverlap,  bool? isRescheduled,  String? rescheduledFromDate,  String? originalScheduleTime,  String? originalRoom)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CreateSessionInput() when $default != null:
-return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_that.endTime,_that.room,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.isRescheduled,_that.rescheduledFromDate,_that.originalScheduleTime,_that.originalRoom);case _:
+return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_that.endTime,_that.room,_that.roomId,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.allowRoomOverlap,_that.isRescheduled,_that.rescheduledFromDate,_that.originalScheduleTime,_that.originalRoom);case _:
   return orElse();
 
 }
@@ -1582,10 +1590,10 @@ return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String date,  String startTime,  String endTime,  String? room,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? isRescheduled,  String? rescheduledFromDate,  String? originalScheduleTime,  String? originalRoom)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String date,  String startTime,  String endTime,  String? room,  String? roomId,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? allowRoomOverlap,  bool? isRescheduled,  String? rescheduledFromDate,  String? originalScheduleTime,  String? originalRoom)  $default,) {final _that = this;
 switch (_that) {
 case _CreateSessionInput():
-return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_that.endTime,_that.room,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.isRescheduled,_that.rescheduledFromDate,_that.originalScheduleTime,_that.originalRoom);case _:
+return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_that.endTime,_that.room,_that.roomId,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.allowRoomOverlap,_that.isRescheduled,_that.rescheduledFromDate,_that.originalScheduleTime,_that.originalRoom);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1602,10 +1610,10 @@ return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String sectionId,  String subjectName,  String date,  String startTime,  String endTime,  String? room,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? isRescheduled,  String? rescheduledFromDate,  String? originalScheduleTime,  String? originalRoom)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String sectionId,  String subjectName,  String date,  String startTime,  String endTime,  String? room,  String? roomId,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? allowRoomOverlap,  bool? isRescheduled,  String? rescheduledFromDate,  String? originalScheduleTime,  String? originalRoom)?  $default,) {final _that = this;
 switch (_that) {
 case _CreateSessionInput() when $default != null:
-return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_that.endTime,_that.room,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.isRescheduled,_that.rescheduledFromDate,_that.originalScheduleTime,_that.originalRoom);case _:
+return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_that.endTime,_that.room,_that.roomId,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.allowRoomOverlap,_that.isRescheduled,_that.rescheduledFromDate,_that.originalScheduleTime,_that.originalRoom);case _:
   return null;
 
 }
@@ -1617,7 +1625,7 @@ return $default(_that.sectionId,_that.subjectName,_that.date,_that.startTime,_th
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [SessionModeConverter()])
 class _CreateSessionInput implements CreateSessionInput {
-  const _CreateSessionInput({required this.sectionId, required this.subjectName, required this.date, required this.startTime, required this.endTime, this.room, this.mode, this.qrValidityMinutes, this.gracePeriodMinutes, this.startQrValiditySeconds, this.startGraceMinutes, this.endQrValiditySeconds, this.geofence, required this.teacherId, this.isRescheduled, this.rescheduledFromDate, this.originalScheduleTime, this.originalRoom});
+  const _CreateSessionInput({required this.sectionId, required this.subjectName, required this.date, required this.startTime, required this.endTime, this.room, this.roomId, this.mode, this.qrValidityMinutes, this.gracePeriodMinutes, this.startQrValiditySeconds, this.startGraceMinutes, this.endQrValiditySeconds, this.geofence, required this.teacherId, this.allowRoomOverlap, this.isRescheduled, this.rescheduledFromDate, this.originalScheduleTime, this.originalRoom});
   factory _CreateSessionInput.fromJson(Map<String, dynamic> json) => _$CreateSessionInputFromJson(json);
 
 @override final  String sectionId;
@@ -1626,6 +1634,7 @@ class _CreateSessionInput implements CreateSessionInput {
 @override final  String startTime;
 @override final  String endTime;
 @override final  String? room;
+@override final  String? roomId;
 @override final  SessionMode? mode;
 @override final  int? qrValidityMinutes;
 @override final  int? gracePeriodMinutes;
@@ -1634,6 +1643,7 @@ class _CreateSessionInput implements CreateSessionInput {
 @override final  int? endQrValiditySeconds;
 @override final  GeofenceConfig? geofence;
 @override final  String teacherId;
+@override final  bool? allowRoomOverlap;
 @override final  bool? isRescheduled;
 @override final  String? rescheduledFromDate;
 @override final  String? originalScheduleTime;
@@ -1652,16 +1662,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.date, date) || other.date == date)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.isRescheduled, isRescheduled) || other.isRescheduled == isRescheduled)&&(identical(other.rescheduledFromDate, rescheduledFromDate) || other.rescheduledFromDate == rescheduledFromDate)&&(identical(other.originalScheduleTime, originalScheduleTime) || other.originalScheduleTime == originalScheduleTime)&&(identical(other.originalRoom, originalRoom) || other.originalRoom == originalRoom));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.date, date) || other.date == date)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.allowRoomOverlap, allowRoomOverlap) || other.allowRoomOverlap == allowRoomOverlap)&&(identical(other.isRescheduled, isRescheduled) || other.isRescheduled == isRescheduled)&&(identical(other.rescheduledFromDate, rescheduledFromDate) || other.rescheduledFromDate == rescheduledFromDate)&&(identical(other.originalScheduleTime, originalScheduleTime) || other.originalScheduleTime == originalScheduleTime)&&(identical(other.originalRoom, originalRoom) || other.originalRoom == originalRoom));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,sectionId,subjectName,date,startTime,endTime,room,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId,isRescheduled,rescheduledFromDate,originalScheduleTime,originalRoom);
+int get hashCode => Object.hashAll([runtimeType,sectionId,subjectName,date,startTime,endTime,room,roomId,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId,allowRoomOverlap,isRescheduled,rescheduledFromDate,originalScheduleTime,originalRoom]);
 
 @override
 String toString() {
-  return 'CreateSessionInput(sectionId: $sectionId, subjectName: $subjectName, date: $date, startTime: $startTime, endTime: $endTime, room: $room, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId, isRescheduled: $isRescheduled, rescheduledFromDate: $rescheduledFromDate, originalScheduleTime: $originalScheduleTime, originalRoom: $originalRoom)';
+  return 'CreateSessionInput(sectionId: $sectionId, subjectName: $subjectName, date: $date, startTime: $startTime, endTime: $endTime, room: $room, roomId: $roomId, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId, allowRoomOverlap: $allowRoomOverlap, isRescheduled: $isRescheduled, rescheduledFromDate: $rescheduledFromDate, originalScheduleTime: $originalScheduleTime, originalRoom: $originalRoom)';
 }
 
 
@@ -1672,7 +1682,7 @@ abstract mixin class _$CreateSessionInputCopyWith<$Res> implements $CreateSessio
   factory _$CreateSessionInputCopyWith(_CreateSessionInput value, $Res Function(_CreateSessionInput) _then) = __$CreateSessionInputCopyWithImpl;
 @override @useResult
 $Res call({
- String sectionId, String subjectName, String date, String startTime, String endTime, String? room, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId, bool? isRescheduled, String? rescheduledFromDate, String? originalScheduleTime, String? originalRoom
+ String sectionId, String subjectName, String date, String startTime, String endTime, String? room, String? roomId, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId, bool? allowRoomOverlap, bool? isRescheduled, String? rescheduledFromDate, String? originalScheduleTime, String? originalRoom
 });
 
 
@@ -1689,7 +1699,7 @@ class __$CreateSessionInputCopyWithImpl<$Res>
 
 /// Create a copy of CreateSessionInput
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? sectionId = null,Object? subjectName = null,Object? date = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,Object? isRescheduled = freezed,Object? rescheduledFromDate = freezed,Object? originalScheduleTime = freezed,Object? originalRoom = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? sectionId = null,Object? subjectName = null,Object? date = null,Object? startTime = null,Object? endTime = null,Object? room = freezed,Object? roomId = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,Object? allowRoomOverlap = freezed,Object? isRescheduled = freezed,Object? rescheduledFromDate = freezed,Object? originalScheduleTime = freezed,Object? originalRoom = freezed,}) {
   return _then(_CreateSessionInput(
 sectionId: null == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
 as String,subjectName: null == subjectName ? _self.subjectName : subjectName // ignore: cast_nullable_to_non_nullable
@@ -1697,6 +1707,7 @@ as String,date: null == date ? _self.date : date // ignore: cast_nullable_to_non
 as String,startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
+as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String?,mode: freezed == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
 as SessionMode?,qrValidityMinutes: freezed == qrValidityMinutes ? _self.qrValidityMinutes : qrValidityMinutes // ignore: cast_nullable_to_non_nullable
 as int?,gracePeriodMinutes: freezed == gracePeriodMinutes ? _self.gracePeriodMinutes : gracePeriodMinutes // ignore: cast_nullable_to_non_nullable
@@ -1705,7 +1716,8 @@ as int?,startGraceMinutes: freezed == startGraceMinutes ? _self.startGraceMinute
 as int?,endQrValiditySeconds: freezed == endQrValiditySeconds ? _self.endQrValiditySeconds : endQrValiditySeconds // ignore: cast_nullable_to_non_nullable
 as int?,geofence: freezed == geofence ? _self.geofence : geofence // ignore: cast_nullable_to_non_nullable
 as GeofenceConfig?,teacherId: null == teacherId ? _self.teacherId : teacherId // ignore: cast_nullable_to_non_nullable
-as String,isRescheduled: freezed == isRescheduled ? _self.isRescheduled : isRescheduled // ignore: cast_nullable_to_non_nullable
+as String,allowRoomOverlap: freezed == allowRoomOverlap ? _self.allowRoomOverlap : allowRoomOverlap // ignore: cast_nullable_to_non_nullable
+as bool?,isRescheduled: freezed == isRescheduled ? _self.isRescheduled : isRescheduled // ignore: cast_nullable_to_non_nullable
 as bool?,rescheduledFromDate: freezed == rescheduledFromDate ? _self.rescheduledFromDate : rescheduledFromDate // ignore: cast_nullable_to_non_nullable
 as String?,originalScheduleTime: freezed == originalScheduleTime ? _self.originalScheduleTime : originalScheduleTime // ignore: cast_nullable_to_non_nullable
 as String?,originalRoom: freezed == originalRoom ? _self.originalRoom : originalRoom // ignore: cast_nullable_to_non_nullable
@@ -2575,7 +2587,7 @@ as String,
 /// @nodoc
 mixin _$BulkSessionInput {
 
- String get sectionId; String get subjectName; String get startDate; String get endDate; List<BulkSessionSlot>? get slots; List<String>? get daysOfWeek; String? get startTime; String? get endTime; String? get room; SessionMode? get mode; int? get qrValidityMinutes; int? get gracePeriodMinutes; int? get startQrValiditySeconds; int? get startGraceMinutes; int? get endQrValiditySeconds; GeofenceConfig? get geofence; String get teacherId;
+ String get sectionId; String get subjectName; String get startDate; String get endDate; List<BulkSessionSlot>? get slots; List<String>? get daysOfWeek; String? get startTime; String? get endTime; String? get room; String? get roomId; SessionMode? get mode; int? get qrValidityMinutes; int? get gracePeriodMinutes; int? get startQrValiditySeconds; int? get startGraceMinutes; int? get endQrValiditySeconds; GeofenceConfig? get geofence; String get teacherId; bool? get allowRoomOverlap;
 /// Create a copy of BulkSessionInput
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2588,16 +2600,16 @@ $BulkSessionInputCopyWith<BulkSessionInput> get copyWith => _$BulkSessionInputCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BulkSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&const DeepCollectionEquality().equals(other.slots, slots)&&const DeepCollectionEquality().equals(other.daysOfWeek, daysOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BulkSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&const DeepCollectionEquality().equals(other.slots, slots)&&const DeepCollectionEquality().equals(other.daysOfWeek, daysOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.allowRoomOverlap, allowRoomOverlap) || other.allowRoomOverlap == allowRoomOverlap));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,sectionId,subjectName,startDate,endDate,const DeepCollectionEquality().hash(slots),const DeepCollectionEquality().hash(daysOfWeek),startTime,endTime,room,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId);
+int get hashCode => Object.hashAll([runtimeType,sectionId,subjectName,startDate,endDate,const DeepCollectionEquality().hash(slots),const DeepCollectionEquality().hash(daysOfWeek),startTime,endTime,room,roomId,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId,allowRoomOverlap]);
 
 @override
 String toString() {
-  return 'BulkSessionInput(sectionId: $sectionId, subjectName: $subjectName, startDate: $startDate, endDate: $endDate, slots: $slots, daysOfWeek: $daysOfWeek, startTime: $startTime, endTime: $endTime, room: $room, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId)';
+  return 'BulkSessionInput(sectionId: $sectionId, subjectName: $subjectName, startDate: $startDate, endDate: $endDate, slots: $slots, daysOfWeek: $daysOfWeek, startTime: $startTime, endTime: $endTime, room: $room, roomId: $roomId, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId, allowRoomOverlap: $allowRoomOverlap)';
 }
 
 
@@ -2608,7 +2620,7 @@ abstract mixin class $BulkSessionInputCopyWith<$Res>  {
   factory $BulkSessionInputCopyWith(BulkSessionInput value, $Res Function(BulkSessionInput) _then) = _$BulkSessionInputCopyWithImpl;
 @useResult
 $Res call({
- String sectionId, String subjectName, String startDate, String endDate, List<BulkSessionSlot>? slots, List<String>? daysOfWeek, String? startTime, String? endTime, String? room, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId
+ String sectionId, String subjectName, String startDate, String endDate, List<BulkSessionSlot>? slots, List<String>? daysOfWeek, String? startTime, String? endTime, String? room, String? roomId, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId, bool? allowRoomOverlap
 });
 
 
@@ -2625,7 +2637,7 @@ class _$BulkSessionInputCopyWithImpl<$Res>
 
 /// Create a copy of BulkSessionInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? sectionId = null,Object? subjectName = null,Object? startDate = null,Object? endDate = null,Object? slots = freezed,Object? daysOfWeek = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? room = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? sectionId = null,Object? subjectName = null,Object? startDate = null,Object? endDate = null,Object? slots = freezed,Object? daysOfWeek = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? room = freezed,Object? roomId = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,Object? allowRoomOverlap = freezed,}) {
   return _then(BulkSessionInput(
 sectionId: null == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
 as String,subjectName: null == subjectName ? _self.subjectName : subjectName // ignore: cast_nullable_to_non_nullable
@@ -2636,6 +2648,7 @@ as List<BulkSessionSlot>?,daysOfWeek: freezed == daysOfWeek ? _self.daysOfWeek :
 as List<String>?,startTime: freezed == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String?,endTime: freezed == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String?,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
+as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String?,mode: freezed == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
 as SessionMode?,qrValidityMinutes: freezed == qrValidityMinutes ? _self.qrValidityMinutes : qrValidityMinutes // ignore: cast_nullable_to_non_nullable
 as int?,gracePeriodMinutes: freezed == gracePeriodMinutes ? _self.gracePeriodMinutes : gracePeriodMinutes // ignore: cast_nullable_to_non_nullable
@@ -2644,7 +2657,8 @@ as int?,startGraceMinutes: freezed == startGraceMinutes ? _self.startGraceMinute
 as int?,endQrValiditySeconds: freezed == endQrValiditySeconds ? _self.endQrValiditySeconds : endQrValiditySeconds // ignore: cast_nullable_to_non_nullable
 as int?,geofence: freezed == geofence ? _self.geofence : geofence // ignore: cast_nullable_to_non_nullable
 as GeofenceConfig?,teacherId: null == teacherId ? _self.teacherId : teacherId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,allowRoomOverlap: freezed == allowRoomOverlap ? _self.allowRoomOverlap : allowRoomOverlap // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 /// Create a copy of BulkSessionInput
@@ -2741,10 +2755,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String startDate,  String endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek,  String? startTime,  String? endTime,  String? room,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String startDate,  String endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek,  String? startTime,  String? endTime,  String? room,  String? roomId,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? allowRoomOverlap)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BulkSessionInput() when $default != null:
-return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,_that.slots,_that.daysOfWeek,_that.startTime,_that.endTime,_that.room,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId);case _:
+return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,_that.slots,_that.daysOfWeek,_that.startTime,_that.endTime,_that.room,_that.roomId,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.allowRoomOverlap);case _:
   return orElse();
 
 }
@@ -2762,10 +2776,10 @@ return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String startDate,  String endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek,  String? startTime,  String? endTime,  String? room,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String sectionId,  String subjectName,  String startDate,  String endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek,  String? startTime,  String? endTime,  String? room,  String? roomId,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? allowRoomOverlap)  $default,) {final _that = this;
 switch (_that) {
 case _BulkSessionInput():
-return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,_that.slots,_that.daysOfWeek,_that.startTime,_that.endTime,_that.room,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId);case _:
+return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,_that.slots,_that.daysOfWeek,_that.startTime,_that.endTime,_that.room,_that.roomId,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.allowRoomOverlap);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2782,10 +2796,10 @@ return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String sectionId,  String subjectName,  String startDate,  String endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek,  String? startTime,  String? endTime,  String? room,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String sectionId,  String subjectName,  String startDate,  String endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek,  String? startTime,  String? endTime,  String? room,  String? roomId,  SessionMode? mode,  int? qrValidityMinutes,  int? gracePeriodMinutes,  int? startQrValiditySeconds,  int? startGraceMinutes,  int? endQrValiditySeconds,  GeofenceConfig? geofence,  String teacherId,  bool? allowRoomOverlap)?  $default,) {final _that = this;
 switch (_that) {
 case _BulkSessionInput() when $default != null:
-return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,_that.slots,_that.daysOfWeek,_that.startTime,_that.endTime,_that.room,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId);case _:
+return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,_that.slots,_that.daysOfWeek,_that.startTime,_that.endTime,_that.room,_that.roomId,_that.mode,_that.qrValidityMinutes,_that.gracePeriodMinutes,_that.startQrValiditySeconds,_that.startGraceMinutes,_that.endQrValiditySeconds,_that.geofence,_that.teacherId,_that.allowRoomOverlap);case _:
   return null;
 
 }
@@ -2797,7 +2811,7 @@ return $default(_that.sectionId,_that.subjectName,_that.startDate,_that.endDate,
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [SessionModeConverter()])
 class _BulkSessionInput implements BulkSessionInput {
-  const _BulkSessionInput({required this.sectionId, required this.subjectName, required this.startDate, required this.endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek, this.startTime, this.endTime, this.room, this.mode, this.qrValidityMinutes, this.gracePeriodMinutes, this.startQrValiditySeconds, this.startGraceMinutes, this.endQrValiditySeconds, this.geofence, required this.teacherId}): _slots = slots,_daysOfWeek = daysOfWeek;
+  const _BulkSessionInput({required this.sectionId, required this.subjectName, required this.startDate, required this.endDate,  List<BulkSessionSlot>? slots,  List<String>? daysOfWeek, this.startTime, this.endTime, this.room, this.roomId, this.mode, this.qrValidityMinutes, this.gracePeriodMinutes, this.startQrValiditySeconds, this.startGraceMinutes, this.endQrValiditySeconds, this.geofence, required this.teacherId, this.allowRoomOverlap}): _slots = slots,_daysOfWeek = daysOfWeek;
   factory _BulkSessionInput.fromJson(Map<String, dynamic> json) => _$BulkSessionInputFromJson(json);
 
 @override final  String sectionId;
@@ -2825,6 +2839,7 @@ class _BulkSessionInput implements BulkSessionInput {
 @override final  String? startTime;
 @override final  String? endTime;
 @override final  String? room;
+@override final  String? roomId;
 @override final  SessionMode? mode;
 @override final  int? qrValidityMinutes;
 @override final  int? gracePeriodMinutes;
@@ -2833,6 +2848,7 @@ class _BulkSessionInput implements BulkSessionInput {
 @override final  int? endQrValiditySeconds;
 @override final  GeofenceConfig? geofence;
 @override final  String teacherId;
+@override final  bool? allowRoomOverlap;
 
 /// Create a copy of BulkSessionInput
 /// with the given fields replaced by the non-null parameter values.
@@ -2847,16 +2863,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BulkSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&const DeepCollectionEquality().equals(other._slots, _slots)&&const DeepCollectionEquality().equals(other._daysOfWeek, _daysOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BulkSessionInput&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&const DeepCollectionEquality().equals(other._slots, _slots)&&const DeepCollectionEquality().equals(other._daysOfWeek, _daysOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.qrValidityMinutes, qrValidityMinutes) || other.qrValidityMinutes == qrValidityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.startQrValiditySeconds, startQrValiditySeconds) || other.startQrValiditySeconds == startQrValiditySeconds)&&(identical(other.startGraceMinutes, startGraceMinutes) || other.startGraceMinutes == startGraceMinutes)&&(identical(other.endQrValiditySeconds, endQrValiditySeconds) || other.endQrValiditySeconds == endQrValiditySeconds)&&(identical(other.geofence, geofence) || other.geofence == geofence)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.allowRoomOverlap, allowRoomOverlap) || other.allowRoomOverlap == allowRoomOverlap));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,sectionId,subjectName,startDate,endDate,const DeepCollectionEquality().hash(_slots),const DeepCollectionEquality().hash(_daysOfWeek),startTime,endTime,room,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId);
+int get hashCode => Object.hashAll([runtimeType,sectionId,subjectName,startDate,endDate,const DeepCollectionEquality().hash(_slots),const DeepCollectionEquality().hash(_daysOfWeek),startTime,endTime,room,roomId,mode,qrValidityMinutes,gracePeriodMinutes,startQrValiditySeconds,startGraceMinutes,endQrValiditySeconds,geofence,teacherId,allowRoomOverlap]);
 
 @override
 String toString() {
-  return 'BulkSessionInput(sectionId: $sectionId, subjectName: $subjectName, startDate: $startDate, endDate: $endDate, slots: $slots, daysOfWeek: $daysOfWeek, startTime: $startTime, endTime: $endTime, room: $room, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId)';
+  return 'BulkSessionInput(sectionId: $sectionId, subjectName: $subjectName, startDate: $startDate, endDate: $endDate, slots: $slots, daysOfWeek: $daysOfWeek, startTime: $startTime, endTime: $endTime, room: $room, roomId: $roomId, mode: $mode, qrValidityMinutes: $qrValidityMinutes, gracePeriodMinutes: $gracePeriodMinutes, startQrValiditySeconds: $startQrValiditySeconds, startGraceMinutes: $startGraceMinutes, endQrValiditySeconds: $endQrValiditySeconds, geofence: $geofence, teacherId: $teacherId, allowRoomOverlap: $allowRoomOverlap)';
 }
 
 
@@ -2867,7 +2883,7 @@ abstract mixin class _$BulkSessionInputCopyWith<$Res> implements $BulkSessionInp
   factory _$BulkSessionInputCopyWith(_BulkSessionInput value, $Res Function(_BulkSessionInput) _then) = __$BulkSessionInputCopyWithImpl;
 @override @useResult
 $Res call({
- String sectionId, String subjectName, String startDate, String endDate, List<BulkSessionSlot>? slots, List<String>? daysOfWeek, String? startTime, String? endTime, String? room, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId
+ String sectionId, String subjectName, String startDate, String endDate, List<BulkSessionSlot>? slots, List<String>? daysOfWeek, String? startTime, String? endTime, String? room, String? roomId, SessionMode? mode, int? qrValidityMinutes, int? gracePeriodMinutes, int? startQrValiditySeconds, int? startGraceMinutes, int? endQrValiditySeconds, GeofenceConfig? geofence, String teacherId, bool? allowRoomOverlap
 });
 
 
@@ -2884,7 +2900,7 @@ class __$BulkSessionInputCopyWithImpl<$Res>
 
 /// Create a copy of BulkSessionInput
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? sectionId = null,Object? subjectName = null,Object? startDate = null,Object? endDate = null,Object? slots = freezed,Object? daysOfWeek = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? room = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? sectionId = null,Object? subjectName = null,Object? startDate = null,Object? endDate = null,Object? slots = freezed,Object? daysOfWeek = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? room = freezed,Object? roomId = freezed,Object? mode = freezed,Object? qrValidityMinutes = freezed,Object? gracePeriodMinutes = freezed,Object? startQrValiditySeconds = freezed,Object? startGraceMinutes = freezed,Object? endQrValiditySeconds = freezed,Object? geofence = freezed,Object? teacherId = null,Object? allowRoomOverlap = freezed,}) {
   return _then(_BulkSessionInput(
 sectionId: null == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
 as String,subjectName: null == subjectName ? _self.subjectName : subjectName // ignore: cast_nullable_to_non_nullable
@@ -2895,6 +2911,7 @@ as List<BulkSessionSlot>?,daysOfWeek: freezed == daysOfWeek ? _self._daysOfWeek 
 as List<String>?,startTime: freezed == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String?,endTime: freezed == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String?,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
+as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String?,mode: freezed == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
 as SessionMode?,qrValidityMinutes: freezed == qrValidityMinutes ? _self.qrValidityMinutes : qrValidityMinutes // ignore: cast_nullable_to_non_nullable
 as int?,gracePeriodMinutes: freezed == gracePeriodMinutes ? _self.gracePeriodMinutes : gracePeriodMinutes // ignore: cast_nullable_to_non_nullable
@@ -2903,7 +2920,8 @@ as int?,startGraceMinutes: freezed == startGraceMinutes ? _self.startGraceMinute
 as int?,endQrValiditySeconds: freezed == endQrValiditySeconds ? _self.endQrValiditySeconds : endQrValiditySeconds // ignore: cast_nullable_to_non_nullable
 as int?,geofence: freezed == geofence ? _self.geofence : geofence // ignore: cast_nullable_to_non_nullable
 as GeofenceConfig?,teacherId: null == teacherId ? _self.teacherId : teacherId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,allowRoomOverlap: freezed == allowRoomOverlap ? _self.allowRoomOverlap : allowRoomOverlap // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 

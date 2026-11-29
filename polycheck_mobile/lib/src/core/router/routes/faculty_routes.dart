@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../../../features/faculty/presentation/attendance_import_screen.dart';
 import '../../../features/faculty/presentation/faculty_at_risk_screen.dart';
 import '../../../features/faculty/presentation/faculty_attendance_screen.dart';
 import '../../../features/faculty/presentation/faculty_dashboard_screen.dart';
@@ -54,13 +55,17 @@ final List<RouteBase> facultyRoutes = <RouteBase>[
       ),
       GoRoute(
         path: '/faculty/sections/create',
-        redirect: (context, state) =>
-            state.uri.queryParameters['subjectId'] == null
-            ? '/faculty/subjects'
-            : null,
+        // `subjectId` is optional since the catalog wave: deep links from a
+        // subject detail keep prefilling it, while the catalog sheet opens the
+        // picker-first form without one.
         builder: (context, state) => SectionCreateScreen(
-          subjectId: state.uri.queryParameters['subjectId']!,
+          subjectId: state.uri.queryParameters['subjectId'],
         ),
+      ),
+      GoRoute(
+        path: '/faculty/sections/:id/import-attendance',
+        builder: (context, state) =>
+            AttendanceImportScreen(sectionId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/faculty/sections/:id',

@@ -17,7 +17,9 @@ enum AdminSection {
   auditLogs('/admin/audit-logs', 'Audit log'),
   serverStatus('/admin/server-status', 'Server status'),
   systemReports('/admin/system-reports', 'System reports'),
-  search('/admin/search', 'Global search');
+  search('/admin/search', 'Global search'),
+  subjects('/admin/subjects', 'Subjects'),
+  rooms('/admin/rooms', 'Rooms');
 
   const AdminSection(this.route, this.label);
 

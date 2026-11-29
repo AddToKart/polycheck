@@ -166,6 +166,7 @@ export class EvidenceDocsService {
           status: true,
           timestamp: true,
           manuallySet: true,
+          importId: true,
           excuseStatus: true,
           disputeReason: true,
           notes: true,
@@ -197,7 +198,7 @@ export class EvidenceDocsService {
           record.status,
           // A class that is absent or pending has no check-in; the stored time is when the row was made.
           record.status === 'pending' ? '' : philippineDateTime(record.timestamp),
-          record.manuallySet ? 'Yes' : 'No',
+          record.importId ? 'Imported by teacher' : record.manuallySet ? 'Yes' : 'No',
           record.excuseStatus ?? '',
           record.disputeReason ?? '',
           record.notes ?? '',

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/dio_client.dart';
 import 'ai_api.dart';
+import 'attendance_import_api.dart';
 import 'attendance_api.dart';
 import 'audit_api.dart';
 import 'dashboard_api.dart';
@@ -10,6 +11,7 @@ import 'docs_api.dart';
 import 'notifications_api.dart';
 import 'proofs_api.dart';
 import 'reports_api.dart';
+import 'rooms_api.dart';
 import 'search_api.dart';
 import 'sections_api.dart';
 import 'session_api.dart';
@@ -29,6 +31,10 @@ final subjectsApiProvider = Provider<SubjectsApi>(
 
 final sectionsApiProvider = Provider<SectionsApi>(
   (ref) => SectionsApi(ref.watch(dioProvider)),
+);
+
+final roomsApiProvider = Provider<RoomsApi>(
+  (ref) => RoomsApi(ref.watch(dioProvider)),
 );
 
 final sessionsApiProvider = Provider<SessionsApi>(
@@ -62,6 +68,10 @@ final settingsApiProvider = Provider<SettingsApi>(
 
 final reportsApiProvider = Provider<ReportsApi>(
   (ref) => ReportsApi(ref.watch(dioProvider)),
+);
+
+final attendanceImportApiProvider = Provider<AttendanceImportApi>(
+  (ref) => AttendanceImportApi(ref.watch(dioProvider)),
 );
 
 final docsApiProvider = Provider<DocsApi>(

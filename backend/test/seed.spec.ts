@@ -14,10 +14,11 @@ type SeedClient = {
   institutionSetting: { upsert: jest.Mock }
   user: { findUnique: jest.Mock; upsert: jest.Mock }
   authAccount: { upsert: jest.Mock }
+  room: { findFirst: jest.Mock; upsert: jest.Mock }
   subject: { upsert: jest.Mock }
-  section: { upsert: jest.Mock }
-  scheduleDay: { deleteMany: jest.Mock; createMany: jest.Mock }
-  session: { upsert: jest.Mock }
+  section: { upsert: jest.Mock; update: jest.Mock }
+  scheduleDay: { deleteMany: jest.Mock; createMany: jest.Mock; updateMany: jest.Mock }
+  session: { upsert: jest.Mock; update: jest.Mock }
   enrollment: { findUnique: jest.Mock; create: jest.Mock }
   attendanceRecord: { upsert: jest.Mock }
   sectionRole: { upsert: jest.Mock }
@@ -28,10 +29,18 @@ function makeClient() {
     institutionSetting: { upsert: jest.fn().mockResolvedValue({}) },
     user: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockResolvedValue({}) },
     authAccount: { upsert: jest.fn().mockResolvedValue({}) },
+    room: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'room-1' }),
+      upsert: jest.fn().mockResolvedValue({ id: 'room-1' }),
+    },
+    section: { upsert: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({}) },
+    scheduleDay: {
+      deleteMany: jest.fn().mockResolvedValue({}),
+      createMany: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({}),
+    },
+    session: { upsert: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({}) },
     subject: { upsert: jest.fn().mockResolvedValue({}) },
-    section: { upsert: jest.fn().mockResolvedValue({}) },
-    scheduleDay: { deleteMany: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({}) },
-    session: { upsert: jest.fn().mockResolvedValue({}) },
     enrollment: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) },
     attendanceRecord: { upsert: jest.fn().mockResolvedValue({}) },
     sectionRole: { upsert: jest.fn().mockResolvedValue({}) },

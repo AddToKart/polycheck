@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../models/device_integrity.dart';
+import '../models/room.dart';
 
 /// Typed failure returned by every API class.
 ///
@@ -24,6 +25,7 @@ class ApiRequestError implements Exception {
     this.distanceMeters,
     this.allowedDistanceMeters,
     this.canRequestOverride,
+    this.conflicts,
     this.method,
     this.path,
     this.cause,
@@ -74,6 +76,7 @@ class ApiRequestError implements Exception {
       canRequestOverride: body?['canRequestOverride'] is bool
           ? body!['canRequestOverride'] as bool
           : null,
+      conflicts: _asConflicts(body?['conflicts']),
       method: error.requestOptions.method,
       path: error.requestOptions.path,
       cause: error,
@@ -91,6 +94,10 @@ class ApiRequestError implements Exception {
   final double? distanceMeters;
   final double? allowedDistanceMeters;
   final bool? canRequestOverride;
+
+  /// Parsed `409 room_conflict` body (W5/W6); absent on every other error.
+  /// Each entry is one occupied occurrence the teacher is about to overlap.
+  final List<RoomOverlapConflict>? conflicts;
   final String? method;
   final String? path;
   final Object? cause;
@@ -114,6 +121,10 @@ class ApiRequestError implements Exception {
 
   bool get isTeacherLocationRejected =>
       status == 409 && code == 'teacher_location_outside_geofence';
+
+  /// The server refused the write because the room is already booked (D-B);
+  /// [conflicts] carries the occupying classes for the confirm dialog.
+  bool get isRoomConflict => status == 409 && code == 'room_conflict';
 
   /// Cooldown countdown from the server-supplied seconds (preferred) or
   /// minutes. Returns null when the payload carried neither.
@@ -175,5 +186,18 @@ class ApiRequestError implements Exception {
   static ActiveDeviceKind? _asDeviceKind(Object? value) {
     if (value is! String) return null;
     return ActiveDeviceKind.tryParse(value);
+  }
+
+  /// Tolerant parse of the `conflicts` array: a malformed entry is skipped
+  /// rather than failing the whole error, because the dialog only needs the
+  /// well-formed rows to describe the overlap.
+  static List<RoomOverlapConflict>? _asConflicts(Object? value) {
+    if (value is! List) return null;
+    final parsed = <RoomOverlapConflict>[
+      for (final entry in value)
+        if (entry is Map)
+          RoomOverlapConflict.fromJson(entry.cast<String, dynamic>()),
+    ];
+    return parsed.isEmpty ? null : parsed;
   }
 }

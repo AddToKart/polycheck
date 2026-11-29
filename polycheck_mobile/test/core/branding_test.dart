@@ -5,10 +5,7 @@ import 'package:polycheck_mobile/src/core/branding/branding.dart';
 void main() {
   group('deriveShortName', () {
     test('takes initials and skips connector words', () {
-      expect(
-        deriveShortName('Example Polytechnic of the Province'),
-        'EPP',
-      );
+      expect(deriveShortName('Example Polytechnic of the Province'), 'EPP');
       expect(deriveShortName('University of Santo Tomas'), 'UST');
     });
 

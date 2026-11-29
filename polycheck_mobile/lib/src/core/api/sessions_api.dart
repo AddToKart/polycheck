@@ -59,6 +59,8 @@ class SessionsApi extends ApiBase {
     required String startTime,
     required String endTime,
     required String room,
+    String? roomId,
+    bool? allowRoomOverlap,
   }) async {
     final data = await patchJson(
       '/sessions/$sessionId',
@@ -67,6 +69,8 @@ class SessionsApi extends ApiBase {
         'startTime': startTime,
         'endTime': endTime,
         'room': room,
+        'roomId': ?roomId,
+        'allowRoomOverlap': ?allowRoomOverlap,
       },
     );
     return Session.fromJson(asMap(data));

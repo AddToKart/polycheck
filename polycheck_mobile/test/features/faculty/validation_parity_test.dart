@@ -12,6 +12,16 @@ import 'package:polycheck_mobile/src/features/student/presentation/officer/stude
 import '../../helpers/auth_harness.dart';
 import '../student/student_test_harness.dart';
 
+/// The default room is the catalog picker since W6; one catalog room keeps the
+/// submit path reachable without typing.
+class _FakeRoomsApi extends RoomsApi {
+  _FakeRoomsApi() : super(Dio());
+
+  @override
+  Future<List<PolyRoom>> getRooms({bool includeInactive = false}) async =>
+      const [PolyRoom(id: 'rm-1', code: 'CEA 301')];
+}
+
 /// FLF-06: validation drift from the backend.
 ///
 /// * The client time check was `^\d{2}:\d{2}$` on the officer form, so `99:99`
@@ -72,6 +82,7 @@ void main() {
               () => FakeSessionController(testFaculty),
             ),
             subjectsApiProvider.overrideWithValue(_FakeSubjectsApi()),
+            roomsApiProvider.overrideWithValue(_FakeRoomsApi()),
             if (sectionsApi != null)
               sectionsApiProvider.overrideWithValue(sectionsApi),
           ],
@@ -81,6 +92,19 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+    }
+
+    /// Picks the catalog room so the default-room requirement is satisfied.
+    Future<void> pickDefaultRoom(WidgetTester tester) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('section-default-room')),
+          matching: find.text('Select a room…'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('room-option-rm-1')));
       await tester.pumpAndSettle();
     }
 
@@ -104,7 +128,7 @@ void main() {
         'B' * 31,
       );
       await tester.enterText(_fieldWithLabel('Section'), '4-1');
-      await tester.enterText(_fieldWithLabel('Default room'), 'CEA 301');
+      await pickDefaultRoom(tester);
       await tester.pump();
 
       await tester.tap(find.text('Create section'));
@@ -139,7 +163,7 @@ void main() {
         course,
       );
       await tester.enterText(_fieldWithLabel('Section'), '4-1');
-      await tester.enterText(_fieldWithLabel('Default room'), 'CEA 301');
+      await pickDefaultRoom(tester);
       await tester.pump();
 
       await tester.tap(find.text('Create section'));

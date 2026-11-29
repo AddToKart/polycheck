@@ -9,7 +9,9 @@ import { UsersModule } from './users/users.module'
 import { SubjectsModule } from './subjects/subjects.module'
 import { SectionsModule } from './sections/sections.module'
 import { SessionsModule } from './sessions/sessions.module'
+import { RoomsModule } from './rooms/rooms.module'
 import { AttendanceModule } from './attendance/attendance.module'
+import { AttendanceImportModule } from './attendance-import/attendance-import.module'
 import { DisputesModule } from './disputes/disputes.module'
 import { SectionRolesModule } from './section-roles/section-roles.module'
 import { SessionPermissionsModule } from './session-permissions/session-permissions.module'
@@ -76,7 +78,9 @@ import { RegistrationsModule } from './registrations/registrations.module'
     SubjectsModule,
     SectionsModule,
     SessionsModule,
+    RoomsModule,
     AttendanceModule,
+    AttendanceImportModule,
     DisputesModule,
     SectionRolesModule,
     SessionPermissionsModule,

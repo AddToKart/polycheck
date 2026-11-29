@@ -28,6 +28,7 @@ _Session _$SessionFromJson(Map<String, dynamic> json) => _Session(
   startTime: json['startTime'] as String? ?? '',
   endTime: json['endTime'] as String? ?? '',
   room: json['room'] as String?,
+  roomId: json['roomId'] as String?,
   mode: json['mode'] == null
       ? SessionMode.inPerson
       : const SessionModeConverter().fromJson(json['mode'] as String),
@@ -73,6 +74,7 @@ Map<String, dynamic> _$SessionToJson(_Session instance) => <String, dynamic>{
   'startTime': instance.startTime,
   'endTime': instance.endTime,
   'room': instance.room,
+  'roomId': instance.roomId,
   'mode': const SessionModeConverter().toJson(instance.mode),
   'qrValidityMinutes': instance.qrValidityMinutes,
   'gracePeriodMinutes': instance.gracePeriodMinutes,

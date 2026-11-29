@@ -33,6 +33,7 @@ import {
   UserRound,
   Flag,
   Camera,
+  DoorOpen,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -114,15 +115,19 @@ function buildTeacherNavigation(user: User): NavItem[] {
 }
 
 // Navigation for super admins — administration console only (SA1).
-// Classroom feeds (subjects, sessions, attendance, disputes, schedule) are
+// Classroom feeds (sessions, attendance, disputes, schedule) are
 // intentionally absent. Option A keeps those routes reachable via Global
 // Search results or deep links; they are never proactive surfaces.
+// The subject and room catalogs (W5) are the one classroom-adjacent pair the
+// super admin curates, so they ship as their own group.
 const superAdminNav: NavItem[] = [
   { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard },
   { label: 'User Management', href: '/faculty/users', icon: Users },
   { label: 'System Reports', href: '/faculty/reports', icon: BarChart3 },
   { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock },
   { label: 'Server Status', href: '/faculty/server-status', icon: Server },
+  { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Academic Catalog' },
+  { label: 'Rooms', href: '/faculty/rooms', icon: DoorOpen, group: 'Academic Catalog' },
   { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles },
   { label: 'Institution Settings', href: '/faculty/settings', icon: Settings },
   { label: 'Profile', href: '/profile', icon: UserRound },

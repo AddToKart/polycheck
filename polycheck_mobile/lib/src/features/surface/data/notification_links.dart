@@ -25,6 +25,11 @@ const Map<NotificationType, String> notificationTypeLabels = {
   NotificationType.deviceReleased: 'Security',
   NotificationType.systemReportResolved: 'Reports',
   NotificationType.atRiskReferral: 'At-risk',
+
+  /// Category chip next to the timestamp; the row already shows the backend's
+  /// "New subject awaiting review" title verbatim, so the chip stays short
+  /// (web `notification-center.ts` parity).
+  NotificationType.subjectFlagged: 'Subjects',
 };
 
 const Map<NotificationType, IconData> notificationTypeIcons = {
@@ -41,6 +46,7 @@ const Map<NotificationType, IconData> notificationTypeIcons = {
   NotificationType.keyProvisioned: Icons.vpn_key_outlined,
   NotificationType.systemReportResolved: Icons.task_alt,
   NotificationType.atRiskReferral: Icons.assignment_late_outlined,
+  NotificationType.subjectFlagged: Icons.menu_book,
 };
 
 bool isInternalNotificationLink(String? link) {
@@ -128,6 +134,12 @@ String? notificationFallbackDestination(NotificationType type, UserRole role) {
       return isAdmin ? '/admin/system-reports' : SurfacePaths.reports;
     case NotificationType.atRiskReferral:
       return isAdmin ? null : '/faculty/at-risk';
+    case NotificationType.subjectFlagged:
+      // The flag goes to institution super admins; their console owns the
+      // catalog. A teacher keeps the web destination (their own list).
+      return isAdmin
+          ? '/admin/subjects'
+          : (isStudent ? null : '/faculty/subjects');
     case NotificationType.unknown:
       // A type this build does not know has no safe destination; the server
       // link (when present) is still honored by [notificationDestination].

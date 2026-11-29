@@ -115,6 +115,24 @@ void main() {
         'Reports',
       );
     });
+
+    test('subject_flagged routes admins to the catalog console', () {
+      final notification = _notification(type: NotificationType.subjectFlagged);
+      expect(
+        notificationDestination(notification, UserRole.superAdmin),
+        '/admin/subjects',
+      );
+      expect(
+        notificationDestination(notification, UserRole.teacher),
+        '/faculty/subjects',
+      );
+      expect(notificationDestination(notification, UserRole.student), isNull);
+      // The category chip stays short; the row shows the backend title.
+      expect(
+        notificationTypeLabel(NotificationType.subjectFlagged),
+        'Subjects',
+      );
+    });
   });
 
   group('notification timestamps', () {

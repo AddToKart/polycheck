@@ -1099,7 +1099,21 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                                 ),
                                           ),
                                         ),
-                                        if (row.record?.manuallySet ?? false)
+                                        if (row.record?.importId != null)
+                                          const Padding(
+                                            padding: EdgeInsets.only(left: 4),
+                                            child: Tooltip(
+                                              message: 'Imported by teacher',
+                                              child: Icon(
+                                                Icons.upload_file,
+                                                size: 13,
+                                                semanticLabel:
+                                                    'Imported by teacher',
+                                              ),
+                                            ),
+                                          )
+                                        else if (row.record?.manuallySet ??
+                                            false)
                                           Padding(
                                             padding: const EdgeInsets.only(
                                               left: 4,

@@ -348,6 +348,38 @@ describe('LedgerService.verifyLedger', () => {
     expect(result.brokenAt).toEqual({ sessionId: 'sess-a', recordId: 'a2', reason: 'link_mismatch' })
   })
 
+  it('accepts a link to a row only when an audited removal names that row', async () => {
+    const a1 = chained('a1', 1, null, 'sess-a', 'stu-1')
+    const a2 = chained('a2', 2, 'removed-by-undo', 'sess-a', 'stu-2')
+    const db = (removedHashes: string[]) =>
+      makeDb({
+        sessions: ['sess-a'],
+        rowsBySession: { 'sess-a': [a1, a2] },
+        removals: [{ id: 'removal-1', metadata: { dates: {}, removedHashes } }],
+      })
+
+    expect((await service.verifyLedger(db(['removed-by-undo']) as never)).status).toBe('verified')
+    expect((await service.verifyLedger(db(['some-other-row']) as never)).brokenAt?.reason).toBe('link_mismatch')
+  })
+
+  it('chains a batch of new rows after the session head, each to the one before', async () => {
+    const tx = makeTx()
+    tx.attendanceRecord.findFirst.mockResolvedValue({ recordHash: 'head-hash' })
+    const timestamp = new Date('2026-08-03T01:00:00.000Z')
+
+    const links = await service.chainNewRows(tx as never, 'sess-1', [
+      { studentId: 'stu-1', timestamp },
+      { studentId: 'stu-2', timestamp },
+    ])
+
+    expect(tx.$executeRaw).toHaveBeenCalled()
+    expect(links[0].prevHash).toBe('head-hash')
+    expect(links[1].prevHash).toBe(links[0].recordHash)
+    expect(links[1].recordHash).toBe(
+      hashOf(links[0].recordHash, 'stu-2', timestamp.toISOString(), 'sess-1', links[1].salt),
+    )
+  })
+
   it('accepts arrival-order linkage where the referenced row has a later timestamp', async () => {
     // Student B scanned online at 03:00 and was chained first; student A's
     // 02:00 offline scan arrives later and links to B (arrival order truth).

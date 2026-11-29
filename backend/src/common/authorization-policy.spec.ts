@@ -20,9 +20,6 @@ const designationsFor = (method: ControllerMethod): string[] =>
 
 describe('role capability policy', () => {
   it.each([
-    SubjectsController.prototype.create,
-    SubjectsController.prototype.update,
-    SubjectsController.prototype.remove,
     SectionsController.prototype.create,
     SectionsController.prototype.update,
     SectionsController.prototype.remove,
@@ -41,6 +38,19 @@ describe('role capability policy', () => {
     ProofsController.prototype.remove,
   ])('does not grant super_admin an operational classroom mutation', (method) => {
     expect(rolesFor(method as ControllerMethod)).not.toContain('super_admin')
+  })
+
+  // plan/subject-catalog-rooms-plan.md §4.2: the subject CATALOG is owned by
+  // the institution super admin, so its writes are teacher + super_admin.
+  it.each([
+    SubjectsController.prototype.create,
+    SubjectsController.prototype.update,
+    SubjectsController.prototype.remove,
+    SubjectsController.prototype.archive,
+    SubjectsController.prototype.restore,
+    SubjectsController.prototype.deletePermanently,
+  ])('grants the super_admin the subject catalog lifecycle (%p)', (method) => {
+    expect(rolesFor(method as ControllerMethod)).toEqual(['teacher', 'super_admin'])
   })
 
   it.each([

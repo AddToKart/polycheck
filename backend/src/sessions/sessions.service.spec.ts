@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { RedisService } from '../infrastructure/redis.service'
 import { SessionsService } from './sessions.service'
 import { AttendanceGateway } from '../realtime/attendance.gateway'
+import { RoomsService } from '../rooms/rooms.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { ActivateSessionDto, CreateBulkSessionsDto, CreateSessionDto } from './dto/create-session.dto'
 
@@ -80,6 +81,12 @@ describe('SessionsService', () => {
     emitSessionState: jest.Mock
     emitSessionFinale: jest.Mock
   }
+  let roomsService: {
+    resolve: jest.Mock
+    assertAvailable: jest.Mock
+    bulkConflicts: jest.Mock
+    auditOverlapAcknowledgement: jest.Mock
+  }
   let redis: {
     consumeRateLimit: jest.Mock
     getJson: jest.Mock
@@ -125,6 +132,12 @@ describe('SessionsService', () => {
       acquireLock: jest.fn().mockResolvedValue('owner-token'),
       releaseLock: jest.fn().mockResolvedValue(true),
     }
+    roomsService = {
+      resolve: jest.fn().mockResolvedValue(null),
+      assertAvailable: jest.fn().mockResolvedValue(null),
+      bulkConflicts: jest.fn().mockResolvedValue([]),
+      auditOverlapAcknowledgement: jest.fn().mockResolvedValue(undefined),
+    } as never
     mockedVerifyQRToken.mockReset()
     mockedHaversineDistance.mockReset().mockReturnValue(20)
 
@@ -134,6 +147,9 @@ describe('SessionsService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: AttendanceGateway, useValue: realtime },
         { provide: RedisService, useValue: redis },
+        // Room-catalog collaborator (plan/subject-catalog-rooms-plan.md): the
+        // conflict gate resolves nothing unless a room link is present.
+        { provide: RoomsService, useValue: roomsService },
       ],
     }).compile()
 
@@ -223,6 +239,7 @@ describe('SessionsService', () => {
       expect(prisma.session.updateMany.mock.calls[0][0].data).toEqual({
         ...move,
         room: 'R-1',
+        roomId: null,
         isRescheduled: true,
         rescheduledFromDate: '2099-03-02',
         originalScheduleTime: '09:00 - 10:30',
@@ -1460,6 +1477,7 @@ describe('SessionsService', () => {
         prisma as never,
         realtime as never,
         redis as never,
+        roomsService as never,
         notifications as never,
       )
 
@@ -1559,6 +1577,7 @@ describe('SessionsService', () => {
         prisma as never,
         realtime as never,
         redis as never,
+        roomsService as never,
         notifications as never,
       )
 

@@ -26,6 +26,7 @@ import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 import { BrandingLogoCard } from './BrandingLogoCard'
 import { SettingSwitch } from './SettingSwitch'
+import { VisionKeyField } from './VisionKeyField'
 import {
   SETTINGS_TABS,
   SETTING_FIELDS,
@@ -653,12 +654,15 @@ function InstitutionSettingsPageInner() {
   const masterSwitch = settingByKey('ai_assistant_enabled')
   const teacherSwitch = settingByKey('ai_assistant_teacher_enabled')
   const studentSwitch = settingByKey('ai_assistant_student_enabled')
+  const sheetSwitch = settingByKey('ai_sheet_reading_enabled')
   const accountsSwitches = SETTING_SWITCHES.filter((item) => item.tab === 'accounts')
   const accountsFields = SETTING_FIELDS.filter((field) => field.tab === 'accounts')
 
   const aiFields = SETTING_FIELDS.filter(
-    (field) => field.tab === 'ai' && !field.key.startsWith('ai_daily_limit_'),
+    (field) =>
+      field.tab === 'ai' && !field.key.startsWith('ai_daily_limit_') && !field.key.startsWith('ai_vision_'),
   )
+  const visionFields = SETTING_FIELDS.filter((field) => field.key.startsWith('ai_vision_'))
   const aiLimitFields = SETTING_FIELDS.filter((field) => field.key.startsWith('ai_daily_limit_'))
 
   return (
@@ -1005,6 +1009,38 @@ function InstitutionSettingsPageInner() {
                           </p>
                         ) : null}
                       </div>
+                    </section>
+
+                    <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+                      <div>
+                        <h2 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                          Reading attendance sheets
+                        </h2>
+                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                          Excel, CSV and computer-made PDF imports never use AI. These settings only cover scans
+                          and photos.
+                        </p>
+                      </div>
+                      {sheetSwitch ? (
+                        <SettingSwitch
+                          id={sheetSwitch.key}
+                          label={sheetSwitch.label}
+                          caption={sheetSwitch.caption}
+                          checked={values[sheetSwitch.key] === 'true'}
+                          disabled={!canEdit || loading}
+                          onCheckedChange={(checked) => updateSwitch(sheetSwitch.key, checked)}
+                        />
+                      ) : null}
+                      {visionFields.map((field) => (
+                        <SettingFieldRow
+                          key={field.key}
+                          field={field}
+                          value={values[field.key] ?? ''}
+                          disabled={!canEdit || loading}
+                          onChange={(value) => updateValue(field.key, value)}
+                        />
+                      ))}
+                      <VisionKeyField disabled={!canEdit || loading} onSaved={() => void refreshCapabilities()} />
                     </section>
                   </div>
                 ) : null}

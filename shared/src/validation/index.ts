@@ -21,6 +21,7 @@ export const ScheduleDaySchema = z.object({
   startTime: TimeSchema,
   endTime: TimeSchema,
   room: z.string().optional(),
+  roomId: z.string().optional(),
 }).refine((value) => value.endTime > value.startTime, {
   message: 'End time must be after start time',
   path: ['endTime'],
@@ -42,6 +43,40 @@ export const SubjectCreateSchema = z.object({
   description: z.string().optional(),
 })
 
+export const SubjectUpdateSchema = z.object({
+  name: z.string().min(1).optional(),
+  code: z.string().min(1).optional(),
+  description: z.string().optional(),
+})
+
+export const RoomCreateSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(1, 'Room code is required')
+    .max(40, 'Room code is limited to 40 characters'),
+  name: z.string().trim().max(100, 'Room name is limited to 100 characters').optional(),
+  building: z.string().trim().max(100, 'Building is limited to 100 characters').optional(),
+  capacity: z.number().int().min(1, 'Capacity must be at least 1').max(1000).optional(),
+})
+
+export const RoomUpdateSchema = RoomCreateSchema.partial().extend({
+  isActive: z.boolean().optional(),
+})
+
+export const RoomAvailabilityWindowSchema = z.object({
+  date: IsoDateSchema,
+  startTime: TimeSchema,
+  endTime: TimeSchema,
+}).refine((value) => value.endTime > value.startTime, {
+  message: 'End time must be after start time',
+  path: ['endTime'],
+})
+
+export const RoomAvailabilityQuerySchema = RoomAvailabilityWindowSchema.extend({
+  roomId: z.string().optional(),
+})
+
 export const SectionCreateSchema = z.object({
   subjectId: z.string().min(1, 'Subject is required'),
   section: z.string().min(1, 'Section is required'),
@@ -52,6 +87,7 @@ export const SectionCreateSchema = z.object({
     .max(30, 'Course must be 30 characters or fewer')
     .optional(),
   room: z.string().min(1, 'Room is required'),
+  roomId: z.string().optional(),
   schedule: z.array(ScheduleDaySchema).min(1, 'At least one schedule day required'),
   semester: z.string().min(1, 'Semester is required'),
   // Derived from the authenticated teacher by the API; accepted only for
@@ -67,6 +103,8 @@ export const SessionCreateSchema = z.object({
   startTime: TimeSchema,
   endTime: TimeSchema,
   room: z.string().optional(),
+  roomId: z.string().optional(),
+  allowRoomOverlap: z.boolean().optional(),
   mode: SessionModeSchema.default('in_person'),
   qrValidityMinutes: z.number().min(1).max(15).default(15),
   gracePeriodMinutes: z.number().min(0).max(60).default(15),
@@ -126,6 +164,8 @@ export const BulkSessionCreateSchema = z.object({
   endTime: TimeSchema.optional(),
   slots: z.array(BulkSessionSlotSchema).min(1).max(7).optional(),
   room: z.string().optional(),
+  roomId: z.string().optional(),
+  allowRoomOverlap: z.boolean().optional(),
   mode: SessionModeSchema.default('in_person'),
   qrValidityMinutes: z.number().min(1).max(15).default(15),
   gracePeriodMinutes: z.number().min(0).max(60).default(15),
@@ -329,3 +369,4 @@ export * from './ai'
 export * from './excuse'
 export * from './maintenance'
 export * from './at-risk'
+export * from './attendance-import'

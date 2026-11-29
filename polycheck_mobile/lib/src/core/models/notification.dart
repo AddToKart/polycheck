@@ -27,6 +27,7 @@ enum NotificationType {
   deviceReleased('device_released'),
   systemReportResolved('system_report_resolved'),
   atRiskReferral('at_risk_referral'),
+  subjectFlagged('subject_flagged'),
 
   /// Sentinel only — never a value the backend emits today.
   unknown('unknown');

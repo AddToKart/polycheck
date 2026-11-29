@@ -36,6 +36,8 @@ export class CreateSessionDto {
   @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) startTime!: string
   @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) endTime!: string
   @IsOptional() @IsString() @MaxLength(100) room?: string
+  @IsOptional() @IsString() roomId?: string
+  @IsOptional() @IsBoolean() allowRoomOverlap?: boolean
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) qrValidityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) startQrValiditySeconds?: number
@@ -104,6 +106,8 @@ export class CreateBulkSessionsDto {
   @IsOptional() @IsString() @Matches(TIME_OF_DAY) startTime?: string
   @IsOptional() @IsString() @Matches(TIME_OF_DAY) endTime?: string
   @IsOptional() @IsString() @MaxLength(100) room?: string
+  @IsOptional() @IsString() roomId?: string
+  @IsOptional() @IsBoolean() allowRoomOverlap?: boolean
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) qrValidityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) startQrValiditySeconds?: number

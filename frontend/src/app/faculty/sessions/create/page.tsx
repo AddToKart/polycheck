@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CalendarCheck, MapPin, ShieldCheck, School, Video } from 'lucide-react'
-import { api, requestUserLogout } from '@/lib/api-client'
+import {
+  ApiHttpError,
+  api,
+  requestUserLogout,
+  type RoomOverlapConflict,
+} from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { createLatestRequestGuard, runLatest } from '@/lib/latest-request'
 import { ErrorDisplay } from '@/lib/hooks'
@@ -18,6 +23,7 @@ import {
   type Section,
   type Session,
   type SessionMode,
+  type RoomAvailabilityWindow,
 } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import MapPicker from '@/components/MapPicker'
@@ -25,19 +31,26 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RoomSelect, type RoomValue, type RoomAvailabilityInfo } from '@/components/rooms/RoomSelect'
+import { RoomOverlapConfirm } from '@/components/rooms/RoomOverlapConfirm'
 import {
   CUSTOM_SLOT_VALUE,
   buildBulkRows,
   buildBulkSlots,
   countSlotOccurrences,
+  dayOfWeek,
   defaultSlotSelection,
   firstInvalidSlotRow,
   nextOccurrenceDate,
+  parseCampusDate,
   slotLabel,
   slotSelectionForDate,
   type BulkSlotRow,
   type SessionSlot,
 } from '@/lib/session-slots'
+
+/** Availability preflight is bounded server-side; the UI sweeps at most this many windows. */
+const MAX_PREFLIGHT_WINDOWS = 40
 
 export default function CreateSessionPage() {
   const router = useRouter()
@@ -50,7 +63,16 @@ export default function CreateSessionPage() {
   const [date, setDate] = useState(() => formatCampusDate())
   const [startTime, setStartTime] = useState('09:00')
   const [endTime, setEndTime] = useState('10:30')
-  const [room, setRoom] = useState('')
+  const [roomValue, setRoomValue] = useState<RoomValue>({})
+  // Live occupancy of the selected room, reported by the picker (W5/D-B).
+  const [roomAvailability, setRoomAvailability] = useState<RoomAvailabilityInfo>({
+    room: null,
+    state: 'idle',
+    availability: null,
+  })
+  // Set while the "Use anyway" alertdialog is open; lists the occupied slots.
+  const [overlapConfirm, setOverlapConfirm] = useState<RoomOverlapConflict[] | null>(null)
+  const [overlapMode, setOverlapMode] = useState<'single' | 'bulk' | null>(null)
   const [mode, setMode] = useState<SessionMode>('in_person')
   const [latitude, setLatitude] = useState(14.8697)
   const [longitude, setLongitude] = useState(120.9991)
@@ -181,7 +203,9 @@ export default function CreateSessionPage() {
     if (selectedSection) {
       setBulkDays(selectedSection.schedule.map((s) => s.day))
       setBulkRows(buildBulkRows(selectedSection.schedule, selectedSection.room))
-      setRoom(selectedSection.room || '')
+      // The section's default room arrives as free text; the picker resolves
+      // it against the catalog for the availability chip.
+      setRoomValue({ room: selectedSection.room || '' })
       setIsRescheduled(false)
       setRescheduledFromDate('')
       if (selectedSection.schedule.length > 0) {
@@ -255,7 +279,7 @@ export default function CreateSessionPage() {
     if (!slot) return
     setStartTime(slot.startTime)
     setEndTime(slot.endTime)
-    if (slot.room) setRoom(slot.room)
+    if (slot.room) setRoomValue({ room: slot.room })
     setDate(nextOccurrenceDate(slot.day))
   }
 
@@ -329,8 +353,185 @@ export default function CreateSessionPage() {
     if (bulkStartDate && bulkStartDate < today) problems.push('The start date cannot be in the past.')
   } else if (!date) problems.push('Choose a date.')
   else if (date < today) problems.push('The class date cannot be in the past.')
-  if (room.trim().length > SESSION_ROOM_MAX_LENGTH) {
+  if (mode === 'in_person' && (roomValue.room?.trim().length ?? 0) > SESSION_ROOM_MAX_LENGTH) {
     problems.push(`Room names are limited to ${SESSION_ROOM_MAX_LENGTH} characters.`)
+  }
+
+  // The room payload is catalog-linked (`roomId` + canonical code) when a
+  // catalog room is picked; free text stays free text. Online sessions carry
+  // no room at all.
+  const selectedRoomText = mode === 'in_person' ? (roomValue.room?.trim() ?? '') : ''
+  const roomPayload = selectedRoomText ? { room: selectedRoomText } : {}
+  const roomIdPayload =
+    mode === 'in_person' && roomValue.roomId ? { roomId: roomValue.roomId } : {}
+
+  // Turns the picker's live availability into the conflict entries the
+  // "Use anyway" alertdialog lists (D-C details).
+  const conflictsFromAvailability = (): RoomOverlapConflict[] => {
+    const room = roomAvailability.room
+    const occupants = roomAvailability.availability?.occupants ?? []
+    if (!room) return []
+    return occupants.map((occupant) => ({
+      roomId: room.id,
+      roomCode: room.code,
+      date,
+      startTime: occupant.startTime,
+      endTime: occupant.endTime,
+      subjectName: occupant.subjectName,
+      sectionLabel: occupant.sectionLabel,
+      teacherName: occupant.teacherName,
+      live: occupant.live,
+      sectionId: occupant.sectionId,
+    }))
+  }
+
+  // A raced 409 after the pre-check surfaces the same confirmation, fed by
+  // the conflicts list from the error body.
+  const isRoomConflict = (error: unknown): error is ApiHttpError =>
+    error instanceof ApiHttpError && error.code === 'room_conflict'
+
+  const openOverlapConfirm = (kind: 'single' | 'bulk', conflicts: RoomOverlapConflict[]) => {
+    setOverlapMode(kind)
+    setOverlapConfirm(conflicts.length > 0 ? conflicts : [])
+  }
+
+  const createSingle = async (allowRoomOverlap: boolean) => {
+    if (!selectedSection || !selectedSubject || !user) return
+    const replaceDates = getStandardReplaceDates()
+    const selectedReplaceOption = replaceDates.find((d) => d.dateStr === rescheduledFromDate)
+
+    await api.createSession({
+      sectionId: selectedSection.id,
+      subjectName: selectedSubject.name,
+      date,
+      startTime,
+      endTime,
+      ...roomPayload,
+      ...roomIdPayload,
+      mode,
+      qrValidityMinutes: defaultQrValidity,
+      gracePeriodMinutes: defaultGracePeriod,
+      ...(mode === 'in_person'
+        ? { geofence: { latitude, longitude, radiusMeters: radius } }
+        : {}),
+      teacherId: user.id,
+      isRescheduled: isRescheduled || undefined,
+      rescheduledFromDate: isRescheduled ? rescheduledFromDate : undefined,
+      originalScheduleTime: isRescheduled ? selectedReplaceOption?.scheduleTime : undefined,
+      originalRoom: isRescheduled ? selectedReplaceOption?.room : undefined,
+      ...(allowRoomOverlap ? { allowRoomOverlap: true } : {}),
+    })
+    router.push('/faculty/sessions')
+  }
+
+  /**
+   * Sweep the generated bulk rows into at most 40 deduped windows so one
+   * preflight call can list every occupied occurrence before the teacher
+   * commits a whole semester of classes.
+   */
+  const buildPreflightWindows = (): RoomAvailabilityWindow[] => {
+    const windows: RoomAvailabilityWindow[] = []
+    const seen = new Set<string>()
+    const push = (day: string, rowStart: string, rowEnd: string) => {
+      const start = parseCampusDate(bulkStartDate)
+      const end = parseCampusDate(bulkEndDate)
+      if (!start || !end) return
+      const cursor = new Date(start)
+      while (cursor.getTime() <= end.getTime() && windows.length < MAX_PREFLIGHT_WINDOWS) {
+        const dateStr = formatCampusDate(cursor)
+        if (dayOfWeek(dateStr) === day) {
+          const key = `${dateStr}|${rowStart}|${rowEnd}`
+          if (!seen.has(key)) {
+            seen.add(key)
+            windows.push({ date: dateStr, startTime: rowStart, endTime: rowEnd })
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1)
+      }
+    }
+    if (hasScheduleSlots) {
+      for (const row of bulkRows) {
+        if (row.selected) push(row.day, row.startTime, row.endTime)
+        if (windows.length >= MAX_PREFLIGHT_WINDOWS) break
+      }
+    } else {
+      for (const day of bulkDays) {
+        push(day, startTime, endTime)
+        if (windows.length >= MAX_PREFLIGHT_WINDOWS) break
+      }
+    }
+    return windows
+  }
+
+  const preflightBulkConflicts = async (): Promise<RoomOverlapConflict[]> => {
+    if (!selectedSection) return []
+    const roomId = roomValue.roomId ?? roomAvailability.room?.id
+    if (!roomId) return []
+    const windows = buildPreflightWindows()
+    if (windows.length === 0) return []
+    try {
+      const results = await api.checkRoomAvailability(windows, roomId, selectedSection.id)
+      return results.flatMap((result) =>
+        result.rooms.flatMap((room) =>
+          (room.occupants ?? []).map((occupant) => ({
+            roomId: room.roomId,
+            roomCode: room.code,
+            date: result.date,
+            startTime: occupant.startTime,
+            endTime: occupant.endTime,
+            subjectName: occupant.subjectName,
+            sectionLabel: occupant.sectionLabel,
+            teacherName: occupant.teacherName,
+            live: occupant.live,
+            sectionId: occupant.sectionId,
+          })),
+        ),
+      )
+    } catch {
+      // The preflight is advisory; the server still refuses unacknowledged
+      // overlaps and the 409 path opens the same confirmation.
+      return []
+    }
+  }
+
+  const createBulk = async (allowRoomOverlap: boolean) => {
+    if (!selectedSection || !selectedSubject || !user) return
+    const slots = hasScheduleSlots ? buildBulkSlots(bulkRows) : undefined
+    await api.createBulkSessions({
+      sectionId: selectedSection.id,
+      subjectName: selectedSubject.name,
+      startDate: bulkStartDate,
+      endDate: bulkEndDate,
+      // Slot payload wins over the legacy global pair; the legacy shape is
+      // kept only for the no-schedule fallback.
+      ...(slots ? { slots } : { daysOfWeek: bulkDays, startTime, endTime }),
+      ...roomPayload,
+      ...roomIdPayload,
+      mode,
+      qrValidityMinutes: defaultQrValidity,
+      gracePeriodMinutes: defaultGracePeriod,
+      ...(mode === 'in_person' ? { geofence: { latitude, longitude, radiusMeters: radius } } : {}),
+      teacherId: user.id,
+      ...(allowRoomOverlap ? { allowRoomOverlap: true } : {}),
+    })
+    alert(`Created ${bulkCount} sessions successfully!`)
+    router.push('/faculty/sessions')
+  }
+
+  const finishSubmit = async (task: () => Promise<void>, kind: 'single' | 'bulk') => {
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      await task()
+    } catch (err: unknown) {
+      if (isRoomConflict(err)) {
+        openOverlapConfirm(kind, err.conflicts ?? [])
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Unable to create session. Please check your inputs.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -340,55 +541,66 @@ export default function CreateSessionPage() {
       setFormError(problems[0])
       return
     }
+    // Online sessions never consult a room.
+    if (mode !== 'in_person') {
+      await finishSubmit(() => (bulkMode ? createBulk(false) : createSingle(false)), bulkMode ? 'bulk' : 'single')
+      return
+    }
+    if (!bulkMode) {
+      // D-B pre-check from the live chip: an occupied room must be confirmed
+      // before the request goes out.
+      const chipConflicts = conflictsFromAvailability()
+      if (roomAvailability.state === 'ready' && roomAvailability.availability?.status === 'occupied' && chipConflicts.length > 0) {
+        openOverlapConfirm('single', chipConflicts)
+        return
+      }
+      await finishSubmit(() => createSingle(false), 'single')
+      return
+    }
     setSubmitting(true)
     setFormError(null)
     try {
-      if (bulkMode) {
-        const slots = hasScheduleSlots ? buildBulkSlots(bulkRows) : undefined
-        await api.createBulkSessions({
-          sectionId: selectedSection.id,
-          subjectName: selectedSubject.name,
-          startDate: bulkStartDate,
-          endDate: bulkEndDate,
-          // Slot payload wins over the legacy global pair; the legacy shape is
-          // kept only for the no-schedule fallback.
-          ...(slots ? { slots } : { daysOfWeek: bulkDays, startTime, endTime }),
-          room: room || undefined,
-          mode,
-          qrValidityMinutes: defaultQrValidity,
-          gracePeriodMinutes: defaultGracePeriod,
-          ...(mode === 'in_person' ? { geofence: { latitude, longitude, radiusMeters: radius } } : {}),
-          teacherId: user.id,
-        })
-        alert(`Created ${bulkCount} sessions successfully!`)
-        router.push('/faculty/sessions')
-      } else {
-        const replaceDates = getStandardReplaceDates()
-        const selectedReplaceOption = replaceDates.find((d) => d.dateStr === rescheduledFromDate)
-
-        await api.createSession({
-          sectionId: selectedSection.id,
-          subjectName: selectedSubject.name,
-          date,
-          startTime,
-          endTime,
-          room: room || undefined,
-          mode,
-          qrValidityMinutes: defaultQrValidity,
-          gracePeriodMinutes: defaultGracePeriod,
-          ...(mode === 'in_person'
-            ? { geofence: { latitude, longitude, radiusMeters: radius } }
-            : {}),
-          teacherId: user.id,
-          isRescheduled: isRescheduled || undefined,
-          rescheduledFromDate: isRescheduled ? rescheduledFromDate : undefined,
-          originalScheduleTime: isRescheduled ? selectedReplaceOption?.scheduleTime : undefined,
-          originalRoom: isRescheduled ? selectedReplaceOption?.room : undefined,
-        })
-        router.push('/faculty/sessions')
+      const conflicts = await preflightBulkConflicts()
+      if (conflicts.length > 0) {
+        setSubmitting(false)
+        openOverlapConfirm('bulk', conflicts)
+        return
       }
+      await createBulk(false)
     } catch (err: unknown) {
+      if (isRoomConflict(err)) {
+        setSubmitting(false)
+        openOverlapConfirm('bulk', err.conflicts ?? [])
+        return
+      }
       setFormError(err instanceof Error ? err.message : 'Unable to create session. Please check your inputs.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // "Use anyway": resubmit with the explicit overlap acknowledgement. The
+  // acknowledgement is never sent preemptively.
+  const confirmOverlap = async () => {
+    if (!overlapMode || submitting) return
+    const kind = overlapMode
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      if (kind === 'bulk') await createBulk(true)
+      else await createSingle(true)
+      setOverlapConfirm(null)
+      setOverlapMode(null)
+    } catch (err: unknown) {
+      if (isRoomConflict(err) && (err.conflicts?.length ?? 0) > 0) {
+        // Still blocked (another class grabbed the slot first): refresh the
+        // details in the open confirmation.
+        setOverlapConfirm(err.conflicts ?? [])
+      } else {
+        setOverlapConfirm(null)
+        setOverlapMode(null)
+        setFormError(err instanceof Error ? err.message : 'Unable to create session. Please check your inputs.')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -728,10 +940,22 @@ export default function CreateSessionPage() {
                   </>
                 )}
 
-                <div className="space-y-2">
-                  <Label htmlFor="room">Room</Label>
-                  <Input id="room" value={room} maxLength={SESSION_ROOM_MAX_LENGTH} onChange={(e) => setRoom(e.target.value)} placeholder="e.g. CCIS Lab 3" />
-                </div>
+                {mode === 'in_person' ? (
+                  <div className="pt-2">
+                    <RoomSelect
+                      id="room"
+                      label="Room"
+                      value={roomValue}
+                      onChange={setRoomValue}
+                      onAvailabilityChange={setRoomAvailability}
+                      date={bulkMode ? undefined : date}
+                      startTime={bulkMode ? undefined : startTime}
+                      endTime={bulkMode ? undefined : endTime}
+                      excludeSectionId={sectionId || undefined}
+                      hint="Pick a catalog room to see when it is free; free text is stored exactly as typed."
+                    />
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
 
@@ -833,6 +1057,19 @@ export default function CreateSessionPage() {
           </form>
         </div>
       </main>
+
+      {overlapConfirm !== null && overlapMode !== null ? (
+        <RoomOverlapConfirm
+          roomCode={roomAvailability.room?.code ?? roomValue.room?.trim() ?? 'This room'}
+          conflicts={overlapConfirm}
+          busy={submitting}
+          onClose={() => {
+            setOverlapConfirm(null)
+            setOverlapMode(null)
+          }}
+          onConfirm={() => void confirmOverlap()}
+        />
+      ) : null}
     </div>
   )
 }

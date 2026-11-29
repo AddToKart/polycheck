@@ -102,10 +102,24 @@ describe('SubjectLifecycleService', () => {
       await expect(service.archive('subj-1', teacher)).rejects.toThrow(/Other teachers/)
     })
 
-    it('refuses an administrator', async () => {
+    it('lets the institution super admin archive the catalog entry (data bank owner)', async () => {
+      const { service, prisma } = setup()
+      await service.archive('subj-1', { id: 'admin-1', role: 'super_admin', scope: 'institution' })
+      expect(prisma.subject.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'subj-1',
+          archivedAt: null,
+          sections: { none: { sessions: { some: { isActive: true } } } },
+        },
+        data: expect.objectContaining({ archivedAt: expect.any(Date) }),
+      })
+      expect(audited(prisma)).toEqual(['subject.archived'])
+    })
+
+    it('still refuses a department-scoped administrator', async () => {
       const { service } = setup()
       await expect(
-        service.archive('subj-1', { id: 'teacher-1', role: 'super_admin', scope: 'institution' }),
+        service.archive('subj-1', { id: 'admin-2', role: 'super_admin', scope: 'department', department: 'CCIS' }),
       ).rejects.toThrow(ForbiddenException)
     })
 

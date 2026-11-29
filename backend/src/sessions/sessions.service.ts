@@ -26,6 +26,7 @@ import { sessionDurationMinutes } from '../common/utils/session-time'
 import { adminSessionWhere, assertSectionInAdminScope } from '../common/admin-scope'
 import { lockStudentSection } from '../common/student-section-lock'
 import { NotificationsService } from '../notifications/notifications.service'
+import { RoomsService, ROOM_CONFLICT_ENFORCEMENT_ACTIVE } from '../rooms/rooms.service'
 import { resolveSessionAttendance } from '../attendance/resolution'
 import { presidentSigningKey } from '../attendance/session-signing-key'
 import { presidentSessionKeyPair } from './president-signer'
@@ -78,6 +79,7 @@ export class SessionsService {
     private readonly prisma: PrismaService,
     private readonly realtime: AttendanceGateway,
     private readonly redis: RedisService,
+    private readonly rooms: RoomsService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -151,11 +153,28 @@ export class SessionsService {
     const { session, teacherId } = await this.prisma.$transaction(async (tx) => {
       if (user.role === 'student') await lockStudentSection(tx, user.id, dto.sectionId)
       const authorized = await this.authorizeCreator(dto.sectionId, user, tx)
+      // Room catalog link + occupied-room gate (D-B). Online sessions never
+      // consult the room; an unacknowledged overlap throws 409 room_conflict.
+      const resolvedRoom = await this.rooms.assertAvailable(
+        tx,
+        {
+          roomId: dto.roomId,
+          room: dto.room,
+          date: dto.date,
+          startTime: dto.startTime,
+          endTime: dto.endTime,
+          sectionId: dto.sectionId,
+          mode,
+        },
+        dto.allowRoomOverlap === true,
+        user,
+      )
       let created = await this.createSessionOrThrowConflict(tx, {
         ...data,
         mode,
         subjectName: authorized.subjectName,
         teacherId: authorized.teacherId,
+        ...(resolvedRoom ? { roomId: resolvedRoom.id, room: resolvedRoom.code } : { roomId: null }),
         // Timing defaults — the authoritative values are set at QR generation time
         qrValidityMinutes: qrValidityMinutes ?? 15,
         gracePeriodMinutes: gracePeriodMinutes ?? 15,
@@ -216,6 +235,24 @@ export class SessionsService {
       throw new ConflictException(`Sessions already exist on ${conflictDates}${suffix}`)
     }
 
+    // Occupied-room gate across every generated occurrence (D-B). One DB read
+    // per room; the per-window math is in-memory. Batch-internal overlaps
+    // between the request's own slots count too.
+    const resolvedRoom = await this.rooms.resolve(this.prisma, dto.roomId, dto.room)
+    if (resolvedRoom && mode !== 'online') {
+      const conflicts = await this.rooms.bulkConflicts(this.prisma, resolvedRoom, rows, dto.sectionId)
+      if (conflicts.length > 0 && ROOM_CONFLICT_ENFORCEMENT_ACTIVE() && dto.allowRoomOverlap !== true) {
+        throw new ConflictException({
+          message: `${resolvedRoom.code} is already occupied for ${conflicts.length} of the generated class meetings. Confirm the overlap or pick another room.`,
+          code: 'room_conflict',
+          conflicts: conflicts.slice(0, 20),
+        })
+      }
+      if (conflicts.length > 0) {
+        await this.rooms.auditOverlapAcknowledgement(user, resolvedRoom, dto.sectionId, conflicts.length)
+      }
+    }
+
     const onlineDefaults = this.onlineTimingColumns(mode, {
       startQrValiditySeconds: dto.startQrValiditySeconds,
       startGraceMinutes: dto.startGraceMinutes,
@@ -233,7 +270,7 @@ export class SessionsService {
               date: row.date,
               startTime: row.startTime,
               endTime: row.endTime,
-              room: dto.room,
+              ...(resolvedRoom ? { roomId: resolvedRoom.id, room: resolvedRoom.code } : { roomId: null, room: dto.room }),
               // Timing defaults — the authoritative values are set at QR generation time
               qrValidityMinutes: dto.qrValidityMinutes ?? 15,
               gracePeriodMinutes: dto.gracePeriodMinutes ?? 15,
@@ -345,7 +382,25 @@ export class SessionsService {
       })
     }
 
-    const room = dto.room === undefined ? current.room : dto.room.trim() || null
+    const requestedRoom = dto.room === undefined ? current.room : dto.room.trim() || null
+    // Occupied-room gate for the moved window (D-B); the row being moved never
+    // conflicts with itself. Online sessions never consult the room.
+    const resolvedRoom = await this.rooms.assertAvailable(
+      this.prisma,
+      {
+        roomId: dto.roomId,
+        room: requestedRoom,
+        date: dto.date,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        sectionId: current.sectionId,
+        excludeSessionId: id,
+        mode: current.mode,
+      },
+      dto.allowRoomOverlap === true,
+      user,
+    )
+    const room = resolvedRoom ? resolvedRoom.code : requestedRoom
     const moved = dto.date !== current.date || dto.startTime !== current.startTime || dto.endTime !== current.endTime
     if (!moved && room === current.room) {
       throw new BadRequestException('Change the date, time or room first')
@@ -376,6 +431,7 @@ export class SessionsService {
           startTime: dto.startTime,
           endTime: dto.endTime,
           room,
+          roomId: resolvedRoom?.id ?? null,
           isRescheduled: !backToOriginal,
           rescheduledFromDate: backToOriginal ? null : originalDate,
           originalScheduleTime: backToOriginal ? null : `${originalStart} - ${originalEnd}`,

@@ -3,6 +3,7 @@ import type { Request } from 'express'
 import { catchError, concatMap, switchMap } from 'rxjs/operators'
 import { from, throwError, type Observable } from 'rxjs'
 import { PrismaService } from '../../prisma/prisma.service'
+import { READ_ONLY_REQUEST } from '../decorators/read-only-request.decorator'
 import type { RequestUser } from '../../auth/authenticated-principal'
 
 type AuditedRequest = Request & { user?: RequestUser }
@@ -17,6 +18,8 @@ export class AuditInterceptor implements NestInterceptor {
     if (context.getType() !== 'http') return next.handle()
     const request = context.switchToHttp().getRequest<AuditedRequest>()
     if (!request.user || ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next.handle()
+    const handler = context.getHandler?.()
+    if (handler && Reflect.getMetadata(READ_ONLY_REQUEST, handler) === true) return next.handle()
 
     return from(this.tryBeginAudit(request)).pipe(
       switchMap((auditId) =>

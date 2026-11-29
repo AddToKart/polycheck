@@ -154,34 +154,47 @@ describe('AttendanceGateway', () => {
   })
 
   it('tracks the live socket count on connect and disconnect', () => {
+    // Fake timers like every other afterInit test: with real timers the
+    // status-publish interval would race the assertions on newer Node runtimes.
+    jest.useFakeTimers()
     const status = statusMock()
     const gateway = makeGateway({}, {}, status)
     const server = makeServer()
     let disconnect: (() => void) | undefined
     const socket = { on: jest.fn((_event: string, handler: () => void) => (disconnect = handler)) }
 
-    gateway.afterInit(server as never)
-    const connection = server.on.mock.calls.find(([event]) => event === 'connection')?.[1] as (socket: unknown) => void
-    connection(socket)
-    expect(status.setActiveSockets).toHaveBeenLastCalledWith(2)
+    try {
+      gateway.afterInit(server as never)
+      const connection = server.on.mock.calls.find(([event]) => event === 'connection')?.[1] as (
+        socket: unknown,
+      ) => void
+      connection(socket)
+      expect(status.setActiveSockets).toHaveBeenLastCalledWith(2)
 
-    server.sockets.size = 1
-    disconnect?.()
-    expect(status.setActiveSockets).toHaveBeenLastCalledWith(1)
-    expect(server.emit).not.toHaveBeenCalledWith(SERVER_METRICS_EVENT, expect.anything())
-
-    gateway.onModuleDestroy()
+      server.sockets.size = 1
+      disconnect?.()
+      expect(status.setActiveSockets).toHaveBeenLastCalledWith(1)
+      expect(server.emit).not.toHaveBeenCalledWith(SERVER_METRICS_EVENT, expect.anything())
+    } finally {
+      gateway.onModuleDestroy()
+      jest.useRealTimers()
+    }
     expect(server.off).toHaveBeenCalledWith('connection', expect.any(Function))
   })
 
   it('attaches the AI stream to the Socket.IO server', () => {
+    jest.useFakeTimers()
     const stream = aiStreamMock()
     const gateway = makeGateway({}, {}, statusMock(), stream)
     const server = makeServer()
 
-    gateway.afterInit(server as never)
-    expect(stream.attach).toHaveBeenCalledWith(server)
-    gateway.onModuleDestroy()
+    try {
+      gateway.afterInit(server as never)
+      expect(stream.attach).toHaveBeenCalledWith(server)
+    } finally {
+      gateway.onModuleDestroy()
+      jest.useRealTimers()
+    }
   })
 
   it('joins an AI thread room after ownership validation', async () => {

@@ -43,8 +43,19 @@ export const envSchema = z
     AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(30_000),
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_192).default(1_024),
     AI_MAX_MESSAGES_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(100),
+    // Reading photographed or scanned attendance sheets. The settings screen wins over these three.
+    AI_VISION_BASE_URL: z.string().url().optional().or(z.literal('')),
+    AI_VISION_MODEL: z.string().max(200).optional().or(z.literal('')),
+    AI_VISION_API_KEY: z.string().optional().or(z.literal('')),
+    AI_SHEET_PAGES_PER_DAY: z.coerce.number().int().min(1).max(1_000).default(30),
+    // Cloudflare drops a request after 100 seconds, so keep the timeout below that.
+    AI_SHEET_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(95_000).default(90_000),
+    AI_SHEET_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1_000).max(32_000).default(12_000),
     CONCURRENT_SESSION_CONFLICT_DETECTION: booleanValue.default(true),
     CONCURRENT_SESSION_LOOKBACK_MINUTES: z.coerce.number().int().min(1).max(720).default(30),
+    // Occupied-room guard (plan/subject-catalog-rooms-plan.md D-B). 'false' downgrades
+    // the room_conflict 409 to warning-only; the availability picker keeps working.
+    ROOM_CONFLICT_ENFORCEMENT: booleanValue.default(true),
     TEACHER_ACTIVATION_LOCATION_ENFORCEMENT: booleanValue.default(true),
     TEACHER_ACTIVATION_TOLERANCE_METERS: z.coerce.number().int().min(30).max(2_000).default(150),
     // 'legacy' (default) scopes heads/registrars by department; 'course' scopes them by course.

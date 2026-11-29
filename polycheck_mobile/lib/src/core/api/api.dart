@@ -4,6 +4,7 @@ library;
 
 export 'ai_api.dart';
 export 'api_base.dart';
+export 'attendance_import_api.dart';
 export 'api_models.dart';
 export 'attendance_api.dart';
 export 'audit_api.dart';
@@ -13,6 +14,7 @@ export 'docs_api.dart';
 export 'notifications_api.dart';
 export 'proofs_api.dart';
 export 'reports_api.dart';
+export 'rooms_api.dart';
 export 'search_api.dart';
 export 'sections_api.dart';
 export 'session_api.dart';

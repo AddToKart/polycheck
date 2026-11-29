@@ -52,10 +52,29 @@ abstract class ScheduleDay with _$ScheduleDay {
     required String startTime,
     required String endTime,
     String? room,
+
+    /// Catalog room link (per-meeting override); `room` stays the snapshot.
+    String? roomId,
   }) = _ScheduleDay;
 
   factory ScheduleDay.fromJson(Map<String, dynamic> json) =>
       _$ScheduleDayFromJson(json);
+}
+
+/// Audit creator of a subject row (`shared/src/types/subject.ts` W4 payload).
+///
+/// Only super-admin subject lists carry `createdBy`; teachers and students
+/// never receive the key, so the field stays optional and null-safe.
+@freezed
+abstract class SubjectCreatedBy with _$SubjectCreatedBy {
+  @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true)
+  const factory SubjectCreatedBy({
+    required String id,
+    @Default('') String fullName,
+  }) = _SubjectCreatedBy;
+
+  factory SubjectCreatedBy.fromJson(Map<String, dynamic> json) =>
+      _$SubjectCreatedByFromJson(json);
 }
 
 @freezed
@@ -74,6 +93,10 @@ abstract class Subject with _$Subject {
 
     /// When an archived subject's evidence was erased.
     String? evidencePurgedAt,
+
+    /// Present on super-admin rows: the account that created the subject.
+    /// A teacher-created subject (D-A) is flagged for catalog review.
+    SubjectCreatedBy? createdBy,
   }) = _Subject;
 
   factory Subject.fromJson(Map<String, dynamic> json) =>
@@ -97,6 +120,9 @@ abstract class Section with _$Section {
     required String section,
     String? course,
     @Default('') String room,
+
+    /// Catalog room link for the default room; `room` stays the snapshot.
+    String? roomId,
     @Default(<ScheduleDay>[]) List<ScheduleDay> schedule,
     @Default('') String semester,
     required String teacherId,

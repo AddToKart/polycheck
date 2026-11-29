@@ -294,6 +294,9 @@ abstract class AttendanceRecord with _$AttendanceRecord {
     @Default(false) bool disputeResolved,
     String? disputeDescription,
     @Default(false) bool manuallySet,
+
+    /// Set when a professor recorded this from their own sheet.
+    String? importId,
     String? notes,
     ExcuseStatus? excuseStatus,
     ExcuseReason? excuseReason,

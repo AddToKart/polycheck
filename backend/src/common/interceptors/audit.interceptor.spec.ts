@@ -1,5 +1,6 @@
 import { Logger, type CallHandler, type ExecutionContext } from '@nestjs/common'
 import { firstValueFrom, of, throwError } from 'rxjs'
+import { ReadOnlyRequest } from '../decorators/read-only-request.decorator'
 import { AuditInterceptor } from './audit.interceptor'
 
 describe('AuditInterceptor', () => {
@@ -50,6 +51,43 @@ describe('AuditInterceptor', () => {
 
     await firstValueFrom(interceptor.intercept(context, { handle: () => of([]) } as CallHandler))
     expect(prisma.auditLog.create).not.toHaveBeenCalled()
+  })
+
+  it('skips a POST marked read-only, and only a marked one', async () => {
+    const prisma = {
+      auditLog: {
+        create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    }
+    const handlerFor = (readOnly: boolean) => {
+      const handler = () => undefined
+      if (readOnly) ReadOnlyRequest()(handler as never, 'preview', { value: handler })
+      return handler
+    }
+    const run = async (readOnly: boolean) => {
+      const handler = handlerFor(readOnly)
+      const context = {
+        getType: () => 'http',
+        getHandler: () => handler,
+        switchToHttp: () => ({
+          getRequest: () => ({
+            method: 'POST',
+            path: '/attendance-import/s1/preview',
+            baseUrl: '/api',
+            params: {},
+            user: { id: 'teacher-1', role: 'teacher' },
+          }),
+        }),
+      } as unknown as ExecutionContext
+      const interceptor = new AuditInterceptor(prisma as never)
+      await firstValueFrom(interceptor.intercept(context, { handle: () => of({}) } as CallHandler))
+    }
+
+    await run(true)
+    expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    await run(false)
+    expect(prisma.auditLog.create).toHaveBeenCalledTimes(1)
   })
 
   it('logs begin-audit failure and allows the business mutation to continue', async () => {

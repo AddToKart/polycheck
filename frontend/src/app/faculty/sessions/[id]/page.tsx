@@ -10,6 +10,7 @@ import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/ap
 import { randomMeetingPin } from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
 import { NumberField, numberRangeIssue } from '@/components/NumberField'
@@ -1084,6 +1085,7 @@ export default function SessionDetailPage() {
                               </span>
                             </span>
                           ) : null}
+                          <ImportedLabel importId={record?.importId} />
                           {record?.manuallySet && <Edit3 className="w-3.5 h-3.5 text-maroon dark:text-golden" />}
                           <span className={`px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
                             {status.charAt(0).toUpperCase() + status.slice(1)}

@@ -1,0 +1,561 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/api/api_providers.dart';
+import '../../../core/models/subject.dart';
+import '../../../core/models/subject_lifecycle.dart';
+import '../../../core/network/api_error.dart';
+import '../../../core/theme/brand_theme.dart';
+import '../../../core/utils/list_search.dart';
+import '../../../core/widgets/campus_badge.dart';
+import '../../../core/widgets/campus_bottom_sheet.dart';
+import '../../../core/widgets/campus_button.dart';
+import '../../../core/widgets/campus_card.dart';
+import '../../../core/widgets/campus_empty_state.dart';
+import '../../../core/widgets/campus_text_field.dart';
+import '../../../core/widgets/campus_toast.dart';
+import '../../../core/widgets/form_feedback.dart';
+import '../domain/admin_access.dart';
+import 'widgets/admin_common.dart';
+
+/// Institution subject catalog ("data bank") — W6 admin console surface.
+///
+/// Super admins create, edit, archive and restore subjects; teacher-created
+/// subjects (D-A) carry a "review" tag so the catalog stays curated. Rows come
+/// from `GET /subjects` (super-admin rows include `createdBy`); the archived
+/// tab reads `GET /subjects?archived=true` and tolerates an older server.
+class AdminSubjectsScreen extends ConsumerStatefulWidget {
+  const AdminSubjectsScreen({super.key});
+
+  @override
+  ConsumerState<AdminSubjectsScreen> createState() =>
+      _AdminSubjectsScreenState();
+}
+
+class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
+  final TextEditingController _search = TextEditingController();
+  List<Subject> _subjects = const <Subject>[];
+  List<Subject> _archived = const <Subject>[];
+  bool _showArchived = false;
+  bool _loading = true;
+  String? _error;
+  String? _busyId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<List<Subject>> _loadArchived() async {
+    try {
+      return await ref.read(subjectsApiProvider).getArchivedSubjects();
+    } catch (_) {
+      // A failure here (or an older server) must not hide current subjects.
+      return const <Subject>[];
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = _subjects.isEmpty;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait<Object>(<Future<Object>>[
+        ref.read(subjectsApiProvider).getSubjects(),
+        _loadArchived(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _subjects = results[0] as List<Subject>;
+        _archived = results[1] as List<Subject>;
+        _loading = false;
+      });
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Unable to load the catalog: $error';
+      });
+    }
+  }
+
+  List<Subject> get _listed {
+    final listed = _showArchived ? _archived : _subjects;
+    return listed
+        .where(
+          (subject) => matchesQuery(_search.text, [
+            subject.name,
+            subject.code,
+            subject.description,
+          ]),
+        )
+        .toList(growable: false);
+  }
+
+  Future<void> _openCreate() async {
+    await context.push('/admin/subjects/create');
+    if (mounted) _load();
+  }
+
+  Future<void> _openEdit(Subject subject) async {
+    final saved = await showCampusBottomSheet<bool>(
+      context,
+      title: 'Edit ${subject.code}',
+      child: _SubjectEditSheet(subject: subject),
+    );
+    if (saved == true && mounted) _load();
+  }
+
+  Future<void> _archive(Subject subject) async {
+    if (_busyId != null) return;
+    final confirmed = await showAdminConfirm(
+      context,
+      title: 'Archive ${subject.code}?',
+      message:
+          'It disappears from every list and becomes read-only. After '
+          '$archiveEvidenceRetentionDays days its class photos, excuse '
+          'photos, location data and scan logs are permanently erased. '
+          'Attendance results are kept. You can restore it later.',
+      confirmLabel: 'Archive',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busyId = subject.id);
+    try {
+      final lifecycle = await ref.read(subjectsApiProvider).archive(subject.id);
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        '${subject.code} archived · ${_countLine(lifecycle)}',
+        tone: CampusToastTone.success,
+      );
+      await _load();
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    } catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        'Unable to archive ${subject.code}: $error',
+        tone: CampusToastTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _restore(Subject subject) async {
+    if (_busyId != null) return;
+    setState(() => _busyId = subject.id);
+    try {
+      await ref.read(subjectsApiProvider).restore(subject.id);
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        '${subject.code} restored.',
+        tone: CampusToastTone.success,
+      );
+      await _load();
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    } catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        'Unable to restore ${subject.code}: $error',
+        tone: CampusToastTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  String _countLine(SubjectLifecycle lifecycle) {
+    final parts = <String>[
+      '${lifecycle.counts.sections} section(s)',
+      '${lifecycle.counts.sessions} class meeting(s)',
+      '${lifecycle.counts.attendanceRecords} record(s)',
+    ];
+    return parts.join(', ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final listed = _listed;
+
+    return AdminScaffold(
+      title: 'Subjects',
+      subtitle: 'Institution subject catalog',
+      section: AdminSection.subjects,
+      actions: [
+        IconButton(
+          tooltip: 'Refresh subjects',
+          onPressed: _loading ? null : _load,
+          icon: const Icon(Icons.refresh),
+        ),
+        IconButton(
+          key: const ValueKey('admin-subject-create'),
+          tooltip: 'New subject',
+          onPressed: _openCreate,
+          icon: const Icon(Icons.add),
+        ),
+      ],
+      body: _loading
+          ? const AdminLoading(label: 'Loading the catalog…')
+          : _error != null && _subjects.isEmpty
+          ? AdminErrorState(message: _error!, onRetry: _load)
+          : RefreshIndicator(
+              color: BrandTheme.of(context).maroon,
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  CampusTextField(
+                    key: const ValueKey('admin-subject-search'),
+                    controller: _search,
+                    label: 'Search',
+                    hint: 'Subject name or code',
+                    prefixIcon: Icons.search,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AdminFilterChip(
+                        label: 'Current (${_subjects.length})',
+                        selected: !_showArchived,
+                        onSelected: () => setState(() => _showArchived = false),
+                      ),
+                      AdminFilterChip(
+                        label: 'Archived (${_archived.length})',
+                        selected: _showArchived,
+                        onSelected: () => setState(() => _showArchived = true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (listed.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: CampusEmptyState(
+                        icon: Icons.menu_book_outlined,
+                        title: _showArchived
+                            ? 'Nothing is archived'
+                            : 'No subject matches',
+                        message: _showArchived
+                            ? 'Archived subjects appear here at the end of a '
+                                  'semester.'
+                            : 'Create the first catalog subject with the + '
+                                  'button.',
+                      ),
+                    )
+                  else
+                    for (final subject in listed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _SubjectRow(
+                          subject: subject,
+                          archived: _showArchived,
+                          busy: _busyId == subject.id,
+                          onEdit: () => _openEdit(subject),
+                          onArchive: () => _archive(subject),
+                          onRestore: () => _restore(subject),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({
+    required this.subject,
+    required this.archived,
+    required this.busy,
+    required this.onEdit,
+    required this.onArchive,
+    required this.onRestore,
+  });
+
+  final Subject subject;
+  final bool archived;
+  final bool busy;
+  final VoidCallback onEdit;
+  final VoidCallback onArchive;
+  final VoidCallback onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    final creator = subject.createdBy;
+    final teacherCreated = creator != null && creator.fullName.isNotEmpty;
+
+    return CampusCard(
+      semanticLabel:
+          '${subject.name} subject, ${archived ? 'archived' : 'active'}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            subject.name,
+                            style: text.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        CampusBadge(
+                          label: subject.code,
+                          background: tokens.campus,
+                          foreground: tokens.maroon,
+                          border: tokens.borderSubtle,
+                          dense: true,
+                        ),
+                      ],
+                    ),
+                    if ((subject.description ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subject.description!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodySmall?.copyWith(color: tokens.muted),
+                      ),
+                    ],
+                    if (teacherCreated) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          CampusBadge(
+                            label: 'Created by ${creator.fullName}',
+                            background: tokens.campus,
+                            foreground: tokens.onSurface,
+                            border: tokens.borderSubtle,
+                            icon: Icons.person_outline,
+                            dense: true,
+                          ),
+                          CampusBadge(
+                            label: 'Review',
+                            background: tokens.gold.withValues(alpha: 0.18),
+                            foreground: tokens.isDark
+                                ? tokens.gold
+                                : tokens.maroon,
+                            border: tokens.gold,
+                            icon: Icons.flag_outlined,
+                            dense: true,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (!archived) ...[
+                TextButton.icon(
+                  key: ValueKey('admin-subject-edit-${subject.id}'),
+                  onPressed: busy ? null : onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit'),
+                ),
+                const SizedBox(width: 4),
+                TextButton.icon(
+                  key: ValueKey('admin-subject-archive-${subject.id}'),
+                  onPressed: busy ? null : onArchive,
+                  icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                  label: const Text('Archive'),
+                ),
+              ] else
+                TextButton.icon(
+                  key: ValueKey('admin-subject-restore-${subject.id}'),
+                  onPressed: busy ? null : onRestore,
+                  icon: const Icon(Icons.restore, size: 16),
+                  label: const Text('Restore'),
+                ),
+              if (busy) ...[
+                const SizedBox(width: 8),
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Edit sheet: name / code / description with the duplicate-code 409 surfaced
+/// inline under the fields.
+class _SubjectEditSheet extends ConsumerStatefulWidget {
+  const _SubjectEditSheet({required this.subject});
+
+  final Subject subject;
+
+  @override
+  ConsumerState<_SubjectEditSheet> createState() => _SubjectEditSheetState();
+}
+
+class _SubjectEditSheetState extends ConsumerState<_SubjectEditSheet> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.subject.name,
+  );
+  late final TextEditingController _code = TextEditingController(
+    text: widget.subject.code,
+  );
+  late final TextEditingController _description = TextEditingController(
+    text: widget.subject.description ?? '',
+  );
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _code.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  bool get _changed =>
+      _name.text.trim() != widget.subject.name ||
+      _code.text.trim() != widget.subject.code ||
+      _description.text.trim() != (widget.subject.description ?? '');
+
+  Future<void> _save() async {
+    if (_saving || !_changed) return;
+    final name = _name.text.trim();
+    final code = _code.text.trim();
+    if (name.isEmpty || code.isEmpty) {
+      setState(() => _error = 'The subject needs a name and a code.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(subjectsApiProvider)
+          .updateSubject(
+            widget.subject.id,
+            name: name,
+            code: code,
+            description: _description.text.trim().isEmpty
+                ? null
+                : _description.text.trim(),
+          );
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        '${widget.subject.code} updated.',
+        tone: CampusToastTone.success,
+      );
+      Navigator.of(context).pop(true);
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'The subject could not be saved: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CampusTextField(
+          key: const ValueKey('admin-subject-edit-name'),
+          controller: _name,
+          label: 'Subject name',
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        CampusTextField(
+          key: const ValueKey('admin-subject-edit-code'),
+          controller: _code,
+          label: 'Subject code',
+          textCapitalization: TextCapitalization.characters,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        CampusTextField(
+          controller: _description,
+          label: 'Description (optional)',
+          maxLines: 3,
+          minLines: 2,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 14),
+        FormProblems(problems: [?_error]),
+        CampusButton(
+          key: const ValueKey('admin-subject-edit-save'),
+          label: 'Save changes',
+          icon: Icons.save_outlined,
+          loading: _saving,
+          onPressed: _saving || !_changed ? null : _save,
+        ),
+        const SizedBox(height: 8),
+        CampusButton(
+          label: 'Cancel',
+          variant: CampusButtonVariant.outline,
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+        ),
+      ],
+    );
+  }
+}

@@ -11,6 +11,7 @@ _ScheduleDay _$ScheduleDayFromJson(Map<String, dynamic> json) => _ScheduleDay(
   startTime: json['startTime'] as String,
   endTime: json['endTime'] as String,
   room: json['room'] as String?,
+  roomId: json['roomId'] as String?,
 );
 
 Map<String, dynamic> _$ScheduleDayToJson(_ScheduleDay instance) =>
@@ -19,7 +20,17 @@ Map<String, dynamic> _$ScheduleDayToJson(_ScheduleDay instance) =>
       'startTime': instance.startTime,
       'endTime': instance.endTime,
       'room': instance.room,
+      'roomId': instance.roomId,
     };
+
+_SubjectCreatedBy _$SubjectCreatedByFromJson(Map<String, dynamic> json) =>
+    _SubjectCreatedBy(
+      id: json['id'] as String,
+      fullName: json['fullName'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$SubjectCreatedByToJson(_SubjectCreatedBy instance) =>
+    <String, dynamic>{'id': instance.id, 'fullName': instance.fullName};
 
 _Subject _$SubjectFromJson(Map<String, dynamic> json) => _Subject(
   id: json['id'] as String,
@@ -30,6 +41,9 @@ _Subject _$SubjectFromJson(Map<String, dynamic> json) => _Subject(
   updatedAt: json['updatedAt'] as String? ?? '',
   archivedAt: json['archivedAt'] as String?,
   evidencePurgedAt: json['evidencePurgedAt'] as String?,
+  createdBy: json['createdBy'] == null
+      ? null
+      : SubjectCreatedBy.fromJson(json['createdBy'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$SubjectToJson(_Subject instance) => <String, dynamic>{
@@ -41,6 +55,7 @@ Map<String, dynamic> _$SubjectToJson(_Subject instance) => <String, dynamic>{
   'updatedAt': instance.updatedAt,
   'archivedAt': instance.archivedAt,
   'evidencePurgedAt': instance.evidencePurgedAt,
+  'createdBy': instance.createdBy?.toJson(),
 };
 
 _Section _$SectionFromJson(Map<String, dynamic> json) => _Section(
@@ -50,6 +65,7 @@ _Section _$SectionFromJson(Map<String, dynamic> json) => _Section(
   section: json['section'] as String,
   course: json['course'] as String?,
   room: json['room'] as String? ?? '',
+  roomId: json['roomId'] as String?,
   schedule:
       (json['schedule'] as List<dynamic>?)
           ?.map((e) => ScheduleDay.fromJson(e as Map<String, dynamic>))
@@ -72,6 +88,7 @@ Map<String, dynamic> _$SectionToJson(_Section instance) => <String, dynamic>{
   'section': instance.section,
   'course': instance.course,
   'room': instance.room,
+  'roomId': instance.roomId,
   'schedule': instance.schedule.map((e) => e.toJson()).toList(),
   'semester': instance.semester,
   'teacherId': instance.teacherId,

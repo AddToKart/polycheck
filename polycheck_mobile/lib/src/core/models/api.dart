@@ -66,6 +66,7 @@ abstract class CreateSectionScheduleSlot with _$CreateSectionScheduleSlot {
     required String startTime,
     required String endTime,
     String? room,
+    String? roomId,
   }) = _CreateSectionScheduleSlot;
 
   factory CreateSectionScheduleSlot.fromJson(Map<String, dynamic> json) =>
@@ -80,6 +81,7 @@ abstract class CreateSectionInput with _$CreateSectionInput {
     required String section,
     String? course,
     required String room,
+    String? roomId,
     @Default(<CreateSectionScheduleSlot>[])
     List<CreateSectionScheduleSlot> schedule,
     required String semester,
@@ -103,6 +105,7 @@ abstract class CreateSessionInput with _$CreateSessionInput {
     required String startTime,
     required String endTime,
     String? room,
+    String? roomId,
     SessionMode? mode,
     int? qrValidityMinutes,
     int? gracePeriodMinutes,
@@ -111,6 +114,7 @@ abstract class CreateSessionInput with _$CreateSessionInput {
     int? endQrValiditySeconds,
     GeofenceConfig? geofence,
     required String teacherId,
+    bool? allowRoomOverlap,
     bool? isRescheduled,
     String? rescheduledFromDate,
     String? originalScheduleTime,
@@ -189,6 +193,7 @@ abstract class BulkSessionInput with _$BulkSessionInput {
     String? startTime,
     String? endTime,
     String? room,
+    String? roomId,
     SessionMode? mode,
     int? qrValidityMinutes,
     int? gracePeriodMinutes,
@@ -197,6 +202,7 @@ abstract class BulkSessionInput with _$BulkSessionInput {
     int? endQrValiditySeconds,
     GeofenceConfig? geofence,
     required String teacherId,
+    bool? allowRoomOverlap,
   }) = _BulkSessionInput;
 
   factory BulkSessionInput.fromJson(Map<String, dynamic> json) =>

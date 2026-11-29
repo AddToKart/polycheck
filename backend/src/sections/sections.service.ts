@@ -15,6 +15,7 @@ import { ErrorCode } from '../common/constants/error-codes'
 import { randomInt, timingSafeEqual } from 'crypto'
 import { adminCanAccessSection, adminEnrollmentWhere, adminSectionWhere } from '../common/admin-scope'
 import { lockSection, lockStudentSection } from '../common/student-section-lock'
+import { RoomsService } from '../rooms/rooms.service'
 import { SettingsService } from '../settings/settings.service'
 
 const DEFAULT_ENROLLMENT_CODE_EXPIRY_DAYS = 14
@@ -33,6 +34,7 @@ export class SectionsService {
   constructor(
     private prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly rooms: RoomsService,
   ) {}
 
   async findAll(user: RequestUser, subjectId?: string) {
@@ -106,16 +108,23 @@ export class SectionsService {
     const subject = await this.prisma.subject.findUnique({ where: { id: dto.subjectId } })
     if (!subject) throw new BadRequestException('Subject not found')
 
-    const { schedule, subjectId, section, course, room, semester } = dto
+    const { schedule, subjectId, section, course, semester } = dto
     this.assertScheduleRanges(schedule)
     const enrollmentCodeExpiry = await this.enrollmentCodeExpiry()
+
+    // Room catalog links: a picked room writes the canonical code snapshot and
+    // the FK; free text that matches nothing stays free text. No occupancy
+    // gate here — a section is a schedule template, sessions enforce conflicts.
+    const defaultRoom = await this.rooms.resolve(this.prisma, dto.roomId, dto.room)
+    const slotRooms = await this.resolveSlotRooms(schedule)
 
     const created = await this.prisma.section.create({
       data: {
         subjectId,
         section,
         course: course?.trim() || null,
-        room,
+        room: defaultRoom?.code ?? dto.room,
+        ...(defaultRoom ? { roomId: defaultRoom.id } : {}),
         semester,
         teacherId: user.id,
         enrollmentCode: this.generateEnrollmentCode(),
@@ -125,13 +134,33 @@ export class SectionsService {
             day: s.day as DayOfWeek,
             startTime: s.startTime,
             endTime: s.endTime,
-            room: s.room,
+            room: slotRooms.get(s)?.code ?? s.room,
+            ...(slotRooms.get(s) ? { roomId: slotRooms.get(s)!.id } : {}),
           })),
         },
       },
       include: sectionInclude,
     })
     return this.presentSection(created)
+  }
+
+  /** Resolves each schedule slot's roomId/room against the catalog (≤7 lookups). */
+  private async resolveSlotRooms(schedule: Array<{ roomId?: string; room?: string }>) {
+    const resolved = new Map<{ roomId?: string; room?: string }, { id: string; code: string }>()
+    for (const slot of schedule) {
+      if (slot.roomId) {
+        const found = await this.prisma.room.findUnique({ where: { id: slot.roomId } })
+        if (!found) throw new BadRequestException('A schedule room no longer exists')
+        if (!found.isActive) throw new BadRequestException('A schedule room has been deactivated')
+        resolved.set(slot, { id: found.id, code: found.code })
+        continue
+      }
+      if (slot.room?.trim()) {
+        const found = await this.rooms.resolve(this.prisma, undefined, slot.room)
+        if (found) resolved.set(slot, found)
+      }
+    }
+    return resolved
   }
 
   async update(id: string, dto: UpdateSectionDto, user: RequestUser) {
@@ -141,8 +170,16 @@ export class SectionsService {
       throw new ForbiddenException('You can only update your own sections')
     }
 
-    const { schedule, course, ...sectionData } = dto
+    const { schedule, course, roomId, room, ...sectionData } = dto
     if (schedule) this.assertScheduleRanges(schedule)
+
+    // Room catalog links (same rule as create): a picked room rewrites the
+    // canonical code snapshot alongside the FK.
+    let resolvedDefault: { id: string; code: string } | null = null
+    if (roomId !== undefined || room !== undefined) {
+      resolvedDefault = await this.rooms.resolve(this.prisma, roomId, room ?? section.room)
+    }
+    const slotRooms = schedule ? await this.resolveSlotRooms(schedule) : undefined
 
     const updated = await this.prisma.$transaction(async (tx) => {
       if (schedule) {
@@ -153,7 +190,8 @@ export class SectionsService {
             day: s.day as DayOfWeek,
             startTime: s.startTime!,
             endTime: s.endTime!,
-            room: s.room,
+            room: slotRooms?.get(s)?.code ?? s.room,
+            ...(slotRooms?.get(s) ? { roomId: slotRooms.get(s)!.id } : {}),
           })),
         })
       }
@@ -164,6 +202,7 @@ export class SectionsService {
           // Omitted course leaves the stored value untouched; an explicitly
           // empty value clears it (legacy sections may have no course).
           ...(course !== undefined ? { course: course.trim() || null } : {}),
+          ...(resolvedDefault ? { room: resolvedDefault.code, roomId: resolvedDefault.id } : {}),
         },
         include: sectionInclude,
       })
@@ -511,6 +550,7 @@ export class SectionsService {
       section: section.section,
       course: section.course ?? undefined,
       room: section.room,
+      ...(section.roomId ? { roomId: section.roomId } : {}),
       schedule: section.schedule,
       semester: section.semester,
       teacherId: section.teacherId,

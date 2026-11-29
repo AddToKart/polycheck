@@ -354,11 +354,23 @@ export class SubjectLifecycleService {
   }
 
   /**
-   * Archiving and deleting reach every class under the subject, so only its creator may do it, and not
-   * while another teacher has a class there.
+   * Archiving and deleting reach every class under the subject, so only the
+   * institution super admin (the catalog owner, plan/subject-catalog-rooms-plan.md
+   * §4.2) or the teacher who solely owns it may do it — and never while a class
+   * is running.
    */
   private async managedSubject(subjectId: string, user: RequestUser): Promise<LifecycleSubject> {
     const subject = await this.requireSubject(subjectId)
+    // The catalog lifecycle is institution-level: department-scoped admins
+    // keep their read-only view; the institution admin may archive a shared
+    // subject even when other teachers run sections under it (the live-session
+    // guard still applies).
+    if (user.role === 'super_admin') {
+      if (user.scope !== 'institution') {
+        throw new ForbiddenException('Only the institution super admin can archive, restore or delete subjects')
+      }
+      return subject
+    }
     const others = subject.sections.some((section) => section.teacherId !== user.id)
     const owns = subject.createdById === user.id || (!subject.createdById && subject.sections.length > 0 && !others)
     if (user.role !== 'teacher' || !owns) {

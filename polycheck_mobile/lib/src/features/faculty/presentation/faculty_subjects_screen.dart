@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/polycheck_core.dart';
 import 'widgets/archived_subject_dialog.dart';
 import 'widgets/faculty_shell.dart';
+import 'widgets/subject_catalog_sheet.dart';
 
 /// Parent-subject list (`/faculty/subjects`).
 class FacultySubjectsScreen extends ConsumerStatefulWidget {
@@ -39,6 +40,23 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
       // A failure here (or an older server) must not hide current subjects.
       return const <Subject>[];
     }
+  }
+
+  /// Catalog-first subject creation (W6, plan §4.5): the sheet searches the
+  /// institution catalog and "Add section" jumps straight into the section
+  /// form; the explicit escape hatch keeps teacher self-service (D-A).
+  Future<void> _openCatalog() async {
+    final pick = await showSubjectCatalogSheet(context);
+    if (!mounted || pick == null) return;
+    if (pick.createNew) {
+      await context.push('/faculty/subjects/create');
+      if (mounted) _load();
+      return;
+    }
+    final subject = pick.subject;
+    if (subject == null) return;
+    await context.push('/faculty/sections/create?subjectId=${subject.id}');
+    if (mounted) _load();
   }
 
   Future<void> _openArchived(Subject subject) async {
@@ -146,7 +164,7 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
         backgroundColor: tokens.maroon,
         foregroundColor: Colors.white,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        onPressed: () => context.push('/faculty/subjects/create'),
+        onPressed: _openCatalog,
         child: const Icon(Icons.add),
       ),
       body: _loading
@@ -209,10 +227,10 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
                       icon: Icons.menu_book_outlined,
                       title: 'No subjects yet',
                       message:
-                          'Create your first parent subject, then add sections '
-                          'for each class you handle.',
+                          'Pick a subject from the institution catalog, then '
+                          'add sections for each class you handle.',
                       actionLabel: 'Create subject',
-                      onAction: () => context.push('/faculty/subjects/create'),
+                      onAction: _openCatalog,
                     )
                   else if (matched.isEmpty)
                     Padding(

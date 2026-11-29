@@ -22,6 +22,10 @@ class ScheduleDayDto {
   @IsOptional()
   @MaxLength(100)
   room?: string
+
+  @IsString()
+  @IsOptional()
+  roomId?: string
 }
 
 export class UpdateSectionDto {
@@ -40,6 +44,10 @@ export class UpdateSectionDto {
   @MinLength(1)
   @IsOptional()
   room?: string
+
+  @IsString()
+  @IsOptional()
+  roomId?: string
 
   @IsArray()
   @ValidateNested({ each: true })

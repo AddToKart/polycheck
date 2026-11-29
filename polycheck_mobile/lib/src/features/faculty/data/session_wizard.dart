@@ -124,6 +124,122 @@ List<String> bulkConflictingDates({
   ];
 }
 
+/// Availability preflight windows for the selected bulk rows: one entry per
+/// (row, occurrence-date) pair, deduped and capped at the backend's 40-window
+/// limit (`backend/src/rooms/dto/room.dto.ts`).
+List<RoomAvailabilityWindow> bulkAvailabilityWindows(
+  List<BulkSlotRow> rows,
+  String startDate,
+  String endDate,
+) {
+  final start = parseCampusDate(startDate);
+  final end = parseCampusDate(endDate);
+  if (start == null || end == null || end.isBefore(start)) {
+    return const <RoomAvailabilityWindow>[];
+  }
+  const dayIndex = <String, int>{
+    'Sun': 0,
+    'Mon': 1,
+    'Tue': 2,
+    'Wed': 3,
+    'Thu': 4,
+    'Fri': 5,
+    'Sat': 6,
+  };
+  final windows = <RoomAvailabilityWindow>[];
+  final seen = <String>{};
+  for (final row in rows) {
+    if (!row.selected) continue;
+    final target = dayIndex[row.day];
+    if (target == null) continue;
+    final currentWeekday = start.weekday % 7;
+    var cursor = DateTime(
+      start.year,
+      start.month,
+      start.day + ((target - currentWeekday + 7) % 7),
+      12,
+    );
+    while (!cursor.isAfter(end)) {
+      final date = formatDate(cursor);
+      final key = '$date ${row.startTime}-${row.endTime}';
+      if (seen.add(key)) {
+        windows.add(
+          RoomAvailabilityWindow(
+            date: date,
+            startTime: row.startTime,
+            endTime: row.endTime,
+          ),
+        );
+      }
+      cursor = DateTime(cursor.year, cursor.month, cursor.day + 7, 12);
+    }
+  }
+  // Chronological order so the confirm dialog reads like a schedule.
+  windows.sort((left, right) {
+    final byDate = left.date.compareTo(right.date);
+    if (byDate != 0) return byDate;
+    return left.startTime.compareTo(right.startTime);
+  });
+  return windows.take(maxBulkAvailabilityWindows).toList(growable: false);
+}
+
+/// Backend `RoomAvailabilityBatchDto` cap.
+const int maxBulkAvailabilityWindows = 40;
+
+/// Occupied occurrences from a bulk preflight, flattened into the conflict
+/// shape the D-B confirm dialog renders. Only the checked room's entries count.
+List<RoomOverlapConflict> conflictsFromWindowResults(
+  List<RoomAvailabilityWindowResult> results, {
+  required String roomId,
+  required String roomCode,
+}) {
+  final conflicts = <RoomOverlapConflict>[];
+  for (final window in results) {
+    for (final room in window.rooms) {
+      if (room.roomId != roomId) continue;
+      if (room.status != RoomAvailabilityStatus.occupied) continue;
+      conflicts.addAll(
+        occupantConflicts(
+          occupants: room.occupants,
+          roomId: roomId,
+          roomCode: roomCode,
+          date: window.date,
+          startTime: window.startTime,
+          endTime: window.endTime,
+        ),
+      );
+    }
+  }
+  return conflicts;
+}
+
+/// Maps one availability result's occupants onto the 409 conflict shape so the
+/// pre-submit confirm and the raced-409 dialog render the same rows.
+List<RoomOverlapConflict> occupantConflicts({
+  required List<RoomOccupant> occupants,
+  required String roomId,
+  required String roomCode,
+  required String date,
+  required String startTime,
+  required String endTime,
+}) {
+  return [
+    for (final occupant in occupants)
+      RoomOverlapConflict(
+        roomId: roomId,
+        roomCode: roomCode,
+        date: date,
+        startTime: startTime,
+        endTime: endTime,
+        subjectName: occupant.subjectName,
+        sectionLabel: occupant.sectionLabel,
+        teacherName: occupant.teacherName,
+        live: occupant.live,
+        sectionId: occupant.sectionId,
+      ),
+  ];
+}
+
 String modeLabel(SessionMode mode) =>
     mode == SessionMode.online ? 'Online' : 'In person';
 
@@ -140,6 +256,8 @@ CreateSessionInput buildSingleSessionInput({
   required String teacherId,
   required SessionMode mode,
   String? room,
+  String? roomId,
+  bool? allowRoomOverlap,
   int qrValidityMinutes = 5,
   int gracePeriodMinutes = 15,
   GeofenceConfig? geofence,
@@ -164,19 +282,22 @@ CreateSessionInput buildSingleSessionInput({
       'QR grace must be 0-60 minutes',
     );
   }
+  // Online sessions never occupy a room (RA 10173 zero-GPS mode has no room
+  // semantics), so the room fields are stripped with the geofence.
+  final inPerson = mode == SessionMode.inPerson;
   return CreateSessionInput(
     sectionId: section.id,
     subjectName: subjectName,
     date: date,
     startTime: startTime,
     endTime: endTime,
-    room: room,
+    room: inPerson ? room : null,
+    roomId: inPerson ? roomId : null,
+    allowRoomOverlap: inPerson ? allowRoomOverlap : null,
     mode: mode,
-    qrValidityMinutes: mode == SessionMode.inPerson ? qrValidityMinutes : null,
-    gracePeriodMinutes: mode == SessionMode.inPerson
-        ? gracePeriodMinutes
-        : null,
-    geofence: mode == SessionMode.inPerson ? geofence : null,
+    qrValidityMinutes: inPerson ? qrValidityMinutes : null,
+    gracePeriodMinutes: inPerson ? gracePeriodMinutes : null,
+    geofence: inPerson ? geofence : null,
     teacherId: teacherId,
     isRescheduled: isRescheduled ? true : null,
     rescheduledFromDate: isRescheduled ? rescheduledFromDate : null,
@@ -194,6 +315,8 @@ BulkSessionInput buildBulkSessionInput({
   required String teacherId,
   required SessionMode mode,
   String? room,
+  String? roomId,
+  bool? allowRoomOverlap,
   int qrValidityMinutes = 5,
   int gracePeriodMinutes = 15,
   GeofenceConfig? geofence,
@@ -202,19 +325,22 @@ BulkSessionInput buildBulkSessionInput({
   if (slots.isEmpty) {
     throw ArgumentError('Select at least one class meeting');
   }
+  // Online sessions never occupy a room (RA 10173 zero-GPS mode has no room
+  // semantics), so the room fields are stripped with the geofence.
+  final inPerson = mode == SessionMode.inPerson;
   return BulkSessionInput(
     sectionId: section.id,
     subjectName: subjectName,
     startDate: startDate,
     endDate: endDate,
     slots: slots,
-    room: room,
+    room: inPerson ? room : null,
+    roomId: inPerson ? roomId : null,
+    allowRoomOverlap: inPerson ? allowRoomOverlap : null,
     mode: mode,
-    qrValidityMinutes: mode == SessionMode.inPerson ? qrValidityMinutes : null,
-    gracePeriodMinutes: mode == SessionMode.inPerson
-        ? gracePeriodMinutes
-        : null,
-    geofence: mode == SessionMode.inPerson ? geofence : null,
+    qrValidityMinutes: inPerson ? qrValidityMinutes : null,
+    gracePeriodMinutes: inPerson ? gracePeriodMinutes : null,
+    geofence: inPerson ? geofence : null,
     teacherId: teacherId,
   );
 }

@@ -275,6 +275,24 @@ export async function seed(prisma: PrismaClient) {
     await prisma.subject.upsert({ where: { id: s.id }, update: s, create: s })
   }
 
+  // ── Rooms (plan/subject-catalog-rooms-plan.md W2) ──
+  // Find-or-create by code: on an upgraded volume the room-catalog migration
+  // already backfilled these codes with generated ids, so never create a
+  // second row for the same room.
+  const roomIdByCode = new Map<string, string>()
+  for (const code of ['CCIS Lab 1', 'CCIS Lab 3', 'CCIS Lecture 1', 'CCIS Lecture 2', 'AVR', 'COM LAB 1', 'Room 205']) {
+    const slug = code.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const existing = await prisma.room.findFirst({ where: { code: { equals: code, mode: 'insensitive' } } })
+    const room =
+      existing ??
+      (await prisma.room.upsert({
+        where: { id: `room-${slug}` },
+        update: { name: code },
+        create: { id: `room-${slug}`, code, name: code },
+      }))
+    roomIdByCode.set(code.toLowerCase(), room.id)
+  }
+
   // ── Sections ──
   const sections = [
     {
@@ -459,6 +477,27 @@ export async function seed(prisma: PrismaClient) {
 
   for (const s of sessions) {
     await prisma.session.upsert({ where: { id: s.id }, update: s, create: s })
+  }
+
+  // ── Room links (same rule as the room-catalog migration backfill) ──
+  const linkByCode = (value: string | null | undefined) =>
+    value ? roomIdByCode.get(value.trim().toLowerCase()) : undefined
+  for (const s of sections) {
+    const roomId = linkByCode(s.room)
+    if (roomId) await prisma.section.update({ where: { id: s.id }, data: { roomId } })
+  }
+  for (const s of schedules) {
+    const roomId = linkByCode(s.room)
+    if (roomId) {
+      await prisma.scheduleDay.updateMany({
+        where: { sectionId: s.sectionId, day: s.day, startTime: s.startTime },
+        data: { roomId },
+      })
+    }
+  }
+  for (const s of sessions) {
+    const roomId = linkByCode(s.room)
+    if (roomId) await prisma.session.update({ where: { id: s.id }, data: { roomId } })
   }
 
   // ── Enrollments ──

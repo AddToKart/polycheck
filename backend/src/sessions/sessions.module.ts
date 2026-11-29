@@ -6,9 +6,10 @@ import { PresidentHostService } from './president-host.service'
 import { LedgerService } from '../attendance/ledger.service'
 import { RealtimeModule } from '../realtime/realtime.module'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { RoomsModule } from '../rooms/rooms.module'
 
 @Module({
-  imports: [RealtimeModule, NotificationsModule],
+  imports: [RealtimeModule, NotificationsModule, RoomsModule],
   controllers: [SessionsController, PresidentHostController],
   // LedgerService holds no state; it only appends inside the caller's transaction.
   providers: [SessionsService, PresidentHostService, LedgerService],

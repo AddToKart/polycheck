@@ -18,6 +18,7 @@ import '../../../core/widgets/campus_toast.dart';
 import '../domain/admin_access.dart';
 import '../domain/admin_settings.dart';
 import 'widgets/admin_common.dart';
+import 'widgets/vision_key_block.dart';
 
 class AdminSettingsScreen extends ConsumerStatefulWidget {
   const AdminSettingsScreen({super.key, this.initialTab});
@@ -449,7 +450,14 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
           ),
           const SizedBox(height: 14),
         ],
-        if (tab == SettingsTab.ai) _buildAiKeyBlock(context),
+        if (tab == SettingsTab.ai) ...<Widget>[
+          _buildAiKeyBlock(context),
+          VisionKeyBlock(
+            enabled: adminAccessFor(
+              ref.watch(sessionProvider).user,
+            ).canEditInstitutionSettings,
+          ),
+        ],
         if (tab == SettingsTab.system) _buildMaintenancePreview(context),
         if (canWrite) ...<Widget>[
           const SizedBox(height: 4),

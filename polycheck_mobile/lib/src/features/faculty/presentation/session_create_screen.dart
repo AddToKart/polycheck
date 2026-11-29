@@ -6,6 +6,8 @@ import '../../../core/polycheck_core.dart';
 import '../data/session_wizard.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/geofence_map.dart';
+import 'widgets/room_overlap_confirm.dart';
+import 'widgets/room_picker.dart';
 
 class _BulkEdit {
   _BulkEdit({
@@ -72,11 +74,17 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
   final TextEditingController _date = TextEditingController();
   final TextEditingController _start = TextEditingController(text: '09:00');
   final TextEditingController _end = TextEditingController(text: '10:30');
-  final TextEditingController _room = TextEditingController();
   final TextEditingController _bulkStart = TextEditingController();
   final TextEditingController _bulkEnd = TextEditingController();
   final TextEditingController _qrValidity = TextEditingController(text: '5');
   final TextEditingController _grace = TextEditingController(text: '15');
+
+  /// Catalog room link + display snapshot for the room field (W6).
+  RoomValue _roomValue = const RoomValue();
+
+  /// What the picker last reported about the resolved room's occupancy; the
+  /// D-B gate reads it before submit and the confirm dialog renders its rows.
+  RoomAvailabilityInfo _roomAvailability = const RoomAvailabilityInfo.idle();
 
   List<_BulkEdit> _bulkEdits = <_BulkEdit>[];
   String _slotSelection = customSlotValue;
@@ -103,7 +111,6 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
       _date,
       _start,
       _end,
-      _room,
       _bulkStart,
       _bulkEnd,
       _qrValidity,
@@ -208,7 +215,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
     setState(() {
       _subjectId = section.subjectId;
       _sectionId = section.id;
-      _room.text = section.room;
+      _roomValue = RoomValue(room: section.room);
       _isRescheduled = false;
       final slots = scheduleSlotsForSection(section);
       _slotSelection = slots.isEmpty
@@ -218,7 +225,9 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
       if (pick != null) {
         _start.text = pick.startTime;
         _end.text = pick.endTime;
-        if (pick.room != null && pick.room!.isNotEmpty) _room.text = pick.room!;
+        if (pick.room != null && pick.room!.isNotEmpty) {
+          _roomValue = RoomValue(room: pick.room!);
+        }
       }
       _disposeBulkEdits();
       _bulkEdits = [
@@ -272,7 +281,9 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
       if (pick != null) {
         _start.text = pick.startTime;
         _end.text = pick.endTime;
-        if (pick.room != null && pick.room!.isNotEmpty) _room.text = pick.room!;
+        if (pick.room != null && pick.room!.isNotEmpty) {
+          _roomValue = RoomValue(room: pick.room!);
+        }
       }
     });
   }
@@ -289,7 +300,9 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
       _date.text = pick.date;
       _start.text = pick.startTime;
       _end.text = pick.endTime;
-      if (pick.room != null && pick.room!.isNotEmpty) _room.text = pick.room!;
+      if (pick.room != null && pick.room!.isNotEmpty) {
+        _roomValue = RoomValue(room: pick.room!);
+      }
     });
   }
 
@@ -387,7 +400,11 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
     return problems;
   }
 
-  Future<void> _submit() async {
+  /// D-B gate: an occupied room is never silently overlapped. The first
+  /// submit runs without `allowRoomOverlap`; an occupied preflight (or a raced
+  /// 409 `room_conflict`) opens the confirm dialog, and "Use anyway" resubmits
+  /// with the flag — which the server records as an audited acknowledgment.
+  Future<void> _submit({bool allowOverlap = false}) async {
     if (_submitting) return;
     final user = ref.read(sessionProvider).user;
     final section = _section;
@@ -402,19 +419,42 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
     });
     if (_problems.isNotEmpty) return;
     // Online sessions keep their defaults; the fields are only for in-person.
-    final qrValidity = _mode == SessionMode.inPerson
-        ? int.parse(_qrValidity.text.trim())
-        : 5;
-    final grace = _mode == SessionMode.inPerson
-        ? int.parse(_grace.text.trim())
-        : 15;
-    final geofence = _mode == SessionMode.inPerson
+    final inPerson = _mode == SessionMode.inPerson;
+    final qrValidity = inPerson ? int.parse(_qrValidity.text.trim()) : 5;
+    final grace = inPerson ? int.parse(_grace.text.trim()) : 15;
+    final geofence = inPerson
         ? GeofenceConfig(
             latitude: _latitude,
             longitude: _longitude,
             radiusMeters: _radius,
           )
         : null;
+
+    if (inPerson && !allowOverlap) {
+      final conflicts = _bulkMode
+          ? await _bulkPreflightConflicts(section)
+          : _roomAvailability.isOccupied
+          ? occupantConflicts(
+              occupants: _roomAvailability.result?.occupants ?? const [],
+              roomId: _roomAvailability.room?.id ?? '',
+              roomCode: _roomAvailability.room?.code ?? _roomValue.room,
+              date: _date.text.trim(),
+              startTime: _start.text.trim(),
+              endTime: _end.text.trim(),
+            )
+          : const <RoomOverlapConflict>[];
+      if (conflicts.isNotEmpty && mounted) {
+        final confirmed = await showRoomOverlapConfirm(
+          context,
+          roomCode: _roomAvailability.room?.code ?? _roomValue.room,
+          conflicts: conflicts,
+        );
+        if (!confirmed || !mounted) return;
+        await _submit(allowOverlap: true);
+        return;
+      }
+    }
+
     setState(() {
       _error = null;
       _submitting = true;
@@ -430,7 +470,9 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
           rows: rows,
           teacherId: user.id,
           mode: _mode,
-          room: _room.text.trim().isEmpty ? null : _room.text.trim(),
+          room: _roomValue.room.trim().isEmpty ? null : _roomValue.room.trim(),
+          roomId: _roomValue.roomId,
+          allowRoomOverlap: allowOverlap ? true : null,
           qrValidityMinutes: qrValidity,
           gracePeriodMinutes: grace,
           geofence: geofence,
@@ -458,7 +500,9 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
         endTime: _end.text.trim(),
         teacherId: user.id,
         mode: _mode,
-        room: _room.text.trim().isEmpty ? null : _room.text.trim(),
+        room: _roomValue.room.trim().isEmpty ? null : _roomValue.room.trim(),
+        roomId: _roomValue.roomId,
+        allowRoomOverlap: allowOverlap ? true : null,
         qrValidityMinutes: qrValidity,
         gracePeriodMinutes: grace,
         geofence: geofence,
@@ -478,11 +522,59 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
       );
       context.pushReplacement('/faculty/sessions/${created.id}');
     } on ApiRequestError catch (error) {
+      if (error.isRoomConflict && !allowOverlap && mounted) {
+        // The preflight missed a raced booking; the authoritative 409 carries
+        // the occupying classes. Same dialog, then resubmit with the flag.
+        // The request is finished, so release the busy state first — the
+        // recursive call re-enters through the `_submitting` guard.
+        setState(() => _submitting = false);
+        final confirmed = await showRoomOverlapConfirm(
+          context,
+          roomCode: _roomAvailability.room?.code ?? _roomValue.room,
+          conflicts: error.conflicts ?? const <RoomOverlapConflict>[],
+        );
+        if (!confirmed || !mounted) return;
+        await _submit(allowOverlap: true);
+        return;
+      }
       if (mounted) setState(() => _error = error.message);
     } catch (error) {
       if (mounted) setState(() => _error = 'Unable to create: $error');
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  /// Bulk preflight over the generated occurrence windows (deduped, ≤40).
+  /// A failure is advisory only: an empty list lets submit proceed and the
+  /// server re-checks authoritatively.
+  Future<List<RoomOverlapConflict>> _bulkPreflightConflicts(
+    Section section,
+  ) async {
+    final room = _roomAvailability.room;
+    if (room == null) return const <RoomOverlapConflict>[];
+    final windows = bulkAvailabilityWindows(
+      _bulkRows,
+      _bulkStart.text.trim(),
+      _bulkEnd.text.trim(),
+    );
+    if (windows.isEmpty) return const <RoomOverlapConflict>[];
+    try {
+      final results = await ref
+          .read(roomsApiProvider)
+          .checkAvailability(
+            windows,
+            roomId: room.id,
+            excludeSectionId: section.id,
+          );
+      if (!mounted) return const <RoomOverlapConflict>[];
+      return conflictsFromWindowResults(
+        results,
+        roomId: room.id,
+        roomCode: room.code,
+      );
+    } catch (_) {
+      return const <RoomOverlapConflict>[];
     }
   }
 
@@ -685,12 +777,23 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
                           ),
                           if (_timeIssue != null) _FieldError(_timeIssue!),
                           const SizedBox(height: 10),
-                          CampusTextField(
-                            controller: _room,
-                            label: 'Room (optional)',
-                            hint: 'e.g. CCIS Lab 3',
-                            maxLength: sessionRoomMaxLength,
-                          ),
+                          if (_mode == SessionMode.inPerson)
+                            RoomPickerField(
+                              key: const ValueKey('session-room'),
+                              label: 'Room (optional)',
+                              value: _roomValue,
+                              onChanged: (value) =>
+                                  setState(() => _roomValue = value),
+                              onAvailabilityChange: (info) =>
+                                  setState(() => _roomAvailability = info),
+                              date: _date.text,
+                              startTime: _start.text,
+                              endTime: _end.text,
+                              excludeSectionId: _sectionId.isEmpty
+                                  ? null
+                                  : _sectionId,
+                              maxLength: sessionRoomMaxLength,
+                            ),
                           if (_duplicateDate != null) ...[
                             const SizedBox(height: 10),
                             CampusCard(
@@ -749,6 +852,23 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
+                          if (_mode == SessionMode.inPerson)
+                            RoomPickerField(
+                              key: const ValueKey('session-room-bulk'),
+                              label: 'Room (optional)',
+                              value: _roomValue,
+                              onChanged: (value) =>
+                                  setState(() => _roomValue = value),
+                              onAvailabilityChange: (info) =>
+                                  setState(() => _roomAvailability = info),
+                              // No single window in bulk mode: the preflight
+                              // checks every generated occurrence instead.
+                              excludeSectionId: _sectionId.isEmpty
+                                  ? null
+                                  : _sectionId,
+                              maxLength: sessionRoomMaxLength,
+                            ),
                           const SizedBox(height: 10),
                           if (_bulkEdits.isEmpty)
                             Text(

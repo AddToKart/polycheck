@@ -187,7 +187,13 @@ void main() {
     test('popup overflow never repeats a bar destination', () {
       final bar = adminBarSectionsFor(_superAdmin).toSet();
       final menu = adminMenuSectionsFor(_superAdmin);
-      expect(_ids(menu), <String>['serverStatus', 'systemReports', 'search']);
+      expect(_ids(menu), <String>[
+        'serverStatus',
+        'systemReports',
+        'search',
+        'subjects',
+        'rooms',
+      ]);
       expect(menu.toSet().intersection(bar), isEmpty);
       expect(menu.length + bar.length, AdminSection.values.length);
 
@@ -303,6 +309,8 @@ void main() {
         'Server status',
         'System reports',
         'Global search',
+        'Subjects',
+        'Rooms',
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
@@ -315,7 +323,7 @@ void main() {
       ]) {
         expect(find.text(label), findsNothing, reason: label);
       }
-      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(3));
+      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(5));
     });
 
     testWidgets('IT coordinator gets a three-item bar and no overflow popup', (

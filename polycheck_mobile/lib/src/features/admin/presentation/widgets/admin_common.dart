@@ -7,6 +7,7 @@ import '../../../../core/providers/session_provider.dart';
 import '../../../../core/theme/brand_theme.dart';
 import '../../../../core/widgets/campus_badge.dart';
 import '../../../../core/widgets/campus_card.dart';
+import '../../../../core/widgets/campus_dialog.dart';
 import '../../../../core/widgets/campus_empty_state.dart';
 import '../../../../core/widgets/campus_header.dart';
 import '../../../../core/widgets/campus_loading.dart';
@@ -170,6 +171,8 @@ IconData _sectionIcon(AdminSection section) {
     AdminSection.serverStatus => Icons.monitor_heart_outlined,
     AdminSection.systemReports => Icons.report_gmailerrorred_outlined,
     AdminSection.search => Icons.search,
+    AdminSection.subjects => Icons.menu_book_outlined,
+    AdminSection.rooms => Icons.meeting_room_outlined,
   };
 }
 
@@ -182,7 +185,43 @@ IconData _activeSectionIcon(AdminSection section) {
     AdminSection.serverStatus => Icons.monitor_heart,
     AdminSection.systemReports => Icons.report_gmailerrorred,
     AdminSection.search => Icons.search,
+    AdminSection.subjects => Icons.menu_book,
+    AdminSection.rooms => Icons.meeting_room,
   };
+}
+
+/// Confirmed action dialog for console screens (faculty `showFacultyConfirm`
+/// parity, kept inside the admin suite so console screens never import the
+/// faculty shell). Returns true only when the confirm label was pressed.
+Future<bool> showAdminConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'Confirm',
+  String cancelLabel = 'Cancel',
+  bool destructive = false,
+}) async {
+  final result = await showCampusDialog<bool>(
+    context,
+    title: title,
+    description: message,
+    actionBuilders: [
+      (dialogContext) => TextButton(
+        onPressed: () => Navigator.of(dialogContext).pop(false),
+        child: Text(cancelLabel),
+      ),
+      (dialogContext) => TextButton(
+        onPressed: () => Navigator.of(dialogContext).pop(true),
+        style: destructive
+            ? TextButton.styleFrom(
+                foregroundColor: Theme.of(dialogContext).colorScheme.error,
+              )
+            : null,
+        child: Text(confirmLabel),
+      ),
+    ],
+  );
+  return result ?? false;
 }
 
 /// Full-width loading state used by every console screen.

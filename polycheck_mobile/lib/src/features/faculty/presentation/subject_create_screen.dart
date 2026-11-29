@@ -6,8 +6,15 @@ import '../../../core/polycheck_core.dart';
 import 'widgets/faculty_shell.dart';
 
 /// Create a parent subject (name / code / description).
+///
+/// Hosted by the faculty suite (`/faculty/subjects/create`) and, since the
+/// catalog wave, by the admin console (`/admin/subjects/create`). [returnTo]
+/// is where a successful creation lands in the admin host — the faculty host
+/// keeps its original "open the new subject" behavior.
 class SubjectCreateScreen extends ConsumerStatefulWidget {
-  const SubjectCreateScreen({super.key});
+  const SubjectCreateScreen({super.key, this.returnTo});
+
+  final String? returnTo;
 
   @override
   ConsumerState<SubjectCreateScreen> createState() =>
@@ -60,7 +67,12 @@ class _SubjectCreateScreenState extends ConsumerState<SubjectCreateScreen> {
         '${subject.name} created. Add a section next.',
         tone: CampusToastTone.success,
       );
-      context.pushReplacement('/faculty/subjects/${subject.id}');
+      final returnTo = widget.returnTo;
+      if (returnTo != null) {
+        context.go(returnTo);
+      } else {
+        context.pushReplacement('/faculty/subjects/${subject.id}');
+      }
     } on ApiRequestError catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);

@@ -65,6 +65,7 @@ _CreateSectionScheduleSlot _$CreateSectionScheduleSlotFromJson(
   startTime: json['startTime'] as String,
   endTime: json['endTime'] as String,
   room: json['room'] as String?,
+  roomId: json['roomId'] as String?,
 );
 
 Map<String, dynamic> _$CreateSectionScheduleSlotToJson(
@@ -74,6 +75,7 @@ Map<String, dynamic> _$CreateSectionScheduleSlotToJson(
   'startTime': instance.startTime,
   'endTime': instance.endTime,
   'room': instance.room,
+  'roomId': instance.roomId,
 };
 
 _CreateSectionInput _$CreateSectionInputFromJson(Map<String, dynamic> json) =>
@@ -82,6 +84,7 @@ _CreateSectionInput _$CreateSectionInputFromJson(Map<String, dynamic> json) =>
       section: json['section'] as String,
       course: json['course'] as String?,
       room: json['room'] as String,
+      roomId: json['roomId'] as String?,
       schedule:
           (json['schedule'] as List<dynamic>?)
               ?.map(
@@ -100,6 +103,7 @@ Map<String, dynamic> _$CreateSectionInputToJson(_CreateSectionInput instance) =>
       'section': instance.section,
       'course': instance.course,
       'room': instance.room,
+      'roomId': instance.roomId,
       'schedule': instance.schedule.map((e) => e.toJson()).toList(),
       'semester': instance.semester,
     };
@@ -112,6 +116,7 @@ _CreateSessionInput _$CreateSessionInputFromJson(Map<String, dynamic> json) =>
       startTime: json['startTime'] as String,
       endTime: json['endTime'] as String,
       room: json['room'] as String?,
+      roomId: json['roomId'] as String?,
       mode: _$JsonConverterFromJson<String, SessionMode>(
         json['mode'],
         const SessionModeConverter().fromJson,
@@ -125,6 +130,7 @@ _CreateSessionInput _$CreateSessionInputFromJson(Map<String, dynamic> json) =>
           ? null
           : GeofenceConfig.fromJson(json['geofence'] as Map<String, dynamic>),
       teacherId: json['teacherId'] as String,
+      allowRoomOverlap: json['allowRoomOverlap'] as bool?,
       isRescheduled: json['isRescheduled'] as bool?,
       rescheduledFromDate: json['rescheduledFromDate'] as String?,
       originalScheduleTime: json['originalScheduleTime'] as String?,
@@ -139,6 +145,7 @@ Map<String, dynamic> _$CreateSessionInputToJson(_CreateSessionInput instance) =>
       'startTime': instance.startTime,
       'endTime': instance.endTime,
       'room': instance.room,
+      'roomId': instance.roomId,
       'mode': _$JsonConverterToJson<String, SessionMode>(
         instance.mode,
         const SessionModeConverter().toJson,
@@ -150,6 +157,7 @@ Map<String, dynamic> _$CreateSessionInputToJson(_CreateSessionInput instance) =>
       'endQrValiditySeconds': instance.endQrValiditySeconds,
       'geofence': instance.geofence?.toJson(),
       'teacherId': instance.teacherId,
+      'allowRoomOverlap': instance.allowRoomOverlap,
       'isRescheduled': instance.isRescheduled,
       'rescheduledFromDate': instance.rescheduledFromDate,
       'originalScheduleTime': instance.originalScheduleTime,
@@ -241,6 +249,7 @@ _BulkSessionInput _$BulkSessionInputFromJson(Map<String, dynamic> json) =>
       startTime: json['startTime'] as String?,
       endTime: json['endTime'] as String?,
       room: json['room'] as String?,
+      roomId: json['roomId'] as String?,
       mode: _$JsonConverterFromJson<String, SessionMode>(
         json['mode'],
         const SessionModeConverter().fromJson,
@@ -254,6 +263,7 @@ _BulkSessionInput _$BulkSessionInputFromJson(Map<String, dynamic> json) =>
           ? null
           : GeofenceConfig.fromJson(json['geofence'] as Map<String, dynamic>),
       teacherId: json['teacherId'] as String,
+      allowRoomOverlap: json['allowRoomOverlap'] as bool?,
     );
 
 Map<String, dynamic> _$BulkSessionInputToJson(_BulkSessionInput instance) =>
@@ -267,6 +277,7 @@ Map<String, dynamic> _$BulkSessionInputToJson(_BulkSessionInput instance) =>
       'startTime': instance.startTime,
       'endTime': instance.endTime,
       'room': instance.room,
+      'roomId': instance.roomId,
       'mode': _$JsonConverterToJson<String, SessionMode>(
         instance.mode,
         const SessionModeConverter().toJson,
@@ -278,6 +289,7 @@ Map<String, dynamic> _$BulkSessionInputToJson(_BulkSessionInput instance) =>
       'endQrValiditySeconds': instance.endQrValiditySeconds,
       'geofence': instance.geofence?.toJson(),
       'teacherId': instance.teacherId,
+      'allowRoomOverlap': instance.allowRoomOverlap,
     };
 
 _EnrollStudentInput _$EnrollStudentInputFromJson(Map<String, dynamic> json) =>

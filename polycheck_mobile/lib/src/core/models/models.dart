@@ -14,6 +14,7 @@ export 'device_integrity.dart';
 export 'maintenance.dart';
 export 'notification.dart';
 export 'privacy.dart';
+export 'room.dart';
 export 'section_role.dart';
 export 'session.dart';
 export 'standing.dart';

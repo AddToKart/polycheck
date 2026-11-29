@@ -1,14 +1,25 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common'
 import { Prisma } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import type { CreateSubjectDto } from './dto/create-subject.dto'
 import type { UpdateSubjectDto } from './dto/update-subject.dto'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { adminSectionWhere, adminSubjectWhere } from '../common/admin-scope'
+import { NotificationsService } from '../notifications/notifications.service'
+
+/** Institution-scope super admin predicate (same gate as institution settings). */
+function isCatalogAdmin(user: RequestUser): boolean {
+  return user.role === 'super_admin' && user.scope === 'institution'
+}
 
 @Injectable()
 export class SubjectsService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(SubjectsService.name)
+
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly notifications?: NotificationsService,
+  ) {}
 
   async findAll(user: RequestUser, archived = false) {
     // Archived subjects are only listed for the staff who can restore or export them.
@@ -16,6 +27,10 @@ export class SubjectsService {
     return this.prisma.subject.findMany({
       where: this.archiveScope(this.subjectScope(user), archived),
       orderBy: archived ? { archivedAt: 'desc' } : { code: 'asc' },
+      // The super admin's catalog view flags teacher-created subjects for review.
+      ...(user.role === 'super_admin'
+        ? { include: { createdBy: { select: { id: true, fullName: true } } } }
+        : {}),
     })
   }
 
@@ -47,10 +62,56 @@ export class SubjectsService {
     return subject
   }
 
+  /**
+   * The institution subject catalog ("data bank"): every active subject with
+   * no section data attached. Teachers browse this to adopt a subject for
+   * their own class; section isolation is preserved because no sections ride
+   * along.
+   */
+  async catalog(user: RequestUser, q?: string) {
+    const term = q?.trim()
+    const andClauses: Prisma.SubjectWhereInput[] = []
+    // The admin scope fragment must survive alongside a search term (spreading
+    // two `OR` keys would drop the scope).
+    if (user.role === 'super_admin') {
+      const scoped = adminSubjectWhere(user)
+      if (scoped) andClauses.push(scoped)
+    }
+    if (term) {
+      andClauses.push({
+        OR: [
+          { name: { contains: term, mode: 'insensitive' } },
+          { code: { contains: term, mode: 'insensitive' } },
+        ],
+      })
+    }
+    return this.prisma.subject.findMany({
+      where: {
+        archivedAt: null,
+        AND: andClauses,
+      },
+      orderBy: { code: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        description: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    })
+  }
+
   async create(dto: CreateSubjectDto, user: RequestUser) {
-    if (user.role !== 'teacher') throw new ForbiddenException('Only teachers can create subjects')
+    if (user.role !== 'teacher' && !isCatalogAdmin(user)) {
+      throw new ForbiddenException('Only teachers and the institution super admin can create subjects')
+    }
     try {
-      return await this.prisma.subject.create({ data: { ...dto, createdById: user.id } })
+      const subject = await this.prisma.subject.create({ data: { ...dto, createdById: user.id } })
+      // D-A: a subject a teacher created outside the catalog is flagged for
+      // the super admin's review (audit + notification), never blocked.
+      if (user.role === 'teacher') await this.flagForAdminReview(subject, user)
+      return subject
     } catch (error) {
       // Subject codes are institution-wide and unique; a duplicate is a
       // client-fixable conflict, not a 500.
@@ -61,13 +122,53 @@ export class SubjectsService {
     }
   }
 
+  private async flagForAdminReview(
+    subject: { id: string; code: string; name: string },
+    user: RequestUser,
+  ) {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'subject.created_by_teacher',
+          entityType: 'subject',
+          entityId: subject.id,
+          metadata: { code: subject.code, name: subject.name },
+        },
+      })
+    } catch (error) {
+      this.logger.error(`Could not audit the teacher-created subject ${subject.id}: ${errorText(error)}`)
+    }
+    const admins = await this.prisma.user.findMany({
+      where: { role: 'super_admin', scope: 'institution', isActive: true },
+      select: { id: true },
+    })
+    const actor = await this.prisma.user.findUnique({ where: { id: user.id }, select: { fullName: true } })
+    for (const admin of admins) {
+      await this.notifications?.notify(admin.id, {
+        type: 'subject_flagged',
+        title: 'New subject awaiting review',
+        body: `${actor?.fullName ?? user.email ?? 'A teacher'} created subject ${subject.code} — ${subject.name}. Review it in the subject catalog.`,
+        link: '/faculty/subjects',
+      })
+    }
+  }
+
   async update(id: string, dto: UpdateSubjectDto, user: RequestUser) {
     const subject = await this.prisma.subject.findUnique({ where: { id }, select: { createdById: true } })
     if (!subject) throw new NotFoundException('Subject not found')
-    if (user.role !== 'teacher' || subject.createdById !== user.id) {
+    if (subject.createdById !== user.id && !isCatalogAdmin(user)) {
       throw new ForbiddenException('You can only update subjects you created')
     }
-    return this.prisma.subject.update({ where: { id }, data: dto })
+    try {
+      return await this.prisma.subject.update({ where: { id }, data: dto })
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('A subject with this code already exists')
+      }
+      throw error
+    }
   }
 
   async remove(id: string, user: RequestUser) {
@@ -76,7 +177,7 @@ export class SubjectsService {
       select: { createdById: true, _count: { select: { sections: true } } },
     })
     if (!subject) throw new NotFoundException('Subject not found')
-    if (user.role !== 'teacher' || subject.createdById !== user.id) {
+    if (subject.createdById !== user.id && !isCatalogAdmin(user)) {
       throw new ForbiddenException('You can only delete subjects you created')
     }
     if (subject._count.sections > 0) {
@@ -129,4 +230,8 @@ export class SubjectsService {
     if (user.role === 'teacher') return { teacherId: user.id }
     return { enrollments: { some: { studentId: user.id } } }
   }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Users, CalendarDays, Copy, Plus } from 'lucide-react'
+import { ArrowLeft, Users, CalendarDays, Copy, Pencil, Plus } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ArchiveSubjectButton } from '@/components/subjects/ArchiveSubjectButton'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
+import { EditSubjectDialog } from '@/components/subjects/EditSubjectDialog'
 
 export default function SubjectDetailPage() {
   const params = useParams()
@@ -23,8 +24,13 @@ export default function SubjectDetailPage() {
   const [subject, setSubject] = useState<Subject | null>(null)
   const [sections, setSections] = useState<Section[]>([])
   const [copiedId, setCopiedId] = useState('')
+  const [editOpen, setEditOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+
+  // W5: the institution super admin curates the catalog; teachers keep
+  // everything they had. Department-scoped admins stay read-only here.
+  const canManageCatalog = user?.role === 'teacher' || user?.role === 'super_admin'
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -105,11 +111,21 @@ export default function SubjectDetailPage() {
               <h1 className="text-2xl font-heading font-bold text-maroon-dark dark:text-white">{subject.name}</h1>
               <p className="text-sm text-zinc-500 dark:text-zinc-400">{subject.code}</p>
             </div>
-            {user.role === 'teacher' && !subject.archivedAt && (
-              <div className="ml-auto">
+            {!subject.archivedAt && canManageCatalog ? (
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {user.role === 'super_admin' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-none text-[10px] font-bold uppercase tracking-widest"
+                    onClick={() => setEditOpen(true)}
+                  >
+                    <Pencil className="mr-1 h-4 w-4" /> Edit
+                  </Button>
+                ) : null}
                 <ArchiveSubjectButton subject={subject} onArchived={() => setReloadKey((key) => key + 1)} />
               </div>
-            )}
+            ) : null}
           </div>
 
           {/* Subject Info */}
@@ -228,11 +244,21 @@ export default function SubjectDetailPage() {
       </main>
       <ArchivedSubjectDialog
         subject={subject.archivedAt ? subject : null}
-        canManage={user.role === 'teacher'}
+        canManage={canManageCatalog}
         onClose={() => router.push('/faculty/subjects?view=archived')}
         onRestored={() => setReloadKey((key) => key + 1)}
         onDeleted={() => router.replace('/faculty/subjects')}
       />
+      {editOpen && subject ? (
+        <EditSubjectDialog
+          subject={subject}
+          onClose={() => setEditOpen(false)}
+          onSaved={(updated) => {
+            setEditOpen(false)
+            setSubject(updated)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

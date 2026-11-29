@@ -16,6 +16,8 @@ export interface Session {
   startTime: string
   endTime: string
   room?: string
+  /** Catalog room link; `room` stays the display snapshot. */
+  roomId?: string
   mode: SessionMode
   qrValidityMinutes: number
   gracePeriodMinutes: number

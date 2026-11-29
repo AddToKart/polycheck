@@ -3,6 +3,12 @@ import { SectionsService } from './sections.service'
 
 const settings = { getInteger: jest.fn().mockResolvedValue(14) }
 
+// Room-catalog collaborator: create/update resolve room links through it;
+// tests that never touch rooms pass this inert stub.
+const roomsService = {
+  resolve: jest.fn().mockResolvedValue(null),
+}
+
 const section = {
   id: 'section-1',
   subjectId: 'subject-1',
@@ -24,7 +30,7 @@ const section = {
 describe('SectionsService', () => {
   it('prevents teachers from opening another teacher section', async () => {
     const prisma = { section: { findUnique: jest.fn().mockResolvedValue(section) } }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await expect(service.findOne('section-1', { id: 'teacher-2', role: 'teacher' })).rejects.toThrow(ForbiddenException)
   })
@@ -50,7 +56,7 @@ describe('SectionsService', () => {
       },
       attendanceRecord: { groupBy: jest.fn().mockResolvedValue([]) },
     }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     const [row] = await service.getStudents('section-1', { id: 'teacher-1', role: 'teacher' })
 
@@ -66,7 +72,7 @@ describe('SectionsService', () => {
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       enrollment: { findUnique: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) },
     }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     const result = await service.findOne('section-1', { id: 'student-1', role: 'student' })
 
@@ -92,7 +98,7 @@ describe('SectionsService', () => {
 
     it('persists a trimmed course code on create and returns it', async () => {
       const prisma = prismaForCreate({ ...section, course: 'BSIT' })
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const result = await service.create(createDto, { id: 'teacher-1', role: 'teacher' })
 
@@ -103,7 +109,7 @@ describe('SectionsService', () => {
 
     it('still creates legacy sections without a course', async () => {
       const prisma = prismaForCreate({ ...section, course: null })
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const legacyDto = {
         subjectId: createDto.subjectId,
@@ -128,7 +134,7 @@ describe('SectionsService', () => {
         section: { findUnique: jest.fn().mockResolvedValue(section) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const result = await service.update(
         'section-1',
@@ -156,7 +162,7 @@ describe('SectionsService', () => {
         section: { findUnique: jest.fn().mockResolvedValue(section) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       await service.update('section-1', { room: 'R2' }, { id: 'teacher-1', role: 'teacher' })
 
@@ -174,7 +180,7 @@ describe('SectionsService', () => {
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await service.update(
       'section-1',
@@ -189,7 +195,7 @@ describe('SectionsService', () => {
 
   it('limits the enrollment list to sections owned by the teacher', async () => {
     const prisma = { enrollment: { findMany: jest.fn().mockResolvedValue([]) } }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await service.findEnrollments({ id: 'teacher-1', role: 'teacher' })
 
@@ -201,7 +207,7 @@ describe('SectionsService', () => {
 
   it('limits the enrollment list to the authenticated student', async () => {
     const prisma = { enrollment: { findMany: jest.fn().mockResolvedValue([]) } }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await service.findEnrollments({ id: 'student-1', role: 'student' })
 
@@ -213,7 +219,7 @@ describe('SectionsService', () => {
 
   it('limits department administrators to enrollments in their department', async () => {
     const prisma = { enrollment: { findMany: jest.fn().mockResolvedValue([]) } }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await service.findEnrollments({
       id: 'admin-1',
@@ -243,7 +249,7 @@ describe('SectionsService', () => {
       user: { findUnique: jest.fn().mockResolvedValue({ id: 'student-2', role: 'student' }) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await service.enrollStudent('section-1', 'teacher-1', 'student-2')
 
@@ -279,7 +285,7 @@ describe('SectionsService', () => {
     const prisma = {
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     }
-    const service = new SectionsService(prisma as never, settings as never)
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
     await service.removeStudent('section-1', 'teacher-1', 'student-1')
 
@@ -322,7 +328,7 @@ describe('SectionsService', () => {
       },
     }
     const configured = { getInteger: jest.fn().mockResolvedValue(30) }
-    const service = new SectionsService(prisma as never, configured as never)
+    const service = new SectionsService(prisma as never, configured as never, roomsService as never)
 
     await service.resetEnrollmentCode('section-1', 'teacher-1')
 
@@ -352,7 +358,7 @@ describe('SectionsService', () => {
         },
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue({ id: 'tombstone-1' }) },
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const byCode = await blockedResponse(service.enrollByCode('student-1', 'ABC123'))
       expect(byCode).toMatchObject({
@@ -378,7 +384,7 @@ describe('SectionsService', () => {
         },
         enrollmentTombstone: { findFirst: jest.fn() },
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       await expect(service.enrollByCode('student-1', 'ABC123')).rejects.toThrow(BadRequestException)
       // Expired-code rejection wins: the gate only fires for otherwise-valid codes.
@@ -404,7 +410,7 @@ describe('SectionsService', () => {
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const enrollment = await service.enrollByCode('student-9', 'ABC123')
 
@@ -429,7 +435,7 @@ describe('SectionsService', () => {
         user: { findUnique: jest.fn().mockResolvedValue({ id: 'student-1', role: 'student' }) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       await service.enrollStudent('section-1', 'teacher-1', 'student-1')
 
@@ -461,7 +467,7 @@ describe('SectionsService', () => {
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const response = await blockedResponse(service.enrollByCode('student-1', 'ABC123'))
 
@@ -495,7 +501,7 @@ describe('SectionsService', () => {
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       const response = await blockedResponse(service.enrollViaCode('section-1', 'student-1', 'CODE123'))
 
@@ -511,7 +517,7 @@ describe('SectionsService', () => {
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCode: code }) },
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
       }
-      return new SectionsService(prisma as never, settings as never)
+      return new SectionsService(prisma as never, settings as never, roomsService as never)
     }
 
     it('accepts the exact code regardless of case and surrounding whitespace', async () => {
@@ -526,7 +532,7 @@ describe('SectionsService', () => {
         enrollment: { findUnique: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) },
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
       }
-      const service = new SectionsService(prisma as never, settings as never)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
 
       // The "already enrolled" conflict proves the code comparison passed.
       await expect(service.enrollViaCode('section-1', 'student-1', ' abcd234 ')).rejects.toThrow('Already enrolled')

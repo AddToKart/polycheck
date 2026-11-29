@@ -54,6 +54,15 @@ class SubjectsApi extends ApiBase {
     return Subject.fromJson(asMap(data));
   }
 
+  /// Active subjects without sections — the catalog teachers pick from.
+  Future<List<Subject>> getSubjectCatalog({String? q}) async {
+    final data = await getJson('/subjects/catalog', query: {'q': q});
+    return asList(data)
+        .whereType<Map>()
+        .map((item) => Subject.fromJson(asMap(item)))
+        .toList(growable: false);
+  }
+
   Future<Subject> createSubject(CreateSubjectInput input) async {
     final data = await postJson('/subjects', body: input.toJson());
     return Subject.fromJson(asMap(data));

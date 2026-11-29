@@ -158,6 +158,26 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
       'Model ID exactly as your provider lists it. Command Code’s Claude models use a different format and do not work here.',
   },
   {
+    key: 'ai_vision_model',
+    tab: 'ai',
+    label: 'Sheet reading model',
+    type: 'text',
+    defaultValue: '',
+    optional: true,
+    placeholder: 'A model that can read images',
+    caption: 'Must accept pictures. Test its accuracy on made-up sheets before teachers rely on it.',
+  },
+  {
+    key: 'ai_vision_base_url',
+    tab: 'ai',
+    label: 'Sheet reading base URL (optional)',
+    type: 'text',
+    defaultValue: '',
+    optional: true,
+    placeholder: 'Leave empty to use the assistant’s provider',
+    caption: 'Only when pictures go to a different OpenAI-compatible provider. It then needs its own key below.',
+  },
+  {
     key: 'ai_daily_limit_student',
     tab: 'ai',
     label: 'Per student',
@@ -283,6 +303,14 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     label: 'Available to students',
     caption: 'Hides the assistant entry point for students on web and mobile.',
     defaultValue: 'true',
+  },
+  {
+    key: 'ai_sheet_reading_enabled',
+    tab: 'ai',
+    label: 'AI reading of scanned and photographed sheets',
+    caption:
+      'Lets teachers send a page of their attendance sheet to an AI provider while importing. Pages can show student names and numbers, so get your data protection officer’s approval first. The AI master switch must also be on.',
+    defaultValue: 'false',
   },
   {
     key: 'maintenance_mode_enabled',

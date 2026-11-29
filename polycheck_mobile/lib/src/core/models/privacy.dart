@@ -146,6 +146,32 @@ const List<PrivacyDataInventoryRow> privacyDataInventory = [
   ),
   PrivacyDataInventoryRow(
     data:
+        'Attendance sheets a teacher imports (the marks and, per import, who '
+        'did it, the file name and a fingerprint of the file)',
+    purpose:
+        'Record attendance for students who could not scan, and let a wrong '
+        'import be traced and undone',
+    lawfulBasis: 'RA 10173 §13 - legitimate educational interests',
+    lifetime:
+        'Kept with the attendance record. The uploaded file and any picture '
+        'are not kept by PolyCheck',
+  ),
+  PrivacyDataInventoryRow(
+    data:
+        'Sheet pages sent for AI reading (only if the institution turns it '
+        'on): whatever is visible in the picture the teacher prepares',
+    purpose:
+        'Turn a scanned or photographed attendance sheet into rows the teacher '
+        'then checks',
+    lawfulBasis:
+        'RA 10173 §13 - legitimate educational interests; to be confirmed by '
+        'the data protection officer before it is turned on',
+    lifetime:
+        'Not kept by PolyCheck. The chosen AI provider handles it under its '
+        'own terms',
+  ),
+  PrivacyDataInventoryRow(
+    data:
         'Evidence of an archived subject (class photos, excuse photos, '
         'check-in coordinates and scan-attempt logs)',
     purpose:

@@ -74,6 +74,8 @@ export interface AttendanceRecord {
   disputeResolved?: boolean;
   disputeDescription?: string;
   manuallySet?: boolean;
+  /** Set when a teacher recorded this from their own sheet; shown as "Imported by teacher". */
+  importId?: string | null;
   notes?: string;
   excuseStatus?: ExcuseStatus;
   excuseReason?: ExcuseReason;

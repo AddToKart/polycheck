@@ -62,6 +62,9 @@ abstract final class AppRoutes {
     '/admin/server-status',
     '/admin/system-reports',
     '/admin/search',
+    '/admin/subjects',
+    '/admin/subjects/create',
+    '/admin/rooms',
   };
 
   static const Set<String> loginPaths = <String>{studentLogin, facultyLogin};

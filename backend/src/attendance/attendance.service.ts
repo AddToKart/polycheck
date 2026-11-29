@@ -692,8 +692,10 @@ export class AttendanceService {
           studentProgram: enrollment.student.program,
           timestamp: now,
           status: dto.status,
-          latitude: session.geofenceLatitude,
-          longitude: session.geofenceLongitude,
+          // A mark typed by the professor has no location: copying the classroom's coordinates would
+          // read as proof that the student's phone was there.
+          latitude: null,
+          longitude: null,
           deviceId: 'manual',
           isSynced: true,
           syncedAt: now,

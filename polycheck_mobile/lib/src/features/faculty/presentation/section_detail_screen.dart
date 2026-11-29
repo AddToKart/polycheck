@@ -554,7 +554,26 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                                 onCompleted: _load,
                               ),
                               icon: const Icon(Icons.upload_file, size: 16),
-                              label: const Text('Import'),
+                              label: const Text('Import students'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>(
+                                'section-import-attendance',
+                              ),
+                              onPressed: () async {
+                                await context.push(
+                                  '/faculty/sections/'
+                                  '${Uri.encodeComponent(section.id)}'
+                                  '/import-attendance',
+                                );
+                                // Imports and undos change classes and rates.
+                                if (mounted) await _load();
+                              },
+                              icon: const Icon(Icons.fact_check, size: 16),
+                              label: const Text('Import attendance'),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 44),
                               ),

@@ -12,6 +12,7 @@ export type NotificationType =
   | 'device_released'
   | 'system_report_resolved'
   | 'at_risk_referral'
+  | 'subject_flagged'
 
 export interface AppNotification {
   id: string

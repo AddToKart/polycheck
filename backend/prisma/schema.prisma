@@ -240,6 +240,27 @@ model InstitutionSetting {
   createdAt DateTime @default(now())
 }
 
+// Institution room catalog (plan/subject-catalog-rooms-plan.md). Rooms are
+// managed by the super admin; `room` string columns elsewhere stay display
+// snapshots while `roomId` is the authoritative link for occupancy checks.
+model Room {
+  id        String   @id @default(cuid())
+  // Exact-case unique index lives here; case-insensitive uniqueness is a raw
+  // functional index created by the subject_catalog_rooms migration.
+  code      String   @unique
+  name      String?
+  building  String?
+  capacity  Int?
+  // Deactivated rooms vanish from pickers; history keeps the link.
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sections     Section[]
+  scheduleDays ScheduleDay[]
+  sessions     Session[]
+}
+
 model Subject {
   id          String   @id @default(cuid())
   name        String
@@ -272,6 +293,9 @@ model Section {
   // legacy rows created before courses were captured; new web sections set it.
   course               String?
   room                 String
+  // Catalog room link; `room` remains the display snapshot.
+  roomId               String?
+  roomRef              Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
   semester             String
   teacherId            String
   teacher              User      @relation(fields: [teacherId], references: [id])
@@ -290,12 +314,14 @@ model Section {
   attendanceRecords  AttendanceRecord[]
   enrollmentTombstones EnrollmentTombstone[]
   atRiskReferrals    AtRiskReferral[]
+  attendanceImports  AttendanceImport[]
 
   @@unique([subjectId, section, semester, teacherId])
   @@index([teacherId])
   @@index([subjectId])
   @@index([enrollmentCode])
   @@index([course])
+  @@index([roomId])
 }
 
 // V3 anti-zombie: students removed by the instructor can only be re-admitted
@@ -324,8 +350,12 @@ model ScheduleDay {
   startTime String
   endTime   String
   room      String?
+  // Catalog room link (per-meeting override); `room` remains the snapshot.
+  roomId    String?
+  roomRef   Room?     @relation(fields: [roomId], references: [id], onDelete: SetNull)
 
   @@index([sectionId])
+  @@index([roomId])
 }
 
 model Enrollment {
@@ -351,6 +381,10 @@ model Session {
   startTime            String
   endTime              String
   room                 String?
+  // Catalog room link; `room` remains the display snapshot. Authoritative
+  // link for the room-availability/occupancy checks.
+  roomId               String?
+  roomRef              Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
   mode                 SessionMode @default(in_person)
   qrValidityMinutes    Int
   gracePeriodMinutes   Int
@@ -388,6 +422,8 @@ model Session {
   originalScheduleTime String?
   originalRoom         String?
   createdAt            DateTime  @default(now())
+  // Set when an attendance import created this class for a past meeting.
+  importId             String?
 
   attendanceRecords AttendanceRecord[]
   scanAttempts      ScanAttempt[]
@@ -400,6 +436,7 @@ model Session {
   @@index([autoEndAt])
   @@index([teacherId, date])
   @@index([sectionId, date])
+  @@index([roomId, date])
   @@unique([sectionId, date, startTime, endTime])
 }
 
@@ -482,6 +519,8 @@ model AttendanceRecord {
   disputePreviousStatus AttendanceStatus?
   disputeResolved       Boolean          @default(false)
   manuallySet           Boolean          @default(false)
+  // The attendance import that last set this mark; shown as "Imported by teacher".
+  importId              String?
   notes                 String?
   excuseStatus          String?
   excuseReason          String?
@@ -510,6 +549,46 @@ model AttendanceRecord {
   @@index([sectionId, status])
   @@index([studentId, sectionId, timestamp])
   @@index([excuseStatus])
+}
+
+/// One saved import of a professor's own attendance sheet. The file itself is never stored.
+model AttendanceImport {
+  id              String    @id @default(cuid())
+  sectionId       String
+  section         Section   @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  createdById     String
+  fileName        String
+  fileSha256      String?
+  source          String
+  aiModel         String?
+  createdRecords  Int       @default(0)
+  updatedRecords  Int       @default(0)
+  createdSessions Int       @default(0)
+  createdAt       DateTime  @default(now())
+  undoneAt        DateTime?
+  undoneById      String?
+
+  changes AttendanceImportChange[]
+
+  @@index([sectionId, createdAt])
+}
+
+/// What an import did, so it can be undone. Record and session ids are plain text: rows may be removed.
+model AttendanceImportChange {
+  id                  String           @id @default(cuid())
+  importId            String
+  import              AttendanceImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  // record_created | record_updated | session_created | session_closed
+  kind                String
+  sessionId           String
+  recordId            String?
+  studentId           String?
+  previousStatus      String?
+  newStatus           String?
+  previousManuallySet Boolean?
+  previousImportId    String?
+
+  @@index([importId])
 }
 
 model SectionRole {

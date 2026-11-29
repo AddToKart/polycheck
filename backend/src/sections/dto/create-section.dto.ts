@@ -29,6 +29,10 @@ class ScheduleDayDto {
   @IsOptional()
   @MaxLength(100)
   room?: string
+
+  @IsString()
+  @IsOptional()
+  roomId?: string
 }
 
 export class CreateSectionDto {
@@ -54,6 +58,10 @@ export class CreateSectionDto {
   @MinLength(1)
   @MaxLength(100)
   room!: string
+
+  @IsString()
+  @IsOptional()
+  roomId?: string
 
   @IsArray()
   @ArrayMinSize(1)

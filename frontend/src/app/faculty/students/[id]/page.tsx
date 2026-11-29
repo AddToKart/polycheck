@@ -7,6 +7,7 @@ import { ArrowLeft, UserX, RefreshCw, School } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Student, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus } from '@polycheck/shared'
 import { Card, CardContent } from '@/components/ui/card'
+import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import { Button } from '@/components/ui/button'
 import { ErrorDisplay, LoadingSpinner } from '@/lib/hooks'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
@@ -382,7 +383,8 @@ export default function StudentDetailPage() {
                         </p>
                       </div>
 
-                      <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ImportedLabel importId={record?.importId} />
                         {record ? (
                           <button
                             onClick={() => { if (isTeacher) askToChange(session, record) }}

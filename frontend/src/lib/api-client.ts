@@ -9,6 +9,16 @@ import {
   signQRToken,
   verifyQRToken,
   hashMeetingPin,
+  type AttendanceImportAnalysis,
+  type AttendanceImportAnalyzeInput,
+  type AttendanceImportCapabilities,
+  type AttendanceImportCommitResult,
+  type AttendanceImportFileResult,
+  type AttendanceImportHistoryEntry,
+  type AttendanceImportPageReading,
+  type AttendanceImportPlan,
+  type AttendanceImportPreview,
+  type AttendanceImportUndoResult,
   type User,
   type Subject,
   type Section,
@@ -35,6 +45,14 @@ import {
   type QacSection,
   type CalendarEvent,
   type CreateSubjectInput,
+  type UpdateSubjectInput,
+  type CreateRoomInput,
+  type Room,
+  type RoomAvailabilityQuery,
+  type RoomAvailabilityResult,
+  type RoomAvailabilityWindow,
+  type RoomAvailabilityWindowResult,
+  type UpdateRoomInput,
   hasCheckedIn,
   type RescheduleSessionInput,
   type SubjectLifecycle,
@@ -178,6 +196,24 @@ export interface LogoutOutcome {
   queuePreserved: boolean;
 }
 
+/**
+ * One occupied occurrence inside a `409 room_conflict` body (W5/D-B). Shape
+ * mirrors the backend `RoomConflict`; the section-picker flows read these to
+ * render the "Use anyway" confirmation.
+ */
+export interface RoomOverlapConflict {
+  roomId: string;
+  roomCode: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  subjectName: string;
+  sectionLabel: string;
+  teacherName: string;
+  live: boolean;
+  sectionId: string;
+}
+
 export class ApiHttpError extends Error {
   constructor(
     message: string,
@@ -191,6 +227,8 @@ export class ApiHttpError extends Error {
     readonly remainingSeconds?: number,
     readonly activeDeviceKind?: "mobile" | "web" | null,
     readonly activeSessionLastActiveAt?: string,
+    /** Parsed 409 `room_conflict` body (W5); absent on every other error. */
+    readonly conflicts?: RoomOverlapConflict[],
   ) {
     super(message);
     this.name = "ApiHttpError";
@@ -378,6 +416,11 @@ async function handleResponse<T>(res: Response): Promise<T> {
       typeof err.activeSessionLastActiveAt === "string"
         ? err.activeSessionLastActiveAt
         : undefined;
+    // 409 room_conflict (W5): the occupying classes ride the error body so the
+    // "Use anyway" confirmation can describe exactly what is booked.
+    const conflicts = Array.isArray(err.conflicts)
+      ? (err.conflicts as RoomOverlapConflict[])
+      : undefined;
     // Maintenance is a cross-cutting state, not a page-local error: publish it
     // before throwing so the global overlay can render even when the caller
     // catches and ignores the failure.
@@ -408,6 +451,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
       remainingSeconds,
       activeDeviceKind,
       activeSessionLastActiveAt,
+      conflicts,
     );
   }
   return res.json();
@@ -438,6 +482,26 @@ async function post<T>(
   });
   return handleResponse<T>(res);
 }
+
+/** For requests that legitimately take long: reading a file, AI reading, saving an import. */
+async function postSlow<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
+  const multipart = typeof FormData !== "undefined" && body instanceof FormData;
+  const res = await fetchWithTimeout(
+    `${API_BASE}${path}`,
+    {
+      method: "POST",
+      credentials: "include",
+      // The browser writes the multipart boundary itself.
+      headers: multipart ? {} : await authHeaders(),
+      body: multipart ? body : JSON.stringify(body),
+    },
+    timeoutMs,
+  );
+  return handleResponse<T>(res);
+}
+
+const importPath = (sectionId: string, action: string) =>
+  `/attendance-import/${encodeURIComponent(sectionId)}/${action}`;
 
 async function patch<T>(
   path: string,
@@ -903,6 +967,57 @@ const apiBase = {
   createSubject(data: CreateSubjectInput): Promise<Subject> {
     return post("/subjects", data);
   },
+  /** Active subjects without sections — the catalog teachers adopt from. */
+  getSubjectCatalog(q?: string): Promise<Subject[]> {
+    return get(queryPath("/subjects/catalog", { q }));
+  },
+  /** Teacher-creator or institution super admin; duplicate code → 409. */
+  updateSubject(id: string, data: UpdateSubjectInput): Promise<Subject> {
+    return patch(`/subjects/${encodeURIComponent(id)}`, data);
+  },
+
+  // ── Room catalog + availability (W5, online-only reads) ──
+  /** Active rooms; `includeInactive` is honored for super admins only. */
+  getRooms(includeInactive = false): Promise<Room[]> {
+    return get(includeInactive ? "/rooms?includeInactive=1" : "/rooms");
+  },
+  getRoomAvailability(query: RoomAvailabilityQuery & { excludeSectionId?: string }): Promise<RoomAvailabilityResult[]> {
+    // Explicit record: interfaces without index signatures are not assignable
+    // to `Record<string, string | number | undefined>` when spread. The
+    // runtime query also accepts `excludeSectionId` (backend DTO) so a room's
+    // own section never shows as an occupant; the shared contract type stays
+    // untouched (method bivariance keeps the client assignable).
+    return get(
+      queryPath("/rooms/availability", {
+        date: query.date,
+        startTime: query.startTime,
+        endTime: query.endTime,
+        roomId: query.roomId,
+        excludeSectionId: query.excludeSectionId,
+      }),
+    );
+  },
+  /** Bulk preflight (≤40 windows); same room entries per window. */
+  checkRoomAvailability(
+    windows: RoomAvailabilityWindow[],
+    roomId?: string,
+    excludeSectionId?: string,
+  ): Promise<RoomAvailabilityWindowResult[]> {
+    return post("/rooms/availability", {
+      windows,
+      ...(roomId ? { roomId } : {}),
+      ...(excludeSectionId ? { excludeSectionId } : {}),
+    });
+  },
+  createRoom(data: CreateRoomInput): Promise<Room> {
+    return post("/rooms", data);
+  },
+  updateRoom(id: string, data: UpdateRoomInput): Promise<Room> {
+    return patch(`/rooms/${encodeURIComponent(id)}`, data);
+  },
+  deleteRoom(id: string): Promise<void> {
+    return del(`/rooms/${encodeURIComponent(id)}`);
+  },
   // ── Subject archive ──
   getArchivedSubjects(): Promise<Subject[]> {
     return get("/subjects?archived=true");
@@ -920,6 +1035,41 @@ const apiBase = {
     return post(`/subjects/${encodeURIComponent(id)}/delete-permanently`, {
       confirmCode,
     });
+  },
+
+  // ── Attendance import ──
+  getAttendanceImportCapabilities(sectionId: string): Promise<AttendanceImportCapabilities> {
+    return get(importPath(sectionId, "capabilities"));
+  },
+  readAttendanceImportFile(sectionId: string, file: Blob, fileName: string): Promise<AttendanceImportFileResult> {
+    const form = new FormData();
+    form.append("file", file, fileName);
+    return postSlow(importPath(sectionId, "file"), form, 90_000);
+  },
+  readAttendanceImportPage(
+    sectionId: string,
+    input: { imageDataUrl: string; pageNumber: number; noticeVersion: string },
+  ): Promise<AttendanceImportPageReading> {
+    return postSlow(importPath(sectionId, "read-page"), input, 100_000);
+  },
+  analyzeAttendanceImport(sectionId: string, input: AttendanceImportAnalyzeInput): Promise<AttendanceImportAnalysis> {
+    return postSlow(importPath(sectionId, "analyze"), input, 45_000);
+  },
+  previewAttendanceImport(sectionId: string, plan: AttendanceImportPlan): Promise<AttendanceImportPreview> {
+    return postSlow(importPath(sectionId, "preview"), plan, 45_000);
+  },
+  saveAttendanceImport(
+    sectionId: string,
+    plan: AttendanceImportPlan,
+    checksum: string,
+  ): Promise<AttendanceImportCommitResult> {
+    return postSlow(importPath(sectionId, "save"), { plan, checksum }, 90_000);
+  },
+  getAttendanceImports(sectionId: string): Promise<AttendanceImportHistoryEntry[]> {
+    return get(importPath(sectionId, "history"));
+  },
+  undoAttendanceImport(sectionId: string, importId: string): Promise<AttendanceImportUndoResult> {
+    return postSlow(importPath(sectionId, `${encodeURIComponent(importId)}/undo`), {}, 90_000);
   },
 
   // ── Sections ──

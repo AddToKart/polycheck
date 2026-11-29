@@ -1,26 +1,32 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Subject, User } from '@polycheck/shared'
+import type { Room, Subject, User } from '@polycheck/shared'
 
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getSubject: vi.fn(),
+  getSubjectCatalog: vi.fn(),
+  getRooms: vi.fn(),
+  getRoomAvailability: vi.fn(),
   createSection: vi.fn(),
   logout: vi.fn(),
 }))
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+const searchParams = vi.hoisted(() => ({ value: new URLSearchParams('subjectId=subj-1') }))
 
 vi.mock('@/lib/api-client', () => ({ api: apiMock }))
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
-  useSearchParams: () => new URLSearchParams('subjectId=subj-1'),
+  usePathname: () => '/faculty/sections/create',
+  useSearchParams: () => searchParams.value,
 }))
 vi.mock('@/components/layout/sidebar', () => ({
   Sidebar: () => <aside data-testid="sidebar" />,
 }))
 
 import CreateSectionPage from './page'
+import { nextOccurrenceDate } from '@/lib/session-slots'
 
 const teacherUser: User = {
   id: 't-001',
@@ -41,21 +47,48 @@ const subject: Subject = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
+const catalogSubject: Subject = {
+  id: 'subj-2',
+  name: 'Data Structures',
+  code: 'CS 102',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const room: Room = {
+  id: 'room-1',
+  code: 'CS Lab 1',
+  isActive: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
 function renderPage() {
   return render(<CreateSectionPage />)
 }
 
+/** Chooses "Other — specify manually" and types the room name. */
+async function fillRoomManually(value = 'CS Lab 1') {
+  const roomSelect = await screen.findByLabelText('Room')
+  fireEvent.change(roomSelect, { target: { value: '__custom__' } })
+  fireEvent.change(await screen.findByLabelText('Room'), { target: { value } })
+}
+
 async function fillRequiredFields() {
   fireEvent.change(await screen.findByLabelText('Section'), { target: { value: 'A' } })
-  fireEvent.change(screen.getByLabelText('Room'), { target: { value: 'CS Lab 1' } })
+  await fillRoomManually()
   fireEvent.click(screen.getByRole('button', { name: 'Add' }))
   await waitFor(() => expect(screen.getByText('09:00 - 10:30')).toBeInTheDocument())
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  searchParams.value = new URLSearchParams('subjectId=subj-1')
   apiMock.getCurrentUser.mockReturnValue(teacherUser)
   apiMock.getSubject.mockResolvedValue(subject)
+  apiMock.getSubjectCatalog.mockResolvedValue([catalogSubject])
+  apiMock.getRooms.mockResolvedValue([room])
+  apiMock.getRoomAvailability.mockResolvedValue([])
   apiMock.createSection.mockResolvedValue({
     id: 'sec-1',
     subjectId: 'subj-1',
@@ -146,5 +179,96 @@ describe('Create Section page course selector', () => {
     })
 
     expect(screen.getByRole('button', { name: 'Create Section' })).toBeDisabled()
+  })
+})
+
+describe('Create Section subject picker', () => {
+  it('shows the catalog picker when the page is opened without a subject', async () => {
+    searchParams.value = new URLSearchParams('')
+    renderPage()
+
+    expect(await screen.findByText('Pick a subject')).toBeInTheDocument()
+    expect(screen.getByText('Data Structures')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Section')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Use this subject/ }))
+    expect(await screen.findByLabelText('Section')).toBeInTheDocument()
+    expect(screen.getByText('Data Structures')).toBeInTheDocument()
+  })
+
+  it('prefills the deep-linked subject without showing the picker', async () => {
+    renderPage()
+
+    expect(await screen.findByText('Introduction to Computing')).toBeInTheDocument()
+    expect(screen.queryByText('Pick a subject')).not.toBeInTheDocument()
+    expect(apiMock.getSubject).toHaveBeenCalledWith('subj-1')
+  })
+
+  it('searches the catalog by name or code', async () => {
+    searchParams.value = new URLSearchParams('')
+    renderPage()
+
+    await screen.findByText('Data Structures')
+    fireEvent.change(screen.getByLabelText('Search the subject catalog'), { target: { value: 'data str' } })
+
+    await waitFor(() => expect(apiMock.getSubjectCatalog).toHaveBeenLastCalledWith('data str'))
+  })
+})
+
+describe('Create Section room picker', () => {
+  it('lists catalog rooms and submits the picked room id with the room string', async () => {
+    renderPage()
+    fireEvent.change(await screen.findByLabelText('Section'), { target: { value: 'A' } })
+
+    const roomSelect = screen.getByLabelText('Room')
+    expect(
+      Array.from(roomSelect.querySelectorAll('option')).some((option) => option.textContent === 'CS Lab 1'),
+    ).toBe(true)
+
+    fireEvent.change(roomSelect, { target: { value: 'room-1' } })
+    expect(await screen.findByLabelText('Room')).toHaveValue('room-1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(screen.getByText('09:00 - 10:30')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Course'), { target: { value: 'BSIT' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Section' }))
+
+    await waitFor(() => expect(apiMock.createSection).toHaveBeenCalledTimes(1))
+    expect(apiMock.createSection.mock.calls[0][0]).toMatchObject({
+      roomId: 'room-1',
+      room: 'CS Lab 1',
+    })
+  })
+
+  it('submits a free-text room without a room id', async () => {
+    renderPage()
+    await fillRequiredFields()
+    fireEvent.change(screen.getByLabelText('Course'), { target: { value: 'BSIT' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Section' }))
+
+    await waitFor(() => expect(apiMock.createSection).toHaveBeenCalledTimes(1))
+    const payload = apiMock.createSection.mock.calls[0][0]
+    expect(payload.room).toBe('CS Lab 1')
+    expect(payload.roomId).toBeUndefined()
+  })
+
+  it('checks availability for the per-meeting room on that meeting’s next occurrence', async () => {
+    renderPage()
+    await screen.findByLabelText('Section')
+
+    const scheduleRoomSelect = await screen.findByLabelText(
+      `Room on Mon (${nextOccurrenceDate('Mon')})`,
+    )
+    fireEvent.change(scheduleRoomSelect, { target: { value: 'room-1' } })
+
+    await waitFor(() =>
+      expect(apiMock.getRoomAvailability).toHaveBeenCalledWith({
+        date: nextOccurrenceDate('Mon'),
+        startTime: '09:00',
+        endTime: '10:30',
+        roomId: 'room-1',
+        excludeSectionId: undefined,
+      }),
+    )
   })
 })

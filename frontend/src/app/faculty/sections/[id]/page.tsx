@@ -784,6 +784,13 @@ export default function SectionDetailPage() {
                   )}
                   Class record
                 </Button>
+                {user.role === 'teacher' && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/faculty/sections/${id}/import-attendance`}>
+                      <FileUp className="w-3.5 h-3.5" /> Import attendance
+                    </Link>
+                  </Button>
+                )}
                 <PhotoReportButton
                   scope={{ sectionId: id }}
                   label={section.section}

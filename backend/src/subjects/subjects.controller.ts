@@ -20,6 +20,13 @@ export class SubjectsController {
     return this.subjects.findAll(req.user, archived === 'true')
   }
 
+  /** Active subjects without sections — the catalog teachers pick from. */
+  @Get('catalog')
+  @Roles('teacher', 'super_admin')
+  catalog(@Request() req: AuthenticatedRequest, @Query('q') q?: string) {
+    return this.subjects.catalog(req.user, q)
+  }
+
   @Get(':id/lifecycle')
   @Roles('teacher', 'super_admin')
   lifecycle(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
@@ -27,21 +34,21 @@ export class SubjectsController {
   }
 
   @Post(':id/archive')
-  @Roles('teacher')
+  @Roles('teacher', 'super_admin')
   @HttpCode(HttpStatus.OK)
   archive(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.lifecycles.archive(id, req.user)
   }
 
   @Post(':id/restore')
-  @Roles('teacher')
+  @Roles('teacher', 'super_admin')
   @HttpCode(HttpStatus.OK)
   restore(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.lifecycles.restore(id, req.user)
   }
 
   @Post(':id/delete-permanently')
-  @Roles('teacher')
+  @Roles('teacher', 'super_admin')
   @HttpCode(HttpStatus.NO_CONTENT)
   deletePermanently(
     @Param('id') id: string,
@@ -57,20 +64,20 @@ export class SubjectsController {
   }
 
   @Post()
-  @Roles('teacher')
+  @Roles('teacher', 'super_admin')
   create(@Body() dto: CreateSubjectDto, @Request() req: AuthenticatedRequest) {
     return this.subjects.create(dto, req.user)
   }
 
   @Patch(':id')
-  @Roles('teacher')
+  @Roles('teacher', 'super_admin')
   @BlocksArchivedSubject('subject', 'params.id')
   update(@Param('id') id: string, @Body() dto: UpdateSubjectDto, @Request() req: AuthenticatedRequest) {
     return this.subjects.update(id, dto, req.user)
   }
 
   @Delete(':id')
-  @Roles('teacher')
+  @Roles('teacher', 'super_admin')
   @BlocksArchivedSubject('subject', 'params.id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {

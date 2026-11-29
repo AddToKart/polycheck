@@ -2,8 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:polycheck_mobile/src/core/router/routes/admin_routes.dart';
 
-/// SW-A: all seven console screens ride ONE `AdminShell`, so the table is a
-/// single `ShellRoute` whose children are the seven `GoRoute`s.
+/// SW-A: all console screens ride ONE `AdminShell`, so the table is a
+/// single `ShellRoute` whose children are the `GoRoute`s (W6 adds the
+/// subject catalog + room catalog surfaces and the admin-hosted create form).
 void main() {
   test('ships every administrator console route inside one shell', () {
     expect(adminRoutes.length, 1);
@@ -22,9 +23,12 @@ void main() {
         '/admin/server-status',
         '/admin/system-reports',
         '/admin/search',
+        '/admin/subjects',
+        '/admin/subjects/create',
+        '/admin/rooms',
       ]),
     );
-    expect(routes.length, 7);
+    expect(routes.length, 10);
   });
 
   test('settings arrives as a deep-linkable tab query', () {

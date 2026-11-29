@@ -23,6 +23,8 @@ interface RemovedBucket {
 
 interface RemovalMetadata {
   dates?: Record<string, { count: number; anchoredHashes?: string[] }>
+  /** Hashes of removed rows that rows still on the chain may link back to. */
+  removedHashes?: string[]
 }
 
 interface AnchorMetadata {
@@ -128,6 +130,39 @@ export class LedgerService {
   }
 
   /**
+   * Chains many new rows of one session at once, for a bulk write that already
+   * holds the transaction. Same lock, same head rule and same hash as
+   * `appendLedger`; the rows must be inserted with these values, in this order,
+   * with strictly increasing `createdAt`.
+   */
+  async chainNewRows(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+    rows: ReadonlyArray<{ studentId: string; timestamp: Date }>,
+  ): Promise<Array<{ prevHash: string | null; recordHash: string; salt: string }>> {
+    await acquireSessionLedgerLock(tx, sessionId)
+    const head = await tx.attendanceRecord.findFirst({
+      where: { sessionId, recordHash: { not: null } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { recordHash: true },
+    })
+    let prevHash = head?.recordHash ?? null
+    return rows.map((row) => {
+      const salt = generateLedgerSalt()
+      const recordHash = computeRecordHash({
+        prevHash,
+        studentId: row.studentId,
+        timestampIso: row.timestamp.toISOString(),
+        sessionId,
+        salt,
+      })
+      const link = { prevHash, recordHash, salt }
+      prevHash = recordHash
+      return link
+    })
+  }
+
+  /**
    * Read-only tamper verification (WF-LD11): recompute every chained row from
    * its stored inputs, check that each row's `prevHash` references a record
    * that exists in its session (arrival-order linkage - offline batches chain
@@ -163,6 +198,7 @@ export class LedgerService {
       }
     }
 
+    const removed = await this.removals(db)
     while (true) {
       const sessions = await db.session.findMany({
         where: cursor ? { id: { gt: cursor } } : undefined,
@@ -193,7 +229,8 @@ export class LedgerService {
           if (recomputed !== row.recordHash) {
             return this.broken(session.id, row.id, 'hash_mismatch', recordsChecked, sessionsChecked, unhashedRecords)
           }
-          if (row.prevHash !== null && !chainedHashes.has(row.prevHash)) {
+          // A link may point at a row that was removed on purpose, but only one the removal record names.
+          if (row.prevHash !== null && !chainedHashes.has(row.prevHash) && !removed.links.has(row.prevHash)) {
             return this.broken(session.id, row.id, 'link_mismatch', recordsChecked, sessionsChecked, unhashedRecords)
           }
           recordsChecked += 1
@@ -207,18 +244,22 @@ export class LedgerService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: MAX_ANCHOR_ROWS,
     })
-    const removed = await this.removedByDate(db)
-    return this.checkAnchors(buckets, anchors, removed, recordsChecked, sessionsChecked, unhashedRecords)
+    return this.checkAnchors(buckets, anchors, removed.byDate, recordsChecked, sessionsChecked, unhashedRecords)
   }
 
-  /** Rows a teacher deleted on purpose (a permanently deleted subject), as recorded at the time. */
-  private async removedByDate(db: LedgerDb): Promise<Map<string, RemovedBucket>> {
+  /**
+   * Rows a teacher removed on purpose (a permanently deleted subject, or an
+   * undone attendance import), as recorded at the time.
+   */
+  private async removals(db: LedgerDb): Promise<{ byDate: Map<string, RemovedBucket>; links: Set<string> }> {
     const removals = await db.auditLog.findMany({
       where: { action: LEDGER_RECORDS_REMOVED_ACTION },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     })
     const byDate = new Map<string, RemovedBucket>()
+    const links = new Set<string>()
     for (const removal of removals ?? []) {
+      for (const hash of (removal.metadata as RemovalMetadata | null)?.removedHashes ?? []) links.add(hash)
       const dates = (removal.metadata as RemovalMetadata | null)?.dates ?? {}
       for (const [date, day] of Object.entries(dates)) {
         const bucket = byDate.get(date) ?? { count: 0, hashes: new Set<string>() }
@@ -227,7 +268,7 @@ export class LedgerService {
         byDate.set(date, bucket)
       }
     }
-    return byDate
+    return { byDate, links }
   }
 
   private collectBucket(

@@ -181,6 +181,30 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
         'models use a different format and do not work here.',
   ),
   SettingFieldDef(
+    key: 'ai_vision_model',
+    tab: SettingsTab.ai,
+    label: 'Sheet reading model',
+    type: SettingFieldType.text,
+    defaultValue: '',
+    optional: true,
+    placeholder: 'A model that can read images',
+    caption:
+        'Must accept pictures. Test its accuracy on made-up sheets before '
+        'teachers rely on it.',
+  ),
+  SettingFieldDef(
+    key: 'ai_vision_base_url',
+    tab: SettingsTab.ai,
+    label: 'Sheet reading base URL (optional)',
+    type: SettingFieldType.text,
+    defaultValue: '',
+    optional: true,
+    placeholder: 'Leave empty to use the assistant’s provider',
+    caption:
+        'Only when pictures go to a different OpenAI-compatible provider. It '
+        'then needs its own key below.',
+  ),
+  SettingFieldDef(
     key: 'ai_daily_limit_student',
     tab: SettingsTab.ai,
     label: 'Messages per day: each student',
@@ -301,6 +325,17 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
     label: 'Available to students',
     caption: 'Hides the assistant entry point for students on web and mobile.',
     defaultValue: true,
+  ),
+  SettingSwitchDef(
+    key: 'ai_sheet_reading_enabled',
+    tab: SettingsTab.ai,
+    label: 'AI reading of scanned and photographed sheets',
+    caption:
+        'Lets teachers send a page of their attendance sheet to an AI provider '
+        'while importing. Pages can show student names and numbers, so get your '
+        'data protection officer’s approval first. The AI master switch must '
+        'also be on.',
+    defaultValue: false,
   ),
   SettingSwitchDef(
     key: 'maintenance_mode_enabled',
@@ -433,6 +468,7 @@ String? _validateTextValue(String key, String value) {
       }
       return null;
     case 'ai_base_url':
+    case 'ai_vision_base_url':
       if (value.length > 500) {
         return 'Base URL must be 500 characters or fewer.';
       }
@@ -445,6 +481,7 @@ String? _validateTextValue(String key, String value) {
       }
       return null;
     case 'ai_model':
+    case 'ai_vision_model':
       if (value.length > 100 || RegExp(r'\s').hasMatch(value)) {
         return 'Model must be 100 characters or fewer without spaces.';
       }
@@ -469,7 +506,7 @@ String normalizedSettingValue(SettingFieldDef field, String raw) {
     final numeric = int.tryParse(value);
     return numeric == null ? value : '$numeric';
   }
-  if (field.key == 'ai_base_url') {
+  if (field.key == 'ai_base_url' || field.key == 'ai_vision_base_url') {
     return value.replaceFirst(RegExp(r'/+$'), '');
   }
   return value;

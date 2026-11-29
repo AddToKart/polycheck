@@ -26,6 +26,15 @@ const FILTER_SCHEMA = {
   sort: { defaultValue: '', allowed: ['name', 'newest'] },
 } as const
 
+/**
+ * W4 admin payload: super-admin subject rows carry `createdBy` so a subject a
+ * teacher created outside the catalog can be flagged for review. Teachers and
+ * students never receive the field.
+ */
+interface SubjectWithCreator extends Subject {
+  createdBy?: { id: string; fullName: string } | null
+}
+
 function daysUntilErasure(archivedAt: string, now = Date.now()) {
   return Math.max(0, Math.ceil((archiveEvidencePurgeAt(archivedAt).getTime() - now) / 86_400_000))
 }
@@ -136,7 +145,14 @@ function SubjectsContent() {
               </p>
             </div>
             <div className="mt-6 md:mt-0">
-              {!isSuper && (
+              {isSuper ? (
+                <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-12 px-6">
+                  <Link href="/faculty/subjects/create">
+                    <Plus className="w-4 h-4 mr-2" />
+                    New Subject
+                  </Link>
+                </Button>
+              ) : (
                 <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-12 px-6">
                   <Link href="/faculty/subjects/create">
                     <Plus className="w-4 h-4 mr-2" />
@@ -200,6 +216,8 @@ function SubjectsContent() {
             {pagedSubjects.map((subject) => {
               const sectionCount = sectionCounts[subject.id] ?? 0
               const courses = sectionCourses[subject.id] ?? []
+              const creator = (subject as SubjectWithCreator).createdBy
+              const teacherCreated = isSuper && creator && creator.id !== user.id
               return (
               <div
                 key={subject.id}
@@ -232,6 +250,11 @@ function SubjectsContent() {
                         {subject.evidencePurgedAt
                           ? 'Evidence erased, results kept'
                           : `Evidence erased in ${daysUntilErasure(subject.archivedAt)} days`}
+                      </p>
+                    )}
+                    {teacherCreated && creator && (
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                        Created by {creator.fullName} — review
                       </p>
                     )}
                     {courses.length > 0 && (
@@ -296,7 +319,7 @@ function SubjectsContent() {
       </main>
       <ArchivedSubjectDialog
         subject={openArchived}
-        canManage={user.role === 'teacher'}
+        canManage={user.role === 'teacher' || user.role === 'super_admin'}
         onClose={() => setOpenArchived(null)}
         onRestored={() => {
           setOpenArchived(null)

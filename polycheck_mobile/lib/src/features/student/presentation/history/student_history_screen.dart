@@ -227,6 +227,16 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
                   ),
                 ],
               ),
+              if (record.importId != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Imported by teacher',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: tokens.muted),
+                  ),
+                ),
               const SizedBox(height: 10),
               if (section != null)
                 Text(

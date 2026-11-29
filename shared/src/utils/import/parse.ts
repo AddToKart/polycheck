@@ -23,6 +23,16 @@ export function parseCsv(text: string): ParsedCsv {
   }
 }
 
+/** Every row of a CSV, with no assumption about which one holds the headings. */
+export function parseCsvMatrix(text: string): string[][] {
+  const result = Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), { skipEmptyLines: false })
+  const rows = (result.data as unknown as string[][]).map((row) =>
+    Array.isArray(row) ? row.map((value) => (value ?? '').toString().replace(/\s+/g, ' ').trim()) : [],
+  )
+  while (rows.length > 0 && rows[rows.length - 1].every((value) => value === '')) rows.pop()
+  return rows
+}
+
 export function cell(row: string[], index: number | undefined): string {
   if (index === undefined) return ''
   return (row[index] ?? '').trim()

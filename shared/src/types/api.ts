@@ -1,5 +1,26 @@
 import type { SubjectLifecycle } from "./subject-lifecycle";
 import type {
+  CreateRoomInput,
+  Room,
+  RoomAvailabilityQuery,
+  RoomAvailabilityResult,
+  RoomAvailabilityWindow,
+  RoomAvailabilityWindowResult,
+  UpdateRoomInput,
+} from "./room";
+import type {
+  AttendanceImportAnalysis,
+  AttendanceImportAnalyzeInput,
+  AttendanceImportCapabilities,
+  AttendanceImportCommitResult,
+  AttendanceImportFileResult,
+  AttendanceImportHistoryEntry,
+  AttendanceImportPageReading,
+  AttendanceImportPlan,
+  AttendanceImportPreview,
+  AttendanceImportUndoResult,
+} from "./attendance-import";
+import type {
   User,
   Student,
   Teacher,
@@ -93,6 +114,12 @@ export interface CreateSubjectInput {
   description?: string;
 }
 
+export interface UpdateSubjectInput {
+  name?: string;
+  code?: string;
+  description?: string;
+}
+
 export interface CreateTeacherInput {
   fullName: string;
   email: string;
@@ -181,11 +208,14 @@ export interface CreateSectionInput {
   /** Campus program/course code (e.g. 'BSIT'); required by the web form. */
   course?: string;
   room: string;
+  /** Catalog room link for the default room; the server writes `room` from it. */
+  roomId?: string;
   schedule: {
     day: string;
     startTime: string;
     endTime: string;
     room?: string;
+    roomId?: string;
   }[];
   semester: string;
 }
@@ -197,6 +227,8 @@ export interface CreateSessionInput {
   startTime: string;
   endTime: string;
   room?: string;
+  /** Catalog room link; the server writes `room` from it. */
+  roomId?: string;
   mode?: SessionMode;
   /** Optional - set at QR generation time. Defaults to 15 if omitted. */
   qrValidityMinutes?: number;
@@ -208,6 +240,8 @@ export interface CreateSessionInput {
   endQrValiditySeconds?: number;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
   teacherId: string;
+  /** Explicitly acknowledge an occupied-room overlap (audited; required to pass the 409). */
+  allowRoomOverlap?: boolean;
   isRescheduled?: boolean;
   rescheduledFromDate?: string;
   originalScheduleTime?: string;
@@ -314,6 +348,8 @@ export interface BulkSessionInput {
   startTime?: string;
   endTime?: string;
   room?: string;
+  /** Catalog room link; the server writes `room` from it. */
+  roomId?: string;
   mode?: SessionMode;
   /** Optional - set at QR generation time. Defaults to 15 if omitted. */
   qrValidityMinutes?: number;
@@ -324,6 +360,8 @@ export interface BulkSessionInput {
   endQrValiditySeconds?: number;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
   teacherId: string;
+  /** Explicitly acknowledge occupied-room overlaps (audited; required to pass the 409). */
+  allowRoomOverlap?: boolean;
 }
 
 export interface CalendarEvent {
@@ -483,6 +521,40 @@ export interface ApiClient {
   deleteArchivedSubject(id: string, confirmCode: string): Promise<void>;
   getSubject(id: string): Promise<Subject>;
   createSubject(data: CreateSubjectInput): Promise<Subject>;
+  /** Active subjects without sections — the catalog teachers pick from. */
+  getSubjectCatalog(q?: string): Promise<Subject[]>;
+  updateSubject(id: string, data: UpdateSubjectInput): Promise<Subject>;
+
+  // ── Room catalog + availability ──
+  getRooms(): Promise<Room[]>;
+  /** Status of every active room (or one room) for a candidate date/time window. */
+  getRoomAvailability(query: RoomAvailabilityQuery): Promise<RoomAvailabilityResult[]>;
+  /** Bulk preflight for bulk-session creation (≤40 windows). */
+  checkRoomAvailability(
+    windows: RoomAvailabilityWindow[],
+    roomId?: string,
+  ): Promise<RoomAvailabilityWindowResult[]>;
+  createRoom(data: CreateRoomInput): Promise<Room>;
+  updateRoom(id: string, data: UpdateRoomInput): Promise<Room>;
+  deleteRoom(id: string): Promise<void>;
+
+  getAttendanceImportCapabilities(sectionId: string): Promise<AttendanceImportCapabilities>;
+  /** Reads an Excel, CSV or PDF file. Nothing is stored. */
+  readAttendanceImportFile(sectionId: string, file: Blob, fileName: string): Promise<AttendanceImportFileResult>;
+  /** Sends one prepared page image for AI reading. */
+  readAttendanceImportPage(
+    sectionId: string,
+    input: { imageDataUrl: string; pageNumber: number; noticeVersion: string },
+  ): Promise<AttendanceImportPageReading>;
+  analyzeAttendanceImport(sectionId: string, input: AttendanceImportAnalyzeInput): Promise<AttendanceImportAnalysis>;
+  previewAttendanceImport(sectionId: string, plan: AttendanceImportPlan): Promise<AttendanceImportPreview>;
+  saveAttendanceImport(
+    sectionId: string,
+    plan: AttendanceImportPlan,
+    checksum: string,
+  ): Promise<AttendanceImportCommitResult>;
+  getAttendanceImports(sectionId: string): Promise<AttendanceImportHistoryEntry[]>;
+  undoAttendanceImport(sectionId: string, importId: string): Promise<AttendanceImportUndoResult>;
 
   getSections(subjectId?: string): Promise<Section[]>;
   getSection(id: string): Promise<Section>;
@@ -780,4 +852,8 @@ export interface RescheduleSessionInput {
   startTime: string;
   endTime: string;
   room?: string;
+  /** Catalog room link; the server writes `room` from it. */
+  roomId?: string;
+  /** Explicitly acknowledge an occupied-room overlap (audited; required to pass the 409). */
+  allowRoomOverlap?: boolean;
 }

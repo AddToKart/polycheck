@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { randomUUID } from 'node:crypto'
-import type { AiCapabilities, AiLimitRole, AiMissingConfig } from '@polycheck/shared'
+import {
+  AI_VISION_BASE_URL_SETTING,
+  AI_VISION_MODEL_SETTING,
+  type AiCapabilities,
+  type AiLimitRole,
+  type AiMissingConfig,
+} from '@polycheck/shared'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { PrismaService } from '../prisma/prisma.service'
 import { SettingsService } from '../settings/settings.service'
@@ -52,6 +58,15 @@ export interface AiProviderTool {
 export interface AiProviderChatResult {
   content: string
   toolCalls: AiProviderAssistantToolCall[]
+  /** The provider stopped because the reply hit the length limit. */
+  truncated?: true
+}
+
+/** The model and endpoint used to read sheet images, which may differ from the assistant's. */
+export interface AiVisionConfig {
+  baseUrl: string
+  model: string
+  apiKey: string
 }
 
 export type AiDeltaHandler = (text: string) => void
@@ -66,11 +81,7 @@ const TEACHER_DISABLED_REASON = 'The AI assistant is disabled for teachers by yo
 const STUDENT_DISABLED_REASON = 'The AI assistant is disabled for students by your administrator.'
 const NO_MESSAGES_REASON = 'Your administrator set the daily assistant limit to 0 for your account type.'
 
-interface ResolvedAiConfig {
-  baseUrl: string
-  model: string
-  apiKey: string
-}
+type ResolvedAiConfig = AiVisionConfig
 
 interface ToolCallAccumulator {
   id: string
@@ -200,19 +211,67 @@ export class AiProviderService {
     }
   }
 
+  /**
+   * Where sheet images are sent, or what is still missing. A different vision endpoint needs its own key:
+   * the assistant's key is never sent to another host.
+   */
+  async resolveVisionConfig(): Promise<{ config: AiVisionConfig } | { missing: 'model' | 'base_url' | 'api_key' }> {
+    const [modelSetting, visionBaseSetting] = await Promise.all([
+      this.readSetting(AI_VISION_MODEL_SETTING),
+      this.readSetting(AI_VISION_BASE_URL_SETTING),
+    ])
+    const model = this.pick(modelSetting, 'AI_VISION_MODEL')
+    if (!model) return { missing: 'model' }
+    const visionBase = this.pick(visionBaseSetting, 'AI_VISION_BASE_URL').replace(/\/+$/, '')
+    if (visionBase) {
+      const storedKey = await this.settings.getAiVisionApiKey()
+      const apiKey = storedKey?.trim() || this.config.get<string>('AI_VISION_API_KEY')?.trim() || ''
+      return apiKey ? { config: { baseUrl: visionBase, model, apiKey } } : { missing: 'api_key' }
+    }
+    const [baseUrlSetting, storedKey] = await Promise.all([
+      this.readSetting(AI_BASE_URL_SETTING),
+      this.settings.getAiApiKey(),
+    ])
+    const baseUrl = this.pick(baseUrlSetting, 'AI_BASE_URL').replace(/\/+$/, '')
+    if (!baseUrl) return { missing: 'base_url' }
+    const apiKey = storedKey?.trim() || this.config.get<string>('AI_API_KEY')?.trim() || ''
+    return apiKey ? { config: { baseUrl, model, apiKey } } : { missing: 'api_key' }
+  }
+
+  hostOf(baseUrl: string): string {
+    return this.hostName(baseUrl) ?? baseUrl
+  }
+
+  /** One reply with no tools: used to transcribe a sheet image. */
+  async completeOnce(
+    config: AiVisionConfig,
+    messages: unknown[],
+    options: { maxOutputTokens: number; timeoutMs: number; sessionId: string },
+  ): Promise<AiProviderChatResult> {
+    const signal = AbortSignal.timeout(options.timeoutMs)
+    try {
+      return await this.sendChat(config, messages, [], undefined, options.maxOutputTokens, signal, options.sessionId, 0)
+    } catch (error) {
+      if (signal.aborted) throw new RequestTimeoutException('The AI service took too long to read the page')
+      if (error instanceof ServiceUnavailableException) throw error
+      throw new ServiceUnavailableException('The AI service is temporarily unavailable')
+    }
+  }
+
   private async sendChat(
     resolved: ResolvedAiConfig,
-    messages: AiProviderMessage[],
+    messages: unknown[],
     tools: AiProviderTool[],
     onDelta: AiDeltaHandler | undefined,
     maxOutputTokens: number,
     signal: AbortSignal,
     sessionId?: string,
+    temperature = 0.2,
   ): Promise<AiProviderChatResult> {
     const body: Record<string, unknown> = {
       model: resolved.model,
       messages,
-      temperature: 0.2,
+      temperature,
       stream: true,
       max_tokens: maxOutputTokens,
     }
@@ -283,6 +342,7 @@ export class AiProviderService {
     const toolCalls = new Map<number, ToolCallAccumulator>()
     let buffer = ''
     let content = ''
+    let truncated = false
 
     const processLine = (rawLine: string) => {
       const line = rawLine.trim()
@@ -297,6 +357,7 @@ export class AiProviderService {
         return
       }
 
+      if (this.finishReason(parsed) === 'length') truncated = true
       const delta = this.streamDelta(parsed)
       if (!delta) return
       if (typeof delta.content === 'string' && delta.content.length > 0) {
@@ -333,6 +394,7 @@ export class AiProviderService {
 
     return {
       content,
+      ...(truncated ? { truncated: true as const } : {}),
       toolCalls: [...toolCalls.entries()]
         .sort(([left], [right]) => left - right)
         .filter(([, call]) => call.name.length > 0)
@@ -342,6 +404,11 @@ export class AiProviderService {
           arguments: call.arguments,
         })),
     }
+  }
+
+  private finishReason(parsed: unknown): unknown {
+    const choices = (parsed as { choices?: Array<{ finish_reason?: unknown }> } | null)?.choices
+    return Array.isArray(choices) ? choices[0]?.finish_reason : undefined
   }
 
   private streamDelta(parsed: unknown): { content?: unknown; tool_calls?: unknown } | null {

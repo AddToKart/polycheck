@@ -3,6 +3,7 @@
 import { AlertTriangle, Calendar, Clock } from 'lucide-react'
 import type { AttendanceRecord, CalendarEvent, Student } from '@polycheck/shared'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import StatusBadge from '@/components/StatusBadge'
 import ExcuseStatusBadge from '@/components/ExcuseStatusBadge'
 import { formatTime } from '@/lib/calendar-utils'
@@ -150,6 +151,7 @@ export function AttendanceRow({
       <td className="col-start-2 row-start-1 text-right sm:px-6 sm:py-4">
         <div className="flex flex-col items-end gap-1">
           <StatusBadge status={record.status} />
+          <ImportedLabel importId={record.importId} />
           {record.excuseStatus ? <ExcuseStatusBadge status={record.excuseStatus} /> : null}
           {record.excuseReviewNote ? (
             <p className="max-w-[14rem] text-[10px] normal-case tracking-normal text-zinc-400 dark:text-zinc-500">

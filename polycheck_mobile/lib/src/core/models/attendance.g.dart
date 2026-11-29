@@ -62,6 +62,7 @@ _AttendanceRecord _$AttendanceRecordFromJson(Map<String, dynamic> json) =>
       disputeResolved: json['disputeResolved'] as bool? ?? false,
       disputeDescription: json['disputeDescription'] as String?,
       manuallySet: json['manuallySet'] as bool? ?? false,
+      importId: json['importId'] as String?,
       notes: json['notes'] as String?,
       excuseStatus: _$JsonConverterFromJson<String, ExcuseStatus>(
         json['excuseStatus'],
@@ -114,6 +115,7 @@ Map<String, dynamic> _$AttendanceRecordToJson(_AttendanceRecord instance) =>
       'disputeResolved': instance.disputeResolved,
       'disputeDescription': instance.disputeDescription,
       'manuallySet': instance.manuallySet,
+      'importId': instance.importId,
       'notes': instance.notes,
       'excuseStatus': _$JsonConverterToJson<String, ExcuseStatus>(
         instance.excuseStatus,

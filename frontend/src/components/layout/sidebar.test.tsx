@@ -138,4 +138,19 @@ describe('Sidebar designation suites', () => {
     expect(screen.getByRole('link', { name: 'Server Status' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Global Search' })).toBeInTheDocument()
   })
+
+  it('gives the super admin the Academic Catalog group (subjects + rooms)', () => {
+    renderSidebar(superAdmin)
+
+    expect(screen.getByText('Academic Catalog')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Subjects' })).toHaveAttribute('href', '/faculty/subjects')
+    expect(screen.getByRole('link', { name: 'Rooms' })).toHaveAttribute('href', '/faculty/rooms')
+  })
+
+  it('hides the Academic Catalog group from teachers', () => {
+    renderSidebar(plainTeacher)
+
+    expect(screen.queryByText('Academic Catalog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Rooms' })).not.toBeInTheDocument()
+  })
 })

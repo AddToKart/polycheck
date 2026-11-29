@@ -617,7 +617,11 @@ class _SessionAttendanceRow extends StatelessWidget {
                   record == null
                       ? 'No record yet · tap to add'
                       : '${attendanceStatusLabels[status]}'
-                            '${record!.manuallySet ? ' · manual' : ''}',
+                            '${record!.importId != null
+                                ? ' · imported by teacher'
+                                : record!.manuallySet
+                                ? ' · manual'
+                                : ''}',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: tokens.muted),

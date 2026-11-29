@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
+import '../../data/session_wizard.dart';
+import 'room_overlap_confirm.dart';
+import 'room_picker.dart';
 
 /// Moves a class that has not started to another date, time or room. Returns the
 /// saved session, or null when cancelled.
+///
+/// The room field is the catalog picker (W6) with a live availability chip for
+/// the candidate window; an occupied room opens the D-B confirm before saving,
+/// and a raced 409 `room_conflict` opens the same dialog before resubmitting
+/// with `allowRoomOverlap: true`.
 Future<Session?> showRescheduleSheet(
   BuildContext context, {
   required Session session,
@@ -38,18 +46,25 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
   late final TextEditingController _end = TextEditingController(
     text: widget.session.endTime,
   );
-  late final TextEditingController _room = TextEditingController(
-    text: widget.session.room ?? '',
-  );
+  RoomValue _roomValue = const RoomValue();
+  RoomAvailabilityInfo _roomAvailability = const RoomAvailabilityInfo.idle();
   bool _saving = false;
   String? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _roomValue = RoomValue(
+      roomId: widget.session.roomId,
+      room: widget.session.room ?? '',
+    );
+  }
 
   @override
   void dispose() {
     _date.dispose();
     _start.dispose();
     _end.dispose();
-    _room.dispose();
     super.dispose();
   }
 
@@ -59,7 +74,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
       _end.text.trim() != widget.session.endTime;
 
   bool get _changed =>
-      _moved || _room.text.trim() != (widget.session.room ?? '').trim();
+      _moved || _roomValue.room.trim() != (widget.session.room ?? '').trim();
 
   String? get _problem {
     if (parseCampusDate(_date.text) == null) return 'Choose a date.';
@@ -88,8 +103,26 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
     _edited();
   }
 
-  Future<void> _save() async {
+  /// D-B gate: an occupied room is never silently overlapped.
+  Future<void> _save({bool allowOverlap = false}) async {
     if (_saving || !_changed || _problem != null) return;
+    if (!allowOverlap && _roomAvailability.isOccupied) {
+      final confirmed = await showRoomOverlapConfirm(
+        context,
+        roomCode: _roomAvailability.room?.code ?? _roomValue.room,
+        conflicts: occupantConflicts(
+          occupants: _roomAvailability.result?.occupants ?? const [],
+          roomId: _roomAvailability.room?.id ?? '',
+          roomCode: _roomAvailability.room?.code ?? _roomValue.room,
+          date: _date.text,
+          startTime: _start.text.trim(),
+          endTime: _end.text.trim(),
+        ),
+      );
+      if (!confirmed || !mounted) return;
+      await _save(allowOverlap: true);
+      return;
+    }
     setState(() {
       _saving = true;
       _failure = null;
@@ -102,10 +135,25 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
             date: _date.text,
             startTime: _start.text.trim(),
             endTime: _end.text.trim(),
-            room: _room.text.trim(),
+            room: _roomValue.room.trim(),
+            roomId: _roomValue.roomId,
+            allowRoomOverlap: allowOverlap ? true : null,
           );
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiRequestError catch (error) {
+      if (error.isRoomConflict && !allowOverlap && mounted) {
+        // The request is finished; release the busy state so the acknowledged
+        // resubmit can re-enter through the `_saving` guard.
+        setState(() => _saving = false);
+        final confirmed = await showRoomOverlapConfirm(
+          context,
+          roomCode: _roomAvailability.room?.code ?? _roomValue.room,
+          conflicts: error.conflicts ?? const <RoomOverlapConflict>[],
+        );
+        if (!confirmed || !mounted) return;
+        await _save(allowOverlap: true);
+        return;
+      }
       if (mounted) {
         setState(() {
           _saving = false;
@@ -170,11 +218,20 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
           ],
         ),
         const SizedBox(height: 10),
-        CampusTextField(
-          controller: _room,
+        RoomPickerField(
+          key: const ValueKey('reschedule-room'),
           label: 'Room',
-          maxLength: sessionRoomMaxLength,
-          onChanged: _edited,
+          value: _roomValue,
+          onChanged: (value) => setState(() {
+            _roomValue = value;
+            _failure = null;
+          }),
+          onAvailabilityChange: (info) =>
+              setState(() => _roomAvailability = info),
+          date: _date.text,
+          startTime: _start.text,
+          endTime: _end.text,
+          excludeSectionId: widget.session.sectionId,
         ),
         const SizedBox(height: 14),
         FormProblems(problems: [?(_failure ?? problem)]),
