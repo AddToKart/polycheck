@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/polycheck_core.dart';
 import '../data/session_wizard.dart';
 import 'widgets/archived_subject_dialog.dart';
+import 'widgets/attendance_report_sheet.dart';
 import 'widgets/faculty_shell.dart';
 
 /// Parent subject detail: its sections grid + "Add section" + sessions link.
@@ -90,6 +91,27 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
       CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
     } finally {
       if (mounted) setState(() => _archiving = false);
+    }
+  }
+
+  /// Section attendance report over a chosen range: per-date rows and each
+  /// student's attendance calculations, as CSV or PDF.
+  Future<void> _openAttendanceReport(Section section) async {
+    final choice = await showAttendanceReportSheet(context);
+    if (choice == null || !mounted) return;
+    try {
+      final download = await ref
+          .read(docsApiProvider)
+          .sectionAttendance(
+            section.id,
+            format: choice.format,
+            range: choice.range,
+          );
+      if (!mounted) return;
+      await shareDownload(context, download);
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
     }
   }
 
@@ -262,6 +284,8 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                                   onTap: () => context.push(
                                     '/faculty/sections/${section.id}',
                                   ),
+                                  onExportReport: () =>
+                                      _openAttendanceReport(section),
                                 ),
                               ),
                           ],
@@ -280,11 +304,13 @@ class _SectionCard extends StatelessWidget {
     required this.section,
     required this.subjectName,
     required this.onTap,
+    this.onExportReport,
   });
 
   final Section section;
   final String subjectName;
   final VoidCallback onTap;
+  final VoidCallback? onExportReport;
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +364,16 @@ class _SectionCard extends StatelessWidget {
                   context,
                 ).textTheme.bodySmall?.copyWith(color: tokens.muted),
               ),
+          ],
+          if (onExportReport != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: ValueKey<String>('subject-section-report-${section.id}'),
+              onPressed: onExportReport,
+              icon: const Icon(Icons.assessment_outlined, size: 16),
+              label: const Text('Attendance report'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+            ),
           ],
         ],
       ),

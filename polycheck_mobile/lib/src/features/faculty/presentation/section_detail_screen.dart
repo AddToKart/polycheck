@@ -6,6 +6,7 @@ import '../../../core/polycheck_core.dart';
 import '../data/faculty_logic.dart';
 import '../data/session_wizard.dart';
 import '../../../core/widgets/photo_report_button.dart';
+import 'widgets/attendance_report_sheet.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/section_import_sheet.dart';
 import 'widgets/president_permission_tile.dart';
@@ -416,6 +417,27 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
     }
   }
 
+  /// Section attendance report over a chosen range: per-date rows and each
+  /// student's attendance calculations, as CSV or PDF.
+  Future<void> _openAttendanceReport(Section section) async {
+    final choice = await showAttendanceReportSheet(context);
+    if (choice == null || !mounted) return;
+    try {
+      final download = await ref
+          .read(docsApiProvider)
+          .sectionAttendance(
+            section.id,
+            format: choice.format,
+            range: choice.range,
+          );
+      if (!mounted) return;
+      await shareDownload(context, download);
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
@@ -574,6 +596,20 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                               },
                               icon: const Icon(Icons.fact_check, size: 16),
                               label: const Text('Import attendance'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>(
+                                'section-attendance-report',
+                              ),
+                              onPressed: () => _openAttendanceReport(section),
+                              icon: const Icon(
+                                Icons.assessment_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('Attendance report'),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 44),
                               ),

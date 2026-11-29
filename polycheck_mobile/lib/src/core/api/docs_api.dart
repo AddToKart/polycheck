@@ -31,6 +31,21 @@ class DocsApi extends ApiBase {
     );
   }
 
+  /// Section attendance report: per-date rows plus each student's attendance
+  /// calculations over the chosen range (`7` or `30` days, or `all` for the
+  /// whole semester). No timestamps.
+  Future<DocumentDownload> sectionAttendance(
+    String sectionId, {
+    String format = 'pdf',
+    String range = 'all',
+  }) {
+    return _download(
+      '/docs/section-attendance/${Uri.encodeComponent(sectionId)}',
+      query: <String, dynamic>{'format': format, 'range': range},
+      fallbackName: 'attendance-$sectionId-$range.$format',
+    );
+  }
+
   Future<DocumentDownload> classRecord(
     String sectionId, {
     String format = 'pdf',

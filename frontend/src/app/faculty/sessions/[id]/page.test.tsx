@@ -17,6 +17,7 @@ const apiMock = vi.hoisted(() => ({
   getStudent: vi.fn(),
   logout: vi.fn(),
 }))
+const downloadSessionAttendanceMock = vi.hoisted(() => vi.fn())
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() }))
 const qrMock = vi.hoisted(() => vi.fn())
 const subscribeMock = vi.hoisted(() => vi.fn(() => vi.fn()))
@@ -47,6 +48,7 @@ vi.mock('@/components/layout/sidebar', () => ({ Sidebar: () => <aside aria-label
 vi.mock('@/components/CampusMap', () => ({ default: () => <div>Campus map</div> }))
 vi.mock('@/lib/notifications', () => ({ useNotifications: () => ({ addNotification: addNotificationMock }) }))
 vi.mock('@/lib/realtime', () => ({ subscribeToSession: subscribeMock }))
+vi.mock('@/lib/download', () => ({ downloadSessionAttendance: downloadSessionAttendanceMock }))
 vi.mock('qrcode', () => ({ default: { toDataURL: qrMock } }))
 // WEB-03: the countdown reads the `/health`-corrected clock. The harness pins
 // the device/corrected pair so a fake-timer run is deterministic.
@@ -69,7 +71,9 @@ const session: Session = {
   sectionId: 'section-1',
   subjectName: 'Software Engineering',
   mode: 'in_person',
-  date: '2026-08-06',
+  // Far in the future so the fixture stays "scheduled" no matter when the
+  // suite runs (a past-dated inactive session is completed and hides the QR).
+  date: '2099-08-06',
   startTime: '08:00',
   endTime: '10:00',
   qrValidityMinutes: 10,
@@ -235,14 +239,14 @@ describe('faculty session cockpit', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh session data' }))
     fireEvent.click(screen.getByRole('button', { name: /End Session/i }))
-    expect(await screen.findByText('Inactive')).toBeInTheDocument()
+    expect(await screen.findByText('Completed')).toBeInTheDocument()
 
     await act(async () => {
       resolveStaleRead({ ...session, isActive: true })
       await Promise.resolve()
     })
 
-    expect(screen.getByText('Inactive')).toBeInTheDocument()
+    expect(screen.getByText('Completed')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /End Session/i })).not.toBeInTheDocument()
 
     await act(async () => {
@@ -282,7 +286,7 @@ describe('faculty session cockpit', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /End Session/i }))
 
-    expect(await screen.findByText('Inactive')).toBeInTheDocument()
+    expect(await screen.findByText('Completed')).toBeInTheDocument()
     expect(apiMock.getSession).toHaveBeenCalledTimes(2)
     expect(addNotificationMock).toHaveBeenCalledWith('error', 'Could Not End Session', 'Network unavailable')
   })
@@ -381,6 +385,62 @@ describe('faculty session cockpit', () => {
     render(<SessionDetailPage />)
 
     expect(await screen.findByText(/Grace: 13:/)).toBeInTheDocument()
+  })
+
+  // ── Completed sessions: no QR, no activation — final record exports ──────
+
+  it('hides QR generation for a completed session and exports its final record', async () => {
+    apiMock.getSession.mockResolvedValue({
+      ...session,
+      date: '2026-08-06',
+      isActive: false,
+      endedAt: '2026-08-06T10:00:00.000Z',
+    })
+    downloadSessionAttendanceMock.mockResolvedValue(undefined)
+
+    render(<SessionDetailPage />)
+
+    expect(await screen.findByText('Session completed')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Generate QR Code/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+
+    await waitFor(() =>
+      expect(downloadSessionAttendanceMock).toHaveBeenCalledWith('session-1', 'Software Engineering-2026-08-06', 'csv'),
+    )
+    await waitFor(() =>
+      expect(addNotificationMock).toHaveBeenCalledWith('success', 'Attendance exported', 'The CSV file has been saved.'),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    await waitFor(() =>
+      expect(downloadSessionAttendanceMock).toHaveBeenCalledWith('session-1', 'Software Engineering-2026-08-06', 'pdf'),
+    )
+  })
+
+  it('keeps the export surface from double-firing while a download is pending', async () => {
+    apiMock.getSession.mockResolvedValue({
+      ...session,
+      date: '2026-08-06',
+      isActive: false,
+      endedAt: '2026-08-06T10:00:00.000Z',
+    })
+    let resolveExport: () => void = () => undefined
+    downloadSessionAttendanceMock.mockReturnValue(new Promise<void>((resolve) => { resolveExport = resolve }))
+
+    render(<SessionDetailPage />)
+    const csvButton = await screen.findByRole('button', { name: 'Export CSV' })
+    fireEvent.click(csvButton)
+    fireEvent.click(csvButton)
+
+    expect(downloadSessionAttendanceMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveExport()
+      await Promise.resolve()
+    })
   })
 
   // ── WEB-07: proof deletion is confirmed, deduped, and surfaces failures ──

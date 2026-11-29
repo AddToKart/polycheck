@@ -3,12 +3,15 @@ import type { Response } from 'express'
 import { Roles } from '../common/decorators/roles.decorator'
 import { RequireDesignation } from '../common/decorators/require-designation.decorator'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
+import type { SectionAttendanceRange } from './docs.service'
 import { DocsService } from './docs.service'
 import { EvidenceDocsService } from './evidence-docs.service'
 
 const MAX_IDENTIFIER_LENGTH = 128
 const MASTER_LIST_FORMATS = ['pdf', 'docx'] as const
 const SESSION_ATTENDANCE_FORMATS = ['csv', 'pdf'] as const
+const SECTION_ATTENDANCE_FORMATS = ['csv', 'pdf'] as const
+const SECTION_ATTENDANCE_RANGES = ['7', '30', 'all'] as const
 const DPO_SUMMARY_FORMATS = ['pdf', 'docx'] as const
 const CLASS_RECORD_FORMATS = ['pdf', 'docx'] as const
 const AT_RISK_NOTICE_FORMATS = ['pdf', 'docx'] as const
@@ -59,6 +62,26 @@ export class DocsController {
   ): Promise<StreamableFile> {
     assertIdentifier(subjectId, 'subjectId')
     return sendAttachment(response, await this.evidence.subjectAttendance(req.user, subjectId))
+  }
+
+  /** Section attendance report: per-date rows + per-student calculations over a range. */
+  @Get('section-attendance/:sectionId')
+  @Roles('teacher', 'super_admin')
+  async sectionAttendance(
+    @Request() req: AuthenticatedRequest,
+    @Param('sectionId') sectionId: string,
+    @Res({ passthrough: true }) response: Response,
+    @Query('format') format?: string,
+    @Query('range') range?: string,
+  ): Promise<StreamableFile> {
+    assertIdentifier(sectionId, 'sectionId')
+    const document = await this.docs.sectionAttendance(
+      req.user,
+      sectionId,
+      parseFormat(format, SECTION_ATTENDANCE_FORMATS, 'pdf'),
+      parseRange(range),
+    )
+    return sendAttachment(response, document)
   }
 
   @Get('master-list/:sectionId')
@@ -165,6 +188,15 @@ function parseFormat<T extends string>(value: string | undefined, allowed: reado
     throw new BadRequestException(`format must be one of: ${allowed.join(', ')}`)
   }
   return normalized as T
+}
+
+function parseRange(value: string | undefined): SectionAttendanceRange {
+  if (value === undefined || value.trim() === '') return 'all'
+  const normalized = value.trim().toLowerCase()
+  if (!(SECTION_ATTENDANCE_RANGES as readonly string[]).includes(normalized)) {
+    throw new BadRequestException(`range must be one of: ${SECTION_ATTENDANCE_RANGES.join(', ')}`)
+  }
+  return normalized as SectionAttendanceRange
 }
 
 function parseDateQuery(value: string | undefined, label: string): string | undefined {

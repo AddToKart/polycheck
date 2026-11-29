@@ -688,6 +688,13 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
     final startArmed = (session?.startQrToken ?? '').isNotEmpty;
     final endArmed = (session?.endQrToken ?? '').isNotEmpty;
     final section = _section;
+    // A session is closed for good once it ended or its class date has passed:
+    // no QR can be armed and attendance is final.
+    final completed =
+        session != null &&
+        !session.isActive &&
+        (session.endedAt != null ||
+            session.date.compareTo(formatCampusDate()) < 0);
 
     return FacultyScaffold(
       title: session?.subjectName ?? 'Session',
@@ -748,17 +755,13 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                             FacultyPill(
                               label: session.isActive
                                   ? (session.endedAt != null ? 'ENDED' : 'LIVE')
-                                  : (session.endedAt != null
-                                        ? 'COMPLETED'
-                                        : 'SCHEDULED'),
+                                  : (completed ? 'COMPLETED' : 'SCHEDULED'),
                               background: session.isActive
                                   ? tokens.gold
-                                  : (session.endedAt != null
-                                        ? tokens.campus
-                                        : tokens.maroon),
+                                  : (completed ? tokens.campus : tokens.maroon),
                               foreground: session.isActive
                                   ? tokens.deepMaroon
-                                  : (session.endedAt != null
+                                  : (completed
                                         ? tokens.onSurface
                                         : Colors.white),
                               border: session.isActive
@@ -870,51 +873,104 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  CampusCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (online && session.isActive) ...[
-                          FacultyTabs(
-                            labels: [
-                              'Start checkpoint${startArmed ? ' · armed' : ''}',
-                              'End checkpoint${endArmed ? ' · armed' : ''}',
+                  if (completed)
+                    CampusCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline,
+                                size: 18,
+                                color: tokens.isDark
+                                    ? tokens.gold
+                                    : tokens.maroon,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'SESSION COMPLETED',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.8,
+                                      ),
+                                ),
+                              ),
                             ],
-                            selectedIndex:
-                                _checkpointTab == CheckpointType.start ? 0 : 1,
-                            onSelected: (index) => setState(() {
-                              _checkpointTab = index == 0
-                                  ? CheckpointType.start
-                                  : CheckpointType.end;
-                            }),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Attendance is final and no QR can be armed. '
+                            'Export the full record — every student with '
+                            'their status and check-in timestamp — as CSV '
+                            'or PDF.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: tokens.muted),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CampusButton(
+                                  key: const ValueKey<String>(
+                                    'cockpit-export-csv',
+                                  ),
+                                  label: 'Export CSV',
+                                  icon: Icons.table_view_outlined,
+                                  variant: CampusButtonVariant.outline,
+                                  onPressed: () =>
+                                      _downloadSessionAttendance('csv'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: CampusButton(
+                                  key: const ValueKey<String>(
+                                    'cockpit-export-pdf',
+                                  ),
+                                  label: 'Export PDF',
+                                  icon: Icons.picture_as_pdf_outlined,
+                                  onPressed: () =>
+                                      _downloadSessionAttendance('pdf'),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
-                        QrTokenPanel(
-                          label: online && session.isActive
-                              ? _checkpointTab == CheckpointType.start
-                                    ? 'Start-of-class token'
-                                    : 'End-of-class token'
-                              : 'Attendance token',
-                          token: activeToken,
-                          expiresAtIso: activeExpiry,
-                          clock: _clock,
-                          deviceNow: _deviceNow,
-                          onCopy: () => copyToClipboard(
-                            context,
-                            activeToken ?? '',
-                            label: 'Token copied.',
-                          ),
-                          onShare: () => sharePlainText(
-                            context,
-                            activeToken ?? '',
-                            subject: '${session.subjectName} attendance token',
-                          ),
-                          onFullscreen: () => showTokenFullscreen(
-                            context,
-                            title: '${session.subjectName} · ${session.date}',
-                            token: activeToken ?? '',
-                            pin: activePin,
+                      ),
+                    )
+                  else
+                    CampusCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (online && session.isActive) ...[
+                            FacultyTabs(
+                              labels: [
+                                'Start checkpoint${startArmed ? ' · armed' : ''}',
+                                'End checkpoint${endArmed ? ' · armed' : ''}',
+                              ],
+                              selectedIndex:
+                                  _checkpointTab == CheckpointType.start
+                                  ? 0
+                                  : 1,
+                              onSelected: (index) => setState(() {
+                                _checkpointTab = index == 0
+                                    ? CheckpointType.start
+                                    : CheckpointType.end;
+                              }),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          QrTokenPanel(
+                            label: online && session.isActive
+                                ? _checkpointTab == CheckpointType.start
+                                      ? 'Start-of-class token'
+                                      : 'End-of-class token'
+                                : 'Attendance token',
+                            token: activeToken,
                             expiresAtIso: activeExpiry,
                             clock: _clock,
                             deviceNow: _deviceNow,
@@ -929,118 +985,137 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                               subject:
                                   '${session.subjectName} attendance token',
                             ),
-                          ),
-                          note: online
-                              ? 'Online checkpoints collect no location '
-                                    '(RA 10173). The meeting PIN blocks '
-                                    'forwarded screenshots.'
-                              : null,
-                        ),
-                        if (activePin != null && activePin.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          CampusBadge(
-                            label: 'PIN $activePin — announce aloud',
-                            background: tokens.gold,
-                            foreground: tokens.deepMaroon,
-                            border: tokens.gold,
-                            icon: Icons.pin_outlined,
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        if (!session.isActive && session.endedAt != null)
-                          Text(
-                            'This session is closed. Attendance is final and '
-                            'manual overrides are disabled.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.muted),
-                          )
-                        else if (!online) ...[
-                          if (!session.isActive)
-                            CampusButton(
-                              label: 'Generate QR',
-                              icon: Icons.qr_code_2,
-                              loading: _busyAction == 'activation',
-                              onPressed: _busyAction == null
-                                  ? _generateInPersonQr
-                                  : null,
-                            )
-                          else
-                            CampusButton(
-                              label: 'End session',
-                              variant: CampusButtonVariant.destructive,
-                              icon: Icons.stop_circle_outlined,
-                              loading: _busyAction == 'end',
-                              onPressed: _busyAction == null
-                                  ? _endSession
-                                  : null,
-                            ),
-                        ] else ...[
-                          Row(
-                            children: [
-                              if (_checkpointTab == CheckpointType.start)
-                                Expanded(
-                                  child: CampusButton(
-                                    label: startArmed
-                                        ? 'Regenerate start'
-                                        : 'Arm start',
-                                    icon: startArmed
-                                        ? Icons.refresh
-                                        : Icons.play_arrow,
-                                    loading: _busyAction == 'start-qr',
-                                    onPressed: _busyAction == null
-                                        ? () => _armCheckpoint(
-                                            CheckpointType.start,
-                                            regenerate: startArmed,
-                                          )
-                                        : null,
-                                  ),
-                                )
-                              else
-                                Expanded(
-                                  child: CampusButton(
-                                    label: endArmed
-                                        ? 'Regenerate end'
-                                        : 'Arm end',
-                                    icon: endArmed
-                                        ? Icons.refresh
-                                        : Icons.stop_circle_outlined,
-                                    loading: _busyAction == 'end-qr',
-                                    onPressed:
-                                        _busyAction == null &&
-                                            (startArmed || session.isActive)
-                                        ? () => _armCheckpoint(
-                                            CheckpointType.end,
-                                            regenerate: endArmed,
-                                          )
-                                        : null,
-                                  ),
-                                ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: CampusButton(
-                                  label: 'End session',
-                                  variant: CampusButtonVariant.destructive,
-                                  icon: Icons.stop_circle_outlined,
-                                  loading: _busyAction == 'end',
-                                  onPressed: _busyAction == null
-                                      ? _endSession
-                                      : null,
-                                ),
+                            onFullscreen: () => showTokenFullscreen(
+                              context,
+                              title: '${session.subjectName} · ${session.date}',
+                              token: activeToken ?? '',
+                              pin: activePin,
+                              expiresAtIso: activeExpiry,
+                              clock: _clock,
+                              deviceNow: _deviceNow,
+                              onCopy: () => copyToClipboard(
+                                context,
+                                activeToken ?? '',
+                                label: 'Token copied.',
                               ),
-                            ],
+                              onShare: () => sharePlainText(
+                                context,
+                                activeToken ?? '',
+                                subject:
+                                    '${session.subjectName} attendance token',
+                              ),
+                            ),
+                            note: online
+                                ? 'Online checkpoints collect no location '
+                                      '(RA 10173). The meeting PIN blocks '
+                                      'forwarded screenshots.'
+                                : null,
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            session.pinRequired
-                                ? 'Meeting PIN required on every armed checkpoint.'
-                                : 'No meeting PIN is required for this session yet.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.muted),
-                          ),
+                          if (activePin != null && activePin.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            CampusBadge(
+                              label: 'PIN $activePin — announce aloud',
+                              background: tokens.gold,
+                              foreground: tokens.deepMaroon,
+                              border: tokens.gold,
+                              icon: Icons.pin_outlined,
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          if (!session.isActive && session.endedAt != null)
+                            Text(
+                              'This session is closed. Attendance is final and '
+                              'manual overrides are disabled.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.muted),
+                            )
+                          else if (!online) ...[
+                            if (!session.isActive)
+                              CampusButton(
+                                label: 'Generate QR',
+                                icon: Icons.qr_code_2,
+                                loading: _busyAction == 'activation',
+                                onPressed: _busyAction == null
+                                    ? _generateInPersonQr
+                                    : null,
+                              )
+                            else
+                              CampusButton(
+                                label: 'End session',
+                                variant: CampusButtonVariant.destructive,
+                                icon: Icons.stop_circle_outlined,
+                                loading: _busyAction == 'end',
+                                onPressed: _busyAction == null
+                                    ? _endSession
+                                    : null,
+                              ),
+                          ] else ...[
+                            Row(
+                              children: [
+                                if (_checkpointTab == CheckpointType.start)
+                                  Expanded(
+                                    child: CampusButton(
+                                      label: startArmed
+                                          ? 'Regenerate start'
+                                          : 'Arm start',
+                                      icon: startArmed
+                                          ? Icons.refresh
+                                          : Icons.play_arrow,
+                                      loading: _busyAction == 'start-qr',
+                                      onPressed: _busyAction == null
+                                          ? () => _armCheckpoint(
+                                              CheckpointType.start,
+                                              regenerate: startArmed,
+                                            )
+                                          : null,
+                                    ),
+                                  )
+                                else
+                                  Expanded(
+                                    child: CampusButton(
+                                      label: endArmed
+                                          ? 'Regenerate end'
+                                          : 'Arm end',
+                                      icon: endArmed
+                                          ? Icons.refresh
+                                          : Icons.stop_circle_outlined,
+                                      loading: _busyAction == 'end-qr',
+                                      onPressed:
+                                          _busyAction == null &&
+                                              (startArmed || session.isActive)
+                                          ? () => _armCheckpoint(
+                                              CheckpointType.end,
+                                              regenerate: endArmed,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: CampusButton(
+                                    label: 'End session',
+                                    variant: CampusButtonVariant.destructive,
+                                    icon: Icons.stop_circle_outlined,
+                                    loading: _busyAction == 'end',
+                                    onPressed: _busyAction == null
+                                        ? _endSession
+                                        : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              session.pinRequired
+                                  ? 'Meeting PIN required on every armed checkpoint.'
+                                  : 'No meeting PIN is required for this session yet.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.muted),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 14),
                   FacultySectionTitle(
                     title: 'Roster (${rows.length})',

@@ -47,12 +47,54 @@ describe('DocsController (F4/F6)', () => {
           body: Buffer.from('%PDF'),
         },
       ),
+      sectionAttendance: jest.fn().mockResolvedValue(
+        documents.sectionAttendance ?? {
+          filename: 'attendance-BSIT-1-A-COMP-20043-last30days.csv',
+          contentType: 'text/csv; charset=utf-8',
+          body: Buffer.from('csv'),
+        },
+      ),
     }
     const controller = new DocsController(docs as unknown as DocsService, {} as never)
     return { controller, docs }
   }
 
   const request = { user } as AuthenticatedRequest
+
+  it('opens the section attendance report to teachers and super admins without a designation gate', () => {
+    expect(rolesFor(DocsController.prototype.sectionAttendance as ControllerMethod)).toEqual(['teacher', 'super_admin'])
+    expect(designationsFor(DocsController.prototype.sectionAttendance as ControllerMethod)).toEqual([])
+  })
+
+  it('forwards the section id, format, and range to the service', async () => {
+    const { controller, docs } = makeController()
+
+    await controller.sectionAttendance(request, 'sec-1', mockResponse, 'csv', '30')
+
+    expect(docs.sectionAttendance).toHaveBeenCalledWith(user, 'sec-1', 'csv', '30')
+  })
+
+  it('defaults the section-report format to pdf and the range to the whole semester', async () => {
+    const { controller, docs } = makeController()
+
+    await controller.sectionAttendance(request, 'sec-1', mockResponse, undefined, '  ')
+
+    expect(docs.sectionAttendance).toHaveBeenCalledWith(user, 'sec-1', 'pdf', 'all')
+  })
+
+  it('rejects unsupported section-report parameters', async () => {
+    const { controller } = makeController()
+
+    await expect(controller.sectionAttendance(request, 'sec-1', mockResponse, 'xlsx', '30')).rejects.toThrow(
+      'format must be one of: csv, pdf',
+    )
+    await expect(controller.sectionAttendance(request, 'sec-1', mockResponse, 'pdf', '14')).rejects.toThrow(
+      'range must be one of: 7, 30, all',
+    )
+    await expect(controller.sectionAttendance(request, '', mockResponse, 'pdf', '30')).rejects.toBeInstanceOf(
+      BadRequestException,
+    )
+  })
 
   it('forwards the section id, format, and from anchor to the service', async () => {
     const { controller, docs } = makeController()

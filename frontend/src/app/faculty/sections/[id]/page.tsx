@@ -20,6 +20,7 @@ import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { createSessionHref, sessionsListHref } from '@/lib/section-context'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
+import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
 
 const PAGE_SIZE = 10
 const SESSIONS_PAGE_SIZE = 6
@@ -771,6 +772,7 @@ export default function SectionDetailPage() {
                 Section Sessions
               </CardTitle>
               <div className="flex flex-wrap items-center gap-2">
+                <AttendanceReportExport sectionId={id} label={formatSectionHeading(section)} />
                 <Button
                   variant="outline"
                   size="sm"

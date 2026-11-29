@@ -27,7 +27,14 @@ import {
   TextRun,
   WidthType,
 } from 'docx'
-import { campusHeading, clampRetentionDays, consentCoveragePercent, PRIVACY_DATA_INVENTORY } from '@polycheck/shared'
+import {
+  campusHeading,
+  clampRetentionDays,
+  consentCoveragePercent,
+  formatCampusDate,
+  getRecentCampusDateRange,
+  PRIVACY_DATA_INVENTORY,
+} from '@polycheck/shared'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { adminSectionInScope } from '../common/admin-scope'
 import { sectionInOversightScope } from '../common/course-scope'
@@ -38,6 +45,8 @@ import { PrismaService } from '../prisma/prisma.service'
 
 export type MasterListFormat = 'pdf' | 'docx'
 export type SessionAttendanceFormat = 'csv' | 'pdf'
+export type SectionAttendanceFormat = 'csv' | 'pdf'
+export type SectionAttendanceRange = '7' | '30' | 'all'
 export type DpoSummaryFormat = 'pdf' | 'docx'
 export type ClassRecordFormat = 'pdf' | 'docx'
 export type AtRiskNoticeFormat = 'pdf' | 'docx'
@@ -57,6 +66,7 @@ const INSTITUTION_NAME_KEY = 'institution_name'
 const GEOLOCATION_RETENTION_FALLBACK_DAYS = 30
 const MASTER_LIST_TITLE = 'CLASS MASTER LIST'
 const SESSION_ATTENDANCE_TITLE = 'SESSION ATTENDANCE'
+const SECTION_ATTENDANCE_TITLE = 'SECTION ATTENDANCE REPORT'
 const DPO_SUMMARY_TITLE = 'DATA PROTECTION OFFICER — COMPLIANCE SUMMARY (RA 10173)'
 /** PDF Info-dictionary title stays ASCII: pdfkit hex-escapes non-Latin1 glyphs (—). */
 const DPO_SUMMARY_INFO_TITLE = 'DATA PROTECTION OFFICER - COMPLIANCE SUMMARY (RA 10173)'
@@ -160,6 +170,31 @@ export const SESSION_ATTENDANCE_COLUMNS = [
   { key: 'timestamp', header: 'Timestamp', width: 90 },
 ] as const
 
+/**
+ * Section attendance report (per student, per date). No timestamps: rows carry
+ * the class date and the per-student attendance calculations over the chosen
+ * range (last 7 days / last 30 days / whole semester).
+ */
+export const SECTION_ATTENDANCE_SUMMARY_COLUMNS = [
+  { key: 'index', header: 'No.', width: 24 },
+  { key: 'studentNumber', header: 'Student Number', width: 92 },
+  { key: 'fullName', header: 'Full Name', width: 171 },
+  { key: 'present', header: 'P', width: 26 },
+  { key: 'late', header: 'L', width: 26 },
+  { key: 'absent', header: 'A', width: 26 },
+  { key: 'excused', header: 'E', width: 26 },
+  { key: 'incomplete', header: 'I', width: 26 },
+  { key: 'rate', header: 'Rate %', width: 78 },
+] as const
+
+export const SECTION_ATTENDANCE_DETAIL_COLUMNS = [
+  { key: 'date', header: 'Date', width: 92 },
+  { key: 'time', header: 'Time', width: 60 },
+  { key: 'studentNumber', header: 'Student Number', width: 92 },
+  { key: 'fullName', header: 'Full Name', width: 171 },
+  { key: 'status', header: 'Status', width: 80 },
+] as const
+
 const DPO_INVENTORY_COLUMNS: readonly PdfColumn[] = [
   { header: 'Personal data', width: 150 },
   { header: 'Purpose', width: 130 },
@@ -230,6 +265,76 @@ interface SessionAttendanceMeta {
   date: string
   startTime: string
   endTime: string
+}
+
+export interface SectionAttendanceSummaryRow {
+  index: string
+  studentNumber: string
+  fullName: string
+  present: string
+  late: string
+  absent: string
+  excused: string
+  incomplete: string
+  rate: string
+}
+
+export interface SectionAttendanceDetailRow {
+  date: string
+  time: string
+  studentNumber: string
+  fullName: string
+  status: string
+}
+
+export interface SectionAttendanceMeta {
+  institutionName: string
+  subjectName: string
+  subjectCode: string
+  sectionName: string
+  semester: string
+  room: string
+  professorName: string
+  sectionCourse: string
+  rangeLabel: string
+}
+
+/** Source rows the pure section-report builder consumes (spec + service share it). */
+export interface SectionAttendanceSource {
+  section: {
+    section: string
+    course: string | null
+    semester: string
+    room: string
+    subject: { name: string; code: string }
+    teacher: { fullName: string }
+    enrollments: Array<{
+      student: { id: string; studentId: string | null; fullName: string; program?: string | null }
+    }>
+  }
+  sessions: Array<{
+    id: string
+    date: string
+    startTime: string
+    endTime: string
+    endedAt: Date | null
+    isActive: boolean
+  }>
+  records: Array<{
+    sessionId: string
+    studentId: string
+    studentName: string
+    status: string
+    student: { studentId: string | null; fullName: string | null; program?: string | null } | null
+  }>
+}
+
+export interface SectionAttendanceRows {
+  summary: SectionAttendanceSummaryRow[]
+  detail: SectionAttendanceDetailRow[]
+  /** Kept (rendered) sessions, newest last. */
+  sessions: Array<{ id: string; date: string; startTime: string; endTime: string }>
+  counts: Record<string, number>
 }
 
 const PDF_CONTENT_TYPE = 'application/pdf'
@@ -422,6 +527,116 @@ export class DocsService {
       filename,
       contentType: PDF_CONTENT_TYPE,
       body: await this.renderSessionAttendancePdf(meta, rows, counts),
+    }
+  }
+
+  /**
+   * Section attendance report: per-date rows (no timestamps) plus the
+   * per-student attendance calculations over the chosen range — last 7 days,
+   * last 30 days, or the whole semester.
+   */
+  async sectionAttendance(
+    user: RequestUser,
+    sectionId: string,
+    format: SectionAttendanceFormat,
+    range: SectionAttendanceRange,
+  ): Promise<GeneratedDocument> {
+    const section = await this.prisma.section.findUnique({
+      where: { id: sectionId },
+      select: {
+        id: true,
+        teacherId: true,
+        section: true,
+        course: true,
+        room: true,
+        semester: true,
+        subject: { select: { name: true, code: true } },
+        teacher: { select: { fullName: true } },
+        enrollments: {
+          select: {
+            student: { select: { id: true, studentId: true, fullName: true, program: true } },
+          },
+          orderBy: { student: { fullName: 'asc' } },
+        },
+      },
+    })
+    if (!section) throw new NotFoundException('Section not found')
+    await this.assertSectionAccess(user, section.id, section.teacherId)
+
+    const today = formatCampusDate()
+    const cutoff = range === 'all' ? undefined : getRecentCampusDateRange(Number(range)).startDate
+    const sessions = await this.prisma.session.findMany({
+      where: {
+        sectionId: section.id,
+        date: { gte: cutoff, lte: today },
+      },
+      select: {
+        id: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        endedAt: true,
+        isActive: true,
+      },
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    })
+    const records =
+      sessions.length === 0
+        ? []
+        : await this.prisma.attendanceRecord.findMany({
+            where: { sessionId: { in: sessions.map((session) => session.id) } },
+            select: {
+              sessionId: true,
+              studentId: true,
+              studentName: true,
+              status: true,
+              student: { select: { studentId: true, fullName: true, program: true } },
+            },
+          })
+
+    const built = buildSectionAttendanceRows(
+      {
+        section: {
+          section: section.section,
+          course: section.course,
+          semester: section.semester,
+          room: section.room,
+          subject: section.subject,
+          teacher: section.teacher,
+          enrollments: section.enrollments,
+        },
+        sessions,
+        records,
+      },
+      today,
+    )
+    const meta: SectionAttendanceMeta = {
+      institutionName: await this.institutionName(),
+      subjectName: section.subject.name,
+      subjectCode: section.subject.code,
+      sectionName: section.section,
+      semester: section.semester,
+      room: section.room,
+      professorName: section.teacher.fullName,
+      sectionCourse: courseFullLabel(section.course),
+      rangeLabel: sectionRangeLabel(range, cutoff, today),
+    }
+    const rangeKey = range === 'all' ? 'semester' : `last${range}days`
+    const filename = `attendance-${sanitizeFilenamePart(section.section)}-${sanitizeFilenamePart(
+      section.subject.code,
+    )}-${rangeKey}.${format}`
+
+    if (format === 'csv') {
+      return {
+        filename,
+        contentType: CSV_CONTENT_TYPE,
+        body: Buffer.from(this.renderSectionAttendanceCsv(built), 'utf8'),
+      }
+    }
+    return {
+      filename,
+      contentType: PDF_CONTENT_TYPE,
+      body: await this.renderSectionAttendancePdf(meta, built),
     }
   }
 
@@ -732,6 +947,88 @@ export class DocsService {
         `Pending: ${counts.pending}   Disputed: ${counts.disputed}   Excused: ${counts.excused}   Total: ${rows.length}`,
       ],
     })
+  }
+
+  private renderSectionAttendanceCsv(built: SectionAttendanceRows): string {
+    const summaryHeader = SECTION_ATTENDANCE_SUMMARY_COLUMNS.map((column) => escapeCsv(column.header)).join(',')
+    const lines = [
+      SECTION_ATTENDANCE_DETAIL_COLUMNS.map((column) => escapeCsv(column.header)).join(','),
+      ...built.detail.map((row) =>
+        SECTION_ATTENDANCE_DETAIL_COLUMNS.map((column) => escapeCsv(row[column.key])).join(','),
+      ),
+      '',
+      escapeCsv(`Attendance summary per student (${built.summary.length})`),
+      summaryHeader,
+      ...built.summary.map((row) =>
+        SECTION_ATTENDANCE_SUMMARY_COLUMNS.map((column) => escapeCsv(row[column.key])).join(','),
+      ),
+      '',
+      [escapeCsv('Status'), escapeCsv('Count')].join(','),
+      ...[
+        ['Present', built.counts.present ?? 0],
+        ['Late', built.counts.late ?? 0],
+        ['Absent', built.counts.absent ?? 0],
+        ['Incomplete', built.counts.incomplete ?? 0],
+        ['Excused', built.counts.excused ?? 0],
+        ['Pending', built.counts.pending ?? 0],
+        ['Disputed', built.counts.disputed ?? 0],
+      ].map(([label, count]) => [escapeCsv(label), escapeCsv(count)].join(',')),
+    ]
+    return lines.join('\n')
+  }
+
+  private async renderSectionAttendancePdf(meta: SectionAttendanceMeta, built: SectionAttendanceRows): Promise<Buffer> {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margins: { top: PDF_BODY_TOP, bottom: PDF_BOTTOM, left: PDF_MARGIN_X, right: PDF_MARGIN_X },
+      bufferPages: true,
+      info: { Title: SECTION_ATTENDANCE_TITLE, Author: meta.institutionName, Creator: 'PolyCheck' },
+    })
+    const completed = this.openPdfSink(doc)
+    let y = this.drawPdfSectionHeading(doc, 'Attendance summary — per student', PDF_BODY_TOP)
+    y = this.drawPdfTable(
+      doc,
+      SECTION_ATTENDANCE_SUMMARY_COLUMNS,
+      built.summary.map((row) => SECTION_ATTENDANCE_SUMMARY_COLUMNS.map((column) => row[column.key])),
+      y,
+    )
+    y += 14
+    if (y + PDF_TABLE_HEADER_HEIGHT + 24 > doc.page.height - PDF_BOTTOM) {
+      doc.addPage()
+      y = doc.page.margins.top
+    }
+    y = this.drawPdfSectionHeading(doc, `Daily record — ${built.detail.length} row(s)`, y)
+    y = this.drawPdfTable(
+      doc,
+      SECTION_ATTENDANCE_DETAIL_COLUMNS,
+      built.detail.map((row) => SECTION_ATTENDANCE_DETAIL_COLUMNS.map((column) => row[column.key])),
+      y,
+    )
+    y += 12
+    if (y + 60 > doc.page.height - PDF_BOTTOM) {
+      doc.addPage()
+      y = doc.page.margins.top
+    }
+    y = this.drawPdfSectionHeading(doc, 'Totals', y)
+    this.drawPdfLines(doc, y, [
+      `Sessions included: ${built.sessions.length}   Rows: ${built.detail.length}`,
+      `Present: ${built.counts.present ?? 0}   Late: ${built.counts.late ?? 0}   Absent: ${built.counts.absent ?? 0}   Incomplete: ${built.counts.incomplete ?? 0}`,
+      `Excused: ${built.counts.excused ?? 0}   Pending: ${built.counts.pending ?? 0}   Disputed: ${built.counts.disputed ?? 0}`,
+    ])
+    this.decoratePdfPages(doc, {
+      institutionName: meta.institutionName,
+      title: SECTION_ATTENDANCE_TITLE,
+      metaLines: [
+        `Subject: ${meta.subjectName} (${meta.subjectCode})`,
+        `Section: ${meta.sectionName}   Semester: ${meta.semester}   Room: ${meta.room}`,
+        meta.sectionCourse
+          ? `Professor: ${meta.professorName}   Course: ${meta.sectionCourse}`
+          : `Professor: ${meta.professorName}`,
+        meta.rangeLabel,
+      ],
+    })
+    doc.end()
+    return completed
   }
 
   /** Shared stream sink for the bespoke renderers below (same pattern as renderPdfTable). */
@@ -2005,6 +2302,125 @@ function capitalizeStatus(status: string): string {
   if (!status) return ''
   return status.charAt(0).toUpperCase() + status.slice(1)
 }
+
+// ── Section attendance report (pure) ─────────────────────────────────────────
+
+export function sectionRangeLabel(range: SectionAttendanceRange, cutoff: string | undefined, today: string): string {
+  if (range === 'all') return 'Range: whole semester'
+  return `Range: last ${range} days (${cutoff ?? ''} to ${today})`
+}
+
+/**
+ * Builds the section report rows. Kept sessions are the ones that actually
+ * ran (ended, active, or carrying at least one record) inside the range; a
+ * roster student without a record in a kept session shows `pending`, mirroring
+ * the per-session export. Summary counts use the five final statuses and the
+ * rate mirrors the standing rule (incomplete in the denominator, excused out).
+ */
+export function buildSectionAttendanceRows(source: SectionAttendanceSource, today: string): SectionAttendanceRows {
+  const roster = source.section.enrollments.map((enrollment) => enrollment.student)
+  type SourceRecord = SectionAttendanceSource['records'][number]
+  const recordsBySession = new Map<string, Map<string, SourceRecord>>()
+  for (const record of source.records) {
+    const byStudent = recordsBySession.get(record.sessionId) ?? new Map()
+    byStudent.set(record.studentId, record)
+    recordsBySession.set(record.sessionId, byStudent)
+  }
+  const kept = source.sessions
+    .filter(
+      (session) =>
+        session.date <= today &&
+        (session.endedAt != null || session.isActive || (recordsBySession.get(session.id)?.size ?? 0) > 0),
+    )
+    .map((session) => ({
+      id: session.id,
+      date: session.date,
+      startTime: session.startTime,
+      endTime: session.endTime,
+    }))
+
+  const displayStatus = (status: string): string => (status === 'pending' ? 'Pending' : capitalizeStatus(status))
+  const detail: SectionAttendanceDetailRow[] = []
+  const counts: Record<string, number> = {}
+  const totalsByStudent = new Map<string, Record<string, number>>()
+  const nameByStudent = new Map<string, string>()
+  const numberByStudent = new Map<string, string>()
+
+  for (const session of kept) {
+    const byStudent = recordsBySession.get(session.id) ?? new Map()
+    const rosterIds = new Set(roster.map((student) => student.id))
+    const extras = [...byStudent.values()]
+      .filter((record) => !rosterIds.has(record.studentId))
+      .sort((left, right) =>
+        (left.student?.fullName ?? left.studentName).localeCompare(right.student?.fullName ?? right.studentName),
+      )
+    // Roster rows keep enrollment (name) order; records of students no longer
+    // enrolled are appended after, mirroring the per-session export.
+    const sessionRows: Array<{ student: (typeof roster)[number] | null; record?: SourceRecord }> = [
+      ...roster.map((student) => ({ student, record: byStudent.get(student.id) })),
+      ...extras.map((record) => ({ student: null, record })),
+    ]
+    for (const entry of sessionRows) {
+      const record = entry.record
+      const studentId = entry.student?.id ?? record?.studentId ?? ''
+      const name = entry.student?.fullName ?? record?.student?.fullName ?? record?.studentName ?? ''
+      const studentNumber = entry.student?.studentId ?? record?.student?.studentId ?? ''
+      const status = record?.status ?? 'pending'
+      detail.push({
+        date: session.date,
+        time: `${session.startTime}-${session.endTime}`,
+        studentNumber,
+        fullName: name,
+        status: displayStatus(status),
+      })
+      counts[status] = (counts[status] ?? 0) + 1
+      if (studentId) {
+        nameByStudent.set(studentId, name)
+        if (studentNumber) numberByStudent.set(studentId, studentNumber)
+        const totals = totalsByStudent.get(studentId) ?? {}
+        if ((FINAL_STATUSES as readonly string[]).includes(status)) {
+          totals[status] = (totals[status] ?? 0) + 1
+        }
+        totalsByStudent.set(studentId, totals)
+      }
+    }
+  }
+
+  const extraStudents = source.records
+    .map((record) => record.studentId)
+    .filter((studentId, index, all) => all.indexOf(studentId) === index)
+    .filter((studentId) => !roster.some((student) => student.id === studentId))
+    .map((studentId) => ({
+      id: studentId,
+      studentId: numberByStudent.get(studentId) ?? null,
+      fullName: nameByStudent.get(studentId) ?? studentId,
+      program: null,
+    }))
+  const summary: SectionAttendanceSummaryRow[] = [...roster, ...extraStudents].map((student, index) => {
+    const totals = totalsByStudent.get(student.id) ?? {}
+    const present = totals.present ?? 0
+    const late = totals.late ?? 0
+    const absent = totals.absent ?? 0
+    const excused = totals.excused ?? 0
+    const incomplete = totals.incomplete ?? 0
+    const rate = computeAttendanceRate({ present, late, absent, incomplete })
+    return {
+      index: String(index + 1),
+      studentNumber: student.studentId ?? '',
+      fullName: student.fullName,
+      present: String(present),
+      late: String(late),
+      absent: String(absent),
+      excused: String(excused),
+      incomplete: String(incomplete),
+      rate: rate.attendanceRate === null ? '—' : `${rate.attendanceRate}%`,
+    }
+  })
+
+  return { summary, detail, sessions: kept, counts }
+}
+
+const FINAL_STATUSES = ['present', 'late', 'absent', 'excused', 'incomplete'] as const
 
 // ── Class-record weekly aggregation (F4, pure) ────────────────────────────────
 

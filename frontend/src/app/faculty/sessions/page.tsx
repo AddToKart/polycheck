@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ArrowLeft, ArrowRight, Layers, X } from 'lucide-react'
+import { Plus, ArrowLeft, ArrowRight, FileDown, FileText, Layers, X } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Session, Subject, Section } from '@polycheck/shared'
 import { formatSectionHeading } from '@polycheck/shared/utils'
@@ -20,6 +20,9 @@ import { PaginationBar } from '@/components/ui/pagination-bar'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { createSessionHref, sectionContextHref } from '@/lib/section-context'
 import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
+import { downloadSessionAttendance } from '@/lib/download'
+import { useNotifications } from '@/lib/notifications'
+import { describeMutationError } from '@/lib/run-mutation'
 
 const PAGE_SIZES = ['10', '25', '50']
 
@@ -50,7 +53,9 @@ function SessionsContent() {
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { subjectId, sectionId, status, from, to, q, sort, size } = filters.values
   const pageSize = Number(size || PAGE_SIZES[0])
+  const { addNotification } = useNotifications()
   const [rescheduling, setRescheduling] = useState<Session | null>(null)
+  const [exportingKey, setExportingKey] = useState<string | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
   const [allSubjects, setAllSubjects] = useState<Subject[]>([])
@@ -176,6 +181,20 @@ function SessionsContent() {
 
   const handleActivate = (sessionId: string) => {
     router.push(`/faculty/sessions/${sessionId}`)
+  }
+
+  const handleExportSession = async (session: Session, format: 'csv' | 'pdf') => {
+    const key = `${session.id}:${format}`
+    if (exportingKey) return
+    setExportingKey(key)
+    try {
+      await downloadSessionAttendance(session.id, `${session.subjectName}-${session.date}`, format)
+      addNotification('success', 'Attendance exported', `The ${format.toUpperCase()} file has been saved.`)
+    } catch (error) {
+      addNotification('error', 'Export failed', describeMutationError(error))
+    } finally {
+      setExportingKey(null)
+    }
   }
 
   const handleLogout = () => {
@@ -425,7 +444,7 @@ function SessionsContent() {
                                         Reschedule
                                       </Button>
                                     )}
-                                    {user.role === 'teacher' && !session.isActive && (
+                                    {user.role === 'teacher' && !session.isActive && sessionStatus !== 'completed' && (
                                       <Button
                                         size="sm"
                                         onClick={(e) => {
@@ -435,6 +454,38 @@ function SessionsContent() {
                                       >
                                         Activate
                                       </Button>
+                                    )}
+                                    {sessionStatus === 'completed' && (
+                                      <>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          aria-label={`Export attendance CSV for ${session.date}`}
+                                          disabled={Boolean(exportingKey)}
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            void handleExportSession(session, 'csv')
+                                          }}
+                                          onKeyDown={(e) => e.stopPropagation()}
+                                        >
+                                          <FileDown className="w-3.5 h-3.5" />
+                                          CSV
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          aria-label={`Export attendance PDF for ${session.date}`}
+                                          disabled={Boolean(exportingKey)}
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            void handleExportSession(session, 'pdf')
+                                          }}
+                                          onKeyDown={(e) => e.stopPropagation()}
+                                        >
+                                          <FileText className="w-3.5 h-3.5" />
+                                          PDF
+                                        </Button>
+                                      </>
                                     )}
                                     </div>
                                   </td>

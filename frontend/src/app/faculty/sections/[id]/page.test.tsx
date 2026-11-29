@@ -14,11 +14,12 @@ const apiMock = vi.hoisted(() => ({
   downloadAssistantFile: vi.fn(),
   logout: vi.fn(),
 }))
+const downloadAssistantFileMock = vi.hoisted(() => vi.fn())
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }))
 
-vi.mock('@/lib/api-client', () => ({ api: apiMock }))
+vi.mock('@/lib/api-client', () => ({ api: apiMock, downloadAssistantFile: downloadAssistantFileMock }))
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
   useParams: () => ({ id: 'sec-1' }),
@@ -191,6 +192,31 @@ describe('Section detail page (F4 class record export)', () => {
       expect(screen.getByRole('button', { name: 'Class record' })).toBeEnabled(),
     )
     expect(apiMock.downloadAssistantFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('downloads the section attendance report with the chosen range and format', async () => {
+    downloadAssistantFileMock.mockResolvedValue(new Blob(['csv']))
+
+    renderPage()
+
+    fireEvent.change(await screen.findByLabelText('Attendance report range'), {
+      target: { value: '30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Export attendance report CSV/ }))
+
+    await waitFor(() =>
+      expect(downloadAssistantFileMock).toHaveBeenCalledWith(
+        '/docs/section-attendance/sec-1?format=csv&range=30',
+      ),
+    )
+    expect(await screen.findByText('Attendance report exported')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Export attendance report PDF/ }))
+    await waitFor(() =>
+      expect(downloadAssistantFileMock).toHaveBeenCalledWith(
+        '/docs/section-attendance/sec-1?format=pdf&range=30',
+      ),
+    )
   })
 })
 

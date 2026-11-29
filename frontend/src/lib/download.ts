@@ -39,3 +39,48 @@ export async function downloadSubjectAttendance(subjectId: string, code: string)
   const blob = await downloadAssistantFile(`/docs/subject-attendance/${encodeURIComponent(subjectId)}`)
   saveBlob(blob, `attendance-${part(code)}-all-records.csv`)
 }
+
+export type AttendanceExportFormat = 'csv' | 'pdf'
+/** Export windows the section report supports; `all` is the whole semester. */
+export type AttendanceExportRange = '7' | '30' | 'all'
+export const ATTENDANCE_EXPORT_RANGES: Array<{ value: AttendanceExportRange; label: string }> = [
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+  { value: 'all', label: 'Whole semester' },
+]
+
+const rangeKey = (range: AttendanceExportRange) => (range === 'all' ? 'semester' : `last${range}days`)
+
+/** Server path of one session's attendance export (every student, status and timestamp). */
+export function sessionAttendancePath(sessionId: string, format: AttendanceExportFormat): string {
+  return `/docs/session-attendance/${encodeURIComponent(sessionId)}?format=${format}`
+}
+
+export async function downloadSessionAttendance(
+  sessionId: string,
+  label: string,
+  format: AttendanceExportFormat,
+): Promise<void> {
+  const blob = await downloadAssistantFile(sessionAttendancePath(sessionId, format))
+  saveBlob(blob, `attendance-${part(label)}.${format}`)
+}
+
+/** Server path of one section's attendance report over a chosen range. */
+export function sectionAttendancePath(
+  sectionId: string,
+  format: AttendanceExportFormat,
+  range: AttendanceExportRange,
+): string {
+  const params = new URLSearchParams({ format, range })
+  return `/docs/section-attendance/${encodeURIComponent(sectionId)}?${params.toString()}`
+}
+
+export async function downloadSectionAttendance(
+  sectionId: string,
+  label: string,
+  format: AttendanceExportFormat,
+  range: AttendanceExportRange,
+): Promise<void> {
+  const blob = await downloadAssistantFile(sectionAttendancePath(sectionId, format, range))
+  saveBlob(blob, `attendance-${part(label)}-${rangeKey(range)}.${format}`)
+}

@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay } from 'lucide-react'
+import { ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileText, CheckCircle2 } from 'lucide-react'
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import { randomMeetingPin } from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
@@ -15,6 +15,9 @@ import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
 import { NumberField, numberRangeIssue } from '@/components/NumberField'
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
+import { downloadSessionAttendance } from '@/lib/download'
+import { deriveSessionStatus } from '@/lib/session-status'
+import { describeMutationError } from '@/lib/run-mutation'
 import { reviewQueueFor } from '@/lib/manual-status'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -111,6 +114,7 @@ export default function SessionDetailPage() {
   const [redirecting, setRedirecting] = useState(false)
   const [generatingQr, setGeneratingQr] = useState(false)
   const [endingSession, setEndingSession] = useState(false)
+  const [exportingFormat, setExportingFormat] = useState<'csv' | 'pdf' | null>(null)
   const { run, isPending } = useRunMutation()
   // F2 radar / F1 kiosk entry points.
   const [radarOpen, setRadarOpen] = useState(false)
@@ -353,6 +357,7 @@ export default function SessionDetailPage() {
   )
   if (!user || !session) return null
   const isTeacher = user.role === 'teacher'
+  const sessionStatus = deriveSessionStatus(session)
 
   const presentCount = records.filter((r) => r.status === 'present').length
   const lateCount = records.filter((r) => r.status === 'late').length
@@ -587,6 +592,19 @@ export default function SessionDetailPage() {
     }
   }
 
+  const handleExportAttendance = async (format: 'csv' | 'pdf') => {
+    if (!session || exportingFormat) return
+    setExportingFormat(format)
+    try {
+      await downloadSessionAttendance(session.id, `${session.subjectName}-${session.date}`, format)
+      addNotification('success', 'Attendance exported', `The ${format.toUpperCase()} file has been saved.`)
+    } catch (error) {
+      addNotification('error', 'Export failed', describeMutationError(error))
+    } finally {
+      setExportingFormat(null)
+    }
+  }
+
   const handleSetStudentStatus = async (studentId: string, nextStatus: EditableAttendanceStatus) => {
     if (!session) return
     const existing = records.find((r) => r.studentId === studentId && r.sessionId === session.id)
@@ -703,8 +721,46 @@ export default function SessionDetailPage() {
             </div>
           ) : null}
 
+          {/* Completed sessions keep the final record only: no QR can be armed. */}
+          {isTeacher && sessionStatus === 'completed' && (
+            <Card className="dark:border-golden/15 dark:bg-surface-dark">
+              <CardContent className="p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <CheckCircle2 className="w-5 h-5 mt-0.5 text-maroon dark:text-golden shrink-0" />
+                    <div className="min-w-0">
+                      <h2 className="text-base font-bold dark:text-white">Session completed</h2>
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+                        Attendance is final. Download the full record — every student with their status and
+                        check-in timestamp — as CSV or PDF.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={exportingFormat !== null}
+                      onClick={() => void handleExportAttendance('csv')}
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> Export CSV
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={exportingFormat !== null}
+                      onClick={() => void handleExportAttendance('pdf')}
+                    >
+                      <FileText className="w-3.5 h-3.5" /> Export PDF
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* QR Code Card — in-person single check-in */}
-          {isTeacher && !onlineMode && <Card className="dark:border-golden/15 dark:bg-surface-dark">
+          {isTeacher && !onlineMode && sessionStatus !== 'completed' && <Card className="dark:border-golden/15 dark:bg-surface-dark">
             <CardContent className="p-6">
               <div className="flex items-center gap-2 mb-4">
                 <QrCode className="w-5 h-5 text-maroon dark:text-golden" />
@@ -770,7 +826,7 @@ export default function SessionDetailPage() {
           </Card>}
 
           {/* QR Code Card — online dual checkpoints */}
-          {isTeacher && onlineMode && (() => {
+          {isTeacher && onlineMode && sessionStatus !== 'completed' && (() => {
             const startArmed = Boolean(session.startQrToken)
             const endArmed = Boolean(session.endQrToken)
             const activeArmed = checkpointTab === 'start' ? startArmed : endArmed
@@ -914,8 +970,16 @@ export default function SessionDetailPage() {
               <div className="flex gap-6 flex-wrap">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Status</p>
-                  <Badge className={session.isActive ? 'bg-green-500 text-white' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'}>
-                    {session.isActive ? 'Active' : 'Inactive'}
+                  <Badge
+                    className={
+                      session.isActive
+                        ? 'bg-green-500 text-white'
+                        : sessionStatus === 'completed'
+                          ? 'bg-zinc-800 text-zinc-100 dark:bg-zinc-200 dark:text-zinc-800'
+                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                    }
+                  >
+                    {session.isActive ? 'Active' : sessionStatus === 'completed' ? 'Completed' : 'Scheduled'}
                   </Badge>
                 </div>
                 {session.isActive && !onlineMode && session.qrValidityMinutes ? (

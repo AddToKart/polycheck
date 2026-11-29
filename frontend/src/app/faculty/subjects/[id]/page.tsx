@@ -12,6 +12,7 @@ import { formatSectionHeading } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
 import { ArchiveSubjectButton } from '@/components/subjects/ArchiveSubjectButton'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
 import { EditSubjectDialog } from '@/components/subjects/EditSubjectDialog'
@@ -234,6 +235,12 @@ export default function SubjectDetailPage() {
                           Sessions
                         </Link>
                       </Button>
+                    </div>
+                    <div className="mt-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-800">
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+                        Attendance report
+                      </p>
+                      <AttendanceReportExport sectionId={section.id} label={formatSectionHeading(section)} />
                     </div>
                   </CardContent>
                 </Card>

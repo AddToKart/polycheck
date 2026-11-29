@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
 import '../data/session_list.dart';
+import 'widgets/attendance_report_sheet.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/reschedule_sheet.dart';
 
@@ -213,6 +214,26 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
     );
   }
 
+  /// Completed class: every student with their status and timestamp, as
+  /// CSV or PDF.
+  Future<void> _exportSession(Session session) async {
+    final format = await showSessionExportSheet(
+      context,
+      title: 'Attendance export',
+    );
+    if (format == null || !mounted) return;
+    try {
+      final download = await ref
+          .read(docsApiProvider)
+          .sessionAttendance(session.id, format: format);
+      if (!mounted) return;
+      await shareDownload(context, download);
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
@@ -332,6 +353,7 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
                             session,
                             sectionById[session.sectionId],
                           ),
+                          today: today,
                           onOpen: () =>
                               context.push('/faculty/sessions/${session.id}'),
                           onReschedule:
@@ -341,6 +363,11 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
                                   session,
                                   sectionById[session.sectionId],
                                 )
+                              : null,
+                          onExport:
+                              sessionListStatus(session, today) ==
+                                  SessionListStatus.completed
+                              ? () => _exportSession(session)
                               : null,
                         ),
                       ),
@@ -360,14 +387,18 @@ class _SessionCard extends StatelessWidget {
   const _SessionCard({
     required this.session,
     required this.heading,
+    required this.today,
     required this.onOpen,
     this.onReschedule,
+    this.onExport,
   });
 
   final Session session;
   final String heading;
+  final String today;
   final VoidCallback onOpen;
   final VoidCallback? onReschedule;
+  final VoidCallback? onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -448,6 +479,17 @@ class _SessionCard extends StatelessWidget {
               background: tokens.gold,
               foreground: tokens.deepMaroon,
               border: tokens.gold,
+            )
+          else if (onExport != null &&
+              sessionListStatus(session, today) == SessionListStatus.completed)
+            IconButton(
+              key: ValueKey<String>('export-${session.id}'),
+              tooltip: 'Export attendance',
+              onPressed: onExport,
+              icon: Icon(
+                Icons.ios_share,
+                color: tokens.isDark ? tokens.gold : tokens.maroon,
+              ),
             )
           else if (onReschedule != null)
             IconButton(

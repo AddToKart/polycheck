@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
+import { formatCampusDate, getRecentCampusDateRange } from '@polycheck/shared'
 import type { RequestUser } from '../auth/authenticated-principal'
 import {
   AT_RISK_NOTICE_ACTIONS,
@@ -7,11 +8,13 @@ import {
   AT_RISK_NOTICE_TITLE,
   buildClassRecordGrid,
   buildNoticeLedgerRows,
+  buildSectionAttendanceRows,
   CLASS_RECORD_WEEK_SYMBOLS,
   CLASS_RECORD_WEEKS,
   DocsService,
   MASTER_LIST_COLUMNS,
   noticeComputationLine,
+  sectionRangeLabel,
 } from './docs.service'
 
 const teacher: RequestUser = { id: 'teacher-1', role: 'teacher' }
@@ -96,13 +99,38 @@ const session = {
   ],
 }
 
-function createPrisma(section: unknown = masterSection, sessionFixture: unknown = session) {
+function createPrisma(
+  section: unknown = masterSection,
+  sessionFixture: unknown = session,
+  options: { sessionList?: unknown[]; records?: unknown[] } = {},
+) {
+  const sessionList = options.sessionList ?? []
+  const records = options.records ?? []
   return {
     section: {
       findUnique: jest.fn().mockResolvedValue(section),
       findFirst: jest.fn().mockResolvedValue(null),
     },
-    session: { findUnique: jest.fn().mockResolvedValue(sessionFixture) },
+    session: {
+      findUnique: jest.fn().mockResolvedValue(sessionFixture),
+      findMany: jest
+        .fn()
+        .mockImplementation(({ where }: { where: { sectionId?: string; date?: { gte?: string; lte?: string } } }) =>
+          (sessionList as Array<{ sectionId: string; date: string }>).filter(
+            (item) =>
+              (!where?.sectionId || item.sectionId === where.sectionId) &&
+              (!where?.date?.gte || item.date >= where.date.gte) &&
+              (!where?.date?.lte || item.date <= where.date.lte),
+          ),
+        ),
+    },
+    attendanceRecord: {
+      findMany: jest
+        .fn()
+        .mockImplementation(({ where }: { where: { sessionId: { in: string[] } } }) =>
+          (records as Array<{ sessionId: string }>).filter((record) => where.sessionId.in.includes(record.sessionId)),
+        ),
+    },
     institutionSetting: {
       findUnique: jest.fn(settingLookup),
     },
@@ -307,6 +335,213 @@ describe('DocsService', () => {
       const service = new DocsService(createPrisma(masterSection, null) as never)
 
       await expect(service.sessionAttendance(teacher, 'missing', 'csv')).rejects.toBeInstanceOf(NotFoundException)
+    })
+  })
+
+  describe('section attendance report', () => {
+    const today = formatCampusDate()
+    const dayOffset = (days: number) => {
+      const day = new Date(`${today}T00:00:00Z`)
+      day.setUTCDate(day.getUTCDate() + days)
+      return day.toISOString().slice(0, 10)
+    }
+    const rosterStudent = (id: string, studentNumber: string, fullName: string) => ({
+      student: { id, studentId: studentNumber, fullName, program: 'BSIT' },
+    })
+    const reportSection = {
+      id: 'sec-1',
+      teacherId: 'teacher-1',
+      section: 'BSIT 1-A',
+      room: 'Room 201',
+      semester: '2026-2027 First Semester',
+      course: 'BSIT',
+      subject: { name: 'Software Engineering', code: 'COMP 20043' },
+      teacher: { fullName: 'Prof. Maria Santos' },
+      enrollments: [
+        rosterStudent('stu-1', '2023-0001', 'Alpha, Juan'),
+        rosterStudent('stu-2', '2023-0002', 'Beta, Maria'),
+        rosterStudent('stu-3', '2023-0003', 'Gamma, Ana'),
+      ],
+    }
+    const reportSessions = [
+      {
+        id: 'sess-old',
+        sectionId: 'sec-1',
+        date: dayOffset(-40),
+        startTime: '09:00',
+        endTime: '10:30',
+        endedAt: new Date(),
+        isActive: false,
+      },
+      {
+        id: 'sess-ended',
+        sectionId: 'sec-1',
+        date: dayOffset(-2),
+        startTime: '09:00',
+        endTime: '10:30',
+        endedAt: new Date(),
+        isActive: false,
+      },
+      {
+        id: 'sess-active',
+        sectionId: 'sec-1',
+        date: today,
+        startTime: '13:00',
+        endTime: '14:30',
+        endedAt: null,
+        isActive: true,
+      },
+      {
+        id: 'sess-future',
+        sectionId: 'sec-1',
+        date: dayOffset(5),
+        startTime: '09:00',
+        endTime: '10:30',
+        endedAt: null,
+        isActive: false,
+      },
+    ]
+    const alpha = { studentId: '2023-0001', fullName: 'Alpha, Juan', program: 'BSIT' }
+    const beta = { studentId: '2023-0002', fullName: 'Beta, Maria', program: 'BSIT' }
+    const gamma = { studentId: '2023-0003', fullName: 'Gamma, Ana', program: 'BSIT' }
+    const eve = { studentId: '2022-9999', fullName: '=REMOVED, Eve', program: null }
+    const reportRecords = [
+      { sessionId: 'sess-old', studentId: 'stu-1', studentName: 'Alpha, Juan', status: 'present', student: alpha },
+      { sessionId: 'sess-ended', studentId: 'stu-1', studentName: 'Alpha, Juan', status: 'present', student: alpha },
+      { sessionId: 'sess-ended', studentId: 'stu-2', studentName: 'Beta, Maria', status: 'absent', student: beta },
+      { sessionId: 'sess-ended', studentId: 'stu-3', studentName: 'Gamma, Ana', status: 'excused', student: gamma },
+      { sessionId: 'sess-ended', studentId: 'stu-9', studentName: '=REMOVED, Eve', status: 'absent', student: eve },
+      { sessionId: 'sess-active', studentId: 'stu-1', studentName: 'Alpha, Juan', status: 'present', student: alpha },
+      { sessionId: 'sess-active', studentId: 'stu-2', studentName: 'Beta, Maria', status: 'late', student: beta },
+    ]
+    const reportPrisma = () =>
+      createPrisma(reportSection, session, { sessionList: reportSessions, records: reportRecords })
+
+    it('ranges the export, lists per-date rows, and appends per-student calculations', async () => {
+      const prisma = reportPrisma()
+      const service = new DocsService(prisma as never)
+
+      const document = await service.sectionAttendance(teacher, 'sec-1', 'csv', '30')
+      const csv = document.body.toString('utf8')
+      const lines = csv.split('\n')
+
+      expect(document.filename).toBe('attendance-BSIT-1-A-COMP-20043-last30days.csv')
+      expect(lines[0]).toBe('"Date","Time","Student Number","Full Name","Status"')
+      // Kept sessions only: the ended one and the active one, both inside 30 days.
+      expect(csv).toContain(`"${dayOffset(-2)}","09:00-10:30","2023-0001","Alpha, Juan","Present"`)
+      expect(csv).toContain(`"${today}","13:00-14:30","2023-0002","Beta, Maria","Late"`)
+      expect(csv).toContain(`"${today}","13:00-14:30","2023-0003","Gamma, Ana","Pending"`)
+      expect(csv).toContain(`"${dayOffset(-2)}","09:00-10:30","2022-9999"`)
+      // 40 days back is outside the range; a future session is never exported.
+      expect(csv).not.toContain(dayOffset(-40))
+      expect(csv).not.toContain(dayOffset(5))
+      // Per-student summary: present 2 → 100%; Beta late+absent → 50%; excused Gamma → no counted sessions.
+      expect(csv).toContain('"1","2023-0001","Alpha, Juan","2","0","0","0","0","100%"')
+      expect(csv).toContain('"2","2023-0002","Beta, Maria","0","1","1","0","0","50%"')
+      expect(csv).toContain('"3","2023-0003","Gamma, Ana","0","0","0","1","0","—"')
+      expect(csv).toContain('"4","2022-9999","\'=REMOVED, Eve","0","0","1","0","0","0%"')
+      expect(lines).toContain('"Present","2"')
+      expect(lines).toContain('"Pending","1"')
+      expect(lines).toContain('"Disputed","0"')
+    })
+
+    it('uses the whole semester when the range is all and a PDF renders validly', async () => {
+      const prisma = reportPrisma()
+      const service = new DocsService(prisma as never)
+
+      const pdf = await service.sectionAttendance(teacher, 'sec-1', 'pdf', 'all')
+
+      expect(pdf.filename).toBe('attendance-BSIT-1-A-COMP-20043-semester.pdf')
+      expect(pdf.contentType).toBe('application/pdf')
+      expect(pdf.body.subarray(0, 4).toString()).toBe('%PDF')
+      expect(pdf.body.length).toBeGreaterThan(1_000)
+      // No lower cutoff: the 40-day-old session is part of the semester export.
+      const firstCall = prisma.session.findMany.mock.calls[0][0] as {
+        where: { date?: { gte?: string; lte?: string } }
+      }
+      expect(firstCall.where.date?.gte).toBeUndefined()
+      expect(firstCall.where.date?.lte).toBe(today)
+    })
+
+    it.each([
+      ['7', 7],
+      ['30', 30],
+    ])('applies the last-%s-days cutoff from the campus calendar', async (range, days) => {
+      const prisma = reportPrisma()
+      const service = new DocsService(prisma as never)
+
+      await service.sectionAttendance(teacher, 'sec-1', 'csv', range as '7' | '30')
+
+      const firstCall = prisma.session.findMany.mock.calls[0][0] as {
+        where: { date?: { gte?: string; lte?: string } }
+      }
+      const { startDate } = getRecentCampusDateRange(days)
+      expect(firstCall.where.date?.gte).toBe(startDate)
+      expect(firstCall.where.date?.lte).toBe(today)
+    })
+
+    it('forbids other teachers and out-of-scope administrators', async () => {
+      const prisma = reportPrisma()
+      const service = new DocsService(prisma as never)
+
+      await expect(service.sectionAttendance(otherTeacher, 'sec-1', 'csv', '30')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
+      await expect(service.sectionAttendance(departmentAdmin, 'sec-1', 'csv', '30')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
+      expect(prisma.session.findMany).not.toHaveBeenCalled()
+      expect(prisma.section.findFirst).toHaveBeenCalled()
+    })
+
+    it('returns not found for an unknown section', async () => {
+      const service = new DocsService(createPrisma(null) as never)
+
+      await expect(service.sectionAttendance(teacher, 'missing', 'csv', '30')).rejects.toBeInstanceOf(NotFoundException)
+    })
+
+    it('keeps only sessions that ran when building the rows (pure)', () => {
+      const built = buildSectionAttendanceRows(
+        {
+          section: {
+            section: 'BSIT 1-A',
+            course: 'BSIT',
+            semester: '2026-2027 First Semester',
+            room: 'Room 201',
+            subject: { name: 'Software Engineering', code: 'COMP 20043' },
+            teacher: { fullName: 'Prof. Maria Santos' },
+            enrollments: [
+              rosterStudent('stu-1', '2023-0001', 'Alpha, Juan'),
+              rosterStudent('stu-2', '2023-0002', 'Beta, Maria'),
+            ],
+          },
+          sessions: [
+            { id: 'a', date: today, startTime: '09:00', endTime: '10:00', endedAt: null, isActive: false },
+            { id: 'b', date: today, startTime: '13:00', endTime: '14:00', endedAt: new Date(), isActive: false },
+            { id: 'c', date: dayOffset(3), startTime: '09:00', endTime: '10:00', endedAt: new Date(), isActive: false },
+          ],
+          records: [
+            { sessionId: 'b', studentId: 'stu-1', studentName: 'Alpha, Juan', status: 'present', student: alpha },
+            { sessionId: 'b', studentId: 'stu-9', studentName: '=REMOVED, Eve', status: 'absent', student: eve },
+          ],
+        },
+        today,
+      )
+
+      // Session a (no records, never ended, not active) and future session c drop out.
+      expect(built.sessions.map((session) => session.id)).toEqual(['b'])
+      expect(built.detail).toEqual([
+        { date: today, time: '13:00-14:00', studentNumber: '2023-0001', fullName: 'Alpha, Juan', status: 'Present' },
+        { date: today, time: '13:00-14:00', studentNumber: '2023-0002', fullName: 'Beta, Maria', status: 'Pending' },
+        { date: today, time: '13:00-14:00', studentNumber: '2022-9999', fullName: '=REMOVED, Eve', status: 'Absent' },
+      ])
+      expect(built.counts).toEqual({ present: 1, pending: 1, absent: 1 })
+      expect(built.summary.map((row) => row.rate)).toEqual(['100%', '—', '0%'])
+    })
+
+    it('labels the range for the document header (pure)', () => {
+      expect(sectionRangeLabel('all', undefined, today)).toBe('Range: whole semester')
+      expect(sectionRangeLabel('7', getRecentCampusDateRange(7).startDate, today)).toContain('last 7 days')
     })
   })
 
