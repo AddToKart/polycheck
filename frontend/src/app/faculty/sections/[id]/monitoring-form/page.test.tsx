@@ -1,0 +1,195 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MonitoringFormPreview } from '@polycheck/shared'
+import MonitoringFormPage from './page'
+import { attendanceLine, classTimeLabel, monthChoices } from '@/lib/monitoring-form'
+
+const mocks = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(),
+  getMonitoringForm: vi.fn(),
+  saveMonitoringFormSettings: vi.fn(),
+  getClassDetails: vi.fn(),
+  saveClassDetails: vi.fn(),
+  monthly: vi.fn(),
+  classForm: vi.fn(),
+  notify: vi.fn(),
+}))
+
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'sec-1' }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
+vi.mock('@/lib/api-client', () => ({
+  api: {
+    getCurrentUser: mocks.getCurrentUser,
+    getMonitoringForm: mocks.getMonitoringForm,
+    saveMonitoringFormSettings: mocks.saveMonitoringFormSettings,
+    getClassDetails: mocks.getClassDetails,
+    saveClassDetails: mocks.saveClassDetails,
+  },
+  requestUserLogout: vi.fn(),
+}))
+vi.mock('@/lib/download', () => ({
+  downloadMonthlyMonitoringForm: mocks.monthly,
+  downloadClassMonitoringForm: mocks.classForm,
+}))
+vi.mock('@/lib/notifications', () => ({ useNotifications: () => ({ addNotification: mocks.notify }) }))
+vi.mock('@/components/layout/sidebar', () => ({ Sidebar: () => null }))
+
+const preview = (changes: Partial<MonitoringFormPreview> = {}): MonitoringFormPreview => ({
+  sectionId: 'sec-1',
+  courseSection: 'BSIT 3-1',
+  subjectCode: 'SUBJ 101',
+  subjectName: 'Sample Subject',
+  semester: 'First Semester, AY 2026-2027',
+  month: '2026-10',
+  months: ['2026-11', '2026-10'],
+  facultyName: 'Juan Dela Cruz',
+  printedName: null,
+  academicHeadName: 'Dr. Head',
+  campusDirectorName: null,
+  onlinePlatform: null,
+  meetingLink: null,
+  canEdit: true,
+  notHeld: 1,
+  classes: [
+    {
+      sessionId: 'ses-1',
+      date: '2026-10-03',
+      startTime: '17:30',
+      endTime: '19:30',
+      mode: 'online',
+      room: null,
+      platform: null,
+      meetingLink: null,
+      details: { onlinePlatform: null, meetingLink: null, activities: null, teachingStrategy: null },
+      attendance: { students: 28, present: 25, late: 2, absent: 1, excused: 0, incomplete: 0, disputed: 0, unrecorded: 0 },
+      photoCount: 0,
+      warnings: ['Online class without a platform'],
+    },
+  ],
+  ...changes,
+})
+
+describe('monthly monitoring form page', () => {
+  beforeEach(() => {
+    mocks.getCurrentUser.mockReturnValue({ id: 't-1', role: 'teacher', fullName: 'Juan Dela Cruz' })
+    mocks.getMonitoringForm.mockResolvedValue(preview())
+    mocks.saveMonitoringFormSettings.mockResolvedValue(undefined)
+    mocks.monthly.mockResolvedValue(undefined)
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it('lists the classes held with their counts and what to check', async () => {
+    render(<MonitoringFormPage />)
+    expect(await screen.findByText('25 present · 2 late · 1 absent of 28')).toBeTruthy()
+    expect(screen.getByText('Online class without a platform')).toBeTruthy()
+    expect(screen.getByText(/1 scheduled class was not held/)).toBeTruthy()
+    expect(screen.getByText(/Approved by: blank line to write on/)).toBeTruthy()
+  })
+
+  it('downloads the chosen month with the date submitted and the class sheets switch', async () => {
+    render(<MonitoringFormPage />)
+    await screen.findByText('Online class without a platform')
+    fireEvent.change(screen.getByLabelText('Date submitted'), { target: { value: '2026-10-31' } })
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(screen.getByRole('button', { name: /Download monthly form/ }))
+    await waitFor(() =>
+      expect(mocks.monthly).toHaveBeenCalledWith('sec-1', 'SUBJ 101-BSIT 3-1', {
+        month: '2026-10',
+        dateSubmitted: '2026-10-31',
+        attachSheets: false,
+      }),
+    )
+  })
+
+  it('asks for the month the professor picks', async () => {
+    render(<MonitoringFormPage />)
+    await screen.findByText('Online class without a platform')
+    fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-11' } })
+    await waitFor(() => expect(mocks.getMonitoringForm).toHaveBeenLastCalledWith('sec-1', '2026-11'))
+  })
+
+  it('saves the printed name and usual meeting, and holds back a link that is not a web address', async () => {
+    render(<MonitoringFormPage />)
+    await screen.findByText('Online class without a platform')
+    fireEvent.change(screen.getByLabelText('Your name as printed'), { target: { value: 'Prof. Juan Dela Cruz' } })
+    fireEvent.change(screen.getByLabelText('Usual meeting link'), { target: { value: 'javascript:alert(1)' } })
+    expect(screen.getByText('Paste the whole link, starting with https://')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Usual meeting link'), {
+      target: { value: 'https://teams.microsoft.com/l/x' },
+    })
+    expect(screen.getByText(/Save your names and meeting details first/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mocks.saveMonitoringFormSettings).toHaveBeenCalledWith('sec-1', {
+        printedName: 'Prof. Juan Dela Cruz',
+        onlinePlatform: '',
+        meetingLink: 'https://teams.microsoft.com/l/x',
+      }),
+    )
+  })
+
+  it('saves one class’s details from its dialog', async () => {
+    mocks.getClassDetails.mockResolvedValue({
+      sessionId: 'ses-1',
+      sectionId: 'sec-1',
+      mode: 'online',
+      details: { onlinePlatform: null, meetingLink: null, activities: null, teachingStrategy: null },
+      sectionDefaults: { onlinePlatform: 'Zoom', meetingLink: null },
+      held: true,
+      canEdit: true,
+    })
+    mocks.saveClassDetails.mockResolvedValue({})
+    render(<MonitoringFormPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Class details (2026-10-03 17:30)' }))
+    fireEvent.change(await screen.findByLabelText('Activities'), { target: { value: 'Group reporting' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }))
+    await waitFor(() =>
+      expect(mocks.saveClassDetails).toHaveBeenCalledWith('ses-1', {
+        onlinePlatform: '',
+        meetingLink: '',
+        activities: 'Group reporting',
+        teachingStrategy: '',
+      }),
+    )
+  })
+
+  it('is read-only for an administrator', async () => {
+    mocks.getCurrentUser.mockReturnValue({ id: 'a-1', role: 'super_admin', fullName: 'Admin' })
+    mocks.getMonitoringForm.mockResolvedValue(preview({ canEdit: false }))
+    render(<MonitoringFormPage />)
+    await screen.findByText('Online class without a platform')
+    expect(screen.queryByLabelText('Your name as printed')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Class details/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Download monthly form/ })).toBeTruthy()
+  })
+
+  it('cannot download a month with no classes', async () => {
+    mocks.getMonitoringForm.mockResolvedValue(preview({ classes: [], notHeld: 0 }))
+    render(<MonitoringFormPage />)
+    await screen.findByText('No classes were held this month.')
+    expect((screen.getByRole('button', { name: /Download monthly form/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('monitoring form labels', () => {
+  it('keeps the campus calendar date and 12-hour times', () => {
+    expect(classTimeLabel({ date: '2026-10-03', startTime: '17:30', endTime: '19:30' })).toBe(
+      'Sat, Oct 3 · 5:30 PM – 7:30 PM',
+    )
+  })
+
+  it('leaves out zero counts', () => {
+    expect(attendanceLine({ attendance: preview().classes[0].attendance })).toBe('25 present · 2 late · 1 absent of 28')
+  })
+
+  it('always offers the month being shown', () => {
+    expect(monthChoices(['2026-10'], '2026-12')).toEqual(['2026-12', '2026-10'])
+  })
+})

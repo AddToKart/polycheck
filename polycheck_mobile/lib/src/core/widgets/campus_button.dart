@@ -52,9 +52,15 @@ class CampusButton extends StatelessWidget {
           Icon(icon, size: 18, color: foreground),
           const SizedBox(width: 8),
         ],
-        Text(
-          label,
-          style: TextStyle(fontWeight: FontWeight.w600, color: foreground),
+        // A long label wraps instead of running off a narrow screen.
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.w600, color: foreground),
+          ),
         ),
       ],
     );

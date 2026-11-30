@@ -21,6 +21,7 @@ import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { createSessionHref, sectionContextHref } from '@/lib/section-context'
 import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
 import { downloadSessionAttendance } from '@/lib/download'
+import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 
@@ -485,6 +486,7 @@ function SessionsContent() {
                                           <FileText className="w-3.5 h-3.5" />
                                           PDF
                                         </Button>
+                                        <ClassFormButton sessionId={session.id} label={session.date} text="Form" />
                                       </>
                                     )}
                                     </div>

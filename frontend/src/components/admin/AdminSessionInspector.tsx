@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner } from '@/lib/hooks'
 import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
+import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
 import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
 import { downloadSessionAttendance } from '@/lib/download'
@@ -189,6 +190,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                 <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleExport('pdf')}>
                   <FileText className="w-3.5 h-3.5" /> Export PDF
                 </Button>
+                {status !== 'scheduled' ? <ClassFormButton sessionId={session.id} label={session.date} /> : null}
                 <PhotoReportButton scope={{ sessionId: session.id }} label={session.date} text="Class photos" />
               </div>
             </CardHeader>

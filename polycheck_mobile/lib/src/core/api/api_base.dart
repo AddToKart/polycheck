@@ -101,12 +101,16 @@ abstract class ApiBase {
   Future<BinaryResponse> getBytes(
     String path, {
     Map<String, dynamic>? query,
+    Duration? receiveTimeout,
   }) async {
     try {
       final response = await dio.get<List<int>>(
         path,
         queryParameters: _cleanQuery(query),
-        options: Options(responseType: ResponseType.bytes),
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: receiveTimeout,
+        ),
       );
       final data = response.data ?? const <int>[];
       return BinaryResponse(

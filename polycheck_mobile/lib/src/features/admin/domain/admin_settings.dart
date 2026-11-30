@@ -89,6 +89,30 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
     caption: 'Used as the header on generated master-list exports.',
   ),
   SettingFieldDef(
+    key: 'form_academic_head_name',
+    tab: SettingsTab.institution,
+    label: 'Head of Academic Programs (name)',
+    type: SettingFieldType.text,
+    defaultValue: '',
+    optional: true,
+    placeholder: 'e.g. Dr. Maria B. Santos',
+    caption:
+        'Printed as the reviewer on monitoring forms. Leave empty for a blank '
+        'line to write on.',
+  ),
+  SettingFieldDef(
+    key: 'form_campus_director_name',
+    tab: SettingsTab.institution,
+    label: 'Campus Director (name)',
+    type: SettingFieldType.text,
+    defaultValue: '',
+    optional: true,
+    placeholder: 'e.g. Dr. Pedro C. Reyes',
+    caption:
+        'Printed as the approver on the monthly monitoring form. Leave empty '
+        'for a blank line to write on.',
+  ),
+  SettingFieldDef(
     key: 'default_geofence_radius_meters',
     tab: SettingsTab.sessions,
     label: 'Default geofence radius (meters)',
@@ -465,6 +489,12 @@ String? _validateTextValue(String key, String value) {
     case 'institution_name':
       if (value.length < 2 || value.length > 150) {
         return 'Institution name must be 2–150 characters.';
+      }
+      return null;
+    case 'form_academic_head_name':
+    case 'form_campus_director_name':
+      if (value.length > 120) {
+        return 'The name must be 120 characters or fewer.';
       }
       return null;
     case 'ai_base_url':

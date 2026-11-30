@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/polycheck_core.dart';
 import '../data/session_list.dart';
 import 'widgets/attendance_report_sheet.dart';
+import 'widgets/class_monitoring_form.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/reschedule_sheet.dart';
 
@@ -222,6 +223,10 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
       title: 'Attendance export',
     );
     if (format == null || !mounted) return;
+    if (format == 'form') {
+      await downloadClassMonitoringForm(context, ref, session.id);
+      return;
+    }
     try {
       final download = await ref
           .read(docsApiProvider)

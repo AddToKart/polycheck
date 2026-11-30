@@ -200,18 +200,25 @@ function RoomsContent() {
     event.preventDefault()
     if (!form.code.trim()) return
     setFormError(null)
-    const payload: CreateRoomInput & UpdateRoomInput = {
+    const created: CreateRoomInput = {
       code: form.code.trim(),
       ...(form.name.trim() ? { name: form.name.trim() } : {}),
       ...(form.building.trim() ? { building: form.building.trim() } : {}),
       ...(form.capacity.trim() ? { capacity: Number(form.capacity) } : {}),
     }
+    // An edit sends the erased fields too, or an old name or capacity could never be removed.
+    const changed: UpdateRoomInput = {
+      code: form.code.trim(),
+      name: form.name.trim(),
+      building: form.building.trim(),
+      capacity: form.capacity.trim() ? Number(form.capacity) : null,
+    }
     await run(
       'save',
       () =>
         editTarget
-          ? api.updateRoom(editTarget.id, payload)
-          : api.createRoom(payload),
+          ? api.updateRoom(editTarget.id, changed)
+          : api.createRoom(created),
       {
         errorTitle: editTarget ? 'Could not update the room' : 'Could not create the room',
         silent: true,

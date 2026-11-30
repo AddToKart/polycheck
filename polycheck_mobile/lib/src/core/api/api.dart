@@ -11,6 +11,7 @@ export 'audit_api.dart';
 export 'dashboard_api.dart';
 export 'disputes_api.dart';
 export 'docs_api.dart';
+export 'monitoring_form_api.dart';
 export 'notifications_api.dart';
 export 'proofs_api.dart';
 export 'reports_api.dart';

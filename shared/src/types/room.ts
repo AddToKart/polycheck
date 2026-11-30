@@ -79,6 +79,7 @@ export interface UpdateRoomInput {
   code?: string
   name?: string
   building?: string
-  capacity?: number
+  /** `null` clears it; an empty name or building clears those. */
+  capacity?: number | null
   isActive?: boolean
 }

@@ -790,8 +790,15 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - **Undo** keeps anything changed since. Removing chained rows writes `ledger.records_removed` **with `removedHashes`**; verification accepts a broken link only to a hash such a record names.
   - `@ReadOnlyRequest()` keeps analyze/preview out of the activity log. Never put it on a route that writes.
   - Manual marking no longer copies the classroom's coordinates onto new records.
-  - **Open app bug (older than this feature):** after any pop-up dialog closes, Android Back on a faculty detail screen leaves the app. `android:enableOnBackInvokedCallback="false"` fixed the reproduced case in a test build; not applied (app-wide change).
+  - **Android Back (fixed 2026-11-30):** with predictive Back on, closing any pop-up on a faculty detail screen made the next Back leave the app. `android:enableOnBackInvokedCallback="false"` is set in `AndroidManifest.xml`; keep it unless the nested-navigator case is retested on a device.
   - Real model accuracy is **unmeasured**: run `backend/scripts/sheet-reading-accuracy.mjs` with the chosen model before teachers rely on it. Owner steps before turning AI reading on: DPO/adviser approval and publishing Privacy Policy v1.5 (landing repo).
+
+- **Monitoring forms (2026-11-30, `plan/monitoring-form-plan.md`):** the campus's two paper forms, generated from records.
+  - **Class Monitoring Form** (one per class held): the class list with **Time of Attendance** where signatures were. **A time is printed only when the student's own check-in produced it** (`monitoring-form/logic/attendance-entry.ts`). Typed, imported and seeded rows also carry timestamps that are not check-ins; never print one. Absent never shows a time.
+  - **Faculty Attendance Monitoring Form** (per section and month, 13 x 8.5 in): one row per class held, the evidence cell is the class's own sheet drawn small, with a switch to attach the full sheets. It is separate from the 7-day, 30-day and semester reports. Plain text header from Institution Settings; no logos or footer art (owner's choice).
+  - Typed fields: `Session.onlinePlatform/meetingLink/activities/teachingStrategy`, section default platform and link (used by online classes only), `User.printedName`, settings `form_academic_head_name` and `form_campus_director_name`. Migration `20261130120000_monitoring_forms`. Session replies strip the four class fields.
+  - Professors edit their own; super admins download only. Web `/faculty/sections/[id]/monitoring-form`; Flutter `monitoring_form_screen.dart`. Photos are only those taken during class (the proof window is unchanged).
+- **Catalog and room fixes (2026-11-30):** "Use anyway" on a busy room always failed with a 500 (`allowRoomOverlap` was saved as a column; mocked tests could not see it, so check saved keys against `Prisma.SessionScalarFieldEnum`). Subject codes are now unique ignoring capitals and extra spaces; editing has the same limits as creating; a teacher cannot edit a subject other professors teach (`409 subject_shared`). Renaming a subject or room updates classes not yet started (`common/catalog.ts`). A room's name, building and capacity can be erased on both clients.
 
 ### Blocked
 - (none)

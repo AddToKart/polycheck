@@ -1,7 +1,7 @@
 generator client {
-  provider      = "prisma-client"
-  output        = "../src/generated/prisma"
-  moduleFormat  = "cjs"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -103,26 +103,28 @@ enum ReferralStatus {
 }
 
 model User {
-  id                String   @id @default(cuid())
-  studentId         String?  @unique
-  fullName          String
-  email             String?  @unique
-  password          String
-  authEmail         String   @unique
-  authEmailVerified Boolean  @default(true)
-  role              UserRole
-  program           String?
-  yearLevel         Int?
-  department        String?
-  photoUrl          String?
-  scope             String?
-  teacherPublicKey  String?
-  isActive          Boolean  @default(true)
-  mustChangePassword Boolean @default(false)
+  id                        String    @id @default(cuid())
+  studentId                 String?   @unique
+  fullName                  String
+  // The name as printed on forms, for example "Prof. Juan A. Dela Cruz, CPA".
+  printedName               String?
+  email                     String?   @unique
+  password                  String
+  authEmail                 String    @unique
+  authEmailVerified         Boolean   @default(true)
+  role                      UserRole
+  program                   String?
+  yearLevel                 Int?
+  department                String?
+  photoUrl                  String?
+  scope                     String?
+  teacherPublicKey          String?
+  isActive                  Boolean   @default(true)
+  mustChangePassword        Boolean   @default(false)
   // True from an activation-email import until the student sets their own password.
   // The stored password is random and never revealed; login is simply impossible meanwhile.
-  activationPending  Boolean @default(false)
-  authVersion       Int      @default(0)
+  activationPending         Boolean   @default(false)
+  authVersion               Int       @default(0)
   // Account governance: delegated teacher capabilities and mobile device binding.
   boundDeviceId             String?
   deviceBoundAt             DateTime?
@@ -132,46 +134,46 @@ model User {
   canResetStudentPasswords  Boolean?
   canEmergencyUnbindDevices Boolean?
   // Concurrent administrative designations (teacher accounts only).
-  isItCoordinator  Boolean @default(false)
-  isDepartmentHead Boolean @default(false)
-  isUserRegistrar  Boolean @default(false)
+  isItCoordinator           Boolean   @default(false)
+  isDepartmentHead          Boolean   @default(false)
+  isUserRegistrar           Boolean   @default(false)
   // Course scope of head/registrar designees (catalog program codes). Ignored for
   // everyone else; managesAllCourses wins; an empty scope is fail-closed.
-  managedCourses    String[] @default([])
-  managesAllCourses Boolean  @default(false)
-  contactEmail            String?
+  managedCourses            String[]  @default([])
+  managesAllCourses         Boolean   @default(false)
+  contactEmail              String?
   contactPhone              String?
-  privacyConsentVersion String?
-  privacyConsentedAt     DateTime?
+  privacyConsentVersion     String?
+  privacyConsentedAt        DateTime?
   // Version of the AI assistant terms this account accepted before using it.
-  aiTermsVersion    String?
-  aiTermsAcceptedAt DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  aiTermsVersion            String?
+  aiTermsAcceptedAt         DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
-  sections           Section[]
-  enrollments        Enrollment[]
-  attendanceRecords  AttendanceRecord[]
-  sectionRoles       SectionRole[]
-  sessionPermissions SessionPermission[]
-  proofsOfClass      ProofOfClass[]
-  createdSubjects    Subject[]           @relation("SubjectCreator")
-  scanAttempts       ScanAttempt[]
-  authAccounts       AuthAccount[]
-  authSessions       AuthSession[]
-  importBatches      ImportBatch[]
-  notifications      Notification[]
-  pushSubscriptions  PushSubscription[]
-  systemReports      SystemReport[]
-  activationTokens   AccountActivationToken[]
+  sections            Section[]
+  enrollments         Enrollment[]
+  attendanceRecords   AttendanceRecord[]
+  sectionRoles        SectionRole[]
+  sessionPermissions  SessionPermission[]
+  proofsOfClass       ProofOfClass[]
+  createdSubjects     Subject[]                @relation("SubjectCreator")
+  scanAttempts        ScanAttempt[]
+  authAccounts        AuthAccount[]
+  authSessions        AuthSession[]
+  importBatches       ImportBatch[]
+  notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
+  systemReports       SystemReport[]
+  activationTokens    AccountActivationToken[]
   passwordResetTokens PasswordResetToken[]
-  accountMails       AccountMail[]
+  accountMails        AccountMail[]
 
-  sectionRemovals         EnrollmentTombstone[] @relation("SectionRemovals")
+  sectionRemovals           EnrollmentTombstone[] @relation("SectionRemovals")
   removedSectionEnrollments EnrollmentTombstone[] @relation("SectionBlockedStudent")
 
-  atRiskReferralsGenerated  AtRiskReferral[] @relation("AtRiskReferralGenerator")
-  atRiskReferralsAgainst    AtRiskReferral[] @relation("AtRiskReferralStudent")
+  atRiskReferralsGenerated AtRiskReferral[] @relation("AtRiskReferralGenerator")
+  atRiskReferralsAgainst   AtRiskReferral[] @relation("AtRiskReferralStudent")
 
   @@index([role])
   @@index([studentId])
@@ -295,8 +297,11 @@ model Section {
   room                 String
   // Catalog room link; `room` remains the display snapshot.
   roomId               String?
-  roomRef              Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomRef              Room?     @relation(fields: [roomId], references: [id], onDelete: SetNull)
   semester             String
+  // The usual online meeting, printed on monitoring forms for online classes.
+  onlinePlatform       String?
+  meetingLink          String?
   teacherId            String
   teacher              User      @relation(fields: [teacherId], references: [id])
   enrollmentCode       String?   @unique
@@ -305,16 +310,16 @@ model Section {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  schedule           ScheduleDay[]
-  enrollments        Enrollment[]
-  sessions           Session[]
-  sectionRoles       SectionRole[]
-  sessionPermissions SessionPermission[]
-  proofsOfClass      ProofOfClass[]
-  attendanceRecords  AttendanceRecord[]
+  schedule             ScheduleDay[]
+  enrollments          Enrollment[]
+  sessions             Session[]
+  sectionRoles         SectionRole[]
+  sessionPermissions   SessionPermission[]
+  proofsOfClass        ProofOfClass[]
+  attendanceRecords    AttendanceRecord[]
   enrollmentTombstones EnrollmentTombstone[]
-  atRiskReferrals    AtRiskReferral[]
-  attendanceImports  AttendanceImport[]
+  atRiskReferrals      AtRiskReferral[]
+  attendanceImports    AttendanceImport[]
 
   @@unique([subjectId, section, semester, teacherId])
   @@index([teacherId])
@@ -372,28 +377,33 @@ model Enrollment {
 }
 
 model Session {
-  id                   String    @id @default(cuid())
-  sectionId            String
-  section              Section   @relation(fields: [sectionId], references: [id])
-  teacherId            String
-  subjectName          String
-  date                 String
-  startTime            String
-  endTime              String
-  room                 String?
+  id                     String      @id @default(cuid())
+  sectionId              String
+  section                Section     @relation(fields: [sectionId], references: [id])
+  teacherId              String
+  subjectName            String
+  date                   String
+  startTime              String
+  endTime                String
+  room                   String?
   // Catalog room link; `room` remains the display snapshot. Authoritative
   // link for the room-availability/occupancy checks.
-  roomId               String?
-  roomRef              Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
-  mode                 SessionMode @default(in_person)
-  qrValidityMinutes    Int
-  gracePeriodMinutes   Int
+  roomId                 String?
+  roomRef                Room?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  mode                   SessionMode @default(in_person)
+  // What the professor wrote for the class monitoring form. Not attendance data.
+  onlinePlatform         String?
+  meetingLink            String?
+  activities             String?
+  teachingStrategy       String?
+  qrValidityMinutes      Int
+  gracePeriodMinutes     Int
   // Hybrid online checkpoints (in_person sessions leave these null and keep
   // using the legacy single-QR columns below).
   startQrValiditySeconds Int?
   startGraceMinutes      Int?
   endQrValiditySeconds   Int?
-  endGraceMinutes        Int       @default(0)
+  endGraceMinutes        Int         @default(0)
   startQrToken           String?
   startTokenExpiresAt    DateTime?
   startQrGeneratedAt     DateTime?
@@ -406,29 +416,30 @@ model Session {
   // A section president may run the sessions they create. `hostPublicKey` is
   // the server-held signing key of that one session; it verifies scans only
   // once `hostStartedAt` is set. Every other session uses the professor's key.
-  hostStudentId        String?
-  hostPublicKey        String?
-  hostStartedAt        DateTime?
-  geofenceLatitude     Float?
-  geofenceLongitude    Float?
-  geofenceRadiusMeters Int?
-  isActive             Boolean   @default(false)
-  endedAt              DateTime?
-  qrToken              String?
-  qrTokenExpiresAt     DateTime?
-  qrGeneratedAt        DateTime?
-  isRescheduled        Boolean   @default(false)
-  rescheduledFromDate  String?
-  originalScheduleTime String?
-  originalRoom         String?
-  createdAt            DateTime  @default(now())
+  hostStudentId          String?
+  hostPublicKey          String?
+  hostStartedAt          DateTime?
+  geofenceLatitude       Float?
+  geofenceLongitude      Float?
+  geofenceRadiusMeters   Int?
+  isActive               Boolean     @default(false)
+  endedAt                DateTime?
+  qrToken                String?
+  qrTokenExpiresAt       DateTime?
+  qrGeneratedAt          DateTime?
+  isRescheduled          Boolean     @default(false)
+  rescheduledFromDate    String?
+  originalScheduleTime   String?
+  originalRoom           String?
+  createdAt              DateTime    @default(now())
   // Set when an attendance import created this class for a past meeting.
-  importId             String?
+  importId               String?
 
   attendanceRecords AttendanceRecord[]
   scanAttempts      ScanAttempt[]
   proofsOfClass     ProofOfClass[]
 
+  @@unique([sectionId, date, startTime, endTime])
   @@index([sectionId])
   @@index([teacherId])
   @@index([date])
@@ -437,7 +448,6 @@ model Session {
   @@index([teacherId, date])
   @@index([sectionId, date])
   @@index([roomId, date])
-  @@unique([sectionId, date, startTime, endTime])
 }
 
 model ScanAttempt {
@@ -482,13 +492,13 @@ model ScanAttempt {
 }
 
 model AttendanceRecord {
-  id                    String           @id @default(cuid())
+  id                    String            @id @default(cuid())
   sessionId             String
-  session               Session          @relation(fields: [sessionId], references: [id])
+  session               Session           @relation(fields: [sessionId], references: [id])
   sectionId             String
-  section               Section          @relation(fields: [sectionId], references: [id])
+  section               Section           @relation(fields: [sectionId], references: [id])
   studentId             String
-  student               User             @relation(fields: [studentId], references: [id])
+  student               User              @relation(fields: [studentId], references: [id])
   studentName           String
   studentProgram        String?
   timestamp             DateTime
@@ -503,7 +513,7 @@ model AttendanceRecord {
   checkOutToken         String?
   deviceId              String?
   tokenSnapshot         String?
-  isSynced              Boolean          @default(false)
+  isSynced              Boolean           @default(false)
   syncedAt              DateTime?
   // Per-session hash chain (WF-LD11). The chain write happens inside the same
   // transaction that commits the record; historical rows are backfilled by the
@@ -517,8 +527,8 @@ model AttendanceRecord {
   // Pre-dispute status stamped when the student files. Rejecting the dispute
   // restores it; legacy rows stay NULL and fall back to `absent` (DD-B2).
   disputePreviousStatus AttendanceStatus?
-  disputeResolved       Boolean          @default(false)
-  manuallySet           Boolean          @default(false)
+  disputeResolved       Boolean           @default(false)
+  manuallySet           Boolean           @default(false)
   // The attendance import that last set this mark; shown as "Imported by teacher".
   importId              String?
   notes                 String?
@@ -529,14 +539,14 @@ model AttendanceRecord {
   excuseReviewedBy      String?
   excuseReviewedAt      DateTime?
   excuseReviewNote      String?
-  acceptedScanAttemptId String?          @unique
-  acceptedScanAttempt   ScanAttempt?     @relation("AcceptedScanAttempt", fields: [acceptedScanAttemptId], references: [id], onDelete: Restrict)
-  checkInAttemptId      String?          @unique
-  checkInAttempt        ScanAttempt?     @relation("AcceptedCheckInAttempt", fields: [checkInAttemptId], references: [id], onDelete: Restrict)
-  checkOutAttemptId     String?          @unique
-  checkOutAttempt       ScanAttempt?     @relation("AcceptedCheckOutAttempt", fields: [checkOutAttemptId], references: [id], onDelete: Restrict)
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  acceptedScanAttemptId String?           @unique
+  acceptedScanAttempt   ScanAttempt?      @relation("AcceptedScanAttempt", fields: [acceptedScanAttemptId], references: [id], onDelete: Restrict)
+  checkInAttemptId      String?           @unique
+  checkInAttempt        ScanAttempt?      @relation("AcceptedCheckInAttempt", fields: [checkInAttemptId], references: [id], onDelete: Restrict)
+  checkOutAttemptId     String?           @unique
+  checkOutAttempt       ScanAttempt?      @relation("AcceptedCheckOutAttempt", fields: [checkOutAttemptId], references: [id], onDelete: Restrict)
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
 
   @@unique([sessionId, studentId])
   @@index([sessionId])
@@ -608,15 +618,15 @@ model SectionRole {
 }
 
 model SessionPermission {
-  id        String   @id @default(cuid())
-  sectionId String
-  section   Section  @relation(fields: [sectionId], references: [id])
-  studentId String
-  student   User     @relation(fields: [studentId], references: [id])
-  grantedBy String
-  grantedAt DateTime @default(now())
-  expiresAt DateTime
-  isActive  Boolean  @default(true)
+  id           String    @id @default(cuid())
+  sectionId    String
+  section      Section   @relation(fields: [sectionId], references: [id])
+  studentId    String
+  student      User      @relation(fields: [studentId], references: [id])
+  grantedBy    String
+  grantedAt    DateTime  @default(now())
+  expiresAt    DateTime
+  isActive     Boolean   @default(true)
   // How many sessions this grant lets the president create.
   sessionLimit Int       @default(1)
   sessionsUsed Int       @default(0)

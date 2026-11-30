@@ -70,8 +70,19 @@ class RoomsApi extends ApiBase {
     return PolyRoom.fromJson(asMap(data));
   }
 
-  Future<PolyRoom> updateRoom(String id, UpdateRoomInput input) async {
-    final data = await patchJson('/rooms/$id', body: input.toJson());
+  /// Fields left null are not changed. An empty name or building clears it;
+  /// [clearCapacity] removes the capacity, which has no empty value.
+  Future<PolyRoom> updateRoom(
+    String id,
+    UpdateRoomInput input, {
+    bool clearCapacity = false,
+  }) async {
+    final body = <String, dynamic>{
+      for (final entry in input.toJson().entries)
+        if (entry.value != null) entry.key: entry.value,
+      if (clearCapacity) 'capacity': null,
+    };
+    final data = await patchJson('/rooms/$id', body: body, dropNulls: false);
     return PolyRoom.fromJson(asMap(data));
   }
 

@@ -8,6 +8,9 @@ import {
   AI_VISION_BASE_URL_SETTING,
   AI_VISION_MODEL_SETTING,
   DEFAULT_MAINTENANCE_MESSAGE,
+  FORM_ACADEMIC_HEAD_SETTING,
+  FORM_CAMPUS_DIRECTOR_SETTING,
+  MONITORING_FORM_LIMITS,
   INSTITUTION_CAMPUS_KEY,
   INSTITUTION_LOGO_KEY,
   INSTITUTION_NAME_KEY,
@@ -69,6 +72,9 @@ const OPTIONAL_STRING_SETTING_KEYS = [
 /** Free-text settings (trimmed, may be cleared with an empty value). */
 const OPTIONAL_TEXT_SETTING_KEYS = ['maintenance_message'] as const
 
+/** Names printed in the signature blocks of monitoring forms; empty leaves the line blank. */
+const SIGNATORY_SETTING_KEYS: readonly string[] = [FORM_ACADEMIC_HEAD_SETTING, FORM_CAMPUS_DIRECTOR_SETTING]
+
 /** ISO-8601 datetime settings stored as strings; an empty value clears them. */
 const OPTIONAL_DATETIME_SETTING_KEYS = ['maintenance_until'] as const
 
@@ -105,6 +111,8 @@ export const INSTITUTION_SETTING_KEYS = [
   ...OPTIONAL_STRING_SETTING_KEYS,
   ...OPTIONAL_TEXT_SETTING_KEYS,
   ...OPTIONAL_DATETIME_SETTING_KEYS,
+  FORM_ACADEMIC_HEAD_SETTING,
+  FORM_CAMPUS_DIRECTOR_SETTING,
   AI_API_KEY_SETTING,
   AI_VISION_API_KEY_SETTING,
   ...Object.keys(INTEGER_SETTING_RANGES),
@@ -437,6 +445,12 @@ export class SettingsService {
     }
     if (key === INSTITUTION_CAMPUS_KEY) {
       if (trimmed.length > 80) throw new BadRequestException('Campus must be at most 80 characters')
+      return trimmed
+    }
+    if (SIGNATORY_SETTING_KEYS.includes(key)) {
+      if (trimmed.length > MONITORING_FORM_LIMITS.signatoryName) {
+        throw new BadRequestException(`The name must be at most ${MONITORING_FORM_LIMITS.signatoryName} characters`)
+      }
       return trimmed
     }
     if (BOOLEAN_SETTING_KEYS.includes(key as BooleanInstitutionSettingKey)) {

@@ -602,6 +602,24 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                             ),
                             OutlinedButton.icon(
                               key: const ValueKey<String>(
+                                'section-monitoring-form',
+                              ),
+                              onPressed: () => context.push(
+                                '/faculty/sections/'
+                                '${Uri.encodeComponent(section.id)}'
+                                '/monitoring-form',
+                              ),
+                              icon: const Icon(
+                                Icons.assignment_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('Monthly monitoring form'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>(
                                 'section-attendance-report',
                               ),
                               onPressed: () => _openAttendanceReport(section),

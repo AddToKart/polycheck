@@ -192,6 +192,9 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                 <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleDownload('class-record', 'pdf')}>
                   <FileText className="w-3.5 h-3.5" /> Class record
                 </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/faculty/sections/${section.id}/monitoring-form`}>Monthly monitoring form</Link>
+                </Button>
                 <PhotoReportButton scope={{ sectionId: section.id }} label={section.section} text="Class photos" />
               </div>
             </CardHeader>

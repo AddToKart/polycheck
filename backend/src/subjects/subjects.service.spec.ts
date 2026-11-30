@@ -131,7 +131,8 @@ describe('SubjectsService', () => {
       clientVersion: 'test',
     })
     const prisma = {
-      subject: { create: jest.fn().mockRejectedValue(prismaError) },
+      // The exact-code race the database index still catches.
+      subject: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockRejectedValue(prismaError) },
     }
     const service = new SubjectsService(prisma as never)
 
@@ -174,7 +175,10 @@ describe('SubjectsService', () => {
 
     it('the institution admin creates a catalog subject without the review flag', async () => {
       const prisma = {
-        subject: { create: jest.fn().mockResolvedValue({ id: 'subj-1', code: 'CCIS 9999', name: 'New' }) },
+        subject: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'subj-1', code: 'CCIS 9999', name: 'New' }),
+        },
         auditLog: { create: jest.fn() },
         user: { findMany: jest.fn() },
       }
@@ -193,7 +197,7 @@ describe('SubjectsService', () => {
     it('flags a teacher-created subject for admin review (audit + notification)', async () => {
       const subject = { id: 'subj-2', code: 'NEW 1', name: 'Teacher Subject' }
       const prisma = {
-        subject: { create: jest.fn().mockResolvedValue(subject) },
+        subject: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(subject) },
         auditLog: { create: jest.fn().mockResolvedValue({}) },
         user: {
           findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]),
@@ -212,16 +216,98 @@ describe('SubjectsService', () => {
     })
 
     it('the institution admin can update any subject; a teacher cannot update admin-created ones', async () => {
-      const adminSubject = { createdById: 'admin-1' }
+      const adminSubject = { createdById: 'admin-1', name: 'Old', code: 'A 1' }
       const prisma = {
         subject: { findUnique: jest.fn().mockResolvedValue(adminSubject), update: jest.fn().mockResolvedValue({}) },
+        session: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        $transaction: jest.fn(),
       }
+      prisma.$transaction.mockImplementation((work: (tx: typeof prisma) => unknown) => work(prisma))
       const service = new SubjectsService(prisma as never)
       await service.update('subj-1', { name: 'Renamed' } as never, institutionAdmin)
       expect(prisma.subject.update).toHaveBeenCalled()
 
       await expect(service.update('subj-1', { name: 'Hijack' } as never, teacher)).rejects.toThrow(ForbiddenException)
       expect(prisma.subject.update).toHaveBeenCalledTimes(1)
+    })
+
+    const catalogDb = (current: { createdById: string; name: string; code: string }, otherTeachers = 0) => {
+      const db = {
+        subject: {
+          findUnique: jest.fn().mockResolvedValue(current),
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'subj-9' }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        section: { count: jest.fn().mockResolvedValue(otherTeachers) },
+        session: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        $transaction: jest.fn(),
+      }
+      db.$transaction.mockImplementation((work: (tx: typeof db) => unknown) => work(db))
+      return db
+    }
+    const mine = { createdById: teacher.id, name: 'Accounting', code: 'ACCO 305' }
+
+    it('refuses a code that differs only by capitals or spacing', async () => {
+      const prisma = catalogDb(mine)
+      prisma.subject.findFirst.mockResolvedValue({ code: 'ACCO 305', name: 'Accounting' })
+      const service = new SubjectsService(prisma as never)
+
+      await expect(service.create({ name: 'Again', code: '  acco   305 ' } as never, institutionAdmin)).rejects.toThrow(
+        /ACCO 305/,
+      )
+      expect(prisma.subject.findFirst.mock.calls[0][0].where).toEqual({
+        archivedAt: null,
+        code: { equals: 'acco 305', mode: 'insensitive' },
+      })
+      expect(prisma.subject.create).not.toHaveBeenCalled()
+    })
+
+    it('lets a subject keep its own code when only the capitals change', async () => {
+      const prisma = catalogDb(mine)
+      const service = new SubjectsService(prisma as never)
+      await service.update('subj-1', { code: 'Acco 305' } as never, institutionAdmin)
+      expect(prisma.subject.findFirst).not.toHaveBeenCalled()
+      expect(prisma.subject.update).toHaveBeenCalled()
+    })
+
+    it('a teacher cannot change a subject other professors teach, though an administrator can', async () => {
+      const prisma = catalogDb(mine, 1)
+      const service = new SubjectsService(prisma as never)
+
+      await expect(service.update('subj-1', { name: 'Renamed' } as never, teacher)).rejects.toThrow(
+        /Other professors teach this subject/,
+      )
+      expect(prisma.subject.update).not.toHaveBeenCalled()
+      await service.update('subj-1', { name: 'Renamed' } as never, institutionAdmin)
+      expect(prisma.subject.update).toHaveBeenCalled()
+    })
+
+    it('renaming updates the name only on classes that have not started', async () => {
+      const prisma = catalogDb(mine)
+      const service = new SubjectsService(prisma as never)
+
+      await service.update('subj-1', { name: 'Accounting  Information System' } as never, teacher)
+
+      expect(prisma.session.updateMany).toHaveBeenCalledWith({
+        where: {
+          section: { subjectId: 'subj-1' },
+          isActive: false,
+          endedAt: null,
+          qrToken: null,
+          startQrToken: null,
+          endQrToken: null,
+          attendanceRecords: { none: {} },
+        },
+        data: { subjectName: 'Accounting Information System' },
+      })
+    })
+
+    it('a change that leaves the name alone touches no classes', async () => {
+      const prisma = catalogDb(mine)
+      const service = new SubjectsService(prisma as never)
+      await service.update('subj-1', { description: 'New text' } as never, teacher)
+      expect(prisma.session.updateMany).not.toHaveBeenCalled()
     })
 
     it('a duplicate code on update is a conflict, not a 500', async () => {
@@ -231,10 +317,13 @@ describe('SubjectsService', () => {
       })
       const prisma = {
         subject: {
-          findUnique: jest.fn().mockResolvedValue({ createdById: 'admin-1' }),
+          findUnique: jest.fn().mockResolvedValue({ createdById: 'admin-1', name: 'Old', code: 'A 1' }),
+          findFirst: jest.fn().mockResolvedValue(null),
           update: jest.fn().mockRejectedValue(prismaError),
         },
+        $transaction: jest.fn(),
       }
+      prisma.$transaction.mockImplementation((work: (tx: typeof prisma) => unknown) => work(prisma))
       const service = new SubjectsService(prisma as never)
       await expect(service.update('subj-1', { code: 'TAKEN' } as never, institutionAdmin)).rejects.toThrow(
         ConflictException,

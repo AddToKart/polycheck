@@ -165,6 +165,21 @@ void main() {
     expect(request.data, {'isActive': false});
   });
 
+  test('updateRoom can erase a name and a capacity', () async {
+    final adapter = _StubAdapter(roomJson);
+    await RoomsApi(_dioFor(adapter)).updateRoom(
+      'rm-1',
+      const UpdateRoomInput(name: '', building: ''),
+      clearCapacity: true,
+    );
+
+    expect(adapter.requests.single.data, {
+      'name': '',
+      'building': '',
+      'capacity': null,
+    });
+  });
+
   test('deleteRoom issues DELETE /rooms/:id', () async {
     final adapter = _StubAdapter(<String, dynamic>{});
     await RoomsApi(_dioFor(adapter)).deleteRoom('rm-1');

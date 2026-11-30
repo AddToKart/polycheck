@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common'
 import { RoomsService } from './rooms.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 
@@ -53,8 +53,12 @@ function build(overrides: Record<string, unknown> = {}) {
       delete: jest.fn(),
     },
     session: { findMany: jest.fn().mockResolvedValue([]) },
-    section: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
-    scheduleDay: { count: jest.fn().mockResolvedValue(0) },
+    section: {
+      groupBy: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    scheduleDay: { count: jest.fn().mockResolvedValue(0), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
     $transaction: jest.fn(),
     ...overrides,
@@ -101,6 +105,70 @@ describe('RoomsService — catalog CRUD', () => {
     await expect(service.update('room-1', { code: 'Other' } as never, institutionAdmin)).rejects.toThrow(ConflictException)
     prisma.room.findFirst.mockResolvedValue(null)
     await service.update('room-1', { code: 'CCIS Lab 3' } as never, institutionAdmin)
+  })
+
+  it('renaming a room updates sections, schedules and classes not yet held', async () => {
+    const sessions = { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() }
+    const { service, prisma } = build({ session: sessions })
+    prisma.room.findUnique.mockResolvedValue(room())
+    prisma.room.update.mockResolvedValue(room())
+    prisma.room.findFirst.mockResolvedValue(null)
+
+    await service.update('room-1', { code: '  New   Lab ' } as never, institutionAdmin)
+
+    const renamed = { where: { roomId: 'room-1' }, data: { room: 'New Lab' } }
+    expect(prisma.section.updateMany).toHaveBeenCalledWith(renamed)
+    expect(prisma.scheduleDay.updateMany).toHaveBeenCalledWith(renamed)
+    // Classes already held keep the room they were taught in.
+    expect(sessions.updateMany).toHaveBeenCalledWith({
+      where: {
+        roomId: 'room-1',
+        isActive: false,
+        endedAt: null,
+        qrToken: null,
+        startQrToken: null,
+        endQrToken: null,
+        attendanceRecords: { none: {} },
+      },
+      data: { room: 'New Lab' },
+    })
+  })
+
+  // Neither app sends nulls, but a request that did used to end in a server error.
+  it('treats null fields as unchanged', async () => {
+    const { service, prisma } = build()
+    prisma.room.findUnique.mockResolvedValue(room())
+    prisma.room.update.mockResolvedValue(room())
+
+    await service.update(
+      'room-1',
+      { code: null, name: null, building: null, isActive: false } as never,
+      institutionAdmin,
+    )
+
+    expect(prisma.room.update).toHaveBeenCalledWith({ where: { id: 'room-1' }, data: { isActive: false } })
+  })
+
+  it('an empty name or building, or a null capacity, clears it', async () => {
+    const { service, prisma } = build()
+    prisma.room.findUnique.mockResolvedValue(room())
+    prisma.room.update.mockResolvedValue(room())
+
+    await service.update('room-1', { name: '', building: ' ', capacity: null } as never, institutionAdmin)
+
+    expect(prisma.room.update).toHaveBeenCalledWith({
+      where: { id: 'room-1' },
+      data: { name: null, building: null, capacity: null },
+    })
+  })
+
+  it('changing anything but the code renames nothing', async () => {
+    const { service, prisma } = build()
+    prisma.room.findUnique.mockResolvedValue(room())
+    prisma.room.update.mockResolvedValue(room())
+    await service.update('room-1', { capacity: 40 } as never, institutionAdmin)
+    expect(prisma.section.updateMany).not.toHaveBeenCalled()
+    expect(prisma.scheduleDay.updateMany).not.toHaveBeenCalled()
   })
 
   it('a room still used by sections or sessions cannot be deleted', async () => {

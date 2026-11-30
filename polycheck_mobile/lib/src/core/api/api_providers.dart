@@ -8,6 +8,7 @@ import 'audit_api.dart';
 import 'dashboard_api.dart';
 import 'disputes_api.dart';
 import 'docs_api.dart';
+import 'monitoring_form_api.dart';
 import 'notifications_api.dart';
 import 'proofs_api.dart';
 import 'reports_api.dart';
@@ -72,6 +73,10 @@ final reportsApiProvider = Provider<ReportsApi>(
 
 final attendanceImportApiProvider = Provider<AttendanceImportApi>(
   (ref) => AttendanceImportApi(ref.watch(dioProvider)),
+);
+
+final monitoringFormApiProvider = Provider<MonitoringFormApi>(
+  (ref) => MonitoringFormApi(ref.watch(dioProvider)),
 );
 
 final docsApiProvider = Provider<DocsApi>(

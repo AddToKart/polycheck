@@ -11,6 +11,7 @@ import '../data/cockpit_realtime.dart';
 import '../data/faculty_logic.dart';
 import '../data/session_wizard.dart';
 import '../data/teacher_signing_key.dart';
+import 'widgets/class_monitoring_form.dart';
 import 'widgets/cockpit_dialogs.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/status_change_dialog.dart';
@@ -717,11 +718,17 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
           onSelected: (value) {
             if (value == 'csv' || value == 'pdf') {
               _downloadSessionAttendance(value);
+            } else if (value == 'form') {
+              downloadClassMonitoringForm(context, ref, widget.sessionId);
             }
           },
           itemBuilder: (context) => const [
             PopupMenuItem<String>(value: 'csv', child: Text('Attendance CSV')),
             PopupMenuItem<String>(value: 'pdf', child: Text('Attendance PDF')),
+            PopupMenuItem<String>(
+              value: 'form',
+              child: Text('Class monitoring form'),
+            ),
           ],
         ),
       ],
@@ -870,6 +877,18 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           ),
                         ],
                       ),
+                    ),
+                  ],
+                  // The class list with check-in times, once a class was held.
+                  if (session.isActive ||
+                      session.endedAt != null ||
+                      _records.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    ClassMonitoringFormCard(
+                      sessionId: session.id,
+                      label:
+                          '${session.date} · '
+                          '${session.startTime}-${session.endTime}',
                     ),
                   ],
                   const SizedBox(height: 12),

@@ -12,6 +12,7 @@ export 'bulk_import.dart';
 export 'dashboard.dart';
 export 'device_integrity.dart';
 export 'maintenance.dart';
+export 'monitoring_form.dart';
 export 'notification.dart';
 export 'privacy.dart';
 export 'room.dart';

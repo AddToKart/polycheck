@@ -135,6 +135,8 @@ export class SessionsService {
       startGraceMinutes,
       endQrValiditySeconds,
       mode: _mode,
+      // A confirmation for the room check below, not a column: saved as one, "Use anyway" failed every time.
+      allowRoomOverlap: _allowRoomOverlap,
       ...data
     } = dto
     const onlineDefaults = this.onlineTimingColumns(mode, {
@@ -1333,6 +1335,11 @@ export class SessionsService {
       hostStudentId,
       hostPublicKey,
       hostStartedAt,
+      // What the professor writes for monitoring forms is read through its own professor-only route.
+      onlinePlatform: _onlinePlatform,
+      meetingLink: _meetingLink,
+      activities: _activities,
+      teachingStrategy: _teachingStrategy,
       ...safeSession
     } = session
     const pinRequired =

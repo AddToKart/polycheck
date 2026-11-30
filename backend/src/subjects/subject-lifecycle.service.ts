@@ -84,6 +84,16 @@ export class SubjectLifecycleService {
     return this.withLock(subjectId, async () => {
       const subject = await this.managedSubject(subjectId, user)
       if (!subject.archivedAt) throw new ConflictException('This subject is not archived')
+      // The database index only catches an identical code; "it 101" must not come back beside "IT 101".
+      const taken = await this.prisma.subject.findFirst({
+        where: { id: { not: subjectId }, archivedAt: null, code: { equals: subject.code, mode: 'insensitive' } },
+        select: { id: true },
+      })
+      if (taken) {
+        throw new ConflictException(
+          `Another active subject now uses the code ${subject.code}. Change that code before restoring this one.`,
+        )
+      }
       try {
         await this.prisma.subject.update({
           where: { id: subjectId },

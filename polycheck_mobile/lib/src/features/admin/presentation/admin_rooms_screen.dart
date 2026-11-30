@@ -461,16 +461,16 @@ class _RoomEditSheetState extends ConsumerState<_RoomEditSheet> {
           ),
         );
       } else {
+        // Erased fields are sent too, or an old value could never be removed.
         await api.updateRoom(
           room.id,
           UpdateRoomInput(
             code: code,
-            name: _name.text.trim().isEmpty ? null : _name.text.trim(),
-            building: _building.text.trim().isEmpty
-                ? null
-                : _building.text.trim(),
+            name: _name.text.trim(),
+            building: _building.text.trim(),
             capacity: capacity,
           ),
+          clearCapacity: capacity == null && room.capacity != null,
         );
       }
       if (!mounted) return;

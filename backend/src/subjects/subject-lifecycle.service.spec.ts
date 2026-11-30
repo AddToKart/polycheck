@@ -33,6 +33,7 @@ function setup(current = subject()) {
     subject: {
       ...model(),
       findUnique: jest.fn().mockResolvedValue(current),
+      findFirst: jest.fn().mockResolvedValue(null),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     section: model(),
@@ -139,6 +140,13 @@ describe('SubjectLifecycleService', () => {
         where: { id: 'subj-1' },
         data: { archivedAt: null, archivedById: null, evidencePurgedAt: null },
       })
+    })
+
+    it('will not come back beside the same code in other capitals, which the database would allow', async () => {
+      const { service, prisma } = setup(subject({ archivedAt: new Date() }))
+      prisma.subject.findFirst.mockResolvedValue({ id: 'subj-2' })
+      await expect(service.restore('subj-1', teacher)).rejects.toThrow(/COMP 002/)
+      expect(prisma.subject.update).not.toHaveBeenCalled()
     })
 
     it('explains when another active subject has taken the code', async () => {

@@ -19,10 +19,13 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+    <!-- Predictive Back is off on purpose. With it on, closing any pop-up on a screen inside the bottom
+         navigation made the next Back leave the app instead of going to the previous screen. -->
     <application
         android:label="PolyCheck"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

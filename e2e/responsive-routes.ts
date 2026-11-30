@@ -42,6 +42,7 @@ export const FACULTY_ROUTES: RouteCase[] = [
   { name: 'section-create', path: '/faculty/sections/create' },
   { name: 'section-detail', path: '/faculty/sections/sec-001', settleMs: 1200 },
   { name: 'section-import-attendance', path: '/faculty/sections/sec-001/import-attendance', settleMs: 1200 },
+  { name: 'section-monitoring-form', path: '/faculty/sections/sec-001/monitoring-form', settleMs: 1200 },
   { name: 'student-detail', path: '/faculty/students/s-001', settleMs: 1000 },
   { name: 'sessions', path: '/faculty/sessions' },
   { name: 'session-create', path: '/faculty/sessions/create', settleMs: 1000 },

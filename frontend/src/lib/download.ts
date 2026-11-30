@@ -65,6 +65,34 @@ export async function downloadSessionAttendance(
   saveBlob(blob, `attendance-${part(label)}.${format}`)
 }
 
+/** Server path of one class's Class Monitoring Form. */
+export const classMonitoringFormPath = (sessionId: string) =>
+  `/monitoring-form/sessions/${encodeURIComponent(sessionId)}/pdf`
+
+export async function downloadClassMonitoringForm(sessionId: string, label: string) {
+  const blob = await downloadAssistantFile(classMonitoringFormPath(sessionId))
+  saveBlob(blob, `class-monitoring-form-${part(label)}.pdf`)
+}
+
+export interface MonthlyFormOptions {
+  month: string
+  dateSubmitted: string
+  attachSheets: boolean
+}
+
+/** Server path of a section's monthly Faculty Attendance Monitoring Form. */
+export function monthlyMonitoringFormPath(sectionId: string, options: MonthlyFormOptions): string {
+  const params = new URLSearchParams({ month: options.month, sheets: String(options.attachSheets) })
+  if (options.dateSubmitted) params.set('submitted', options.dateSubmitted)
+  return `/monitoring-form/sections/${encodeURIComponent(sectionId)}/pdf?${params.toString()}`
+}
+
+export async function downloadMonthlyMonitoringForm(sectionId: string, label: string, options: MonthlyFormOptions) {
+  // A month of classes with their photos is a larger file than other exports, so slow connections get longer.
+  const blob = await downloadAssistantFile(monthlyMonitoringFormPath(sectionId, options), 120_000)
+  saveBlob(blob, `monitoring-form-${part(label)}-${options.month}.pdf`)
+}
+
 /** Server path of one section's attendance report over a chosen range. */
 export function sectionAttendancePath(
   sectionId: string,

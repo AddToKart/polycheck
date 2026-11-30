@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileText, CheckCircle2 } from 'lucide-react'
+import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileText, CheckCircle2 } from 'lucide-react'
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import { randomMeetingPin } from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
@@ -38,6 +38,8 @@ import { StudentGovernanceActions } from '@/components/faculty/StudentGovernance
 import { HologramOverlay } from '@/components/student/HologramOverlay'
 import QRCode from 'qrcode'
 import { InstitutionHeaderLines } from '@/components/branding/InstitutionHeaderLines'
+import { ClassDetailsDialog } from '@/components/monitoring-form/ClassDetailsDialog'
+import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
 
 // F2 radar opens as a cockpit dialog; maplibre and its worker chain load only
 // when the teacher actually opens it.
@@ -119,6 +121,7 @@ export default function SessionDetailPage() {
   const { run, isPending } = useRunMutation()
   // F2 radar / F1 kiosk entry points.
   const [radarOpen, setRadarOpen] = useState(false)
+  const [editingDetails, setEditingDetails] = useState(false)
   // Student detail & attendance management modal
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [cardFlipped, setCardFlipped] = useState(false)
@@ -764,6 +767,40 @@ export default function SessionDetailPage() {
                 </div>
               </CardContent>
             </Card>
+          )}
+
+          {/* The class list with check-in times, for any class that has been held. */}
+          {isTeacher && sessionStatus !== 'scheduled' && (
+            <Card className="dark:border-golden/15 dark:bg-surface-dark">
+              <CardContent className="p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <ClipboardList className="w-5 h-5 mt-0.5 text-maroon dark:text-golden shrink-0" />
+                    <div className="min-w-0">
+                      <h2 className="text-base font-bold dark:text-white">Class monitoring form</h2>
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+                        Your class list with each student’s check-in time where their signature would be. Add the
+                        activities, teaching strategy and online meeting in Class details.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button variant="outline" size="sm" onClick={() => setEditingDetails(true)}>
+                      Class details
+                    </Button>
+                    <ClassFormButton sessionId={session.id} label={session.date} text="Download form" />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {editingDetails && (
+            <ClassDetailsDialog
+              sessionId={session.id}
+              label={`${session.date} · ${session.startTime}-${session.endTime}`}
+              onClose={() => setEditingDetails(false)}
+              onSaved={() => addNotification('success', 'Class details saved', 'They will print on the monitoring form.')}
+            />
           )}
 
           {/* QR Code Card — in-person single check-in */}

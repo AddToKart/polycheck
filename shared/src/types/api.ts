@@ -9,6 +9,12 @@ import type {
   UpdateRoomInput,
 } from "./room";
 import type {
+  ClassDetailsInput,
+  ClassDetailsView,
+  MonitoringFormPreview,
+  MonitoringFormSettingsInput,
+} from "./monitoring-form";
+import type {
   AttendanceImportAnalysis,
   AttendanceImportAnalyzeInput,
   AttendanceImportCapabilities,
@@ -555,6 +561,13 @@ export interface ApiClient {
   ): Promise<AttendanceImportCommitResult>;
   getAttendanceImports(sectionId: string): Promise<AttendanceImportHistoryEntry[]>;
   undoAttendanceImport(sectionId: string, importId: string): Promise<AttendanceImportUndoResult>;
+
+  // ── Class and faculty monitoring forms ──
+  getMonitoringForm(sectionId: string, month?: string): Promise<MonitoringFormPreview>;
+  /** Saves the professor's printed name and the section's usual online meeting. */
+  saveMonitoringFormSettings(sectionId: string, input: MonitoringFormSettingsInput): Promise<void>;
+  getClassDetails(sessionId: string): Promise<ClassDetailsView>;
+  saveClassDetails(sessionId: string, input: ClassDetailsInput): Promise<ClassDetailsView>;
 
   getSections(subjectId?: string): Promise<Section[]>;
   getSection(id: string): Promise<Section>;

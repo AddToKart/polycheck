@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, Room as RoomModel } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
+import { catalogText, NOT_STARTED_SESSION } from '../common/catalog'
 import type { CreateRoomDto, RoomAvailabilityBatchDto, RoomAvailabilityQueryDto, UpdateRoomDto } from './dto/room.dto'
 
 /** Candidate room for an occupancy check, resolved against the catalog. */
@@ -69,7 +70,8 @@ export class RoomsService {
 
   async create(dto: CreateRoomDto, user: RequestUser) {
     this.assertCatalogAdmin(user)
-    const code = dto.code.trim()
+    const code = catalogText(dto.code)
+    if (!code) throw new BadRequestException('Enter a room code')
     await this.assertCodeFree(code)
     const room = await this.prisma.room.create({
       data: {
@@ -87,19 +89,31 @@ export class RoomsService {
     this.assertCatalogAdmin(user)
     const room = await this.prisma.room.findUnique({ where: { id } })
     if (!room) throw new NotFoundException('Room not found')
-    const code = dto.code?.trim()
+    // A null field means "unchanged"; it is never trimmed or stored.
+    const code = dto.code == null ? undefined : catalogText(dto.code)
     if (code && code.toLowerCase() !== room.code.toLowerCase()) {
       await this.assertCodeFree(code)
     }
-    const updated = await this.prisma.room.update({
-      where: { id },
-      data: {
-        ...(code ? { code } : {}),
-        ...(dto.name !== undefined ? { name: dto.name.trim() || null } : {}),
-        ...(dto.building !== undefined ? { building: dto.building.trim() || null } : {}),
-        ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
-        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.room.update({
+        where: { id },
+        data: {
+          ...(code ? { code } : {}),
+          // An empty value clears the name or building; for capacity, null does.
+          ...(dto.name != null ? { name: dto.name.trim() || null } : {}),
+          ...(dto.building != null ? { building: dto.building.trim() || null } : {}),
+          ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
+          ...(dto.isActive != null ? { isActive: dto.isActive } : {}),
+        },
+      })
+      // Sections and classes keep a copy of the room's name. Without this, a renamed room would go on
+      // printing its old name on schedules and forms.
+      if (code && code !== room.code) {
+        await tx.section.updateMany({ where: { roomId: id }, data: { room: code } })
+        await tx.scheduleDay.updateMany({ where: { roomId: id }, data: { room: code } })
+        await tx.session.updateMany({ where: { roomId: id, ...NOT_STARTED_SESSION }, data: { room: code } })
+      }
+      return saved
     })
     this.audit(user, 'admin.room.updated', updated.id, { code: updated.code })
     return this.present(updated)

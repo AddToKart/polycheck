@@ -120,6 +120,10 @@ import {
   type RecordTimeline,
   type LedgerVerifyResult,
   type PrivacyCenterSnapshot,
+  type ClassDetailsInput,
+  type ClassDetailsView,
+  type MonitoringFormPreview,
+  type MonitoringFormSettingsInput,
 } from "@polycheck/shared";
 import {
   getOrCreateTeacherSigningKey,
@@ -638,11 +642,12 @@ function optimisticRecordId(payload: Record<string, unknown>): string | null {
  */
 export async function downloadAssistantFile(
   downloadPath: string,
+  timeoutMs: number = EXPORT_TIMEOUT_MS,
 ): Promise<Blob> {
   const res = await fetchWithTimeout(
     `${API_BASE}${downloadPath}`,
     { headers: await authHeaders(), credentials: "include" },
-    EXPORT_TIMEOUT_MS,
+    timeoutMs,
   );
   if (!res.ok) {
     const error = await res.json().catch(() => ({ message: res.statusText }));
@@ -1070,6 +1075,21 @@ const apiBase = {
   },
   undoAttendanceImport(sectionId: string, importId: string): Promise<AttendanceImportUndoResult> {
     return postSlow(importPath(sectionId, `${encodeURIComponent(importId)}/undo`), {}, 90_000);
+  },
+
+  // ── Monitoring forms ──
+  getMonitoringForm(sectionId: string, month?: string): Promise<MonitoringFormPreview> {
+    const query = month ? `?month=${encodeURIComponent(month)}` : "";
+    return get(`/monitoring-form/sections/${encodeURIComponent(sectionId)}${query}`);
+  },
+  async saveMonitoringFormSettings(sectionId: string, input: MonitoringFormSettingsInput): Promise<void> {
+    await patch(`/monitoring-form/sections/${encodeURIComponent(sectionId)}`, input);
+  },
+  getClassDetails(sessionId: string): Promise<ClassDetailsView> {
+    return get(`/monitoring-form/sessions/${encodeURIComponent(sessionId)}`);
+  },
+  saveClassDetails(sessionId: string, input: ClassDetailsInput): Promise<ClassDetailsView> {
+    return patch(`/monitoring-form/sessions/${encodeURIComponent(sessionId)}`, input);
   },
 
   // ── Sections ──

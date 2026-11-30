@@ -40,7 +40,11 @@ class _FakeRoomsApi extends RoomsApi {
   }
 
   @override
-  Future<PolyRoom> updateRoom(String id, UpdateRoomInput input) async {
+  Future<PolyRoom> updateRoom(
+    String id,
+    UpdateRoomInput input, {
+    bool clearCapacity = false,
+  }) async {
     updated.add((id, input));
     return PolyRoom(id: id, code: 'X');
   }

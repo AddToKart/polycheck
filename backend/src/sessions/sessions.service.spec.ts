@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing'
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
+import { Prisma } from '../prisma/client'
 import { RedisService } from '../infrastructure/redis.service'
 import { SessionsService } from './sessions.service'
 import { AttendanceGateway } from '../realtime/attendance.gateway'
@@ -385,6 +386,24 @@ describe('SessionsService', () => {
       expect(args.geofence).toBeUndefined()
       expect(realtime.emitSessionState).toHaveBeenCalled()
       expect(result.teacherPublicKey).toBe('pk')
+    })
+
+    // "Use anyway" once reached the database as a column and failed every time. The mock accepts anything, so
+    // this checks the saved keys against the real model.
+    it('saves only real columns when the teacher confirms a busy room', async () => {
+      const tx = {
+        $executeRaw: jest.fn().mockResolvedValue(0),
+        section: { findUnique: jest.fn().mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } }) },
+        session: { create: jest.fn().mockResolvedValue(makeSession()) },
+      }
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(tx))
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+
+      await service.create({ ...dto, roomId: 'room-1', allowRoomOverlap: true } as CreateSessionDto, teacherUser)
+
+      const saved = Object.keys(tx.session.create.mock.calls[0][0].data)
+      const columns: string[] = Object.values(Prisma.SessionScalarFieldEnum)
+      expect(saved.filter((key) => !columns.includes(key))).toEqual([])
     })
 
     it('forbids teacher who does not own the section', async () => {

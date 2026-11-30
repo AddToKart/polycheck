@@ -12,6 +12,7 @@ import { SessionsModule } from './sessions/sessions.module'
 import { RoomsModule } from './rooms/rooms.module'
 import { AttendanceModule } from './attendance/attendance.module'
 import { AttendanceImportModule } from './attendance-import/attendance-import.module'
+import { MonitoringFormModule } from './monitoring-form/monitoring-form.module'
 import { DisputesModule } from './disputes/disputes.module'
 import { SectionRolesModule } from './section-roles/section-roles.module'
 import { SessionPermissionsModule } from './session-permissions/session-permissions.module'
@@ -81,6 +82,7 @@ import { RegistrationsModule } from './registrations/registrations.module'
     RoomsModule,
     AttendanceModule,
     AttendanceImportModule,
+    MonitoringFormModule,
     DisputesModule,
     SectionRolesModule,
     SessionPermissionsModule,

@@ -32,8 +32,8 @@ Future<AttendanceReportChoice?> showAttendanceReportSheet(
   );
 }
 
-/// CSV/PDF chooser for one session's attendance export (every student with
-/// their status and check-in timestamp).
+/// Chooser for one session's downloads: `csv` or `pdf` (every student with
+/// their status and check-in timestamp), or `form` (its Class Monitoring Form).
 Future<String?> showSessionExportSheet(BuildContext context, {String? title}) {
   return showCampusBottomSheet<String>(
     context,
@@ -64,6 +64,14 @@ Future<String?> showSessionExportSheet(BuildContext context, {String? title}) {
             label: 'Export PDF',
             icon: Icons.picture_as_pdf_outlined,
             onPressed: () => Navigator.of(sheetContext).pop('pdf'),
+          ),
+          const SizedBox(height: 8),
+          CampusButton(
+            key: const ValueKey<String>('session-export-form'),
+            label: 'Class monitoring form',
+            icon: Icons.assignment_outlined,
+            variant: CampusButtonVariant.outline,
+            onPressed: () => Navigator.of(sheetContext).pop('form'),
           ),
         ],
       ),

@@ -20,6 +20,7 @@ void main() {
       '/faculty/sections/create',
       '/faculty/sections/:id',
       '/faculty/sections/:id/import-attendance',
+      '/faculty/sections/:id/monitoring-form',
       '/faculty/sessions',
       '/faculty/sessions/create',
       '/faculty/sessions/:id',
@@ -76,6 +77,10 @@ void main() {
     expect(resolved['/faculty/sections/:id'], FacultyTab.subjects);
     expect(
       resolved['/faculty/sections/:id/import-attendance'],
+      FacultyTab.subjects,
+    );
+    expect(
+      resolved['/faculty/sections/:id/monitoring-form'],
       FacultyTab.subjects,
     );
     expect(resolved['/faculty/students/:id'], FacultyTab.subjects);

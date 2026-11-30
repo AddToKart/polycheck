@@ -5,6 +5,7 @@ import type { CreateSubjectDto } from './dto/create-subject.dto'
 import type { UpdateSubjectDto } from './dto/update-subject.dto'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { adminSectionWhere, adminSubjectWhere } from '../common/admin-scope'
+import { catalogText, NOT_STARTED_SESSION } from '../common/catalog'
 import { NotificationsService } from '../notifications/notifications.service'
 
 /** Institution-scope super admin predicate (same gate as institution settings). */
@@ -112,8 +113,10 @@ export class SubjectsService {
     if (user.role !== 'teacher' && !isCatalogAdmin(user)) {
       throw new ForbiddenException('Only teachers and the institution super admin can create subjects')
     }
+    const data = { ...dto, name: catalogText(dto.name), code: catalogText(dto.code) }
+    await this.assertCodeFree(data.code)
     try {
-      const subject = await this.prisma.subject.create({ data: { ...dto, createdById: user.id } })
+      const subject = await this.prisma.subject.create({ data: { ...data, createdById: user.id } })
       // D-A: a subject a teacher created outside the catalog is flagged for
       // the super admin's review (audit + notification), never blocked.
       if (user.role === 'teacher') await this.flagForAdminReview(subject, user)
@@ -159,13 +162,45 @@ export class SubjectsService {
   }
 
   async update(id: string, dto: UpdateSubjectDto, user: RequestUser) {
-    const subject = await this.prisma.subject.findUnique({ where: { id }, select: { createdById: true } })
+    const subject = await this.prisma.subject.findUnique({
+      where: { id },
+      select: { createdById: true, name: true, code: true },
+    })
     if (!subject) throw new NotFoundException('Subject not found')
     if (subject.createdById !== user.id && !isCatalogAdmin(user)) {
       throw new ForbiddenException('You can only update subjects you created')
     }
+    // Once other professors teach it, its name and code are on their classes and forms too.
+    if (!isCatalogAdmin(user)) {
+      const others = await this.prisma.section.count({ where: { subjectId: id, teacherId: { not: user.id } } })
+      if (others > 0) {
+        throw new ConflictException({
+          message: 'Other professors teach this subject, so only an administrator can change it.',
+          code: 'subject_shared',
+        })
+      }
+    }
+    // A null field means "unchanged"; the database would refuse it as a value.
+    const data: Prisma.SubjectUpdateInput & { name?: string; code?: string } = {
+      ...(dto.name != null ? { name: catalogText(dto.name) } : {}),
+      ...(dto.code != null ? { code: catalogText(dto.code) } : {}),
+      ...(dto.description != null ? { description: dto.description } : {}),
+    }
+    // Only a different code is checked, so an older look-alike pair can still be renamed apart.
+    if (data.code !== undefined && data.code.toLowerCase() !== subject.code?.toLowerCase()) {
+      await this.assertCodeFree(data.code, id)
+    }
     try {
-      return await this.prisma.subject.update({ where: { id }, data: dto })
+      return await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.subject.update({ where: { id }, data })
+        if (data.name !== undefined && data.name !== subject.name) {
+          await tx.session.updateMany({
+            where: { section: { subjectId: id }, ...NOT_STARTED_SESSION },
+            data: { subjectName: data.name },
+          })
+        }
+        return saved
+      })
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('A subject with this code already exists')
@@ -195,6 +230,19 @@ export class SubjectsService {
       throw error
     }
     return { message: 'Subject deleted' }
+  }
+
+  /** Codes are unique among active subjects, whatever their capitals. The database index only matches exactly. */
+  private async assertCodeFree(code: string, excludeId?: string) {
+    const clash = await this.prisma.subject.findFirst({
+      where: {
+        archivedAt: null,
+        code: { equals: code, mode: 'insensitive' },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { code: true, name: true },
+    })
+    if (clash) throw new ConflictException(`A subject with this code already exists: ${clash.code} (${clash.name})`)
   }
 
   private archiveScope(scope: Prisma.SubjectWhereInput | undefined, archived: boolean): Prisma.SubjectWhereInput {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
 import '../../../core/widgets/photo_report_button.dart';
@@ -287,6 +288,15 @@ class _InspectorBody extends StatelessWidget {
                         : () => state._export('class-record', 'pdf'),
                     icon: const Icon(Icons.table_chart_outlined, size: 16),
                     label: const Text('Class record'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey<String>('admin-monitoring-form'),
+                    onPressed: () => context.push(
+                      '/admin/sections/${Uri.encodeComponent(section.id)}'
+                      '/monitoring-form',
+                    ),
+                    icon: const Icon(Icons.assignment_outlined, size: 16),
+                    label: const Text('Monthly monitoring form'),
                   ),
                   OutlinedButton.icon(
                     key: const ValueKey<String>('admin-attendance-report'),

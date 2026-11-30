@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, FileDown, FileUp, Loader2, Search, Key, RefreshCw, Ban, UserPlus, ChevronDown, ChevronUp, Crown, Camera, Shield, Clock, XCircle, CheckCircle, CalendarDays } from 'lucide-react'
+import { ArrowLeft, FileDown, FileUp, Loader2, Search, Key, RefreshCw, Ban, UserPlus, ChevronDown, ChevronUp, Crown, Camera, Shield, Clock, XCircle, CheckCircle, CalendarDays, ClipboardList } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
 import { SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
@@ -792,6 +792,11 @@ export default function SectionDetailPage() {
                     <FileDown className="w-3.5 h-3.5" />
                   )}
                   Class record
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/faculty/sections/${id}/monitoring-form`}>
+                    <ClipboardList className="w-3.5 h-3.5" /> Monthly monitoring form
+                  </Link>
                 </Button>
                 {user.role === 'teacher' && (
                   <Button variant="outline" size="sm" asChild>
