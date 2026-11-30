@@ -28,15 +28,24 @@ export class SubjectsService {
       where: this.archiveScope(this.subjectScope(user), archived),
       orderBy: archived ? { archivedAt: 'desc' } : { code: 'asc' },
       // The super admin's catalog view flags teacher-created subjects for review.
-      ...(user.role === 'super_admin'
-        ? { include: { createdBy: { select: { id: true, fullName: true } } } }
-        : {}),
+      ...(user.role === 'super_admin' ? { include: { createdBy: { select: { id: true, fullName: true } } } } : {}),
     })
   }
 
   async findOne(id: string, user: RequestUser) {
+    // The catalog itself exposes id/name/code/description to every teacher,
+    // and the section include below is scoped to their own sections, so a
+    // teacher may open any active subject — the adopt flow depends on it
+    // (picking a predefined catalog subject used to 404 here). Students keep
+    // the enrollment scope; admins keep the department scope.
+    const scope =
+      user.role === 'super_admin'
+        ? adminSubjectWhere(user)
+        : user.role === 'teacher'
+          ? undefined
+          : { sections: { some: { enrollments: { some: { studentId: user.id } } } } }
     const subject = await this.prisma.subject.findFirst({
-      where: { id, ...this.subjectScope(user) },
+      where: { id, ...(scope ?? {}) },
       include: {
         sections: {
           where: this.sectionScope(user),
@@ -79,10 +88,7 @@ export class SubjectsService {
     }
     if (term) {
       andClauses.push({
-        OR: [
-          { name: { contains: term, mode: 'insensitive' } },
-          { code: { contains: term, mode: 'insensitive' } },
-        ],
+        OR: [{ name: { contains: term, mode: 'insensitive' } }, { code: { contains: term, mode: 'insensitive' } }],
       })
     }
     return this.prisma.subject.findMany({
@@ -122,10 +128,7 @@ export class SubjectsService {
     }
   }
 
-  private async flagForAdminReview(
-    subject: { id: string; code: string; name: string },
-    user: RequestUser,
-  ) {
+  private async flagForAdminReview(subject: { id: string; code: string; name: string }, user: RequestUser) {
     try {
       await this.prisma.auditLog.create({
         data: {

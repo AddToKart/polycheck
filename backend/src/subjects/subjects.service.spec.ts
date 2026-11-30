@@ -96,6 +96,20 @@ describe('SubjectsService', () => {
         enrollments: { some: { studentId: 'student-1' } },
       })
     })
+
+    it('lets a teacher open a catalog subject they have not adopted yet', async () => {
+      const prisma = { subject: { findFirst: jest.fn().mockResolvedValue(subjectWithSections()) } }
+      const service = new SubjectsService(prisma as never)
+
+      const result = await service.findOne('subject-1', teacher)
+
+      // The outer where must not require created/taught ownership: the catalog
+      // exposes every active subject to teachers, and picking one for adoption
+      // used to 404 with "Subject not found" (subject code not found).
+      expect(prisma.subject.findFirst.mock.calls[0][0].where).toEqual({ id: 'subject-1' })
+      // Isolation is preserved by the section include, not the outer lookup.
+      expect(result.sections.map((section: { id: string }) => section.id)).toEqual(['section-ccis'])
+    })
   })
 
   it('returns a conflict instead of deleting a subject with sections', async () => {
@@ -194,10 +208,7 @@ describe('SubjectsService', () => {
       expect(prisma.auditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ action: 'subject.created_by_teacher', actorId: 'teacher-1' }),
       })
-      expect(notifications.notify).toHaveBeenCalledWith(
-        'admin-1',
-        expect.objectContaining({ type: 'subject_flagged' }),
-      )
+      expect(notifications.notify).toHaveBeenCalledWith('admin-1', expect.objectContaining({ type: 'subject_flagged' }))
     })
 
     it('the institution admin can update any subject; a teacher cannot update admin-created ones', async () => {
@@ -225,9 +236,9 @@ describe('SubjectsService', () => {
         },
       }
       const service = new SubjectsService(prisma as never)
-      await expect(
-        service.update('subj-1', { code: 'TAKEN' } as never, institutionAdmin),
-      ).rejects.toThrow(ConflictException)
+      await expect(service.update('subj-1', { code: 'TAKEN' } as never, institutionAdmin)).rejects.toThrow(
+        ConflictException,
+      )
     })
   })
 })
