@@ -79,7 +79,7 @@ export async function parsePdfFile(file: File, options: PdfParseOptions = {}): P
         page.cleanup()
       }
     } finally {
-      await document.destroy()
+      await task.destroy()
     }
   } catch (error) {
     if (error instanceof SpreadsheetParseError) throw error
@@ -90,7 +90,7 @@ export async function parsePdfFile(file: File, options: PdfParseOptions = {}): P
   if (characters === 0) {
     throw new SpreadsheetParseError(
       'scanned',
-      'This PDF is a scan (it has no text to read). Upload the Excel or CSV version, or ask the registrar for it.',
+      'This PDF is a scan (it has no text to read). Upload the Excel or CSV version, or ask the office that issued it.',
     )
   }
 
