@@ -304,7 +304,7 @@ describe('BulkImportDialog roster enrollment hand-off', () => {
 
     const notice = await screen.findByRole('status')
     expect(notice).toHaveTextContent('2 students have no PolyCheck account yet')
-    expect(notice).toHaveTextContent(/registrar/i)
+    expect(notice).toHaveTextContent(/ask your administrator/i)
     expect(notice).toHaveTextContent(/already enrolled are skipped/i)
   })
 

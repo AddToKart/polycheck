@@ -19,6 +19,7 @@ const apiMock = vi.hoisted(() => ({
     totals: { totalRecords: 0, totalSessions: 0, present: 0, late: 0, absent: 0, pending: 0, disputed: 0, excused: 0 },
     summaries: [],
   }),
+  getReportOverview: vi.fn(),
   exportAttendanceCsv: vi.fn().mockResolvedValue(''),
   logout: vi.fn(),
 }))
@@ -33,6 +34,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/components/layout/sidebar', () => ({ Sidebar: () => <aside data-testid="sidebar" /> }))
 
+import type { ReportOverview } from '@polycheck/shared'
 import ReportsPage from './reports/page'
 import AttendanceOverviewPage from './attendance/page'
 import SessionsPage from './sessions/page'
@@ -113,50 +115,56 @@ describe('Super Admin monitoring pages', () => {
     expect(screen.getByRole('button', { name: /next/i })).toBeEnabled()
   })
 
+  const noMarks = { present: 0, late: 0, absent: 0, incomplete: 0, excused: 0, pending: 0, disputed: 0 }
+  const reportOverview = (totals: Partial<ReportOverview['totals']> = {}): ReportOverview => ({
+    range: { startDate: '2026-06-19', endDate: '2026-07-18' },
+    appliedTerm: null,
+    thresholdPercent: 75,
+    totals: {
+      ...noMarks,
+      totalMarks: 0,
+      attended: 0,
+      counted: 0,
+      attendanceRate: null,
+      classesHeld: 0,
+      classesHeldOnline: 0,
+      classesNotStarted: 0,
+      sections: 0,
+      sectionsWithoutClasses: 0,
+      professors: 0,
+      students: 0,
+      studentsBelowRequired: 0,
+      sectionsBelowRequired: 0,
+      ...totals,
+    },
+    days: [],
+    bySection: [],
+    byProfessor: [],
+    byCourse: [],
+    bySubject: [],
+  })
+
   it('hydrates the reports page without changing hook order', async () => {
+    apiMock.getReportOverview.mockResolvedValue(reportOverview())
     render(<ReportsPage />)
 
     expect(await screen.findByRole('heading', { name: 'Attendance Reports' })).toBeInTheDocument()
-    expect(screen.getByText('No attendance data yet.')).toBeInTheDocument()
-    await waitFor(() => expect(apiMock.getAttendanceReport).toHaveBeenCalled())
+    expect(await screen.findByText('No class has been held for these filters.')).toBeInTheDocument()
     expect(apiMock.getAttendanceRecords).not.toHaveBeenCalled()
   })
 
-  it('includes pending and disputed records in report percentages and summaries', async () => {
-    apiMock.getAttendanceReport.mockResolvedValue({
-      range: { startDate: '2026-06-19', endDate: '2026-07-18' },
-      totals: {
-        totalRecords: 10,
-        totalSessions: 2,
-        present: 4,
-        late: 1,
-        absent: 1,
-        pending: 3,
-        disputed: 1,
-        excused: 0,
-      },
-      summaries: [
-        {
-          sectionId: 'section-1',
-          subjectName: 'Algorithms',
-          totalSessions: 2,
-          present: 4,
-          late: 1,
-          absent: 1,
-          pending: 3,
-          disputed: 1,
-        },
-      ],
-    })
+  it('shows pending and disputed marks, and leaves them out of the rate', async () => {
+    apiMock.getReportOverview.mockResolvedValue(
+      reportOverview({ present: 4, late: 1, absent: 1, pending: 3, disputed: 1, totalMarks: 10, attended: 5, counted: 6, attendanceRate: 83.3 }),
+    )
 
     const view = render(<ReportsPage />)
     const page = within(view.container)
 
-    expect(await page.findByText('Algorithms')).toBeInTheDocument()
-    expect(page.getAllByText('40%').length).toBeGreaterThan(0)
-    expect(page.getAllByText('30%').length).toBeGreaterThan(0)
-    expect(page.getByRole('columnheader', { name: 'Pending' })).toBeInTheDocument()
-    expect(page.getByRole('columnheader', { name: 'Disputed' })).toBeInTheDocument()
+    expect(await page.findByText('83.3%')).toBeInTheDocument()
+    expect(page.getByText('5 of 6 counted marks · required 75%')).toBeInTheDocument()
+    expect(page.getByText('3 pending · 1 disputed')).toBeInTheDocument()
+    expect(page.getByText('10 marks · 6 counted in the rate')).toBeInTheDocument()
   })
 
   it('shows all attendance statuses in the attendance overview', async () => {

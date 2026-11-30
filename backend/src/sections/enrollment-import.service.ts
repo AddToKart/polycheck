@@ -321,7 +321,7 @@ export class EnrollmentImportService {
             column: 'email',
             code: 'STUDENT_NOT_FOUND',
             message:
-              'No student account has this school email. Ask the registrar to create the account with this email, or add the student number to the list.',
+              'No student account has this school email. Ask your administrator to create the account with this email, or add the student number to the list.',
           })
           return { row, action: 'invalid' }
         }
@@ -333,7 +333,7 @@ export class EnrollmentImportService {
           message:
             provisioningEnabled && !section.teacher.department
               ? 'This section teacher has no department configured, so a minimal account cannot be provisioned. Ask a Super Admin to import the roster.'
-              : 'No PolyCheck account exists for this student number yet. Ask the registrar to import the master list first (it also emails each student an activation link), then run this import again.',
+              : 'No PolyCheck account exists for this student number yet. Ask your administrator to import the master list first (it also emails each student an activation link), then run this import again.',
         })
         return { row, action: 'invalid' }
       }

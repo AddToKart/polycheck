@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../features/admin/domain/admin_settings.dart';
 import '../../../features/admin/presentation/admin_dashboard_screen.dart';
+import '../../../features/admin/presentation/admin_reports_screen.dart';
 import '../../../features/admin/presentation/admin_rooms_screen.dart';
 import '../../../features/admin/presentation/admin_section_inspector_screen.dart';
 import '../../../features/faculty/presentation/monitoring_form_screen.dart';
@@ -22,7 +23,7 @@ import '../../../features/faculty/presentation/subject_create_screen.dart';
 /// chrome. Visibility is enforced by `adminAccessFor` inside every screen and
 /// by `canOpenAdminPath` in the router guard, which sits above this shell; the
 /// shell only renders the bar when the account's filtered section list has at
-/// least two entries (the registrar's single-section console stays
+/// least two entries (a single-section console stays
 /// popup-only).
 ///
 /// `/admin/subjects/create` renders the same [SubjectCreateScreen] the faculty
@@ -71,6 +72,10 @@ final List<RouteBase> adminRoutes = <RouteBase>[
         path: '/admin/subjects/create',
         builder: (context, state) =>
             const SubjectCreateScreen(returnTo: '/admin/subjects'),
+      ),
+      GoRoute(
+        path: '/admin/reports',
+        builder: (context, state) => const AdminReportsScreen(),
       ),
       GoRoute(
         path: '/admin/rooms',

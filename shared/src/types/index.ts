@@ -22,3 +22,4 @@ export * from './attendance-import'
 export * from './monitoring-form';
 export * from './list-filters'
 export * from './class-schedule'
+export * from './report-insights'

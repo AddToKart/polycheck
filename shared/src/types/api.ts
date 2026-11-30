@@ -1,5 +1,13 @@
 import type { SubjectLifecycle } from "./subject-lifecycle";
 import type {
+  ReportClassQuery,
+  ReportClassRow,
+  ReportOverview,
+  ReportPage,
+  ReportStudentQuery,
+  ReportStudentRow,
+} from "./report-insights";
+import type {
   CreateRoomInput,
   Room,
   RoomAvailabilityQuery,
@@ -440,6 +448,8 @@ export interface AttendanceReportFilters {
   course?: string;
   /** `current`, `all`, or a term key. */
   term?: string;
+  /** Only face-to-face or only online classes. */
+  mode?: SessionMode;
 }
 
 export interface AttendanceReportSummary extends AttendanceSummary {
@@ -507,6 +517,8 @@ export interface DashboardOverview {
 
 export type AuditOutcome = "initiated" | "succeeded" | "failed";
 
+export type AuditSeverity = "critical" | "review" | "normal";
+
 export interface AuditLogEntry {
   id: string;
   actorId: string;
@@ -518,6 +530,18 @@ export interface AuditLogEntry {
   outcome: AuditOutcome;
   ipAddress?: string;
   createdAt: string;
+  /** What happened, in plain words. The fields below are absent from older servers. */
+  summary?: string;
+  /** The class, student, subject or room it was about. */
+  context?: string;
+  /** What changed, or why it was refused. */
+  detail?: string;
+  /** Highlighted entries: rules broken, and changes made by hand. */
+  severity?: AuditSeverity;
+  /** Why it is highlighted. */
+  flag?: string;
+  /** The website page of the thing it was about. */
+  href?: string;
 }
 
 export interface AuditLogFilters {
@@ -531,6 +555,10 @@ export interface AuditLogFilters {
   outcome?: AuditOutcome;
   startDate?: string;
   endDate?: string;
+  /** `flagged` lists every highlighted entry; `critical` only rules broken. */
+  highlight?: "flagged" | "critical";
+  /** Also list sign-ins, student check-ins and other everyday use. */
+  includeRoutine?: boolean;
 }
 
 export interface AuditLogPage {
@@ -539,6 +567,8 @@ export interface AuditLogPage {
   page: number;
   pageSize: number;
   totalPages: number;
+  /** Highlighted entries that match the other filters. */
+  attention?: { critical: number; review: number };
 }
 
 export interface ApiClient {
@@ -658,6 +688,16 @@ export interface ApiClient {
   getAttendanceReport(
     filters?: AttendanceReportFilters,
   ): Promise<AttendanceReport>;
+  getProfessorCalendar(teacherId: string, startDate: string, endDate: string): Promise<CalendarEvent[]>;
+  getReportOverview(filters?: AttendanceReportFilters): Promise<ReportOverview>;
+  getReportClasses(
+    filters?: AttendanceReportFilters,
+    view?: ReportClassQuery,
+  ): Promise<ReportPage<ReportClassRow>>;
+  getReportStudents(
+    filters?: AttendanceReportFilters,
+    view?: ReportStudentQuery,
+  ): Promise<ReportPage<ReportStudentRow>>;
   getDashboardOverview(
     filters?: Pick<AttendanceReportFilters, "startDate" | "endDate" | "term">,
   ): Promise<DashboardOverview>;

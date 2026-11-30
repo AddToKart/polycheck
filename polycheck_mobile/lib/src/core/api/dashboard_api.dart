@@ -58,11 +58,10 @@ class DashboardApi extends ApiBase {
     final range = getRecentCampusDateRange(30);
     return getText(
       '/reports/export',
-      query: <String, dynamic>{
-        ...filters.toQuery(),
-        'startDate': filters.startDate ?? range.startDate,
-        'endDate': filters.endDate ?? range.endDate,
-      },
+      query: filters.toRangedQuery((
+        startDate: range.startDate,
+        endDate: range.endDate,
+      )),
     );
   }
 }

@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Query, Request } from '@nestjs/common'
 import { DashboardService } from './dashboard.service'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator'
+import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator'
 import { Roles } from '../common/decorators/roles.decorator'
 import { RequireDesignation } from '../common/decorators/require-designation.decorator'
 import { ServerStatusService } from '../realtime/server-status.service'
@@ -9,6 +9,8 @@ import { ServerStatusService } from '../realtime/server-status.service'
 class CalendarQueryDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) startDate!: string
   @Matches(/^\d{4}-\d{2}-\d{2}$/) endDate!: string
+  /** Administrators only: one professor's calendar. */
+  @IsOptional() @IsString() @MaxLength(128) teacherId?: string
 }
 
 class ExportQueryDto {
@@ -19,6 +21,7 @@ class ExportQueryDto {
   @IsOptional() @IsString() @MaxLength(100) department?: string
   @IsOptional() @IsString() @MaxLength(30) course?: string
   @IsOptional() @IsString() @MaxLength(80) term?: string
+  @IsOptional() @IsIn(['in_person', 'online']) mode?: 'in_person' | 'online'
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) startDate?: string
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) endDate?: string
 }
@@ -42,7 +45,7 @@ export class DashboardController {
 
   @Get('calendar/events')
   events(@Request() req: AuthenticatedRequest, @Query() query: CalendarQueryDto) {
-    return this.dashboard.events(req.user, query.startDate, query.endDate)
+    return this.dashboard.events(req.user, query.startDate, query.endDate, query.teacherId)
   }
 
   @Get('reports/export')

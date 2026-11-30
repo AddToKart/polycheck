@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Request } from '@nestjs/common'
 import { UsersService } from './users.service'
 import { Roles } from '../common/decorators/roles.decorator'
-import { RequireDesignation } from '../common/decorators/require-designation.decorator'
 import { CreateStudentDto, CreateTeacherDto, ResetPasswordDto, SetUserStatusDto } from './dto/manage-user.dto'
 import { AdminUserQueryDto, ChangeUserRoleDto, CreateAdminDto, UpdateUserDto } from './dto/admin-user.dto'
 import {
@@ -23,16 +22,14 @@ export class UsersController {
   ) {}
 
   @Get()
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   findAll(@Request() req: AuthenticatedRequest, @Query() query: AdminUserQueryDto) {
     const { limit, offset, ...filters } = query
     return this.users.findAll(req.user, filters, parsePagination(limit, offset))
   }
 
   @Get('teachers')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   findTeachers(@Request() req: AuthenticatedRequest) {
     return this.users.findTeachers(req.user)
   }
@@ -44,8 +41,7 @@ export class UsersController {
   }
 
   @Post('students/import')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   importStudents(
     @Body() dto: StudentImportRequestDto,
     @Request() req: AuthenticatedRequest,
@@ -55,31 +51,27 @@ export class UsersController {
   }
 
   @Get('students/import/jobs/:id')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   importJobStatus(@Param('id') jobId: string, @Request() req: AuthenticatedRequest) {
     return this.importQueue.status(req.user, jobId)
   }
 
   /** Whether email activation can be used right now (setting on + mail provider configured). */
   @Get('activation/status')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   activationStatus() {
     return this.users.activationStatus()
   }
 
   /** Queue a fresh activation email for every pending student in the caller's scope. */
   @Post('activation/resend-pending')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   resendPendingActivation(@Request() req: AuthenticatedRequest) {
     return this.users.resendPendingActivation(req.user)
   }
 
   @Post(':id/activation/resend')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   resendActivation(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.users.resendActivation(id, req.user)
   }
@@ -90,15 +82,13 @@ export class UsersController {
   }
 
   @Post('teachers')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   createTeacher(@Body() dto: CreateTeacherDto, @Request() req: AuthenticatedRequest) {
     return this.users.createTeacher(dto, req.user)
   }
 
   @Post('students')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   createStudent(@Body() dto: CreateStudentDto, @Request() req: AuthenticatedRequest) {
     return this.users.createStudent(dto, req.user)
   }
@@ -143,15 +133,13 @@ export class UsersController {
   }
 
   @Patch(':id/password')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   resetPassword(@Param('id') id: string, @Body() dto: ResetPasswordDto, @Request() req: AuthenticatedRequest) {
     return this.users.resetPassword(id, dto.password, req.user)
   }
 
   @Patch(':id/status')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   setStatus(@Param('id') id: string, @Body() dto: SetUserStatusDto, @Request() req: AuthenticatedRequest) {
     return this.users.setStatus(id, dto.isActive, req.user)
   }
@@ -163,8 +151,7 @@ export class UsersController {
   }
 
   @Patch(':id')
-  @Roles('teacher', 'super_admin')
-  @RequireDesignation('user_admin')
+  @Roles('super_admin')
   update(@Param('id') id: string, @Body() dto: UpdateUserDto, @Request() req: AuthenticatedRequest) {
     return this.users.updateUser(id, dto, req.user)
   }

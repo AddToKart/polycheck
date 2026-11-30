@@ -37,7 +37,6 @@ export class SessionAuthenticator {
       privacyConsentedAt: user.privacyConsentedAt,
       isItCoordinator: user.isItCoordinator === true,
       isDepartmentHead: user.isDepartmentHead === true,
-      isUserRegistrar: user.isUserRegistrar === true,
       managedCourses: Array.isArray(user.managedCourses) ? user.managedCourses : [],
       managesAllCourses: user.managesAllCourses === true,
     }

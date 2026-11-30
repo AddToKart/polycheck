@@ -26,6 +26,7 @@ import {
   type SessionMode,
   type RoomAvailabilityWindow,
 } from '@polycheck/shared'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import MapPicker from '@/components/MapPicker'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -592,10 +593,10 @@ export default function CreateSessionPage() {
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/sessions" backLabel="Back to Sessions" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-3xl mx-auto">
-          <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white mb-8">Create Session</h1>
+        <div className="page-shell">
+          <PageHeader back={{ href: '/faculty/sessions', label: 'Sessions' }} title="Create Session" description="One class meeting, or every meeting in a date range." />
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -942,6 +943,7 @@ export default function CreateSessionPage() {
               </CardContent>
             </Card>
 
+            <div className="min-w-0 space-y-5 xl:sticky xl:top-4">
             {mode === 'in_person' ? (
               <Card>
                 <CardHeader>
@@ -1036,6 +1038,7 @@ export default function CreateSessionPage() {
               <Button variant="ghost" asChild>
                 <Link href="/faculty/sessions">Cancel</Link>
               </Button>
+            </div>
             </div>
           </form>
         </div>

@@ -59,16 +59,16 @@ export function StudentsAtRiskCard({
   onRetry,
 }: StudentsAtRiskCardProps) {
   return (
-    <Card className="mb-12 rounded-none border-zinc-300/80 dark:border-zinc-800 border-t-4 border-t-maroon dark:border-t-golden">
-      <CardHeader className="flex-col gap-4 space-y-0 border-b border-zinc-200 p-6 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900/50">
-        <CardTitle className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
+    <Card className="rounded-none border-zinc-200 dark:border-zinc-800 border-t-[3px] border-t-maroon dark:border-t-golden">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 border-b border-zinc-200 p-4 dark:border-zinc-800">
+        <CardTitle className="flex items-center gap-2 font-heading text-base font-bold">
           <AlertTriangle className="w-4 h-4 text-maroon dark:text-golden" aria-hidden="true" />
           Students to check on
         </CardTitle>
         <div className="flex items-center gap-2">
           <label
             htmlFor="at-risk-section"
-            className="text-xs font-bold uppercase tracking-wider text-zinc-400"
+            className="sr-only"
           >
             Section
           </label>
@@ -101,7 +101,7 @@ export function StudentsAtRiskCard({
             </Button>
           </div>
         ) : students.length === 0 ? (
-          <div className="p-10 text-center">
+          <div className="px-4 py-8 text-center">
             <p className="text-sm font-heading font-bold text-foreground">No students falling behind</p>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               Everyone in this scope is meeting the attendance threshold.
@@ -115,11 +115,11 @@ export function StudentsAtRiskCard({
                 <li key={`${student.studentId}:${student.sectionId}`}>
                   <Link
                     href={`/faculty/students/${student.studentId}?sectionId=${student.sectionId}`}
-                    className={`group flex items-center gap-4 p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50 ${
+                    className={`group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50 ${
                       index !== 0 ? 'border-t border-zinc-200 dark:border-zinc-800' : ''
                     }`}
                   >
-                    <div className="hidden h-10 w-10 shrink-0 items-center justify-center sm:flex bg-maroon text-xs font-bold text-golden dark:bg-golden dark:text-maroon-dark">
+                    <div className="hidden h-10 w-10 shrink-0 items-center justify-center bg-maroon text-xs font-bold text-golden 2xl:flex dark:bg-golden dark:text-maroon-dark">
                       {student.studentName
                         .split(' ')
                         .map((part) => part[0])

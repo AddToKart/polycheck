@@ -3,8 +3,6 @@ import { UsersService } from './users.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 
 const institutionAdmin: RequestUser = { id: 'admin-1', role: 'super_admin', scope: 'institution' }
-const campusRegistrar: RequestUser = { id: 'reg-1', role: 'teacher', isUserRegistrar: true, managesAllCourses: true }
-const bsitRegistrar: RequestUser = { id: 'reg-2', role: 'teacher', isUserRegistrar: true, managedCourses: ['BSIT'] }
 
 const pendingStudent = {
   id: 's-1',
@@ -91,24 +89,6 @@ describe('UsersService.resendActivation', () => {
     )
   })
 
-  it('keeps the account-admin scope: a course-pinned registrar cannot resend for another course', async () => {
-    const original = process.env.COURSE_SCOPE_MODE
-    process.env.COURSE_SCOPE_MODE = 'course'
-    try {
-      const other = build({ target: { ...pendingStudent, program: 'BSHM', department: 'BSHM' } })
-      await expect(other.service.resendActivation('s-1', bsitRegistrar)).rejects.toBeInstanceOf(ForbiddenException)
-      expect(other.activation.queueActivationMail).not.toHaveBeenCalled()
-
-      const own = build()
-      await expect(own.service.resendActivation('s-1', bsitRegistrar)).resolves.toMatchObject({ queued: true })
-      const campus = build({ target: { ...pendingStudent, program: 'BSHM' } })
-      await expect(campus.service.resendActivation('s-1', campusRegistrar)).resolves.toMatchObject({ queued: true })
-    } finally {
-      if (original === undefined) delete process.env.COURSE_SCOPE_MODE
-      else process.env.COURSE_SCOPE_MODE = original
-    }
-  })
-
   it('is refused for anyone who is not an account administrator', async () => {
     await expect(build().service.resendActivation('s-1', { id: 't-1', role: 'teacher' })).rejects.toBeInstanceOf(
       ForbiddenException,
@@ -174,19 +154,6 @@ describe('UsersService.resendPendingActivation', () => {
     expect(args.take).toBe(2000)
     expect(JSON.stringify(args.where)).toContain('"activationPending":true')
     expect(JSON.stringify(args.where)).toContain('"role":"student"')
-  })
-
-  it('pins a registrar to their scope', async () => {
-    const original = process.env.COURSE_SCOPE_MODE
-    process.env.COURSE_SCOPE_MODE = 'course'
-    try {
-      const { service, prisma } = build()
-      await service.resendPendingActivation(bsitRegistrar)
-      expect(JSON.stringify(prisma.user.findMany.mock.calls[0][0].where)).toContain('"program"')
-    } finally {
-      if (original === undefined) delete process.env.COURSE_SCOPE_MODE
-      else process.env.COURSE_SCOPE_MODE = original
-    }
   })
 
   it('is unavailable while the feature is off and refused for non-administrators', async () => {

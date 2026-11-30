@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
+import { configure } from '@testing-library/react'
 import { webcrypto } from 'node:crypto'
+
+// Waiting for the screen shares the loaded-machine problem the test timeout allows for (see vitest.config).
+configure({ asyncUtilTimeout: 4_000 })
 
 if (!globalThis.crypto?.subtle) {
   Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true })

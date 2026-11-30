@@ -1,7 +1,7 @@
 import '../../../core/models/dashboard.dart';
 import '../../../core/models/user.dart';
 
-/// Mirrors `frontend/src/lib/admin-users.ts` plus the registrar department pin.
+/// Mirrors `frontend/src/lib/admin-users.ts` plus the department administrator pin.
 const int userPageSize = 20;
 const int maxUserPageSize = 100;
 
@@ -70,11 +70,8 @@ class UserFilterState {
 
 /// Role tabs a console actor may browse.
 ///
-/// Registrars (department-pinned) never see the protected super-admin tab.
-List<UserRoleTab> userRoleTabsFor({
-  required bool institutionAdmin,
-  required bool registrar,
-}) {
+/// Only the institution administrator sees the protected super-admin tab.
+List<UserRoleTab> userRoleTabsFor({required bool institutionAdmin}) {
   if (institutionAdmin) return UserRoleTab.values;
   return const <UserRoleTab>[UserRoleTab.teacher, UserRoleTab.student];
 }
@@ -236,7 +233,6 @@ Map<String, dynamic> buildUserUpdatePayload(
   CapabilityChoice? unbindChoice,
   bool? isItCoordinator,
   bool? isDepartmentHead,
-  bool? isUserRegistrar,
   List<String>? managedCourses,
   bool? managesAllCourses,
 }) {
@@ -297,9 +293,6 @@ Map<String, dynamic> buildUserUpdatePayload(
     if (isDepartmentHead != null &&
         isDepartmentHead != target.isDepartmentHead) {
       payload['isDepartmentHead'] = isDepartmentHead;
-    }
-    if (isUserRegistrar != null && isUserRegistrar != target.isUserRegistrar) {
-      payload['isUserRegistrar'] = isUserRegistrar;
     }
     if (managedCourses != null &&
         !_sameCourses(managedCourses, target.managedCourses)) {

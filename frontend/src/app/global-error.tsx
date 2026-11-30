@@ -14,7 +14,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         <main className="max-w-md text-center">
           <h1 className="font-serif text-3xl font-bold">PolyCheck hit an unexpected error</h1>
           <p className="mt-3 text-sm text-muted-foreground">The problem was reported without attendance evidence or location details.</p>
-          <button type="button" onClick={reset} className="mt-6 min-h-11 rounded-xl bg-maroon px-5 font-bold text-white">
+          <button type="button" onClick={reset} className="mt-6 min-h-11 bg-maroon px-5 font-bold text-white">
             Try again
           </button>
         </main>

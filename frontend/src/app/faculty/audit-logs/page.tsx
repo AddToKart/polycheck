@@ -1,17 +1,17 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, LedgerVerifyResult, User } from '@polycheck/shared'
-import { AUDIT_CATEGORIES, describeAuditAction, formatDateTime } from '@polycheck/shared/utils'
+import { Eye, Loader2, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { formatCampusDate } from '@polycheck/shared'
+import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, AuditSeverity, LedgerVerifyResult, User } from '@polycheck/shared'
+import { AUDIT_CATEGORIES, describeAuditAction, formatDateTime, formatDisplayDate } from '@polycheck/shared/utils'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
-import { NoMatches, PageHeader, ResultsBar } from '@/components/list/ListParts'
+import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
@@ -28,17 +28,13 @@ const FILTER_SCHEMA = {
   role: { defaultValue: '', allowed: ['student', 'teacher', 'super_admin'] },
   from: { defaultValue: '' },
   to: { defaultValue: '' },
+  highlight: { defaultValue: '', allowed: ['flagged', 'critical'] },
+  routine: { defaultValue: '', allowed: ['show'] },
   page: { defaultValue: '' },
 } as const
 
 const ROLE_LABELS: Record<string, string> = { student: 'Student', teacher: 'Professor', super_admin: 'Administrator', system: 'System' }
-const OUTCOME_LABELS: Record<AuditOutcome, string> = { succeeded: 'Succeeded', failed: 'Failed', initiated: 'Incomplete' }
-
-const outcomeStyle: Record<AuditOutcome, string> = {
-  succeeded: 'border-green-300 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300',
-  failed: 'border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300',
-  initiated: 'border-zinc-300 bg-zinc-50 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300',
-}
+const OUTCOME_LABELS: Record<AuditOutcome, string> = { succeeded: 'Succeeded', failed: 'Failed or refused', initiated: 'Unfinished' }
 
 // Copy for hash-chain break reasons (shared `LedgerBreakReason` wording).
 const LEDGER_BREAK_REASONS: Record<
@@ -50,26 +46,78 @@ const LEDGER_BREAK_REASONS: Record<
   anchor_mismatch: 'published daily anchor no longer matches the chain',
 }
 
-/** The technical record behind a plain-language entry, kept for auditing. */
-function Details({ entry }: { entry: AuditLogEntry }) {
+const SEVERITY_BAR: Record<AuditSeverity, string> = {
+  critical: 'border-l-red-700 bg-red-50/70 dark:border-l-red-500 dark:bg-red-950/25',
+  review: 'border-l-amber-500 bg-amber-50/50 dark:bg-amber-950/15',
+  normal: 'border-l-transparent',
+}
+
+/** The campus day of an entry, such as `2026-11-30`. */
+const dayOf = (entry: AuditLogEntry) => formatCampusDate(new Date(entry.createdAt))
+
+function groupByDay(entries: AuditLogEntry[]) {
+  const days: Array<{ day: string; entries: AuditLogEntry[] }> = []
+  for (const entry of entries) {
+    const day = dayOf(entry)
+    const last = days.at(-1)
+    if (last?.day === day) last.entries.push(entry)
+    else days.push({ day, entries: [entry] })
+  }
+  return days
+}
+
+function Entry({ entry }: { entry: AuditLogEntry }) {
+  const severity = entry.severity ?? 'normal'
+  const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(
+    new Date(entry.createdAt),
+  )
   return (
-    <details className="mt-1 text-xs">
-      <summary className="cursor-pointer font-semibold text-zinc-600 hover:text-maroon dark:text-zinc-400 dark:hover:text-golden">
-        Details
-      </summary>
-      <dl className="mt-1 space-y-0.5 font-mono text-zinc-600 dark:text-zinc-400">
-        {[
-          ['Action', entry.action],
-          ['Record', `${entry.entityType} ${entry.entityId ?? ''}`.trim()],
-          ['Address', entry.ipAddress ?? '—'],
-        ].map(([label, value]) => (
-          <div key={label} className="flex gap-2">
-            <dt className="shrink-0 font-sans font-semibold">{label}</dt>
-            <dd className="min-w-0 break-all">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
+    <li className={`grid gap-x-4 gap-y-1 border-l-4 px-4 py-3 md:grid-cols-[5.5rem_minmax(0,14rem)_minmax(0,1fr)_auto] ${SEVERITY_BAR[severity]}`}>
+      <time dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)} className="text-sm font-semibold tabular-nums text-zinc-600 dark:text-zinc-400">
+        {time}
+      </time>
+      <p className="min-w-0">
+        <span className="block break-words text-sm font-bold text-foreground">{entry.actorName}</span>
+        <span className="block text-xs text-zinc-600 dark:text-zinc-400">{ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
+      </p>
+      <div className="min-w-0">
+        {entry.flag ? (
+          <p className="mb-1">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-bold ${
+                severity === 'critical' ? 'bg-red-700 text-white' : 'bg-golden text-maroon-dark'
+              }`}
+            >
+              {severity === 'critical' ? <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+              {severity === 'critical' ? 'Rule broken' : 'Review'}: {entry.flag}
+            </span>
+          </p>
+        ) : null}
+        <p className="break-words text-sm font-semibold text-foreground">{entry.summary ?? describeAuditAction(entry.action)}</p>
+        {entry.context ? <p className="break-words text-sm text-zinc-700 dark:text-zinc-300">{entry.context}</p> : null}
+        {entry.detail ? <p className="break-words text-sm text-zinc-600 dark:text-zinc-400">{entry.detail}</p> : null}
+      </div>
+      <div className="flex flex-wrap items-start gap-2 md:justify-end">
+        {entry.outcome !== 'succeeded' ? (
+          <span
+            className={`border px-2 py-0.5 text-xs font-bold ${
+              entry.outcome === 'failed'
+                ? 'border-red-300 text-red-700 dark:border-red-900 dark:text-red-300'
+                : 'border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300'
+            }`}
+          >
+            {entry.outcome === 'failed' ? 'Refused' : 'Unfinished'}
+          </span>
+        ) : null}
+        {entry.href ? (
+          <Button asChild variant="outline" size="sm">
+            <Link href={entry.href} aria-label={`Open ${entry.context ?? entry.summary}`}>
+              Open
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+    </li>
   )
 }
 
@@ -77,7 +125,7 @@ function AuditLogsContent() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { q, category, outcome, role, from, to } = filters.values
+  const { q, category, outcome, role, from, to, highlight, routine } = filters.values
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
   const search = useSettled(q)
 
@@ -105,6 +153,8 @@ function AuditLogsContent() {
         actorRole: (role || undefined) as AuditLogFilters['actorRole'],
         startDate: from || undefined,
         endDate: to || undefined,
+        highlight: (highlight || undefined) as AuditLogFilters['highlight'],
+        includeRoutine: routine === 'show' || undefined,
       }
     : null
   const list = usePagedList(query, (next) => api.getAuditLogs(next), 'Unable to load the audit log')
@@ -129,7 +179,6 @@ function AuditLogsContent() {
       kind: 'select',
       id: 'audit-outcome',
       label: 'Result',
-      main: true,
       value: outcome,
       allLabel: 'Any result',
       options: Object.entries(OUTCOME_LABELS).map(([value, label]) => ({ value, label })),
@@ -138,7 +187,8 @@ function AuditLogsContent() {
     {
       kind: 'select',
       id: 'audit-role',
-      label: 'Role of the person',
+      label: 'Who did it',
+      main: true,
       value: role,
       allLabel: 'Anyone',
       options: (['student', 'teacher', 'super_admin'] as const).map((value) => ({ value, label: ROLE_LABELS[value] })),
@@ -173,10 +223,10 @@ function AuditLogsContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl p-4 sm:p-6">
+        <div className="page-shell">
           <PageHeader
             title="Audit Log"
-            description="Who did what across accounts, classes and settings in your scope."
+            description="What people are doing with accounts, classes, attendance and settings. Broken rules and changes made by hand are highlighted."
             actions={
               <>
                 <Button
@@ -236,54 +286,84 @@ function AuditLogsContent() {
             </div>
           ) : null}
 
+          <StatusTabs
+            label="Highlights"
+            className="mb-3"
+            value={highlight}
+            onChange={(value) => choose({ highlight: value })}
+            tabs={[
+              { value: '', label: 'All activity' },
+              {
+                value: 'flagged',
+                label: 'Highlighted',
+                count: logs.attention ? logs.attention.critical + logs.attention.review : undefined,
+              },
+              { value: 'critical', label: 'Rules broken', count: logs.attention?.critical },
+            ]}
+          />
+
           <FilterToolbar
             label="Audit filters"
-            search={{ id: 'audit-search', value: q, onChange: (value) => choose({ q: value }), placeholder: 'Person, action, or record ID' }}
+            search={{ id: 'audit-search', value: q, onChange: (value) => choose({ q: value }), placeholder: 'Name of the person who did it' }}
             filters={definitions}
             onClearAll={filters.clearAll}
           />
-          <ResultsBar shown={logs.total} noun="audited change" busy={list.busy} />
+          <ResultsBar
+            shown={logs.total}
+            noun="entry"
+            plural="entries"
+            busy={list.busy}
+            actions={
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-maroon"
+                  checked={routine === 'show'}
+                  onChange={(event) => choose({ routine: event.target.checked ? 'show' : '' })}
+                />
+                Include routine activity (sign-ins, student check-ins, assistant)
+              </label>
+            }
+          />
 
           {list.error ? <div role="alert" className="mb-5 border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{list.error}</div> : null}
-          <Card>
-            <CardContent className="p-0">
-              {list.loading ? (
-                <div className="flex min-h-64 items-center justify-center"><LoadingSpinner size="lg" /></div>
-              ) : logs.items.length === 0 ? (
-                chips.length > 0 || q ? (
-                  <NoMatches things="changes" active={chips} search={q} onClearAll={filters.clearAll} />
-                ) : (
-                  <div className="p-12 text-center text-sm text-zinc-500">No audited changes yet.</div>
-                )
+          <div className="border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+            {list.loading ? (
+              <div className="flex min-h-64 items-center justify-center"><LoadingSpinner size="lg" /></div>
+            ) : logs.items.length === 0 ? (
+              chips.length > 0 || q || highlight ? (
+                <NoMatches
+                  things="entries"
+                  active={chips}
+                  search={q}
+                  onClearAll={filters.clearAll}
+                />
               ) : (
-                <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {logs.items.map((entry) => (
-                    <li key={entry.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3">
-                      <div className="min-w-0 flex-1 basis-64">
-                        <p className="break-words text-sm font-semibold text-foreground">{describeAuditAction(entry.action)}</p>
-                        <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                          {entry.actorName} · {ROLE_LABELS[entry.actorRole] ?? entry.actorRole}
-                        </p>
-                        <Details entry={entry} />
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <time dateTime={entry.createdAt} className="text-xs text-zinc-600 dark:text-zinc-400">{formatDateTime(entry.createdAt)}</time>
-                        <Badge variant="outline" className={outcomeStyle[entry.outcome]}>{OUTCOME_LABELS[entry.outcome]}</Badge>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <PaginationBar
-                page={logs.page}
-                totalPages={logs.totalPages}
-                totalItems={logs.total}
-                pageSize={PAGE_SIZE}
-                itemName="changes"
-                onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
-              />
-            </CardContent>
-          </Card>
+                <div className="p-12 text-center text-sm text-zinc-500">Nothing to show yet.</div>
+              )
+            ) : (
+              groupByDay(logs.items).map((group) => (
+                <section key={group.day} aria-label={formatDisplayDate(group.day, { weekday: true })}>
+                  <h2 className="border-y border-zinc-200 bg-zinc-100 px-4 py-2 text-xs font-bold text-maroon-dark first:border-t-0 dark:border-zinc-800 dark:bg-zinc-950 dark:text-golden">
+                    {formatDisplayDate(group.day, { weekday: true })}
+                  </h2>
+                  <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    {group.entries.map((entry) => (
+                      <Entry key={entry.id} entry={entry} />
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
+            <PaginationBar
+              page={logs.page}
+              totalPages={logs.totalPages}
+              totalItems={logs.total}
+              pageSize={PAGE_SIZE}
+              itemName="entries"
+              onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
+            />
+          </div>
         </div>
       </main>
     </div>

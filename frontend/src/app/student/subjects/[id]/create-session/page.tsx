@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, CalendarCheck, MapPin } from 'lucide-react'
+import { CalendarCheck, MapPin } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import { formatCampusDate, formatSectionHeading, type User, type Section, type Subject } from '@polycheck/shared'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import MapPicker from '@/components/MapPicker'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -171,17 +172,14 @@ export default function StudentCreateSessionPage() {
       <Sidebar user={{ ...user, email: '' } as any} onLogout={handleLogout} backHref={`/student/subjects/${id}`} backLabel="Back to Subject" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-3xl mx-auto">
-          <div className="flex items-center gap-4 mb-8">
-            <Button variant="ghost" className="text-maroon dark:text-golden text-sm" onClick={() => router.push(`/student/subjects/${id}`)}>
-              <ArrowLeft className="w-4 h-4 mr-1" /> Back
-            </Button>
-          </div>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/student/subjects/${id}`, label: 'Back' }}
+            title="Create Session"
+            description={`${subject?.name ?? ''} · ${formatSectionHeading(section)}`}
+          />
 
-          <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white mb-2">Create Session</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-8">{subject?.name} &middot; {formatSectionHeading(section)}</p>
-
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -245,7 +243,7 @@ export default function StudentCreateSessionPage() {
               </CardContent>
             </Card>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 xl:col-span-2">
               <Button type="submit" className="bg-maroon hover:bg-maroon-dark text-white">
                 Create Session
               </Button>

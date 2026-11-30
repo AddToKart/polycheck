@@ -90,9 +90,6 @@ export async function seed(prisma: PrismaClient) {
       password,
       role: UserRole.teacher,
       department: 'CCIS',
-      isUserRegistrar: true,
-      // The campus registrar serves every program.
-      managesAllCourses: true,
     },
     {
       id: 't-006',

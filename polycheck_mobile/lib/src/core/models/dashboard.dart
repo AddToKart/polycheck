@@ -272,7 +272,6 @@ abstract class UpdateUserInput with _$UpdateUserInput {
     bool? canEmergencyUnbindDevices,
     bool? isItCoordinator,
     bool? isDepartmentHead,
-    bool? isUserRegistrar,
   }) = _UpdateUserInput;
 
   factory UpdateUserInput.fromJson(Map<String, dynamic> json) =>

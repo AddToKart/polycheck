@@ -34,7 +34,6 @@ interface BetterAuthRuntime {
         privacyConsentedAt: Date | null
         isItCoordinator: boolean
         isDepartmentHead: boolean
-        isUserRegistrar: boolean
         managedCourses: string[]
         managesAllCourses: boolean
       }
@@ -140,7 +139,6 @@ export class BetterAuthService implements OnModuleInit {
           privacyConsentedAt: { type: 'date', input: false, returned: true },
           isItCoordinator: { type: 'boolean', input: false, returned: true },
           isDepartmentHead: { type: 'boolean', input: false, returned: true },
-          isUserRegistrar: { type: 'boolean', input: false, returned: true },
           managedCourses: { type: 'string[]', input: false, returned: true },
           managesAllCourses: { type: 'boolean', input: false, returned: true },
         },

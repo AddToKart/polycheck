@@ -70,17 +70,28 @@ Future<void> pumpDashboard(
   await tester.pumpAndSettle();
 }
 
+/// The page itself; the class tabs scroll sideways inside it.
+final Finder _page = find.byType(Scrollable).first;
+
 void main() {
   testWidgets('renders counts, health, and console entries', (tester) async {
     await pumpDashboard(tester, user: testAdmin);
 
     expect(find.text('Monitoring'), findsOneWidget);
     expect(find.text('Institution scope'), findsOneWidget);
-    expect(find.text('CLASSES NOW'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('ACTIVE FACULTY'), 250);
+    expect(find.text('Classes running now'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ACTIVE FACULTY'),
+      250,
+      scrollable: _page,
+    );
     expect(find.text('12'), findsOneWidget);
     expect(find.text('340'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('User management'), 250);
+    await tester.scrollUntilVisible(
+      find.text('User management'),
+      250,
+      scrollable: _page,
+    );
     expect(find.text('User management'), findsOneWidget);
   });
 
@@ -112,7 +123,11 @@ void main() {
     );
 
     expect(find.text('90%'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('12 of 40 checked in'), 200);
+    await tester.scrollUntilVisible(
+      find.text('12 of 40 checked in'),
+      200,
+      scrollable: _page,
+    );
     expect(find.text('9:00 AM – 10:30 AM · No room recorded'), findsOneWidget);
   });
 
@@ -139,7 +154,11 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.byType(ProfileSignOutTile), 300);
+    await tester.scrollUntilVisible(
+      find.byType(ProfileSignOutTile),
+      300,
+      scrollable: _page,
+    );
     expect(find.byType(ProfileSignOutTile), findsOneWidget);
   });
 

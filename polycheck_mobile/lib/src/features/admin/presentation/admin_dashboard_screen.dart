@@ -12,7 +12,11 @@ import '../../../core/network/api_error.dart';
 import '../../../core/providers/session_provider.dart';
 import '../../../core/theme/brand_theme.dart';
 import '../../../core/utils/audit_activity.dart';
+import '../../../core/utils/calendar_utils.dart';
+import '../../../core/widgets/page_parts.dart';
+import '../../../core/widgets/paged_list.dart';
 import '../../../core/utils/display_format.dart';
+import '../../../core/widgets/campus_button.dart';
 import '../../../core/widgets/campus_card.dart';
 import '../../../core/widgets/campus_empty_state.dart';
 import '../../../core/widgets/theme_mode_toggle.dart';
@@ -33,6 +37,7 @@ class AdminDashboardScreen extends ConsumerStatefulWidget {
 class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   AdminOverview? _overview;
   List<RoomStatusEntry>? _rooms;
+  List<DailyRate>? _trend;
   String? _error;
   bool _loading = true;
 
@@ -51,6 +56,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     });
     // Room status is extra: the page still works when it cannot load.
     unawaited(_loadRooms());
+    unawaited(_loadTrend());
     try {
       final overview = await ref.read(dashboardApiProvider).getAdminOverview();
       if (!mounted) return;
@@ -70,6 +76,34 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         _error = '$error';
         _loading = false;
       });
+    }
+  }
+
+  /// The last two weeks of attendance; the page works without it.
+  Future<void> _loadTrend() async {
+    try {
+      final range = getRecentCampusDateRange(14);
+      final result = await ref
+          .read(dashboardApiProvider)
+          .getDashboardOverview(
+            startDate: range.startDate,
+            endDate: range.endDate,
+          );
+      if (!mounted) return;
+      setState(
+        () => _trend = [
+          for (final day in result.trends)
+            DailyRate(
+              date: day.date,
+              present: day.present,
+              late: day.late,
+              absent: day.absent,
+              incomplete: day.incomplete,
+            ),
+        ],
+      );
+    } on Object catch (_) {
+      if (mounted) setState(() => _trend = null);
     }
   }
 
@@ -119,6 +153,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               child: _DashboardBody(
                 overview: _overview,
                 rooms: _rooms,
+                trend: _trend,
                 access: access,
               ),
             ),
@@ -130,11 +165,13 @@ class _DashboardBody extends StatelessWidget {
   const _DashboardBody({
     required this.overview,
     required this.rooms,
+    required this.trend,
     required this.access,
   });
 
   final AdminOverview? overview;
   final List<RoomStatusEntry>? rooms;
+  final List<DailyRate>? trend;
   final AdminAccess access;
 
   static const List<(String, String)> _attendanceRows = [
@@ -159,54 +196,68 @@ class _DashboardBody extends StatelessWidget {
         (today?.subjectsAwaitingApproval ?? 0);
     final rate = today?.attendanceRate;
     return <Widget>[
-      AdminStatGrid(
-        children: <Widget>[
-          AdminStatTile(
-            label: 'Classes now',
-            value: '${data.counts.activeSessions}',
+      SummaryTiles(
+        figures: [
+          SummaryFigure(
+            'Attendance today',
+            rate == null ? '—' : '$rate%',
+            caption: rate == null
+                ? 'No decided marks yet'
+                : 'Present and late out of today’s marks',
+            icon: Icons.percent,
+            hero: true,
+          ),
+          SummaryFigure(
+            'Classes running now',
+            '${data.counts.activeSessions}',
             icon: Icons.play_circle_outline,
           ),
-          AdminStatTile(
-            label: 'Attendance today',
-            value: rate == null ? '—' : '$rate%',
-            icon: Icons.fact_check_outlined,
+          SummaryFigure(
+            'Classes today',
+            today == null ? '—' : '${today.classesToday}',
+            caption: today == null
+                ? null
+                : '${today.classesHeldToday} started or ended',
+            icon: Icons.event_available_outlined,
           ),
-          AdminStatTile(
-            label: 'Rooms in use',
-            value: roomList == null
+          SummaryFigure(
+            'Rooms in use',
+            roomList == null
                 ? '—'
                 : '${roomCount(RoomLiveStatus.occupied)} of '
                       '${roomList.length - roomCount(RoomLiveStatus.inactive)}',
             icon: Icons.meeting_room_outlined,
           ),
-          AdminStatTile(
-            label: 'To review',
-            value: '$waiting',
+          SummaryFigure(
+            'Waiting for review',
+            '$waiting',
             icon: Icons.inbox_outlined,
           ),
         ],
       ),
+      if (access.canOpen(AdminSection.reports)) ...<Widget>[
+        const SizedBox(height: 8),
+        CampusButton(
+          label: 'Attendance reports',
+          icon: Icons.bar_chart_outlined,
+          onPressed: () => context.go(AdminSection.reports.route),
+        ),
+      ],
       const SizedBox(height: 18),
-      const AdminSectionLabel('Classes happening now'),
-      const SizedBox(height: 8),
-      if (today == null || today.liveClasses.isEmpty)
-        CampusCard(
-          child: Text(
-            today == null
-                ? 'No class is running right now.'
-                : 'No class is running right now. ${today.classesHeldToday} of '
-                      '${today.classesToday} classes created for today have started.',
+      _TodayClasses(
+        classes: today?.todayClasses ?? today?.liveClasses ?? const [],
+      ),
+      if (trend != null) ...<Widget>[
+        const SizedBox(height: 14),
+        TitledPanel(
+          title: 'Attendance rate, last 14 days',
+          description: 'Present and late out of every decided mark.',
+          child: DailyRateBars(
+            days: trend!,
+            label: 'Attendance rate for each of the last 14 days',
           ),
-        )
-      else
-        for (final live in today.liveClasses)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _LiveClassCard(
-              live: live,
-              onTap: () => context.push('/admin/sections/${live.sectionId}'),
-            ),
-          ),
+        ),
+      ],
       if (today != null) ...<Widget>[
         const SizedBox(height: 18),
         const AdminSectionLabel('Attendance today'),
@@ -420,7 +471,8 @@ class _DashboardBody extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                describeAuditAction(entry.action),
+                                entry.summary ??
+                                    describeAuditAction(entry.action),
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(fontWeight: FontWeight.w600),
                               ),
@@ -430,6 +482,22 @@ class _DashboardBody extends StatelessWidget {
                                     : entry.actorName,
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
+                              if (entry.context != null)
+                                Text(
+                                  entry.context!,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              if (entry.flag != null)
+                                Text(
+                                  entry.flag!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: entry.severity == 'critical'
+                                            ? const Color(0xFFB91C1C)
+                                            : tokens.onSurface,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
                               Text(
                                 formatDateTimeLabel(entry.createdAt),
                                 style: Theme.of(context).textTheme.bodySmall
@@ -486,6 +554,87 @@ class _FigureRow extends StatelessWidget {
   }
 }
 
+/// Today's classes, whatever their state, with the ones running first.
+class _TodayClasses extends StatefulWidget {
+  const _TodayClasses({required this.classes});
+
+  final List<AdminLiveClass> classes;
+
+  @override
+  State<_TodayClasses> createState() => _TodayClassesState();
+}
+
+class _TodayClassesState extends State<_TodayClasses> {
+  static const int _shownAtFirst = 5;
+
+  String _state = '';
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    List<AdminLiveClass> inState(String state) => [
+      for (final item in widget.classes)
+        if (state.isEmpty || item.state == state) item,
+    ];
+    final listed = inState(_state);
+    final visible = _all ? listed : listed.take(_shownAtFirst).toList();
+    return TitledPanel(
+      title: 'Today’s classes',
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StatusTabs(
+            value: _state,
+            onChanged: (value) => setState(() {
+              _state = value;
+              _all = false;
+            }),
+            tabs: [
+              StatusTab('', 'All', widget.classes.length),
+              StatusTab('running', 'In progress', inState('running').length),
+              StatusTab(
+                'not_started',
+                'Not started',
+                inState('not_started').length,
+              ),
+              StatusTab('ended', 'Ended', inState('ended').length),
+            ],
+          ),
+          if (listed.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _state == 'running'
+                    ? 'No class is running right now.'
+                    : 'No classes to show here.',
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            for (final item in visible)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                child: _LiveClassCard(
+                  live: item,
+                  onTap: () =>
+                      context.push('/admin/sections/${item.sectionId}'),
+                ),
+              ),
+          if (listed.length > _shownAtFirst)
+            TextButton(
+              onPressed: () => setState(() => _all = !_all),
+              child: Text(
+                _all ? 'Show fewer' : 'Show all ${listed.length} classes',
+              ),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+
 class _LiveClassCard extends StatelessWidget {
   const _LiveClassCard({required this.live, required this.onTap});
 
@@ -518,6 +667,13 @@ class _LiveClassCard extends StatelessWidget {
             ].join(' · '),
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (live.otherDate != null)
+            Text(
+              'Dated ${formatDisplayDate(live.otherDate!)}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
           Text(
             '${formatTimeRange(live.startTime, live.endTime)} · '
             '${live.online ? 'Online' : (live.room ?? 'No room recorded')}',
@@ -525,7 +681,12 @@ class _LiveClassCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${live.checkedIn} of ${live.classSize} checked in',
+            switch (live.state) {
+              'not_started' => 'Not started',
+              'ended' =>
+                'Ended · ${live.checkedIn} of ${live.classSize} checked in',
+              _ => '${live.checkedIn} of ${live.classSize} checked in',
+            },
             style: Theme.of(
               context,
             ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -544,6 +705,7 @@ class _ConsoleGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sections = <AdminSection>[
+      AdminSection.reports,
       AdminSection.users,
       AdminSection.settings,
       AdminSection.auditLogs,

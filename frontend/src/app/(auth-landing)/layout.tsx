@@ -102,7 +102,7 @@ export default function LandingLayout({ children }: { children: React.ReactNode 
           </div>
 
           {/* Persistent Sliding institution logo */}
-          <div className={`absolute ${branding.logoDataUrl ? 'rounded-full bg-white dark:bg-maroon-dark p-1.5' : 'rounded-2xl p-0'} border shadow-md flex items-center justify-center transition-all duration-300 ease-in-out hover:scale-105 z-20 ${
+          <div className={`absolute ${branding.logoDataUrl ? 'rounded-full bg-white dark:bg-maroon-dark p-1.5' : 'p-0'} border shadow-md flex items-center justify-center transition-all duration-300 ease-in-out hover:scale-105 z-20 ${
             isLogin ? 'logo-login border-golden/50 dark:border-maroon/20 shadow-golden/10' : 'logo-home border-zinc-200/50 dark:border-maroon/20'
           }`}>
             <div className="relative w-full h-full">

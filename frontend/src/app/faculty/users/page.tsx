@@ -197,12 +197,7 @@ function UsersContent() {
   const departmentScoped = user
     ? isDepartmentScopedAdmin({ role: user.role, scope: (user as User & { scope?: string | null }).scope })
     : false
-  const registrar = Boolean(user?.role === 'teacher' && user.isUserRegistrar)
-  // A registrar with a course scope (campus-wide or pinned courses) is not pinned to a department.
-  const courseScopedRegistrar = Boolean(
-    registrar && (user?.managesAllCourses === true || (user?.managedCourses?.length ?? 0) > 0),
-  )
-  const departmentPinned = departmentScoped || (registrar && !courseScopedRegistrar)
+  const departmentPinned = departmentScoped
   const effectiveDepartment = departmentPinned ? (user?.department ?? '') : tab === 'student' ? '' : departmentChoice
   // WEB-13: the fetch effects key on the account id, not the profile object —
   // `polycheck-auth-changed` can hand back an equivalent profile (same id) and
@@ -615,7 +610,7 @@ function UsersContent() {
     if (tab === 'teacher') {
       setTeacherForm((form) => ({
         ...form,
-        department: form.department || (courseScopedRegistrar ? '' : (user.department ?? '')),
+        department: form.department || (user.department ?? ''),
       }))
       setShowCreateTeacher(true)
     } else if (tab === 'student') {
@@ -630,7 +625,7 @@ function UsersContent() {
       <Sidebar user={user} onLogout={handleLogout} />
 
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+        <div className="page-shell">
           <PageHeader
             title="User Management"
             description="Accounts for students, professors and administrators."
@@ -658,24 +653,13 @@ function UsersContent() {
             }
           />
 
-          {departmentScoped || registrar ? (
+          {departmentScoped ? (
             <div className="mb-4 flex items-start gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
-              {courseScopedRegistrar ? (
-                <p>
-                  <span className="font-bold">Registrar scope</span> -{' '}
-                  {user.managesAllCourses
-                    ? 'you can manage student and faculty accounts across every course.'
-                    : `you can manage students enrolled in ${(user.managedCourses ?? []).join(', ')}.`}{' '}
-                  Institution-wide actions are hidden.
-                </p>
-              ) : (
-                <p>
-                  <span className="font-bold">{registrar ? 'Registrar scope' : 'Department scope'}</span> - this
-                  console only lists and manages accounts in {user.department ?? 'your department'}.
-                  Institution-wide actions are hidden.
-                </p>
-              )}
+              <p>
+                <span className="font-bold">Department scope</span> - this console only lists and manages accounts in{' '}
+                {user.department ?? 'your department'}. Institution-wide actions are hidden.
+              </p>
             </div>
           ) : null}
 
@@ -932,7 +916,7 @@ function UsersContent() {
               <Label htmlFor="teacher-department">Department</Label>
               <Input id="teacher-department" value={teacherForm.department} onChange={(e) => setTeacherForm((form) => ({ ...form, department: e.target.value }))} />
             </div>
-            <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
               The professor must change the temporary password on first sign-in.
             </p>
             {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
@@ -973,7 +957,7 @@ function UsersContent() {
               <Label htmlFor="student-year">Year level</Label>
               <Input id="student-year" type="number" min={1} max={8} value={studentForm.yearLevel} onChange={(e) => setStudentForm((form) => ({ ...form, yearLevel: e.target.value }))} required />
             </div>
-            <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 sm:col-span-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 sm:col-span-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
               Share the generated temporary password in person. The student must change it on first sign-in.
             </p>
             {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400 sm:col-span-2">{error}</p>}
@@ -995,7 +979,7 @@ function UsersContent() {
             </DialogDescription>
           </DialogHeader>
           <form className="mt-5 space-y-4" onSubmit={handleResetPassword}>
-            <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
               Copy the generated password to a secure channel and hand it to the account holder in person.
             </p>
             {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}

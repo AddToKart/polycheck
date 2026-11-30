@@ -736,7 +736,7 @@ export function BulkImportDialog({ open, onOpenChange, mode, sectionId, onComple
                     <strong>School email</strong> column.
                   </li>
                   <li>
-                    Students must already have accounts. The registrar or administrator creates them from User
+                    Students must already have accounts. An administrator creates them from User
                     Management.
                   </li>
                 </ul>
@@ -1160,7 +1160,7 @@ async function saveSharedMapping(
 }
 
 /**
- * Teachers can only enroll students who already have an account (the registrar creates
+ * Teachers can only enroll students who already have an account (an administrator creates
  * accounts). Say so plainly, with the count, instead of leaving a column of "not found" rows.
  */
 function MissingAccountsNotice({ issues }: { issues: ImportIssue[] }) {
@@ -1171,7 +1171,7 @@ function MissingAccountsNotice({ issues }: { issues: ImportIssue[] }) {
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <p>
         <span className="font-bold">{missing.toLocaleString()}</span> student{missing === 1 ? ' has' : 's have'} no PolyCheck
-        account yet. Ask the registrar to import the master list first (accounts and activation emails), then run this
+        account yet. Ask your administrator to import the master list first (accounts and activation emails), then run this
         import again — students who are already enrolled are skipped.
       </p>
     </div>

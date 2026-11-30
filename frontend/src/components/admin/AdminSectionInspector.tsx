@@ -1,48 +1,22 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import {
-  ArrowLeft,
-  CalendarDays,
-  Clock,
-  FileDown,
-  FileText,
-  GraduationCap,
-  KeyRound,
-  Mail,
-  MapPin,
-  ShieldCheck,
-  UserRound,
-  Users,
-} from 'lucide-react'
+import { CalendarDays, Clock, KeyRound, MapPin, UserRound, Users } from 'lucide-react'
 import { api, isNetworkFailure, requestUserLogout } from '@/lib/api-client'
 import type { SectionRole, Section, Session, Student, User } from '@polycheck/shared'
 import { formatSectionHeading, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { campusCourseName } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader, StatusTabs, SummaryStrip } from '@/components/list/ListParts'
+import { Panel } from '@/components/layout/Panel'
+import { PaginationBar } from '@/components/ui/pagination-bar'
+import { SectionDocuments } from '@/components/documents/SectionDocuments'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner } from '@/lib/hooks'
-import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
-import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
 import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
-import { useNotifications } from '@/lib/notifications'
-import { describeMutationError } from '@/lib/run-mutation'
-
-function triggerBrowserDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.style.display = 'none'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
-}
 
 const SESSION_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, string> = {
   active: 'bg-golden text-maroon-dark',
@@ -54,6 +28,21 @@ const SESSION_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, stri
 const dayLabel = (iso: string | undefined, fallback = '—') =>
   iso ? formatDisplayDate(iso) : fallback
 
+const MEETINGS_PER_PAGE = 10
+const ROSTER_PER_PAGE = 15
+
+function Detail({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 px-4 py-3">
+      <span aria-hidden="true" className="mt-0.5 shrink-0 text-maroon dark:text-golden [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
+        <dd className="mt-0.5 text-sm">{children}</dd>
+      </div>
+    </div>
+  )
+}
+
 type RosterRow = Student & { attendance: { present: number; late: number; absent: number; disputed: number } }
 
 /**
@@ -64,9 +53,16 @@ type RosterRow = Student & { attendance: { present: number; late: number; absent
  * controls: sections, sessions and attendance are owned by the professor,
  * and every professor action is audited server-side.
  */
-export function AdminSectionInspector({ user, sectionId }: { user: User; sectionId: string }) {
+export function AdminSectionInspector({
+  user,
+  sectionId,
+  initialTab = 'overview',
+}: {
+  user: User
+  sectionId: string
+  initialTab?: 'overview' | 'documents'
+}) {
   const router = useRouter()
-  const { addNotification } = useNotifications()
   const [section, setSection] = useState<Section | null>(null)
   const [subject, setSubject] = useState<{ name: string; code: string } | null>(null)
   const [roster, setRoster] = useState<RosterRow[]>([])
@@ -75,26 +71,9 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [exporting, setExporting] = useState<string | null>(null)
-
-  const handleDownload = async (kind: 'master-list' | 'class-record', format: 'pdf' | 'docx') => {
-    const key = `${kind}:${format}`
-    if (!sectionId || exporting) return
-    setExporting(key)
-    try {
-      const path =
-        kind === 'master-list'
-          ? `/docs/master-list/${encodeURIComponent(sectionId)}?format=${format}`
-          : `/docs/class-record/${encodeURIComponent(sectionId)}?format=${format}`
-      const blob = await api.downloadAssistantFile(path)
-      triggerBrowserDownload(blob, `${kind}-${section?.section ?? 'section'}.${format}`)
-      addNotification('success', 'Download ready', `The ${kind === 'master-list' ? 'master list' : 'class record'} has been saved.`)
-    } catch (cause) {
-      addNotification('error', 'Download failed', describeMutationError(cause))
-    } finally {
-      setExporting(null)
-    }
-  }
+  const [tab, setTab] = useState<'overview' | 'documents'>(initialTab)
+  const [meetingPage, setMeetingPage] = useState(1)
+  const [rosterPage, setRosterPage] = useState(1)
 
   const load = useCallback(async () => {
     if (!sectionId) return
@@ -155,239 +134,183 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
   }
 
   const heading = formatSectionHeading(section)
-  const presentTotal = roster.reduce((sum, row) => sum + row.attendance.present, 0)
-  const lateTotal = roster.reduce((sum, row) => sum + row.attendance.late, 0)
-  const absentTotal = roster.reduce((sum, row) => sum + row.attendance.absent, 0)
-  const disputedTotal = roster.reduce((sum, row) => sum + row.attendance.disputed, 0)
+  const total = (key: keyof RosterRow['attendance']) => roster.reduce((sum, row) => sum + row.attendance[key], 0)
+  const meetings = [...sessions].sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime))
+  const students = [...roster].sort((a, b) => (a.studentId ?? '').localeCompare(b.studentId ?? ''))
+  const meetingPages = Math.max(1, Math.ceil(meetings.length / MEETINGS_PER_PAGE))
+  const rosterPages = Math.max(1, Math.ceil(students.length / ROSTER_PER_PAGE))
+  const head = 'px-4 py-2.5 text-xs font-bold text-zinc-600 dark:text-zinc-400'
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-6xl mx-auto">
-          <div className="flex flex-wrap items-center gap-3 mb-6">
-            <Link href={`/faculty/subjects/${section.subjectId}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Back to subject
-            </Link>
-            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-wider text-xs">
-              <ShieldCheck className="w-3 h-3 mr-1" /> Admin inspector · read-only
-            </Badge>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/faculty/subjects/${section.subjectId}`, label: 'Back to subject' }}
+            title={heading}
+            description={[
+              subject ? `${subject.name} (${subject.code})` : '',
+              section.course ? campusCourseName(section.course) : '',
+              section.semester,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            facts={[{ label: 'Your access', value: 'Read-only: the professor manages this class' }]}
+          />
+
+          <div className="mb-4">
+            <SummaryStrip
+              label="This class so far"
+              figures={[
+                { label: 'Students', value: roster.length, icon: <Users />, hero: true },
+                { label: 'Class meetings', value: sessions.length, icon: <CalendarDays /> },
+                { label: 'Present marks', value: total('present') },
+                { label: 'Late marks', value: total('late') },
+                { label: 'Absent marks', value: total('absent') },
+                { label: 'Disputed marks', value: total('disputed') },
+              ]}
+            />
           </div>
 
-          {/* Section identity */}
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-              <div className="min-w-0">
-                <CardTitle className="text-2xl font-heading font-bold text-maroon-dark dark:text-white">{heading}</CardTitle>
-                <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-                  {subject ? `${subject.name} (${subject.code})` : ''}
-                  {section.course ? ` · ${campusCourseName(section.course)}` : ''}
-                  {section.semester ? ` · ${section.semester}` : ''}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleDownload('master-list', 'pdf')}>
-                  <FileDown className="w-3.5 h-3.5" /> Master list
-                </Button>
-                <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleDownload('class-record', 'pdf')}>
-                  <FileText className="w-3.5 h-3.5" /> Class record
-                </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`/faculty/sections/${section.id}/monitoring-form`}>Monthly monitoring form</Link>
-                </Button>
-                <PhotoReportButton scope={{ sectionId: section.id }} label={section.section} text="Class photos" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="flex items-start gap-2">
-                  <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Professor</p>
-                    <p className="font-bold text-zinc-800 dark:text-zinc-100">{section.teacherName}</p>
-                    {section.teacherEmail ? (
-                      <p className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
-                        <Mail className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{section.teacherEmail}</span>
-                      </p>
-                    ) : null}
-                    {section.teacherDepartment ? (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Department {section.teacherDepartment}</p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Room</p>
-                    <p className="font-bold text-zinc-800 dark:text-zinc-100">{section.room || '—'}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Join code</p>
-                    <p className="font-mono font-bold text-zinc-800 dark:text-zinc-100">{section.enrollmentCode || '—'}</p>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      {section.enrollmentCodeExpiry ? `Expires ${dayLabel(section.enrollmentCodeExpiry)}` : 'No expiry set'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2 sm:col-span-2 lg:col-span-3">
-                  <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Schedule</p>
-                    {section.schedule.length === 0 ? (
-                      <p className="text-sm text-zinc-400">No schedule set</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-800 dark:text-zinc-100">
-                        {section.schedule.map((slot) => (
-                          <span key={`${slot.day}-${slot.startTime}`} className="flex items-center gap-1">
-                            <Clock className="h-3 w-3 shrink-0 text-zinc-400" />
-                            {slot.day} {formatTimeRange(slot.startTime, slot.endTime)}
-                            {slot.room ? ` · ${slot.room}` : ''}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+          <StatusTabs
+            label="Section views"
+            className="mb-4"
+            value={tab}
+            onChange={(value) => setTab(value as 'overview' | 'documents')}
+            tabs={[
+              { value: 'overview', label: 'Overview' },
+              { value: 'documents', label: 'Documents & reports' },
+            ]}
+          />
 
-              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-4 dark:border-zinc-800">
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Students</p>
-                  <p className="text-lg font-bold text-zinc-800 dark:text-zinc-100">{roster.length}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Present marks</p>
-                  <p className="text-lg font-bold text-present">{presentTotal}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Late marks</p>
-                  <p className="text-lg font-bold text-maroon dark:text-red-300">{lateTotal}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Absent / disputed</p>
-                  <p className="text-lg font-bold text-zinc-800 dark:text-zinc-100">
-                    {absentTotal} / {disputedTotal}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {tab === 'documents' ? (
+            <SectionDocuments section={section} subjectCode={subject?.code ?? ''} canImport={false} />
+          ) : (
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <div className="min-w-0 space-y-5">
+                <Panel title={`Class meetings (${sessions.length})`} id="meetings" flush>
+                  {meetings.length === 0 ? (
+                    <p className="px-4 py-8 text-center text-sm text-zinc-500">No meetings have been scheduled for this section.</p>
+                  ) : (
+                    <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      {meetings.slice((meetingPage - 1) * MEETINGS_PER_PAGE, meetingPage * MEETINGS_PER_PAGE).map((session) => {
+                        const status = deriveSessionStatus(session)
+                        return (
+                          <li key={session.id}>
+                            <Link
+                              href={`/faculty/sessions/${session.id}`}
+                              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                            >
+                              <span className="min-w-0">
+                                <span className="block text-sm font-bold">{formatDisplayDate(session.date, { weekday: true })}</span>
+                                <span className="block text-xs text-zinc-500">
+                                  {formatTimeRange(session.startTime, session.endTime)}
+                                  {session.room ? ` · ${session.room}` : ''}
+                                  {session.mode === 'online' ? ' · Online' : ''}
+                                </span>
+                              </span>
+                              <Badge className={SESSION_BADGE_CLASSES[status]}>{SESSION_STATUS_LABELS[status]}</Badge>
+                            </Link>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  {meetings.length > MEETINGS_PER_PAGE ? (
+                    <PaginationBar page={meetingPage} totalPages={meetingPages} totalItems={meetings.length} pageSize={MEETINGS_PER_PAGE} itemName="meetings" onPageChange={setMeetingPage} />
+                  ) : null}
+                </Panel>
 
-          {/* Officers */}
-          {roles.length > 0 ? (
-            <Card className="mb-6">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-base text-zinc-800 dark:text-zinc-100">
-                  <GraduationCap className="w-4 h-4 text-maroon dark:text-golden" /> Section officers
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                {roles.map((role) => (
-                  <Badge key={role.id} className="bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800">
-                    {role.role === 'president' ? 'President' : 'QAC'} · {role.studentName}
-                  </Badge>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {/* Sessions */}
-          <Card className="mb-6">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base text-zinc-800 dark:text-zinc-100">
-                <CalendarDays className="w-4 h-4 text-maroon dark:text-golden" /> Class meetings ({sessions.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {sessions.length === 0 ? (
-                <p className="py-6 text-center text-sm text-zinc-400">No meetings have been scheduled for this section.</p>
-              ) : (
-                <div className="divide-y divide-zinc-200 border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-                  {[...sessions]
-                    .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime))
-                    .map((session) => {
-                      const status = deriveSessionStatus(session)
-                      return (
-                        <Link
-                          key={session.id}
-                          href={`/faculty/sessions/${session.id}`}
-                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                              {formatDisplayDate(session.date)}
-                            </p>
-                            <p className="mt-0.5 text-xs text-zinc-500">
-                              {formatTimeRange(session.startTime, session.endTime)}
-                              {session.room ? ` · ${session.room}` : ''}
-                              {session.mode === 'online' ? ' · Online' : ''}
-                            </p>
-                          </div>
-                          <Badge className={SESSION_BADGE_CLASSES[status]}>{SESSION_STATUS_LABELS[status]}</Badge>
-                        </Link>
-                      )
-                    })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Roster */}
-          <Card className="mb-6">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base text-zinc-800 dark:text-zinc-100">
-                <Users className="w-4 h-4 text-maroon dark:text-golden" /> Roster ({roster.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {roster.length === 0 ? (
-                <p className="py-6 text-center text-sm text-zinc-400">No students enrolled.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-sm">
-                    <thead>
-                      <tr className="border-b-2 border-zinc-300/60 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50 text-left">
-                        <th className="px-3 py-2 font-bold text-zinc-500 dark:text-zinc-400">Student No.</th>
-                        <th className="px-3 py-2 font-bold text-zinc-500 dark:text-zinc-400">Name</th>
-                        <th className="px-3 py-2 font-bold text-zinc-500 dark:text-zinc-400">Program</th>
-                        <th className="px-3 py-2 text-center font-bold text-zinc-500 dark:text-zinc-400">Present</th>
-                        <th className="px-3 py-2 text-center font-bold text-zinc-500 dark:text-zinc-400">Late</th>
-                        <th className="px-3 py-2 text-center font-bold text-zinc-500 dark:text-zinc-400">Absent</th>
-                        <th className="px-3 py-2 text-center font-bold text-zinc-500 dark:text-zinc-400">Disputed</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...roster]
-                        .sort((a, b) => (a.studentId ?? '').localeCompare(b.studentId ?? ''))
-                        .map((row) => (
-                          <tr key={row.id} className="border-b border-zinc-200/80 dark:border-zinc-800">
-                            <td className="px-3 py-2 font-mono text-xs text-zinc-600 dark:text-zinc-300">{row.studentId}</td>
-                            <td className="px-3 py-2 font-medium text-zinc-800 dark:text-zinc-100">{row.fullName}</td>
-                            <td className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">{row.program || '—'}</td>
-                            <td className="px-3 py-2 text-center font-bold text-maroon-dark dark:text-golden">{row.attendance.present}</td>
-                            <td className="px-3 py-2 text-center font-bold text-maroon dark:text-red-300">{row.attendance.late}</td>
-                            <td className="px-3 py-2 text-center font-bold text-zinc-700 dark:text-zinc-200">{row.attendance.absent}</td>
-                            <td className="px-3 py-2 text-center font-bold text-zinc-500 dark:text-zinc-400">{row.attendance.disputed}</td>
+                <Panel
+                  title={`Roster (${roster.length})`}
+                  id="roster"
+                  description="The professor manages this roster; enrollment, removals and changed marks stay with them and are logged."
+                  flush
+                >
+                  {students.length === 0 ? (
+                    <p className="px-4 py-8 text-center text-sm text-zinc-500">No students enrolled.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[640px] text-sm">
+                        <thead className="border-b border-zinc-200 bg-zinc-50 text-left dark:border-zinc-800 dark:bg-zinc-950">
+                          <tr>
+                            <th className={head}>Student number</th>
+                            <th className={head}>Name</th>
+                            <th className={head}>Program</th>
+                            <th className={`${head} text-right`}>Present</th>
+                            <th className={`${head} text-right`}>Late</th>
+                            <th className={`${head} text-right`}>Absent</th>
+                            <th className={`${head} text-right`}>Disputed</th>
                           </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <div className="mt-3 border border-dashed border-zinc-300 p-3 text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                The professor manages this roster — enrollment, removals and status overrides stay with them and are
-                audited. This view never changes classroom data.
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                          {students.slice((rosterPage - 1) * ROSTER_PER_PAGE, rosterPage * ROSTER_PER_PAGE).map((row) => (
+                            <tr key={row.id}>
+                              <td className="px-4 py-2 font-mono text-xs text-zinc-600 dark:text-zinc-300">{row.studentId}</td>
+                              <td className="px-4 py-2 font-medium">{row.fullName}</td>
+                              <td className="px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">{row.program || '—'}</td>
+                              <td className="px-4 py-2 text-right tabular-nums">{row.attendance.present}</td>
+                              <td className="px-4 py-2 text-right tabular-nums">{row.attendance.late}</td>
+                              <td className="px-4 py-2 text-right tabular-nums">{row.attendance.absent}</td>
+                              <td className="px-4 py-2 text-right tabular-nums">{row.attendance.disputed}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {students.length > ROSTER_PER_PAGE ? (
+                    <PaginationBar page={rosterPage} totalPages={rosterPages} totalItems={students.length} pageSize={ROSTER_PER_PAGE} itemName="students" onPageChange={setRosterPage} />
+                  ) : null}
+                </Panel>
               </div>
-            </CardContent>
-          </Card>
 
-          <div className="pb-4">
-            <AttendanceReportExport sectionId={section.id} label={heading} />
-          </div>
+              <div className="min-w-0 space-y-5">
+                <Panel title="Class details" id="class-details" flush>
+                  <dl className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    <Detail icon={<UserRound />} label="Professor">
+                      <span className="block font-bold">{section.teacherName}</span>
+                      {section.teacherEmail ? <span className="block break-all text-xs text-zinc-500 dark:text-zinc-400">{section.teacherEmail}</span> : null}
+                      {section.teacherDepartment ? <span className="block text-xs text-zinc-500 dark:text-zinc-400">Department {section.teacherDepartment}</span> : null}
+                    </Detail>
+                    <Detail icon={<MapPin />} label="Room">
+                      <span className="font-bold">{section.room || '—'}</span>
+                    </Detail>
+                    <Detail icon={<Clock />} label="Weekly schedule">
+                      {section.schedule.length === 0
+                        ? 'No schedule set'
+                        : section.schedule.map((slot) => (
+                            <span key={`${slot.day}-${slot.startTime}`} className="block">
+                              {slot.day} {formatTimeRange(slot.startTime, slot.endTime)}
+                              {slot.room ? ` · ${slot.room}` : ''}
+                            </span>
+                          ))}
+                    </Detail>
+                    <Detail icon={<KeyRound />} label="Join code">
+                      <span className="block font-mono font-bold">{section.enrollmentCode || '—'}</span>
+                      <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                        {section.enrollmentCodeExpiry ? `Expires ${dayLabel(section.enrollmentCodeExpiry)}` : 'No expiry set'}
+                      </span>
+                    </Detail>
+                  </dl>
+                </Panel>
+
+                {roles.length > 0 ? (
+                  <Panel title="Section officers" id="officers" flush>
+                    <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                      {roles.map((role) => (
+                        <li key={role.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                          <span className="font-semibold">{role.studentName}</span>
+                          <span className="text-xs text-zinc-500">{role.role === 'president' ? 'President' : 'QAC'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Panel>
+                ) : null}
+              </div>
+            </div>
+          )}
         </div>
       </main>
     </div>

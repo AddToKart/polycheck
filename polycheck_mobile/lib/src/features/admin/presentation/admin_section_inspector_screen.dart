@@ -268,58 +268,82 @@ class _InspectorBody extends StatelessWidget {
                     ),
                   ],
                 ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>('admin-master-list-pdf'),
-                    onPressed: exporting
-                        ? null
-                        : () => state._export('master-list', 'pdf'),
-                    icon: const Icon(Icons.description_outlined, size: 16),
-                    label: const Text('Master list'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>('admin-class-record-pdf'),
-                    onPressed: exporting
-                        ? null
-                        : () => state._export('class-record', 'pdf'),
-                    icon: const Icon(Icons.table_chart_outlined, size: 16),
-                    label: const Text('Class record'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>('admin-monitoring-form'),
-                    onPressed: () => context.push(
-                      '/admin/sections/${Uri.encodeComponent(section.id)}'
-                      '/monitoring-form',
-                    ),
-                    icon: const Icon(Icons.assignment_outlined, size: 16),
-                    label: const Text('Monthly monitoring form'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>('admin-attendance-report'),
-                    onPressed: state._openAttendanceReport,
-                    icon: const Icon(Icons.assessment_outlined, size: 16),
-                    label: const Text('Attendance report'),
-                  ),
-                  PhotoReportButton(
-                    sectionId: section.id,
-                    label: 'Class photos PDF',
-                  ),
-                ],
-              ),
               const SizedBox(height: 8),
               Text(
                 'Classroom data is read-only here: enrollment, overrides and '
-                'sessions belong to the professor and are audited. The '
-                'console only extracts documents.',
+                'sessions belong to the professor and are audited.',
                 style: Theme.of(
                   context,
                 ).textTheme.bodySmall?.copyWith(color: tokens.muted),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const PartHeading('Download documents'),
+        const SizedBox(height: 8),
+        DocumentCard(
+          title: 'Attendance report',
+          description: 'Who attended each class in a period you choose.',
+          icon: Icons.assessment_outlined,
+          child: CampusButton(
+            key: const ValueKey<String>('admin-attendance-report'),
+            label: 'Choose the period and export',
+            icon: Icons.download_outlined,
+            onPressed: state._openAttendanceReport,
+          ),
+        ),
+        const SizedBox(height: 10),
+        DocumentCard(
+          title: 'Class record',
+          description: 'The official grading sheet for the whole term.',
+          icon: Icons.table_chart_outlined,
+          child: CampusButton(
+            key: const ValueKey<String>('admin-class-record-pdf'),
+            label: 'Download class record',
+            icon: Icons.download_outlined,
+            onPressed: exporting
+                ? null
+                : () => state._export('class-record', 'pdf'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        DocumentCard(
+          title: 'Monthly monitoring form',
+          description: 'The campus attendance monitoring form for one month.',
+          icon: Icons.assignment_outlined,
+          child: CampusButton(
+            key: const ValueKey<String>('admin-monitoring-form'),
+            label: 'Open monthly form',
+            icon: Icons.open_in_new,
+            onPressed: () => context.push(
+              '/admin/sections/${Uri.encodeComponent(section.id)}'
+              '/monitoring-form',
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        DocumentCard(
+          title: 'Class photos',
+          description: 'Time-stamped proof that classes met, as one PDF.',
+          icon: Icons.photo_library_outlined,
+          child: PhotoReportButton(
+            sectionId: section.id,
+            label: 'Class photos PDF',
+          ),
+        ),
+        const SizedBox(height: 10),
+        DocumentCard(
+          title: 'Master list',
+          description: 'The official list of students enrolled in this class.',
+          icon: Icons.description_outlined,
+          child: CampusButton(
+            key: const ValueKey<String>('admin-master-list-pdf'),
+            label: 'Download master list',
+            icon: Icons.download_outlined,
+            onPressed: exporting
+                ? null
+                : () => state._export('master-list', 'pdf'),
           ),
         ),
         const SizedBox(height: 14),

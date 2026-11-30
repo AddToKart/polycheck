@@ -5,7 +5,6 @@ import {
   ADMIN_EMAIL,
   DEPARTMENT_HEAD_EMAIL,
   IT_COORDINATOR_EMAIL,
-  REGISTRAR_EMAIL,
   installSessionCleanup,
 } from './helpers'
 import {
@@ -13,7 +12,6 @@ import {
   DEPARTMENT_HEAD_ROUTES,
   FACULTY_ROUTES,
   IT_COORDINATOR_ROUTES,
-  REGISTRAR_ROUTES,
   SUPER_ADMIN_ROUTES,
   STUDENT_ROUTES,
   type RouteCase,
@@ -269,12 +267,6 @@ ${describeViolations(violations)}`).toEqual([])
     test('IT coordinator routes fit', async ({ page }) => {
       await loginFaculty(page, IT_COORDINATOR_EMAIL)
       const violations = await auditRoutes(page, IT_COORDINATOR_ROUTES, viewport.label)
-      expect(violations, `Horizontal overflow detected:\n\n${describeViolations(violations)}`).toEqual([])
-    })
-
-    test('registrar routes fit', async ({ page }) => {
-      await loginFaculty(page, REGISTRAR_EMAIL)
-      const violations = await auditRoutes(page, REGISTRAR_ROUTES, viewport.label)
       expect(violations, `Horizontal overflow detected:\n\n${describeViolations(violations)}`).toEqual([])
     })
   })

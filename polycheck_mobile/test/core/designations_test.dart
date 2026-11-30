@@ -8,7 +8,6 @@ class FakePolyUser implements PolyUser {
     this.department,
     this.isItCoordinator,
     this.isDepartmentHead,
-    this.isUserRegistrar,
     this.managedCourses,
     this.managesAllCourses,
   });
@@ -26,9 +25,6 @@ class FakePolyUser implements PolyUser {
   final bool? isDepartmentHead;
 
   @override
-  final bool? isUserRegistrar;
-
-  @override
   final List<String>? managedCourses;
 
   @override
@@ -43,7 +39,6 @@ void main() {
       UserRole.student,
       isItCoordinator: true,
       isDepartmentHead: true,
-      isUserRegistrar: true,
     );
     expect(activeDesignations(student), isEmpty);
     expect(canAccessItOperations(student), isFalse);
@@ -67,7 +62,6 @@ void main() {
     expect(activeDesignations(superAdmin), [
       FacultyDesignation.itOperations,
       FacultyDesignation.academicOversight,
-      FacultyDesignation.userAdmin,
     ]);
     expect(canAccessItOperations(superAdmin), isTrue);
     expect(canAccessAcademicOversight(superAdmin), isTrue);
@@ -109,32 +103,18 @@ void main() {
     expect(oversightDepartment(head), isNull);
   });
 
-  test('grants only user administration to a registrar', () {
-    final registrar = FakePolyUser(
-      UserRole.teacher,
-      isUserRegistrar: true,
-      department: 'Registrar',
-    );
-    expect(canAccessUserAdmin(registrar), isTrue);
-    expect(canAccessItOperations(registrar), isFalse);
-    expect(canAccessAcademicOversight(registrar), isFalse);
-    expect(isMaintenanceExempt(registrar), isFalse);
-    expect(activeDesignations(registrar), [FacultyDesignation.userAdmin]);
-  });
-
   test('supports multiple concurrent designations in stable order', () {
     final dualHat = FakePolyUser(
       UserRole.teacher,
       isItCoordinator: true,
       isDepartmentHead: true,
-      isUserRegistrar: true,
     );
     expect(activeDesignations(dualHat), [
       FacultyDesignation.itOperations,
       FacultyDesignation.academicOversight,
-      FacultyDesignation.userAdmin,
     ]);
-    expect(hasDesignation(dualHat, FacultyDesignation.userAdmin), isTrue);
+    // No designation lets a professor manage accounts.
+    expect(canAccessUserAdmin(dualHat), isFalse);
   });
 
   group('course scope', () {

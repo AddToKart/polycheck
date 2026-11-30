@@ -2,8 +2,10 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Download, FileUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookOpen, Clock, DoorOpen, Download, FileUp, Loader2, Plus, Users } from 'lucide-react'
+import { formatCampusDate } from '@polycheck/shared'
 import type {
+  CalendarEvent,
   ProfessorSchedule,
   ScheduleClassInput,
   SchedulePreview,
@@ -20,11 +22,14 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
-import { NoMatches, PageHeader, ResultsBar } from '@/components/list/ListParts'
-import { RowMenu } from '@/components/list/RowMenu'
+import { NoMatches, PageHeader, ResultsBar, StatusTabs, SummaryStrip } from '@/components/list/ListParts'
+import { PaginationBar } from '@/components/ui/pagination-bar'
+import { MonthCalendar } from '@/components/schedules/MonthCalendar'
+import { WeekTimetable } from '@/components/schedules/WeekTimetable'
+import { ScheduledClassTable } from '@/components/schedules/ScheduledClassTable'
+import { findClashes, monthRange, weeklyHours } from '@/lib/schedule-calendar'
 import { SchedulePreviewDialog } from '@/components/schedules/SchedulePreviewDialog'
 import { ScheduleClassDialog } from '@/components/schedules/ScheduleClassDialog'
-import { WeeklyClasses } from '@/components/schedules/WeeklyClasses'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { useTerms } from '@/lib/hooks/use-terms'
 import { activeFilters, termOptions, termQuery, type FilterDefinition } from '@/lib/list-filters'
@@ -42,10 +47,20 @@ const FILTER_SCHEMA = {
   day: { defaultValue: '', allowed: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] },
   room: { defaultValue: '' },
   q: { defaultValue: '' },
+  view: { defaultValue: '', allowed: ['week', 'classes'] },
 } as const
 
-const meetingText = (meeting: ScheduledClass['meetings'][number]) =>
-  `${meeting.day} ${formatTimeRange(meeting.startTime, meeting.endTime)}${meeting.room ? ` · ${meeting.room}` : ''}`
+const PROFESSORS_PER_PAGE = 12
+const CLASHES_SHOWN = 4
+
+const initials = (name: string) =>
+  name
+    .replace(/^(prof|dr|engr|mr|ms|mrs)\.?\s+/i, '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('')
 
 const distinct = (values: string[]) =>
   [...new Set(values.filter(Boolean))]
@@ -56,7 +71,7 @@ function ClassSchedulesContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { term, professorId, course, section, subjectId, day, room, q } = filters.values
+  const { term, professorId, course, section, subjectId, day, room, q, view } = filters.values
   const { terms, currentTermKey, ready: termsReady } = useTerms()
 
   const [user, setUser] = useState<User | null>(null)
@@ -76,6 +91,13 @@ function ClassSchedulesContent() {
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const [classForm, setClassForm] = useState<{ editing: ScheduledClass | null } | null>(null)
+
+  const today = formatCampusDate()
+  const [month, setMonth] = useState(() => today.slice(0, 7))
+  const [events, setEvents] = useState<CalendarEvent[]>([])
+  const [eventsLoading, setEventsLoading] = useState(false)
+  const [professorPage, setProfessorPage] = useState(1)
+  const [allClashes, setAllClashes] = useState(false)
 
   useEffect(() => {
     const current = api.getCurrentUser()
@@ -133,6 +155,26 @@ function ClassSchedulesContent() {
     }
   }, [user, professorId, term, version])
 
+  // What really happened in the month on screen, to lay over the weekly classes.
+  useEffect(() => {
+    setEvents([])
+    if (!user || !professorId) return
+    let active = true
+    setEventsLoading(true)
+    const { startDate, endDate } = monthRange(month)
+    Promise.resolve()
+      .then(() => api.getProfessorCalendar(professorId, startDate, endDate))
+      .then((result) => active && setEvents(result))
+      .catch((cause) => active && setError(describeMutationError(cause, 'The class meetings could not load.')))
+      .finally(() => active && setEventsLoading(false))
+    return () => {
+      active = false
+    }
+  }, [user, professorId, month, version])
+
+  useEffect(() => setProfessorPage(1), [q, term])
+  useEffect(() => setAllClashes(false), [professorId, term])
+
   const reload = useCallback(() => setVersion((value) => value + 1), [])
   const selected = professors?.find((item) => item.id === professorId)
   const professorName = schedule?.professor.fullName ?? selected?.fullName ?? ''
@@ -155,6 +197,20 @@ function ClassSchedulesContent() {
   const shownProfessors = useMemo(
     () => (professors ?? []).filter((item) => matchesQuery(q, [item.fullName, item.email])),
     [professors, q],
+  )
+  const professorPages = Math.max(1, Math.ceil(shownProfessors.length / PROFESSORS_PER_PAGE))
+  const professorsOnPage = shownProfessors.slice(
+    (Math.min(professorPage, professorPages) - 1) * PROFESSORS_PER_PAGE,
+    Math.min(professorPage, professorPages) * PROFESSORS_PER_PAGE,
+  )
+  const clashes = useMemo(() => findClashes(classes), [classes])
+  const clashing = useMemo(
+    () => new Set(clashes.flatMap((clash) => [clash.first.sectionId, clash.second.sectionId])),
+    [clashes],
+  )
+  const roomsUsed = useMemo(
+    () => new Set(classes.flatMap((item) => item.meetings.map((meeting) => meeting.room)).filter(Boolean)).size,
+    [classes],
   )
 
   const definitions: FilterDefinition[] = [
@@ -296,10 +352,15 @@ function ClassSchedulesContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl p-4 sm:p-6">
+        <div className="page-shell">
           <PageHeader
-            title="Class Schedules"
-            description="Upload each professor’s schedule. PolyCheck then monitors the classes."
+            title={professorId && professorName ? professorName : 'Class Schedules'}
+            description={
+              professorId
+                ? [schedule?.professor.email ?? selected?.email, termLabel || 'All terms'].filter(Boolean).join(' · ')
+                : 'Upload each professor’s schedule. PolyCheck then monitors the classes.'
+            }
+            back={professorId ? { href: '/faculty/class-schedules', label: 'All professors' } : undefined}
             actions={
               <>
                 <Button variant="outline" asChild>
@@ -363,7 +424,7 @@ function ClassSchedulesContent() {
               placeholder: professorId ? 'Subject, section or room' : 'Professor name or email',
             }}
             filters={definitions}
-            onClearAll={() => filters.setFilters({ term: '', professorId: '', course: '', section: '', subjectId: '', day: '', room: '', q: '' })}
+            onClearAll={professorId ? clearFilters : () => filters.setFilters({ term: '', q: '' })}
           />
 
           {error ? (
@@ -375,102 +436,136 @@ function ClassSchedulesContent() {
           {!professorId ? (
             <>
               <ResultsBar shown={shownProfessors.length} total={professors?.length} noun="professor" busy={!professors} />
-              <ul className="divide-y divide-zinc-200 border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-                {shownProfessors.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => filters.setFilters({ professorId: item.id, q: '' })}
-                      className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-zinc-50 focus-visible:bg-zinc-50 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold text-foreground">{item.fullName}</span>
-                        <span className="block break-all text-xs text-zinc-500 dark:text-zinc-400">{item.email}</span>
-                      </span>
-                      <span className={item.classCount ? 'text-sm text-foreground' : 'text-sm font-semibold text-amber-800 dark:text-amber-300'}>
-                        {item.classCount ? `${item.classCount} class${item.classCount === 1 ? '' : 'es'}` : 'No classes yet'}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-                {professors && shownProfessors.length === 0 ? (
-                  <li className="px-4 py-8 text-center text-sm text-zinc-500">
-                    {professors.length === 0 ? 'Add professor accounts in User Management first.' : 'No professor matches this search.'}
-                  </li>
-                ) : null}
-              </ul>
+              {professors && shownProfessors.length === 0 ? (
+                <p className="border border-dashed border-zinc-300 px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                  {professors.length === 0 ? 'Add professor accounts in User Management first.' : 'No professor matches this search.'}
+                </p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  {professorsOnPage.map((item) => (
+                    <li key={item.id} className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => filters.setFilters({ professorId: item.id, q: '' })}
+                        className="flex h-full w-full items-center gap-3 border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-3 text-left hover:bg-zinc-50 focus-visible:bg-zinc-50 dark:border-zinc-800 dark:border-t-golden/60 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+                      >
+                        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center bg-maroon-dark font-heading text-sm font-bold text-golden">
+                          {initials(item.fullName)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-bold text-foreground">{item.fullName}</span>
+                          <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{item.email}</span>
+                          <span className={item.classCount ? 'text-xs font-semibold text-foreground' : 'text-xs font-semibold text-amber-800 dark:text-amber-300'}>
+                            {item.classCount ? `${item.classCount} class${item.classCount === 1 ? '' : 'es'}` : 'No classes yet'}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {shownProfessors.length > PROFESSORS_PER_PAGE ? (
+                <PaginationBar
+                  className="mt-3"
+                  page={Math.min(professorPage, professorPages)}
+                  totalPages={professorPages}
+                  totalItems={shownProfessors.length}
+                  pageSize={PROFESSORS_PER_PAGE}
+                  itemName="professors"
+                  onPageChange={setProfessorPage}
+                  showNumbers
+                />
+              ) : null}
             </>
           ) : (
             <>
-              <ResultsBar
-                shown={shown.length}
-                total={classes.length}
-                noun="class"
-                plural="classes"
-                busy={!schedule}
-                actions={
-                  canEdit ? (
-                    <Button variant="outline" size="sm" onClick={() => setClassForm({ editing: null })}>
-                      <Plus className="h-4 w-4" />
-                      Add class
-                    </Button>
-                  ) : null
-                }
-              />
-              {schedule && classes.length === 0 ? (
-                <div className="border border-dashed border-zinc-300 px-4 py-10 text-center dark:border-zinc-700">
-                  <p className="font-heading text-lg font-bold">No classes{termLabel ? ` in ${termLabel}` : ''}</p>
-                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                    Download the template, fill in {professorName || 'the professor'}’s classes, then upload it.
+              <div className="mt-3">
+                <SummaryStrip
+                  label="This professor’s week"
+                  figures={[
+                    { label: 'Classes', value: schedule ? classes.length : '—', caption: 'One subject for one section', icon: <BookOpen />, hero: true },
+                    { label: 'Hours a week', value: schedule ? weeklyHours(classes) : '—', caption: `${classes.reduce((sum, item) => sum + item.meetings.length, 0)} weekly meetings`, icon: <Clock /> },
+                    { label: 'Students', value: schedule ? classes.reduce((sum, item) => sum + item.studentCount, 0) : '—', caption: 'Across all sections', icon: <Users /> },
+                    { label: 'Rooms used', value: schedule ? roomsUsed : '—', icon: <DoorOpen /> },
+                    {
+                      label: 'Time overlaps',
+                      value: schedule ? clashes.length : '—',
+                      caption: clashes.length ? 'Check these classes' : 'No class overlaps another',
+                      tone: clashes.length ? 'text-amber-700 dark:text-amber-400' : undefined,
+                      icon: <AlertTriangle />,
+                    },
+                  ]}
+                />
+              </div>
+
+              {clashes.length > 0 ? (
+                <div role="note" className="mt-3 border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
+                  <p className="flex items-center gap-2 font-bold">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {clashes.length} time {clashes.length === 1 ? 'overlap' : 'overlaps'}: this professor is scheduled in two classes at once.
                   </p>
-                </div>
-              ) : schedule && shown.length === 0 ? (
-                <NoMatches things="classes" active={chips.filter((chip) => !['schedule-term', 'schedule-professor'].includes(chip.key))} search={q} onClearAll={clearFilters} />
-              ) : (
-                <>
-                  <WeeklyClasses classes={shown} />
-                  <ul className="mt-3 divide-y divide-zinc-200 border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-                    {shown.map((item) => (
-                      <li key={item.sectionId} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-                        <div className="min-w-0 flex-1 basis-64">
-                          <p className="text-sm font-bold text-foreground">
-                            {item.subjectCode} · {item.course} {item.section}
-                          </p>
-                          <p className="text-sm text-zinc-700 dark:text-zinc-300">{item.subjectName}</p>
-                          <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                            {item.meetings.map(meetingText).join(' · ') || 'No meeting times'}
-                          </p>
-                          <p className="text-xs text-zinc-500">
-                            {item.studentCount} student{item.studentCount === 1 ? '' : 's'}
-                            {term === 'all' ? ` · ${item.semester}` : ''}
-                          </p>
-                        </div>
-                        {canEdit ? (
-                          <div className="flex gap-2">
-                            <Button variant="outline" size="sm" onClick={() => setClassForm({ editing: item })}>
-                              <Pencil className="h-3.5 w-3.5" />
-                              Edit
-                            </Button>
-                            <RowMenu
-                              label={`More actions for ${item.subjectCode} ${item.course} ${item.section}`}
-                              actions={[
-                                {
-                                  label: 'Remove class',
-                                  icon: <Trash2 />,
-                                  destructive: true,
-                                  disabled: item.hasHistory,
-                                  title: item.hasHistory ? 'A class with meetings or attendance on record is kept' : undefined,
-                                  onSelect: () => void removeClass(item),
-                                },
-                              ]}
-                            />
-                          </div>
-                        ) : null}
+                  <ul className="mt-1.5 grid gap-x-6 gap-y-1 xl:grid-cols-2">
+                    {(allClashes ? clashes : clashes.slice(0, CLASHES_SHOWN)).map((clash) => (
+                      <li key={`${clash.day}-${clash.first.sectionId}-${clash.second.sectionId}-${clash.first.startTime}`}>
+                        <b>{clash.day}</b> {clash.first.label} ({formatTimeRange(clash.first.startTime, clash.first.endTime)}) and {clash.second.label} (
+                        {formatTimeRange(clash.second.startTime, clash.second.endTime)})
                       </li>
                     ))}
                   </ul>
-                </>
-              )}
+                  {clashes.length > CLASHES_SHOWN ? (
+                    <button type="button" onClick={() => setAllClashes((value) => !value)} className="mt-1.5 text-xs font-bold underline underline-offset-2">
+                      {allClashes ? 'Show fewer' : `Show all ${clashes.length}`}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
+                <StatusTabs
+                  label="Schedule view"
+                  value={view}
+                  onChange={(value) => filters.setFilter('view', value)}
+                  tabs={[
+                    { value: '', label: 'Month' },
+                    { value: 'week', label: 'Week' },
+                    { value: 'classes', label: 'Classes', count: shown.length },
+                  ]}
+                />
+                {canEdit ? (
+                  <Button variant="outline" size="sm" onClick={() => setClassForm({ editing: null })}>
+                    <Plus className="h-4 w-4" />
+                    Add class
+                  </Button>
+                ) : null}
+              </div>
+
+              <div className="mt-3">
+                {!schedule ? (
+                  <p role="status" className="py-12 text-center text-sm text-zinc-500">Loading the schedule…</p>
+                ) : classes.length === 0 ? (
+                  <div className="border border-dashed border-zinc-300 px-4 py-10 text-center dark:border-zinc-700">
+                    <p className="font-heading text-lg font-bold">No classes{termLabel ? ` in ${termLabel}` : ''}</p>
+                    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                      Download the template, fill in {professorName || 'the professor'}’s classes, then upload it.
+                    </p>
+                  </div>
+                ) : shown.length === 0 ? (
+                  <NoMatches things="classes" active={chips.filter((chip) => !['schedule-term', 'schedule-professor'].includes(chip.key))} search={q} onClearAll={clearFilters} />
+                ) : view === 'week' ? (
+                  <WeekTimetable classes={shown} />
+                ) : view === 'classes' ? (
+                  <ScheduledClassTable
+                    classes={shown}
+                    clashing={clashing}
+                    canEdit={canEdit}
+                    showTerm={term === 'all'}
+                    onEdit={(item) => setClassForm({ editing: item })}
+                    onRemove={(item) => void removeClass(item)}
+                  />
+                ) : (
+                  <MonthCalendar classes={shown} events={events} month={month} today={today} onMonth={setMonth} loading={eventsLoading} />
+                )}
+              </div>
             </>
           )}
         </div>

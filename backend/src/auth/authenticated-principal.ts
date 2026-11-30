@@ -14,8 +14,7 @@ export interface RequestUser {
   /** Concurrent administrative designations (dual-hat model). */
   isItCoordinator?: boolean
   isDepartmentHead?: boolean
-  isUserRegistrar?: boolean
-  /** Course scope of head/registrar designees (see common/course-scope.ts). */
+  /** Course scope of course heads (see common/course-scope.ts). */
   managedCourses?: string[]
   managesAllCourses?: boolean
 }

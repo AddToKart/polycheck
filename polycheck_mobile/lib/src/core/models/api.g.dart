@@ -450,6 +450,12 @@ _AuditLogEntry _$AuditLogEntryFromJson(Map<String, dynamic> json) =>
       ),
       ipAddress: json['ipAddress'] as String?,
       createdAt: json['createdAt'] as String? ?? '',
+      summary: json['summary'] as String?,
+      context: json['context'] as String?,
+      detail: json['detail'] as String?,
+      severity: json['severity'] as String?,
+      flag: json['flag'] as String?,
+      href: json['href'] as String?,
     );
 
 Map<String, dynamic> _$AuditLogEntryToJson(_AuditLogEntry instance) =>
@@ -464,4 +470,10 @@ Map<String, dynamic> _$AuditLogEntryToJson(_AuditLogEntry instance) =>
       'outcome': const AuditOutcomeConverter().toJson(instance.outcome),
       'ipAddress': instance.ipAddress,
       'createdAt': instance.createdAt,
+      'summary': instance.summary,
+      'context': instance.context,
+      'detail': instance.detail,
+      'severity': instance.severity,
+      'flag': instance.flag,
+      'href': instance.href,
     };

@@ -401,22 +401,38 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (final setting in switches)
+        // Related switches share one card, so a tab does not become a long list of boxes.
+        if (switches.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: 10),
             child: CampusCard(
               padding: EdgeInsets.zero,
-              child: SwitchListTile.adaptive(
-                value: (_values[setting.key] ?? 'false') == 'true',
-                title: Text(setting.label),
-                subtitle: Text(setting.caption),
-                onChanged: canWrite
-                    ? (value) => _updateSwitch(setting.key, value)
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
-                ),
+              child: Column(
+                children: <Widget>[
+                  for (var index = 0; index < switches.length; index += 1) ...[
+                    if (index > 0)
+                      Divider(
+                        height: 1,
+                        color: BrandTheme.of(context).borderSubtle,
+                      ),
+                    SwitchListTile.adaptive(
+                      dense: true,
+                      value:
+                          (_values[switches[index].key] ?? 'false') == 'true',
+                      title: Text(
+                        switches[index].label,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(switches[index].caption),
+                      onChanged: canWrite
+                          ? (value) => _updateSwitch(switches[index].key, value)
+                          : null,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
@@ -448,7 +464,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
               );
             },
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
         ],
         if (tab == SettingsTab.ai) ...<Widget>[
           _buildAiKeyBlock(context),

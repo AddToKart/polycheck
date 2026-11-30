@@ -57,7 +57,7 @@ export function IosInstallCallout() {
         type="button"
         onClick={dismiss}
         aria-label="Dismiss install instructions"
-        className="absolute right-2 top-2 rounded p-1 text-maroon-dark hover:bg-golden/20 dark:text-golden"
+        className="absolute right-2 top-2 p-1 text-maroon-dark hover:bg-golden/20 dark:text-golden"
       >
         <X size={16} aria-hidden="true" />
       </button>

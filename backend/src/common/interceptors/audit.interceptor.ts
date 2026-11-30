@@ -1,12 +1,52 @@
-import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common'
+import { CallHandler, ExecutionContext, HttpException, Injectable, Logger, NestInterceptor } from '@nestjs/common'
 import type { Request } from 'express'
 import { catchError, concatMap, switchMap } from 'rxjs/operators'
 import { from, throwError, type Observable } from 'rxjs'
 import { PrismaService } from '../../prisma/prisma.service'
 import { READ_ONLY_REQUEST } from '../decorators/read-only-request.decorator'
 import type { RequestUser } from '../../auth/authenticated-principal'
+import { SETTING_LABELS } from '../../audit-logs/audit-describe'
 
 type AuditedRequest = Request & { user?: RequestUser }
+
+/** The only parts of a request the log keeps, so it can say what changed. Never secrets or names. */
+const AUDITED_FIELDS: Record<string, string[]> = {
+  'POST /api/attendance': ['status'],
+  'POST /api/disputes/:id/resolve': ['resolution', 'newStatus'],
+  'PATCH /api/users/:id/status': ['isActive'],
+}
+const SETTING_ROUTE = 'PUT /api/settings/:key'
+const ERROR_MESSAGE_LENGTH = 200
+
+function auditedChanges(action: string, request: AuditedRequest): Record<string, string | boolean> | undefined {
+  const body = (request.body ?? {}) as Record<string, unknown>
+  const key = request.params?.key
+  // Only settings with a label are shown; a key or a password is never among them.
+  const fields =
+    action === SETTING_ROUTE && typeof key === 'string' && key in SETTING_LABELS ? ['value'] : AUDITED_FIELDS[action]
+  if (!fields) return undefined
+  const changes = Object.fromEntries(
+    fields.flatMap((field) => {
+      const value = body[field]
+      return typeof value === 'boolean' || (typeof value === 'string' && value.length <= ERROR_MESSAGE_LENGTH)
+        ? [[field, value]]
+        : []
+    }),
+  ) as Record<string, string | boolean>
+  return Object.keys(changes).length > 0 ? changes : undefined
+}
+
+/** Why a request was refused, from the answer the server gave. Unexpected errors keep only their type. */
+function refusal(error: unknown) {
+  if (!(error instanceof HttpException)) return {}
+  const answer = error.getResponse()
+  const body = typeof answer === 'object' && answer ? (answer as { code?: unknown; message?: unknown }) : {}
+  const message = Array.isArray(body.message) ? body.message.join('; ') : (body.message ?? error.message)
+  return {
+    ...(typeof body.code === 'string' ? { errorCode: body.code } : {}),
+    ...(typeof message === 'string' ? { errorMessage: message.slice(0, ERROR_MESSAGE_LENGTH) } : {}),
+  }
+}
 
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -36,7 +76,8 @@ export class AuditInterceptor implements NestInterceptor {
   private auditContext(request: AuditedRequest) {
     const path = request.route?.path ? `${request.baseUrl}${request.route.path}` : request.path
     const segments = request.path.split('/').filter(Boolean)
-    const entityId = request.params?.id ?? request.params?.sessionId
+    const entityId = request.params?.id ?? request.params?.sessionId ?? request.params?.sectionId ?? request.params?.key
+    const changes = auditedChanges(`${request.method} ${path}`, request)
     return {
       path,
       entityType: segments[1] ?? segments[0] ?? 'unknown',
@@ -45,6 +86,7 @@ export class AuditInterceptor implements NestInterceptor {
         path: request.path,
         ip: request.ip,
         userAgent: request.get?.('user-agent')?.slice(0, 300),
+        ...(changes ? { changes } : {}),
       },
     }
   }
@@ -111,6 +153,7 @@ export class AuditInterceptor implements NestInterceptor {
             ...context.metadata,
             outcome: 'failed',
             errorType: error instanceof Error ? error.name : 'UnknownError',
+            ...refusal(error),
           },
         },
       })

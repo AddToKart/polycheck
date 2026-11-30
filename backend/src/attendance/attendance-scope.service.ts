@@ -94,6 +94,7 @@ export class AttendanceScopeService {
           : []),
         ...(user.role !== 'super_admin' && oversight ? [{ section: oversight }] : []),
         ...(course ? [{ section: { course: { equals: course, mode: 'insensitive' as const } } }] : []),
+        ...(query.mode ? [{ mode: query.mode }] : []),
         ...(user.role === 'teacher' && !query.sectionId && !query.sessionId ? [{ section: IN_ACTIVE_SUBJECT }] : []),
       ],
     }

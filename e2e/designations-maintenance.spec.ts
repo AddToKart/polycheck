@@ -5,7 +5,7 @@ import {
   DEPARTMENT_HEAD_EMAIL,
   FACULTY_EMAIL,
   IT_COORDINATOR_EMAIL,
-  REGISTRAR_EMAIL,
+  PLAIN_PROFESSOR_EMAIL,
   SEED_PASSWORD,
   STUDENT_ID,
   apiLoginFaculty,
@@ -83,24 +83,14 @@ test.describe('Campus designations & maintenance mode', () => {
     await waitForPath(page, '/faculty')
   })
 
-  test('registrar manages accounts in scope without super-admin invitations or role changes', async ({ page }) => {
-    await loginFaculty(page, REGISTRAR_EMAIL)
+  test('no professor can manage accounts: only administrators do', async ({ page }) => {
+    await loginFaculty(page, PLAIN_PROFESSOR_EMAIL)
 
+    await expect(page.getByRole('link', { name: 'User Management' })).toHaveCount(0)
     await page.goto('/faculty/users')
-    await hideDevOverlay(page)
-    await expect(page.getByText('Registrar scope', { exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'User Management' })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Add Super Admin/i })).toHaveCount(0)
-
-    // Super-admin-only actions and designations are absent (server-enforced too).
-    await expect(page.getByRole('button', { name: 'Change role' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Audit Log' })).toHaveCount(0)
-
-    const status = await page.request.get(`${API_BASE}/auth/me`)
-    expect(status.ok()).toBeTruthy()
-    const profile = await status.json()
-    expect(profile.isUserRegistrar).toBe(true)
-    expect(profile.isItCoordinator ?? false).toBe(false)
+    await waitForPath(page, '/faculty')
+    const list = await page.request.get(`${API_BASE}/users`)
+    expect(list.status()).toBe(403)
   })
 
   test('maintenance mode closes the campus, exempts IT staff, and reopens cleanly', async ({ page, request }) => {

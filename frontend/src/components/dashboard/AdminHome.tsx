@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, RefreshCw } from 'lucide-react'
-import type { AdminOverview, RoomLiveStatus, RoomStatusEntry } from '@polycheck/shared'
+import { Activity, ArrowRight, CalendarCheck, DoorOpen, Inbox, Percent, RefreshCw } from 'lucide-react'
+import type { AdminClassState, AdminOverview, AdminTodayClass, DashboardOverview, Room, RoomLiveStatus, RoomStatusEntry } from '@polycheck/shared'
+import { getRecentCampusDateRange } from '@polycheck/shared'
 import { describeAuditAction, formatDisplayDate, formatTimeRange, sectionCourseLabel } from '@polycheck/shared/utils'
 import { api } from '@/lib/api-client'
 import {
@@ -14,14 +15,18 @@ import {
   formatRelativeTime,
   summarizeAdminHealth,
 } from '@/lib/admin-overview'
-import { ROOM_STATUS_LABELS, ROOM_STATUS_STYLES } from '@/lib/room-status'
+import { ROOM_STATUS_LABELS, ROOM_STATUS_STYLES, bookingWho } from '@/lib/room-status'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { PageHeader, SummaryStrip } from '@/components/list/ListParts'
+import { PageHeader, StatusTabs, SummaryStrip } from '@/components/list/ListParts'
+import { Panel } from '@/components/layout/Panel'
+import { DailyRateChart } from '@/components/charts/DailyRateChart'
 import { LoadingSpinner } from '@/lib/hooks'
 
 /** The page keeps itself current while someone is watching it. */
 const REFRESH_MS = 30_000
+const TREND_DAYS = 14
+const CLASSES_SHOWN = 8
 
 const OUTCOME_STYLES: Record<string, string> = {
   success: 'border-green-300 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300',
@@ -31,40 +36,95 @@ const OUTCOME_STYLES: Record<string, string> = {
 
 const ROOM_ORDER: RoomLiveStatus[] = ['available', 'occupied', 'reserved', 'inactive']
 
-const ATTENDANCE_LABELS = [
-  ['present', 'Present'],
-  ['late', 'Late'],
-  ['incomplete', 'Incomplete'],
-  ['absent', 'Absent'],
-  ['excused', 'Excused'],
-  ['pending', 'Not yet marked'],
-  ['disputed', 'Disputed'],
+/** Each mark with the color its badge uses everywhere else. */
+const ATTENDANCE_MARKS = [
+  { key: 'present', label: 'Present', bar: 'bg-golden' },
+  { key: 'late', label: 'Late', bar: 'bg-maroon dark:bg-red-400' },
+  { key: 'incomplete', label: 'Incomplete', bar: 'bg-amber-600' },
+  { key: 'absent', label: 'Absent', bar: 'bg-maroon-dark dark:bg-red-700' },
+  { key: 'excused', label: 'Excused', bar: 'bg-golden-dark' },
+  { key: 'pending', label: 'Not yet marked', bar: 'bg-zinc-400' },
+  { key: 'disputed', label: 'Disputed', bar: 'bg-orange-600' },
 ] as const
 
-const panel = 'border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'
+const STATE_LABELS: Record<AdminClassState, string> = { running: 'In progress', not_started: 'Not started', ended: 'Ended' }
+
 const quietLink =
   'inline-flex items-center gap-1 text-xs font-semibold text-maroon underline-offset-2 hover:underline dark:text-golden'
 
-function PanelTitle({ id, children, href, link }: { id: string; children: string; href?: string; link?: string }) {
+function MoreLink({ href, children }: { href: string; children: string }) {
   return (
-    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id={id} className="font-heading text-lg font-bold">
-        {children}
-      </h2>
-      {href && link ? (
-        <Link href={href} className={quietLink}>
-          {link}
-          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-        </Link>
-      ) : null}
-    </div>
+    <Link href={href} className={quietLink}>
+      {children}
+      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+    </Link>
   )
 }
 
-/** The administrator's home watches today: classes, rooms, attendance and what is waiting. */
+/** What the day's classes say, in one sentence. A held class is running or has ended. */
+export function classSentence(held: number, created: number, running: number, otherDay = 0) {
+  const today = todaySentence(held, created, running - otherDay)
+  if (otherDay <= 0) return today
+  return `${today} ${otherDay} ${otherDay === 1 ? 'class dated another day is' : 'classes dated other days are'} still running.`
+}
+
+function todaySentence(held: number, created: number, running: number) {
+  if (created === 0) return 'No class meetings were created for today.'
+  if (held === 0) return `${created} class ${created === 1 ? 'meeting is' : 'meetings are'} set for today and none has started.`
+  if (running === 0) {
+    if (held < created) return `${held} of today’s ${created} classes ${held === 1 ? 'has' : 'have'} ended.`
+    return created === 1 ? 'Today’s only class has ended.' : `All ${created} classes today have ended.`
+  }
+  return `${held} of today’s ${created} classes ${held === 1 ? 'has' : 'have'} started; ${running} ${running === 1 ? 'is' : 'are'} running now.`
+}
+
+function ClassRow({ item }: { item: AdminTodayClass }) {
+  const share = item.classSize > 0 ? Math.round((item.checkedIn / item.classSize) * 100) : 0
+  return (
+    <li className="grid grid-cols-1 items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1.2fr)_auto]">
+      <div className="min-w-0">
+        <p className="break-words text-sm font-bold text-foreground">{item.subjectName}</p>
+        <p className="break-words text-xs text-zinc-600 dark:text-zinc-400">
+          {[`Section ${item.sectionName}`, sectionCourseLabel(item.course), item.teacherName].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      <div className="min-w-0 text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="font-semibold text-foreground">{formatTimeRange(item.startTime, item.endTime)}</p>
+        {item.otherDate ? <p className="font-semibold text-foreground">Dated {formatDisplayDate(item.otherDate)}</p> : null}
+        <p className="break-words">{item.mode === 'online' ? 'Online' : (item.room ?? 'No room recorded')}</p>
+      </div>
+      <div className="min-w-0">
+        <p className="flex items-center justify-between gap-2 text-xs">
+          <span
+            className={`font-bold ${item.state === 'running' ? 'bg-golden px-1.5 py-0.5 text-maroon-dark' : 'text-zinc-600 dark:text-zinc-400'}`}
+          >
+            {STATE_LABELS[item.state]}
+          </span>
+          <span className="tabular-nums text-foreground">
+            {item.state === 'not_started' ? '' : `${item.checkedIn} of ${item.classSize} checked in`}
+          </span>
+        </p>
+        <span aria-hidden="true" className="mt-1.5 block h-1.5 bg-zinc-200 dark:bg-zinc-700">
+          <span className="block h-full bg-maroon dark:bg-golden" style={{ width: `${item.state === 'not_started' ? 0 : share}%` }} />
+        </span>
+      </div>
+      <Button asChild size="sm" variant="outline" className="justify-self-start max-md:min-h-11 md:justify-self-end">
+        <Link href={`/faculty/sessions/${item.sessionId}`} aria-label={`View ${item.subjectName}, section ${item.sectionName}`}>
+          View
+        </Link>
+      </Button>
+    </li>
+  )
+}
+
+/** The administrator's home watches today: classes, attendance, rooms and what is waiting. */
 export function AdminHome() {
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [rooms, setRooms] = useState<RoomStatusEntry[] | null>(null)
+  const [catalog, setCatalog] = useState<Room[]>([])
+  const [trend, setTrend] = useState<DashboardOverview['trends'] | null>(null)
+  const [classTab, setClassTab] = useState('')
+  const [showAllClasses, setShowAllClasses] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const startedRef = useRef(false)
@@ -72,11 +132,19 @@ export function AdminHome() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    // Room status is extra: the page still works when it cannot load.
+    // Rooms and the trend are extra: the page still works when either cannot load.
     void Promise.resolve()
       .then(() => api.getRoomStatuses())
       .then(setRooms)
       .catch(() => setRooms(null))
+    void Promise.resolve()
+      .then(() => api.getRooms(true))
+      .then(setCatalog)
+      .catch(() => undefined)
+    void Promise.resolve()
+      .then(() => api.getDashboardOverview(getRecentCampusDateRange(TREND_DAYS)))
+      .then((result) => setTrend(result.trends))
+      .catch(() => setTrend(null))
     try {
       setOverview(await api.getAdminOverview())
     } catch (cause) {
@@ -118,25 +186,41 @@ export function AdminHome() {
   const accountSplits = counts ? buildAccountSplits(counts) : []
   const recentActivity = overview?.recentActivity ?? []
   const today = monitoring?.attendanceToday
-  const counted = today ? today.present + today.late + today.incomplete + today.absent : 0
-  const rate = today && counted > 0 ? Math.round(((today.present + today.late) / counted) * 100) : null
+  const attendedToday = today ? today.present + today.late : 0
+  const countedToday = today ? attendedToday + today.incomplete + today.absent : 0
+  const rate = countedToday > 0 ? Math.round((attendedToday / countedToday) * 100) : null
+  const totalMarks = today ? Object.values(today).reduce((sum, value) => sum + value, 0) : 0
   const roomCount = (status: RoomLiveStatus) => rooms?.filter((room) => room.status === status).length ?? 0
+  const roomName = (id: string) => catalog.find((room) => room.id === id)?.code ?? 'A room'
+  const busyRooms = rooms?.filter((room) => room.status === 'occupied' || room.status === 'reserved') ?? []
   const waiting =
     (counts?.pendingDisputes ?? 0) +
     (monitoring?.pendingExcuses ?? 0) +
     (monitoring?.subjectsAwaitingApproval ?? 0)
   const scope = overview?.scope === 'department' ? `${overview.department ?? 'Department'} scope` : 'Institution-wide'
 
+  // Servers before today's class list still send the running ones.
+  const classes: AdminTodayClass[] =
+    monitoring?.todayClasses ?? (monitoring?.liveClasses ?? []).map((item) => ({ ...item, state: 'running' }))
+  const inState = (state: string) => classes.filter((item) => !state || item.state === state)
+  const listed = inState(classTab)
+  const visibleClasses = showAllClasses ? listed : listed.slice(0, CLASSES_SHOWN)
+
   return (
     <>
       <PageHeader
         title="Monitoring"
-        description={`${monitoring ? `${formatDisplayDate(monitoring.date, { weekday: true })} · ` : ''}${scope}`}
+        description={`${monitoring ? `${formatDisplayDate(monitoring.date)} · ` : ''}${scope} · updates every 30 seconds`}
         actions={
-          <Button variant="outline" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
-            Refresh
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => void load()} disabled={loading}>
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button asChild>
+              <Link href="/faculty/reports">Attendance Reports</Link>
+            </Button>
+          </>
         }
       />
 
@@ -146,160 +230,224 @@ export function AdminHome() {
         </p>
       ) : null}
 
-      <div className="mb-6">
+      <div className="mb-5">
         <SummaryStrip
           label="Today at a glance"
           figures={[
-            { label: 'Classes running now', value: counts?.activeSessions ?? 0 },
-            { label: 'Attendance today', value: rate === null ? '—' : `${rate}%` },
-            { label: 'Rooms in use', value: rooms ? `${roomCount('occupied')} of ${rooms.length - roomCount('inactive')}` : '—', href: '/faculty/rooms' },
-            { label: 'Waiting for review', value: waiting },
+            {
+              label: 'Attendance today',
+              value: rate === null ? '—' : `${rate}%`,
+              caption: countedToday > 0 ? `${attendedToday} of ${countedToday} marks attended` : 'No decided marks yet',
+              icon: <Percent />,
+              hero: true,
+            },
+            { label: 'Classes running now', value: counts?.activeSessions ?? 0, caption: 'Taking attendance', icon: <Activity /> },
+            {
+              label: 'Classes today',
+              value: monitoring ? monitoring.classesToday : '—',
+              caption: monitoring ? `${monitoring.classesHeldToday} started or ended` : undefined,
+              icon: <CalendarCheck />,
+            },
+            {
+              label: 'Rooms in use',
+              value: rooms ? `${roomCount('occupied')}/${rooms.length - roomCount('inactive')}` : '—',
+              caption: rooms ? `${roomCount('reserved')} reserved for later` : 'Unavailable',
+              icon: <DoorOpen />,
+              href: '/faculty/rooms',
+            },
+            { label: 'Waiting for review', value: waiting, caption: 'Disputes, excuses and subjects', icon: <Inbox /> },
           ]}
         />
       </div>
 
-      <section aria-labelledby="live-heading" className="mb-6">
-        <PanelTitle id="live-heading">Classes happening now</PanelTitle>
-        {!monitoring || monitoring.liveClasses.length === 0 ? (
-          <p className="border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-            No class is running right now.
-            {monitoring
-              ? ` ${monitoring.classesHeldToday} of ${monitoring.classesToday} classes created for today have started.`
-              : ''}
-          </p>
-        ) : (
-          <>
-            <ul className={`divide-y divide-zinc-200 dark:divide-zinc-800 ${panel}`}>
-              {monitoring.liveClasses.map((live) => (
-                <li key={live.sessionId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1 basis-60">
-                    <p className="break-words text-sm font-bold text-foreground">{live.subjectName}</p>
-                    <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                      {[`Section ${live.sectionName}`, sectionCourseLabel(live.course), live.teacherName].filter(Boolean).join(' · ')}
-                    </p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                      {formatTimeRange(live.startTime, live.endTime)} ·{' '}
-                      {live.mode === 'online' ? 'Online' : (live.room ?? 'No room recorded')}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <p className="text-sm tabular-nums text-foreground">
-                      <span className="font-heading text-xl font-bold">{live.checkedIn}</span> of {live.classSize} checked in
-                    </p>
-                    <Button asChild size="sm" variant="outline" className="rounded-none max-md:min-h-11">
-                      <Link href={`/faculty/sessions/${live.sessionId}`} aria-label={`View ${live.subjectName}, section ${live.sectionName}`}>
-                        View
-                      </Link>
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {(counts?.activeSessions ?? 0) > monitoring.liveClasses.length ? (
-              <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-                Showing {monitoring.liveClasses.length} of {counts?.activeSessions} running classes.
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
+          <Panel
+            title="Today’s classes"
+            id="todays-classes"
+            description={
+              monitoring
+                ? classSentence(
+                    monitoring.classesHeldToday,
+                    monitoring.classesToday,
+                    inState('running').length,
+                    inState('running').filter((item) => item.otherDate).length,
+                  )
+                : undefined
+            }
+            flush
+          >
+            <StatusTabs
+              label="Class state"
+              value={classTab}
+              onChange={(value) => {
+                setClassTab(value)
+                setShowAllClasses(false)
+              }}
+              tabs={[
+                { value: '', label: 'All', count: classes.length },
+                { value: 'running', label: 'In progress', count: inState('running').length },
+                { value: 'not_started', label: 'Not started', count: inState('not_started').length },
+                { value: 'ended', label: 'Ended', count: inState('ended').length },
+              ]}
+              className="px-2"
+            />
+            {listed.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-zinc-600 dark:text-zinc-400">
+                {classTab === 'running' ? 'No class is running right now.' : 'No classes to show here.'}
               </p>
+            ) : (
+              <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {visibleClasses.map((item) => (
+                  <ClassRow key={item.sessionId} item={item} />
+                ))}
+              </ul>
+            )}
+            {listed.length > CLASSES_SHOWN ? (
+              <button
+                type="button"
+                onClick={() => setShowAllClasses((value) => !value)}
+                className="w-full border-t border-zinc-200 px-4 py-2.5 text-xs font-semibold text-maroon hover:bg-zinc-50 dark:border-zinc-800 dark:text-golden dark:hover:bg-zinc-800"
+              >
+                {showAllClasses ? 'Show fewer' : `Show all ${listed.length} classes`}
+              </button>
             ) : null}
-          </>
-        )}
-      </section>
+          </Panel>
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-3">
-        <section aria-labelledby="today-attendance-heading">
-          <PanelTitle id="today-attendance-heading" href="/faculty/reports" link="Attendance Reports">
-            Attendance today
-          </PanelTitle>
-          <dl className={`divide-y divide-zinc-100 dark:divide-zinc-800 ${panel}`}>
-            {ATTENDANCE_LABELS.map(([key, label]) => (
-              <div key={key} className="flex items-center justify-between px-4 py-2 text-sm">
-                <dt className="text-zinc-700 dark:text-zinc-300">{label}</dt>
-                <dd className="font-bold tabular-nums">{today?.[key] ?? '—'}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+          <Panel
+            title="Attendance rate, last 14 days"
+            id="attendance-trend"
+            description="Present and late out of every decided mark, by day."
+            actions={<MoreLink href="/faculty/reports">Full reports</MoreLink>}
+          >
+            {trend ? (
+              <DailyRateChart days={trend} label="Attendance rate for each of the last 14 days" />
+            ) : (
+              <p className="py-10 text-center text-sm text-zinc-500">The trend is unavailable right now.</p>
+            )}
+          </Panel>
 
-        <section aria-labelledby="rooms-heading">
-          <PanelTitle id="rooms-heading" href="/faculty/rooms" link="Open Rooms">
-            Rooms right now
-          </PanelTitle>
-          {rooms ? (
-            <ul className={`divide-y divide-zinc-100 dark:divide-zinc-800 ${panel}`}>
-              {ROOM_ORDER.map((status) => (
-                <li key={status} className="flex items-center justify-between px-4 py-2 text-sm">
-                  <span className={`px-2 py-0.5 text-xs font-bold ${ROOM_STATUS_STYLES[status]}`}>{ROOM_STATUS_LABELS[status]}</span>
-                  <span className="font-bold tabular-nums">{roomCount(status)}</span>
+          <Panel
+            title="Recent administrative activity"
+            id="recent-activity"
+            actions={<MoreLink href="/faculty/audit-logs">Full log</MoreLink>}
+            flush
+          >
+            {recentActivity.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-zinc-600 dark:text-zinc-400">No administrative activity yet</p>
+            ) : (
+              <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                {recentActivity.slice(0, 6).map((entry) => (
+                  <li key={entry.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{entry.summary ?? describeAuditAction(entry.action)}</p>
+                      <p className="break-words text-xs text-zinc-600 dark:text-zinc-400">
+                        {[entry.actorName, formatRelativeTime(entry.createdAt), entry.context].filter(Boolean).join(' · ')}
+                      </p>
+                      {entry.flag ? (
+                        <p className={`mt-0.5 text-xs font-bold ${entry.severity === 'critical' ? 'text-red-700 dark:text-red-300' : 'text-golden-ink dark:text-golden-dark'}`}>
+                          {entry.flag}
+                        </p>
+                      ) : null}
+                    </div>
+                    <Badge variant="outline" className={OUTCOME_STYLES[activityOutcomeTone(entry.outcome)]}>
+                      {activityOutcomeLabel(entry.outcome)}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <Panel title="Marks today" id="marks-today" description={totalMarks > 0 ? `${totalMarks} marks across today’s classes` : 'No marks yet today'}>
+            <ul className="space-y-2.5">
+              {ATTENDANCE_MARKS.map((mark) => {
+                const value = today?.[mark.key] ?? 0
+                return (
+                  <li key={mark.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 text-sm">
+                    <span className="text-zinc-700 dark:text-zinc-300">{mark.label}</span>
+                    <span aria-hidden="true" className="h-2.5 bg-zinc-100 dark:bg-zinc-800">
+                      <span className={`block h-full ${mark.bar}`} style={{ width: `${totalMarks > 0 ? (value / totalMarks) * 100 : 0}%` }} />
+                    </span>
+                    <span className="text-right font-bold tabular-nums">{today ? value : '—'}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          </Panel>
+
+          <Panel title="Waiting for review" id="waiting-review" flush>
+            <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              {[
+                { label: 'Disputes', note: 'Professors review these', count: counts?.pendingDisputes },
+                { label: 'Excuse requests', note: 'Professors review these', count: monitoring?.pendingExcuses },
+              ].map((item) => (
+                <li key={item.label} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                  <span>
+                    <span className="block font-semibold">{item.label}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{item.note}</span>
+                  </span>
+                  <span className="font-heading text-2xl font-bold tabular-nums">{item.count ?? '—'}</span>
                 </li>
               ))}
-            </ul>
-          ) : (
-            <p className={`px-4 py-6 text-sm text-zinc-600 dark:text-zinc-400 ${panel}`}>Room status is unavailable right now.</p>
-          )}
-        </section>
-
-        <section aria-labelledby="review-heading">
-          <PanelTitle id="review-heading">Waiting for review</PanelTitle>
-          <ul className={`divide-y divide-zinc-100 dark:divide-zinc-800 ${panel}`}>
-            {[
-              { label: 'Disputes', note: 'Professors review these', count: counts?.pendingDisputes },
-              { label: 'Excuse requests', note: 'Professors review these', count: monitoring?.pendingExcuses },
-            ].map((item) => (
-              <li key={item.label} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                <span>
-                  <span className="block text-zinc-700 dark:text-zinc-300">{item.label}</span>
-                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">{item.note}</span>
-                </span>
-                <span className="font-bold tabular-nums">{item.count ?? '—'}</span>
+              <li>
+                <Link href="/faculty/subjects?view=waiting" className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                  <span>
+                    <span className="block font-semibold">Subjects to approve</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">Added by professors</span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-heading text-2xl font-bold tabular-nums">{monitoring?.subjectsAwaitingApproval ?? '—'}</span>
+                    <ArrowRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                  </span>
+                </Link>
               </li>
-            ))}
-            <li>
-              <Link href="/faculty/subjects?view=waiting" className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800">
-                <span>
-                  <span className="block text-zinc-700 dark:text-zinc-300">Subjects to approve</span>
-                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">Added by professors</span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="font-bold tabular-nums">{monitoring?.subjectsAwaitingApproval ?? '—'}</span>
-                  <ArrowRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
-                </span>
-              </Link>
-            </li>
-          </ul>
-        </section>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        <section aria-labelledby="activity-heading" className="lg:col-span-3">
-          <PanelTitle id="activity-heading" href="/faculty/audit-logs" link="Full log">
-            Recent administrative activity
-          </PanelTitle>
-          {recentActivity.length === 0 ? (
-            <p className={`px-4 py-8 text-center text-sm text-zinc-600 dark:text-zinc-400 ${panel}`}>No administrative activity yet</p>
-          ) : (
-            <ul className={`divide-y divide-zinc-100 dark:divide-zinc-800 ${panel}`}>
-              {recentActivity.slice(0, 5).map((entry) => (
-                <li key={entry.id} className="flex items-start justify-between gap-3 px-4 py-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">{describeAuditAction(entry.action)}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                      {entry.actorName} · {formatRelativeTime(entry.createdAt)}
-                    </p>
-                  </div>
-                  <Badge variant="outline" className={OUTCOME_STYLES[activityOutcomeTone(entry.outcome)]}>
-                    {activityOutcomeLabel(entry.outcome)}
-                  </Badge>
-                </li>
-              ))}
             </ul>
-          )}
-        </section>
+          </Panel>
 
-        <div className="space-y-6 lg:col-span-2">
-          <section aria-labelledby="accounts-heading">
-            <PanelTitle id="accounts-heading" href="/faculty/users" link="Manage Users">
-              Accounts
-            </PanelTitle>
-            <ul className={`divide-y divide-zinc-100 dark:divide-zinc-800 ${panel}`}>
+          <Panel title="Rooms right now" id="rooms-now" actions={<MoreLink href="/faculty/rooms">Open Rooms</MoreLink>} flush>
+            {rooms ? (
+              <>
+                <ul className="grid grid-cols-4 gap-px border-b border-zinc-200 bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-800">
+                  {ROOM_ORDER.map((status) => (
+                    <li key={status} className="flex flex-col items-center gap-1 bg-white py-3 dark:bg-zinc-900">
+                      <span className="font-heading text-2xl font-bold tabular-nums">{roomCount(status)}</span>
+                      <span className={`px-1.5 py-0.5 text-xs font-bold ${ROOM_STATUS_STYLES[status]}`}>{ROOM_STATUS_LABELS[status]}</span>
+                    </li>
+                  ))}
+                </ul>
+                {busyRooms.length === 0 ? (
+                  <p className="px-4 py-4 text-center text-sm text-zinc-600 dark:text-zinc-400">No room is in use or reserved.</p>
+                ) : (
+                  <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    {busyRooms.slice(0, 5).map((room) => {
+                      const booking = room.current ?? room.next
+                      return (
+                        <li key={room.roomId} className="px-4 py-2.5 text-sm">
+                          <p className="flex items-center justify-between gap-2">
+                            <span className="font-bold">{roomName(room.roomId)}</span>
+                            <span className={`px-1.5 py-0.5 text-xs font-bold ${ROOM_STATUS_STYLES[room.status]}`}>{ROOM_STATUS_LABELS[room.status]}</span>
+                          </p>
+                          {booking ? (
+                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                              {formatTimeRange(booking.startTime, booking.endTime)} · {bookingWho(booking)}
+                            </p>
+                          ) : null}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-6 text-sm text-zinc-600 dark:text-zinc-400">Room status is unavailable right now.</p>
+            )}
+          </Panel>
+
+          <Panel title="Accounts" id="accounts" actions={<MoreLink href="/faculty/users">Manage Users</MoreLink>} flush>
+            <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {accountSplits.map((split) => (
                 <li key={split.key} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
                   <span className="text-zinc-700 dark:text-zinc-300">{split.label}</span>
@@ -310,14 +458,11 @@ export function AdminHome() {
               ))}
               {accountSplits.length === 0 ? <li className="px-4 py-2 text-sm text-zinc-500">Account counts are unavailable right now.</li> : null}
             </ul>
-          </section>
+          </Panel>
 
-          <section aria-labelledby="health-heading">
-            <PanelTitle id="health-heading" href="/faculty/server-status" link="View server status">
-              System Health
-            </PanelTitle>
+          <Panel title="System Health" id="system-health" actions={<MoreLink href="/faculty/server-status">View server status</MoreLink>}>
             {health && overview ? (
-              <div className={`px-4 py-3 ${panel}`}>
+              <>
                 <p role="status" className="sr-only">
                   {health.statusLine}
                 </p>
@@ -326,32 +471,13 @@ export function AdminHome() {
                   {health.services.map((service) => `${service.label} ${service.ok ? 'connected' : 'unavailable'}`).join(' · ')}
                 </p>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Checked {formatHealthTimestamp(overview.health.timestamp)}</p>
-              </div>
+              </>
             ) : (
-              <p className={`px-4 py-3 text-sm text-zinc-500 ${panel}`}>Health data is unavailable.</p>
+              <p className="text-sm text-zinc-500">Health data is unavailable.</p>
             )}
-          </section>
+          </Panel>
         </div>
       </div>
-
-      <nav aria-label="Administrative Controls" className="mt-8 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-        <h2 className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Administrative Controls</h2>
-        <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
-          {[
-            ['Class Schedules', '/faculty/class-schedules'],
-            ['Manage Users', '/faculty/users'],
-            ['Reports', '/faculty/reports'],
-            ['Audit Log', '/faculty/audit-logs'],
-            ['Settings', '/faculty/settings'],
-          ].map(([label, href]) => (
-            <li key={href}>
-              <Link href={href} className={quietLink}>
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
     </>
   )
 }

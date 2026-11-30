@@ -33,6 +33,15 @@ export interface AdminLiveClass {
   mode: 'in_person' | 'online'
   checkedIn: number
   classSize: number
+  /** `YYYY-MM-DD`, only when a running class is dated another day than today. */
+  otherDate?: string
+}
+
+export type AdminClassState = 'running' | 'ended' | 'not_started'
+
+/** One of today's classes, whatever its state. */
+export interface AdminTodayClass extends AdminLiveClass {
+  state: AdminClassState
 }
 
 /** What is happening today. Every figure comes from classes and records that exist. */
@@ -41,6 +50,8 @@ export interface AdminMonitoring {
   date: string
   /** The newest running classes; `counts.activeSessions` is the full number. */
   liveClasses: AdminLiveClass[]
+  /** Today's classes, running ones first. Absent from older servers. */
+  todayClasses?: AdminTodayClass[]
   classesToday: number
   /** Today's classes that are running or have ended. */
   classesHeldToday: number
@@ -113,9 +124,8 @@ export interface UpdateUserInput {
    */
   isItCoordinator?: boolean
   isDepartmentHead?: boolean
-  isUserRegistrar?: boolean
   /**
-   * Course scope of a head/registrar designee (catalog codes; super-admin-only, like the
+   * Course scope of a course head designee (catalog codes; super-admin-only, like the
    * designation flags). `managesAllCourses` wins over the list (Head of Academic Programs).
    */
   managedCourses?: string[]

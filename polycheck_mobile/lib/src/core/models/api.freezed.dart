@@ -4428,7 +4428,7 @@ $UserCopyWith<$Res> get user {
 /// @nodoc
 mixin _$AuditLogEntry {
 
- String get id; String get actorId; String get actorName; String get actorRole; String get action; String get entityType; String? get entityId; AuditOutcome get outcome; String? get ipAddress; String get createdAt;
+ String get id; String get actorId; String get actorName; String get actorRole; String get action; String get entityType; String? get entityId; AuditOutcome get outcome; String? get ipAddress; String get createdAt; String? get summary; String? get context; String? get detail; String? get severity; String? get flag; String? get href;
 /// Create a copy of AuditLogEntry
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -4441,16 +4441,16 @@ $AuditLogEntryCopyWith<AuditLogEntry> get copyWith => _$AuditLogEntryCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuditLogEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.actorId, actorId) || other.actorId == actorId)&&(identical(other.actorName, actorName) || other.actorName == actorName)&&(identical(other.actorRole, actorRole) || other.actorRole == actorRole)&&(identical(other.action, action) || other.action == action)&&(identical(other.entityType, entityType) || other.entityType == entityType)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.ipAddress, ipAddress) || other.ipAddress == ipAddress)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuditLogEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.actorId, actorId) || other.actorId == actorId)&&(identical(other.actorName, actorName) || other.actorName == actorName)&&(identical(other.actorRole, actorRole) || other.actorRole == actorRole)&&(identical(other.action, action) || other.action == action)&&(identical(other.entityType, entityType) || other.entityType == entityType)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.ipAddress, ipAddress) || other.ipAddress == ipAddress)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.summary, summary) || other.summary == summary)&&(identical(other.context, context) || other.context == context)&&(identical(other.detail, detail) || other.detail == detail)&&(identical(other.severity, severity) || other.severity == severity)&&(identical(other.flag, flag) || other.flag == flag)&&(identical(other.href, href) || other.href == href));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,actorId,actorName,actorRole,action,entityType,entityId,outcome,ipAddress,createdAt);
+int get hashCode => Object.hash(runtimeType,id,actorId,actorName,actorRole,action,entityType,entityId,outcome,ipAddress,createdAt,summary,context,detail,severity,flag,href);
 
 @override
 String toString() {
-  return 'AuditLogEntry(id: $id, actorId: $actorId, actorName: $actorName, actorRole: $actorRole, action: $action, entityType: $entityType, entityId: $entityId, outcome: $outcome, ipAddress: $ipAddress, createdAt: $createdAt)';
+  return 'AuditLogEntry(id: $id, actorId: $actorId, actorName: $actorName, actorRole: $actorRole, action: $action, entityType: $entityType, entityId: $entityId, outcome: $outcome, ipAddress: $ipAddress, createdAt: $createdAt, summary: $summary, context: $context, detail: $detail, severity: $severity, flag: $flag, href: $href)';
 }
 
 
@@ -4461,7 +4461,7 @@ abstract mixin class $AuditLogEntryCopyWith<$Res>  {
   factory $AuditLogEntryCopyWith(AuditLogEntry value, $Res Function(AuditLogEntry) _then) = _$AuditLogEntryCopyWithImpl;
 @useResult
 $Res call({
- String id, String actorId, String actorName, String actorRole, String action, String entityType, String? entityId, AuditOutcome outcome, String? ipAddress, String createdAt
+ String id, String actorId, String actorName, String actorRole, String action, String entityType, String? entityId, AuditOutcome outcome, String? ipAddress, String createdAt, String? summary, String? context, String? detail, String? severity, String? flag, String? href
 });
 
 
@@ -4478,7 +4478,7 @@ class _$AuditLogEntryCopyWithImpl<$Res>
 
 /// Create a copy of AuditLogEntry
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? actorId = null,Object? actorName = null,Object? actorRole = null,Object? action = null,Object? entityType = null,Object? entityId = freezed,Object? outcome = null,Object? ipAddress = freezed,Object? createdAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? actorId = null,Object? actorName = null,Object? actorRole = null,Object? action = null,Object? entityType = null,Object? entityId = freezed,Object? outcome = null,Object? ipAddress = freezed,Object? createdAt = null,Object? summary = freezed,Object? context = freezed,Object? detail = freezed,Object? severity = freezed,Object? flag = freezed,Object? href = freezed,}) {
   return _then(AuditLogEntry(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,actorId: null == actorId ? _self.actorId : actorId // ignore: cast_nullable_to_non_nullable
@@ -4490,7 +4490,13 @@ as String,entityId: freezed == entityId ? _self.entityId : entityId // ignore: c
 as String?,outcome: null == outcome ? _self.outcome : outcome // ignore: cast_nullable_to_non_nullable
 as AuditOutcome,ipAddress: freezed == ipAddress ? _self.ipAddress : ipAddress // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,summary: freezed == summary ? _self.summary : summary // ignore: cast_nullable_to_non_nullable
+as String?,context: freezed == context ? _self.context : context // ignore: cast_nullable_to_non_nullable
+as String?,detail: freezed == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
+as String?,severity: freezed == severity ? _self.severity : severity // ignore: cast_nullable_to_non_nullable
+as String?,flag: freezed == flag ? _self.flag : flag // ignore: cast_nullable_to_non_nullable
+as String?,href: freezed == href ? _self.href : href // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -4575,10 +4581,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String actorId,  String actorName,  String actorRole,  String action,  String entityType,  String? entityId,  AuditOutcome outcome,  String? ipAddress,  String createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String actorId,  String actorName,  String actorRole,  String action,  String entityType,  String? entityId,  AuditOutcome outcome,  String? ipAddress,  String createdAt,  String? summary,  String? context,  String? detail,  String? severity,  String? flag,  String? href)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AuditLogEntry() when $default != null:
-return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.action,_that.entityType,_that.entityId,_that.outcome,_that.ipAddress,_that.createdAt);case _:
+return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.action,_that.entityType,_that.entityId,_that.outcome,_that.ipAddress,_that.createdAt,_that.summary,_that.context,_that.detail,_that.severity,_that.flag,_that.href);case _:
   return orElse();
 
 }
@@ -4596,10 +4602,10 @@ return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.act
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String actorId,  String actorName,  String actorRole,  String action,  String entityType,  String? entityId,  AuditOutcome outcome,  String? ipAddress,  String createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String actorId,  String actorName,  String actorRole,  String action,  String entityType,  String? entityId,  AuditOutcome outcome,  String? ipAddress,  String createdAt,  String? summary,  String? context,  String? detail,  String? severity,  String? flag,  String? href)  $default,) {final _that = this;
 switch (_that) {
 case _AuditLogEntry():
-return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.action,_that.entityType,_that.entityId,_that.outcome,_that.ipAddress,_that.createdAt);case _:
+return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.action,_that.entityType,_that.entityId,_that.outcome,_that.ipAddress,_that.createdAt,_that.summary,_that.context,_that.detail,_that.severity,_that.flag,_that.href);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -4616,10 +4622,10 @@ return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.act
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String actorId,  String actorName,  String actorRole,  String action,  String entityType,  String? entityId,  AuditOutcome outcome,  String? ipAddress,  String createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String actorId,  String actorName,  String actorRole,  String action,  String entityType,  String? entityId,  AuditOutcome outcome,  String? ipAddress,  String createdAt,  String? summary,  String? context,  String? detail,  String? severity,  String? flag,  String? href)?  $default,) {final _that = this;
 switch (_that) {
 case _AuditLogEntry() when $default != null:
-return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.action,_that.entityType,_that.entityId,_that.outcome,_that.ipAddress,_that.createdAt);case _:
+return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.action,_that.entityType,_that.entityId,_that.outcome,_that.ipAddress,_that.createdAt,_that.summary,_that.context,_that.detail,_that.severity,_that.flag,_that.href);case _:
   return null;
 
 }
@@ -4631,7 +4637,7 @@ return $default(_that.id,_that.actorId,_that.actorName,_that.actorRole,_that.act
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [AuditOutcomeConverter()])
 class _AuditLogEntry implements AuditLogEntry {
-  const _AuditLogEntry({required this.id, this.actorId = '', this.actorName = '', this.actorRole = '', this.action = '', this.entityType = '', this.entityId, required this.outcome, this.ipAddress, this.createdAt = ''});
+  const _AuditLogEntry({required this.id, this.actorId = '', this.actorName = '', this.actorRole = '', this.action = '', this.entityType = '', this.entityId, required this.outcome, this.ipAddress, this.createdAt = '', this.summary, this.context, this.detail, this.severity, this.flag, this.href});
   factory _AuditLogEntry.fromJson(Map<String, dynamic> json) => _$AuditLogEntryFromJson(json);
 
 @override final  String id;
@@ -4644,6 +4650,12 @@ class _AuditLogEntry implements AuditLogEntry {
 @override final  AuditOutcome outcome;
 @override final  String? ipAddress;
 @override@JsonKey() final  String createdAt;
+@override final  String? summary;
+@override final  String? context;
+@override final  String? detail;
+@override final  String? severity;
+@override final  String? flag;
+@override final  String? href;
 
 /// Create a copy of AuditLogEntry
 /// with the given fields replaced by the non-null parameter values.
@@ -4658,16 +4670,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuditLogEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.actorId, actorId) || other.actorId == actorId)&&(identical(other.actorName, actorName) || other.actorName == actorName)&&(identical(other.actorRole, actorRole) || other.actorRole == actorRole)&&(identical(other.action, action) || other.action == action)&&(identical(other.entityType, entityType) || other.entityType == entityType)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.ipAddress, ipAddress) || other.ipAddress == ipAddress)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuditLogEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.actorId, actorId) || other.actorId == actorId)&&(identical(other.actorName, actorName) || other.actorName == actorName)&&(identical(other.actorRole, actorRole) || other.actorRole == actorRole)&&(identical(other.action, action) || other.action == action)&&(identical(other.entityType, entityType) || other.entityType == entityType)&&(identical(other.entityId, entityId) || other.entityId == entityId)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.ipAddress, ipAddress) || other.ipAddress == ipAddress)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.summary, summary) || other.summary == summary)&&(identical(other.context, context) || other.context == context)&&(identical(other.detail, detail) || other.detail == detail)&&(identical(other.severity, severity) || other.severity == severity)&&(identical(other.flag, flag) || other.flag == flag)&&(identical(other.href, href) || other.href == href));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,actorId,actorName,actorRole,action,entityType,entityId,outcome,ipAddress,createdAt);
+int get hashCode => Object.hash(runtimeType,id,actorId,actorName,actorRole,action,entityType,entityId,outcome,ipAddress,createdAt,summary,context,detail,severity,flag,href);
 
 @override
 String toString() {
-  return 'AuditLogEntry(id: $id, actorId: $actorId, actorName: $actorName, actorRole: $actorRole, action: $action, entityType: $entityType, entityId: $entityId, outcome: $outcome, ipAddress: $ipAddress, createdAt: $createdAt)';
+  return 'AuditLogEntry(id: $id, actorId: $actorId, actorName: $actorName, actorRole: $actorRole, action: $action, entityType: $entityType, entityId: $entityId, outcome: $outcome, ipAddress: $ipAddress, createdAt: $createdAt, summary: $summary, context: $context, detail: $detail, severity: $severity, flag: $flag, href: $href)';
 }
 
 
@@ -4678,7 +4690,7 @@ abstract mixin class _$AuditLogEntryCopyWith<$Res> implements $AuditLogEntryCopy
   factory _$AuditLogEntryCopyWith(_AuditLogEntry value, $Res Function(_AuditLogEntry) _then) = __$AuditLogEntryCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String actorId, String actorName, String actorRole, String action, String entityType, String? entityId, AuditOutcome outcome, String? ipAddress, String createdAt
+ String id, String actorId, String actorName, String actorRole, String action, String entityType, String? entityId, AuditOutcome outcome, String? ipAddress, String createdAt, String? summary, String? context, String? detail, String? severity, String? flag, String? href
 });
 
 
@@ -4695,7 +4707,7 @@ class __$AuditLogEntryCopyWithImpl<$Res>
 
 /// Create a copy of AuditLogEntry
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? actorId = null,Object? actorName = null,Object? actorRole = null,Object? action = null,Object? entityType = null,Object? entityId = freezed,Object? outcome = null,Object? ipAddress = freezed,Object? createdAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? actorId = null,Object? actorName = null,Object? actorRole = null,Object? action = null,Object? entityType = null,Object? entityId = freezed,Object? outcome = null,Object? ipAddress = freezed,Object? createdAt = null,Object? summary = freezed,Object? context = freezed,Object? detail = freezed,Object? severity = freezed,Object? flag = freezed,Object? href = freezed,}) {
   return _then(_AuditLogEntry(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,actorId: null == actorId ? _self.actorId : actorId // ignore: cast_nullable_to_non_nullable
@@ -4707,7 +4719,13 @@ as String,entityId: freezed == entityId ? _self.entityId : entityId // ignore: c
 as String?,outcome: null == outcome ? _self.outcome : outcome // ignore: cast_nullable_to_non_nullable
 as AuditOutcome,ipAddress: freezed == ipAddress ? _self.ipAddress : ipAddress // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,summary: freezed == summary ? _self.summary : summary // ignore: cast_nullable_to_non_nullable
+as String?,context: freezed == context ? _self.context : context // ignore: cast_nullable_to_non_nullable
+as String?,detail: freezed == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
+as String?,severity: freezed == severity ? _self.severity : severity // ignore: cast_nullable_to_non_nullable
+as String?,flag: freezed == flag ? _self.flag : flag // ignore: cast_nullable_to_non_nullable
+as String?,href: freezed == href ? _self.href : href // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

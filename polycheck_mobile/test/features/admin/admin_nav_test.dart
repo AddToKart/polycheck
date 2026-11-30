@@ -30,14 +30,6 @@ const User _itCoordinator = User(
   isItCoordinator: true,
 );
 
-const User _registrar = User(
-  id: 'teacher-reg',
-  fullName: 'Registrar',
-  role: UserRole.teacher,
-  department: 'CCIS',
-  isUserRegistrar: true,
-);
-
 List<String> _ids(List<AdminSection> sections) => <String>[
   for (final section in sections) section.name,
 ];
@@ -169,21 +161,6 @@ void main() {
       expect(adminShowsBottomBar(_itCoordinator), isTrue);
     });
 
-    test('registrar: one section means no bar at all', () {
-      expect(adminBarSectionsFor(_registrar), isEmpty);
-      expect(adminShowsBottomBar(_registrar), isFalse);
-    });
-
-    test('dual-hat IT + registrar fills all four bar slots', () {
-      final dualHat = _itCoordinator.copyWith(isUserRegistrar: true);
-      expect(_ids(adminBarSectionsFor(dualHat)), <String>[
-        'users',
-        'settings',
-        'serverStatus',
-        'systemReports',
-      ]);
-    });
-
     test('popup overflow never repeats a bar destination', () {
       final bar = adminBarSectionsFor(_superAdmin).toSet();
       final menu = adminMenuSectionsFor(_superAdmin);
@@ -193,12 +170,12 @@ void main() {
         'search',
         'subjects',
         'rooms',
+        'reports',
       ]);
       expect(menu.toSet().intersection(bar), isEmpty);
       expect(menu.length + bar.length, AdminSection.values.length);
 
       expect(adminMenuSectionsFor(_itCoordinator), isEmpty);
-      expect(_ids(adminMenuSectionsFor(_registrar)), <String>['users']);
     });
   });
 
@@ -311,6 +288,7 @@ void main() {
         'Global search',
         'Subjects',
         'Rooms',
+        'Attendance reports',
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
@@ -323,7 +301,7 @@ void main() {
       ]) {
         expect(find.text(label), findsNothing, reason: label);
       }
-      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(5));
+      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(6));
     });
 
     testWidgets('IT coordinator gets a three-item bar and no overflow popup', (
@@ -356,31 +334,6 @@ void main() {
       );
       // Every permitted section is already in the bar.
       expect(find.byTooltip('Administrator sections'), findsNothing);
-    });
-
-    testWidgets('registrar keeps popup-only chrome (no bar, no menu)', (
-      tester,
-    ) async {
-      await _pumpConsole(
-        tester,
-        user: _registrar,
-        initialLocation: '/admin/users',
-      );
-
-      expect(find.byType(CampusBottomNav), findsNothing);
-      for (final section in AdminSection.values) {
-        expect(
-          find.byKey(ValueKey<String>('campus-nav-${section.name}')),
-          findsNothing,
-          reason: section.name,
-        );
-      }
-      // Today's behaviour for a single-section console: nothing to switch to,
-      // so the popup menu button stays hidden; the header back fallback is
-      // what keeps deep links escapable.
-      expect(find.byTooltip('Administrator sections'), findsNothing);
-      expect(find.byKey(const ValueKey('admin-back-fallback')), findsOneWidget);
-      expect(find.text('CONSOLE users'), findsOneWidget);
     });
 
     testWidgets('accounts without a console render no bar', (tester) async {
@@ -425,7 +378,6 @@ void main() {
         decide(_itCoordinator, AppRole.faculty).redirect,
         '/admin/server-status',
       );
-      expect(decide(_registrar, AppRole.faculty).allowed, isTrue);
     });
   });
 }

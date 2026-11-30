@@ -644,7 +644,7 @@ const String facultyMoreSignOut = '__sign_out__';
 /// AppBar "More" sheet: secondary classroom surfaces + designation suites.
 ///
 /// Mirrors `android/lib/more-items.ts`: schedule/attendance/excuses/reports/
-/// at-risk are always present; IT Operations and Registrar items appear only
+/// at-risk are always present; IT Operations items appear only
 /// for teachers holding the matching designation (super admins reach those
 /// suites through the administrator console instead).
 Future<void> showFacultyMoreSheet(BuildContext context, WidgetRef ref) async {
@@ -724,13 +724,6 @@ Future<void> showFacultyMoreSheet(BuildContext context, WidgetRef ref) async {
             value: '/admin/settings',
           ),
         ],
-        if (canAccessUserAdmin(user))
-          const _FacultyMoreItem(
-            key: ValueKey<String>('faculty-more-users'),
-            icon: Icons.manage_accounts_outlined,
-            label: 'User management',
-            value: '/admin/users',
-          ),
         Divider(height: 18, color: BrandTheme.of(context).borderSubtle),
         const _FacultyMoreItem(
           key: ValueKey<String>('faculty-more-sign-out'),

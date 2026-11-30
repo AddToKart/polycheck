@@ -4,6 +4,7 @@ import type {
   AdminMonitoring,
   AdminOverview,
   AdminOverviewHealth,
+  AdminTodayClass,
   AuditLogEntry,
   DashboardOverview,
 } from '@polycheck/shared'
@@ -35,6 +36,7 @@ const EXPORT_BATCH_SIZE = 1_000
 const REPORT_RANGE_DAYS = 366
 const DASHBOARD_RANGE_DAYS = 90
 const LIVE_CLASS_LIMIT = 12
+const TODAY_CLASS_LIMIT = 100
 const CAMPUS_TIME_ZONE = 'Asia/Manila'
 
 const campusDateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -59,6 +61,7 @@ type ReportFilters = {
   department?: string
   course?: string
   term?: string
+  mode?: 'in_person' | 'online'
 }
 
 const calendarSessionSelect = {
@@ -135,22 +138,33 @@ export class DashboardService {
     const date = campusDate()
     const today = this.sessionCountWhere(user, { date, section: IN_ACTIVE_SUBJECT })
     const subjectScope = adminSubjectWhere(user)
-    const [live, classesToday, classesHeldToday, todayGroups, pendingExcuses, subjectsAwaitingApproval] =
+    const classSelect = {
+      id: true,
+      sectionId: true,
+      subjectName: true,
+      room: true,
+      date: true,
+      startTime: true,
+      endTime: true,
+      mode: true,
+      isActive: true,
+      endedAt: true,
+      section: { select: { section: true, course: true, teacher: { select: { fullName: true } } } },
+    } satisfies Prisma.SessionSelect
+    const [live, todays, classesToday, classesHeldToday, todayGroups, pendingExcuses, subjectsAwaitingApproval] =
       await Promise.all([
+        // A class left running from an earlier day is still running.
         this.prisma.session.findMany({
           where: this.sessionCountWhere(user, { isActive: true, endedAt: null, section: IN_ACTIVE_SUBJECT }),
-          select: {
-            id: true,
-            sectionId: true,
-            subjectName: true,
-            room: true,
-            startTime: true,
-            endTime: true,
-            mode: true,
-            section: { select: { section: true, course: true, teacher: { select: { fullName: true } } } },
-          },
+          select: classSelect,
           orderBy: [{ date: 'desc' }, { startTime: 'desc' }, { id: 'asc' }],
           take: LIVE_CLASS_LIMIT,
+        }),
+        this.prisma.session.findMany({
+          where: today,
+          select: classSelect,
+          orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+          take: TODAY_CLASS_LIMIT,
         }),
         this.prisma.session.count({ where: today }),
         this.prisma.session.count({
@@ -168,12 +182,13 @@ export class DashboardService {
           where: { AND: [subjectScope ?? {}, { approvedAt: null, archivedAt: null }] },
         }),
       ])
+    const shown = [...live, ...todays.filter((session) => !live.some((running) => running.id === session.id))]
     // Starting a class writes a row for every student, so the rows are the class list.
     const rows =
-      live.length === 0
+      shown.length === 0
         ? []
         : await this.prisma.attendanceRecord.findMany({
-            where: { sessionId: { in: live.map((session) => session.id) } },
+            where: { sessionId: { in: shown.map((session) => session.id) } },
             select: {
               sessionId: true,
               status: true,
@@ -194,38 +209,54 @@ export class DashboardService {
     }
     for (const group of todayGroups) attendanceToday[group.status] += group._count._all
 
+    const rowsBySession = new Map<string, typeof rows>()
+    for (const row of rows) {
+      const list = rowsBySession.get(row.sessionId)
+      if (list) list.push(row)
+      else rowsBySession.set(row.sessionId, [row])
+    }
+    const describe = (session: (typeof shown)[number]): AdminTodayClass => {
+      const classRows = rowsBySession.get(session.id) ?? []
+      const online = session.mode === 'online'
+      return {
+        sessionId: session.id,
+        sectionId: session.sectionId,
+        subjectName: session.subjectName,
+        sectionName: session.section.section,
+        course: session.section.course ?? undefined,
+        teacherName: session.section.teacher.fullName,
+        room: online ? undefined : (session.room ?? undefined),
+        startTime: session.startTime,
+        endTime: session.endTime,
+        mode: session.mode,
+        state: session.isActive && !session.endedAt ? 'running' : session.endedAt ? 'ended' : 'not_started',
+        checkedIn: classRows.filter((row) =>
+          hasCheckedIn(
+            {
+              status: row.status,
+              checkInTime: row.checkInTime?.toISOString(),
+              checkInStatus: row.checkInStatus ?? undefined,
+              checkOutTime: row.checkOutTime?.toISOString(),
+              checkOutStatus: row.checkOutStatus ?? undefined,
+            },
+            online,
+            'start',
+          ),
+        ).length,
+        classSize: classRows.length,
+        ...(session.date && session.date !== date ? { otherDate: session.date } : {}),
+      }
+    }
+    const order = { running: 0, not_started: 1, ended: 2 }
+    const todayClasses = shown.map(describe).sort((left, right) => order[left.state] - order[right.state])
+
     return {
       date,
       liveClasses: live.map((session) => {
-        const classRows = rows.filter((row) => row.sessionId === session.id)
-        const online = session.mode === 'online'
-        return {
-          sessionId: session.id,
-          sectionId: session.sectionId,
-          subjectName: session.subjectName,
-          sectionName: session.section.section,
-          course: session.section.course ?? undefined,
-          teacherName: session.section.teacher.fullName,
-          room: online ? undefined : (session.room ?? undefined),
-          startTime: session.startTime,
-          endTime: session.endTime,
-          mode: session.mode,
-          checkedIn: classRows.filter((row) =>
-            hasCheckedIn(
-              {
-                status: row.status,
-                checkInTime: row.checkInTime?.toISOString(),
-                checkInStatus: row.checkInStatus ?? undefined,
-                checkOutTime: row.checkOutTime?.toISOString(),
-                checkOutStatus: row.checkOutStatus ?? undefined,
-              },
-              online,
-              'start',
-            ),
-          ).length,
-          classSize: classRows.length,
-        }
+        const { state: _state, ...running } = describe(session)
+        return running
       }),
+      todayClasses,
       classesToday,
       classesHeldToday,
       attendanceToday,
@@ -234,10 +265,16 @@ export class DashboardService {
     }
   }
 
-  async events(user: RequestUser, startDate: string, endDate: string) {
+  async events(user: RequestUser, startDate: string, endDate: string, teacherId?: string) {
     this.assertDateRange(startDate, endDate)
+    // Only an administrator may name a professor; the choice narrows their scope and never widens it.
+    const professor = user.role === 'super_admin' && teacherId ? [{ teacherId }] : []
     const query = {
-      where: { ...this.sessionScope(user), date: { gte: startDate, lte: endDate } },
+      where: {
+        ...this.sessionScope(user),
+        date: { gte: startDate, lte: endDate },
+        ...(professor.length > 0 ? { AND: professor } : {}),
+      },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
       take: CALENDAR_RESULT_LIMIT,
     } satisfies Prisma.SessionFindManyArgs
@@ -608,6 +645,7 @@ export class DashboardService {
         ...(filters.subjectId ? [{ section: { subjectId: filters.subjectId } }] : []),
         ...(filters.sectionId ? [{ sectionId: filters.sectionId }] : []),
         ...(filters.sessionId ? [{ id: filters.sessionId }] : []),
+        ...(filters.mode ? [{ mode: filters.mode }] : []),
         ...(department
           ? [{ section: { teacher: { department: { equals: department, mode: 'insensitive' as const } } } }]
           : []),

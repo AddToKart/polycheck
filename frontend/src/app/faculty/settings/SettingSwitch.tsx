@@ -32,7 +32,7 @@ export function SettingSwitch({
   const captionId = caption ? `${id}-caption` : undefined
 
   return (
-    <div className={cn('flex items-start justify-between gap-4', className)}>
+    <div className={cn('flex h-full items-start justify-between gap-4 border border-zinc-200 p-3.5 dark:border-zinc-800', className)}>
       <div className={cn('min-w-0', disabled && 'opacity-60')}>
         <Label
           htmlFor={id}

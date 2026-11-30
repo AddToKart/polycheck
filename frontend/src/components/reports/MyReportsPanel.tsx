@@ -83,16 +83,16 @@ export function MyReportsPanel({ reloadSignal = 0 }: { reloadSignal?: number }) 
       {reports.map((report) => (
         <li
           key={report.id}
-          className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+          className="border border-zinc-200 p-4 dark:border-zinc-800"
           data-testid="my-report-card"
         >
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${reportStatusBadgeClass(report.status)}`}
+              className={`px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${reportStatusBadgeClass(report.status)}`}
             >
               {REPORT_STATUS_LABELS[report.status]}
             </span>
-            <span className="rounded-full border border-zinc-200 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+            <span className="border border-zinc-200 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
               {REPORT_CATEGORY_LABELS[report.category]}
             </span>
             <span className="text-xs text-zinc-400">
@@ -102,7 +102,7 @@ export function MyReportsPanel({ reloadSignal = 0 }: { reloadSignal?: number }) 
           <p className="mt-2 text-sm font-semibold text-foreground">{report.title}</p>
           <p className="mt-1 line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">{report.description}</p>
           {report.adminNotes ? (
-            <p className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+            <p className="mt-2 border-l-2 border-golden bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
               <span className="font-bold uppercase tracking-widest text-zinc-400">Admin note:</span>{' '}
               {report.adminNotes}
             </p>

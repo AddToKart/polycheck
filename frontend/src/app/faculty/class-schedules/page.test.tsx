@@ -8,6 +8,7 @@ const apiMock = vi.hoisted(() => ({
   getScheduleMode: vi.fn(),
   getScheduleProfessors: vi.fn(),
   getProfessorSchedule: vi.fn(),
+  getProfessorCalendar: vi.fn(),
   previewClassSchedule: vi.fn(),
   saveClassSchedule: vi.fn(),
   removeScheduledClass: vi.fn(),
@@ -112,7 +113,8 @@ const chooseFile = () =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  navigation.reset('professorId=p-1')
+  navigation.reset('professorId=p-1&view=classes')
+  apiMock.getProfessorCalendar.mockResolvedValue([])
   apiMock.getCurrentUser.mockReturnValue(admin)
   apiMock.getTerms.mockResolvedValue({ terms: [term], currentTermKey: term.key })
   apiMock.getScheduleMode.mockResolvedValue({ adminManaged: false })
@@ -129,15 +131,32 @@ afterEach(() => {
 })
 
 describe('Class Schedules page', () => {
-  it('shows a professor’s week and class list, including a class that meets twice', async () => {
+  it('opens on a month calendar that repeats the weekly classes', async () => {
+    navigation.reset('professorId=p-1')
     render(<ClassSchedulesPage />)
 
-    const week = await screen.findByRole('region', { name: 'Weekly schedule' })
+    const calendar = await screen.findByRole('region', { name: /^Calendar for / })
+    expect(within(calendar).getAllByRole('button', { name: /, 1 class$/ }).length).toBeGreaterThanOrEqual(8)
+    expect(within(calendar).getByRole('list', { name: 'Key' })).toHaveTextContent('Planned')
+    expect(apiMock.getProfessorSchedule).toHaveBeenCalledWith('p-1', 'current')
+    await waitFor(() =>
+      expect(apiMock.getProfessorCalendar).toHaveBeenCalledWith('p-1', expect.stringMatching(/-01$/), expect.any(String)),
+    )
+  })
+
+  it('shows the week and the class list, including a class that meets twice', async () => {
+    navigation.reset('professorId=p-1&view=week')
+    const { unmount } = render(<ClassSchedulesPage />)
+    const week = await screen.findByRole('region', { name: 'Weekly timetable' })
     expect(within(week).getByText('Tuesday')).toBeInTheDocument()
     expect(within(week).getByText('Saturday')).toBeInTheDocument()
     expect(within(week).getByText('6:00 PM – 8:00 PM')).toBeInTheDocument()
-    expect(screen.getByText('Tue 6:00 PM – 8:00 PM · Lab 1 · Sat 2:00 PM – 5:00 PM')).toBeInTheDocument()
-    expect(apiMock.getProfessorSchedule).toHaveBeenCalledWith('p-1', 'current')
+    unmount()
+
+    navigation.reset('professorId=p-1&view=classes')
+    render(<ClassSchedulesPage />)
+    expect(await screen.findByText('Tue 6:00 PM – 8:00 PM · Lab 1')).toBeInTheDocument()
+    expect(screen.getByText('Sat 2:00 PM – 5:00 PM')).toBeInTheDocument()
   })
 
   it('offers the blank template for download', async () => {
@@ -153,7 +172,7 @@ describe('Class Schedules page', () => {
     apiMock.previewClassSchedule.mockResolvedValue(preview())
     apiMock.saveClassSchedule.mockResolvedValue({ added: 1, changed: 0, unchanged: 0, newSubjects: 1 })
     render(<ClassSchedulesPage />)
-    await screen.findByRole('region', { name: 'Weekly schedule' })
+    await screen.findByRole('button', { name: 'Edit' })
 
     chooseFile()
 
@@ -181,7 +200,7 @@ describe('Class Schedules page', () => {
       preview({ rows: [row], canSave: false, counts: { added: 0, changed: 0, unchanged: 0, blocked: 1, newSubjects: 0 } }),
     )
     render(<ClassSchedulesPage />)
-    await screen.findByRole('region', { name: 'Weekly schedule' })
+    await screen.findByRole('button', { name: 'Edit' })
 
     chooseFile()
 
@@ -195,7 +214,7 @@ describe('Class Schedules page', () => {
       new ApiError('Something changed since the preview.', 'schedule_preview_changed'),
     )
     render(<ClassSchedulesPage />)
-    await screen.findByRole('region', { name: 'Weekly schedule' })
+    await screen.findByRole('button', { name: 'Edit' })
     chooseFile()
     fireEvent.click(await screen.findByRole('button', { name: 'Save classes' }))
 
@@ -206,7 +225,7 @@ describe('Class Schedules page', () => {
 
   it('keeps a class with meetings on record from being removed', async () => {
     render(<ClassSchedulesPage />)
-    await screen.findByRole('region', { name: 'Weekly schedule' })
+    await screen.findByRole('button', { name: 'Edit' })
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions for ITE 401 BSIT 4-1' }))
 
@@ -232,7 +251,7 @@ describe('Class Schedules page', () => {
     apiMock.getCurrentUser.mockReturnValue({ ...admin, scope: 'department' })
     render(<ClassSchedulesPage />)
 
-    await screen.findByRole('region', { name: 'Weekly schedule' })
+    await screen.findByText('Sample Elective')
     expect(screen.queryByRole('button', { name: 'Upload schedule' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add class' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()

@@ -11,7 +11,7 @@ test.describe('Super Admin Flows', () => {
   test('dashboard shows institution overview', async ({ page }) => {
     const errors = trackErrors(page)
     await expect(page.getByText(/Super Admin|Institution/i).first()).toBeVisible()
-    await expect(page.getByText(/Administrative Controls/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Today.s classes/ })).toBeVisible()
     assertNoErrors(errors)
   })
 

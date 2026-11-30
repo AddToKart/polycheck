@@ -25,14 +25,6 @@ const User _superAdmin = User(
   scope: 'institution',
 );
 
-const User _registrar = User(
-  id: 'teacher-reg',
-  fullName: 'Registrar',
-  role: UserRole.teacher,
-  department: 'CCIS',
-  isUserRegistrar: true,
-);
-
 class _ConsoleStub extends StatelessWidget {
   const _ConsoleStub({required this.section});
 
@@ -199,21 +191,5 @@ void main() {
       find.byKey(const ValueKey<String>('campus-nav-selected-dashboard')),
       findsOneWidget,
     );
-  });
-
-  testWidgets('registrar deep links ride the shell without a bar', (
-    tester,
-  ) async {
-    final router = await _pumpAdminRouter(
-      tester,
-      user: _registrar,
-      initialLocation: '/admin/users',
-    );
-
-    expect(find.byType(AdminShell), findsOneWidget);
-    expect(find.byType(CampusBottomNav), findsNothing);
-    expect(find.byKey(const ValueKey('admin-back-fallback')), findsOneWidget);
-    expect(find.text('CONSOLE users'), findsOneWidget);
-    expect(router.routerDelegate.currentConfiguration.uri.path, '/admin/users');
   });
 }

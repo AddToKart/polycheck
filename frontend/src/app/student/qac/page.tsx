@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Camera, ChevronRight, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import type { ProofOfClass, QacSection, QacSessionSlot, Student } from '@polycheck/shared'
 import { formatSectionHeading, formatTime } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay, LoadingSpinner } from '@/lib/hooks'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -113,22 +114,17 @@ export default function QacPhotosPage() {
     <div className="flex min-h-screen flex-col bg-background md:flex-row">
       <Sidebar user={{ ...user, email: user.email ?? '' }} onLogout={handleLogout} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl p-4 sm:p-8">
-          <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 basis-52">
-              <h1 className="flex items-center gap-2 font-heading text-2xl font-bold text-maroon dark:text-white">
-                <Camera className="h-6 w-6 text-maroon dark:text-golden" aria-hidden="true" />
-                Class Photos
-              </h1>
-              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                As Quality Assurance Coordinator you can add photos while a class is ongoing.
-              </p>
-            </div>
-            <Button variant="outline" onClick={() => void load()} disabled={refreshing}>
-              <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
-              {refreshing ? 'Refreshing…' : 'Refresh'}
-            </Button>
-          </div>
+        <div className="page-shell">
+          <PageHeader
+            title="Class Photos"
+            description="As Quality Assurance Coordinator you can add photos while a class is ongoing."
+            actions={
+              <Button variant="outline" onClick={() => void load()} disabled={refreshing}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {refreshing ? 'Refreshing…' : 'Refresh'}
+              </Button>
+            }
+          />
 
           {error ? <ErrorDisplay message={error} onRetry={() => void load()} /> : null}
           {!error && sections === null ? <LoadingSpinner /> : null}

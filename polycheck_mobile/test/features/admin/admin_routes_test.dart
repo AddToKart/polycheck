@@ -25,9 +25,10 @@ void main() {
         '/admin/subjects',
         '/admin/subjects/create',
         '/admin/rooms',
+        '/admin/reports',
       ]),
     );
-    expect(routes.length, 10);
+    expect(routes.length, 11);
   });
 
   test('settings arrives as a deep-linkable tab query', () {

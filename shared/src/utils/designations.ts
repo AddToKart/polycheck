@@ -9,30 +9,26 @@ import type { UserRole } from '../types/user'
  * `role === 'super_admin'` without requiring flags on the account.
  */
 
-export type FacultyDesignation = 'it_operations' | 'academic_oversight' | 'user_admin'
+export type FacultyDesignation = 'it_operations' | 'academic_oversight'
 
 export const FACULTY_DESIGNATIONS: readonly FacultyDesignation[] = [
   'it_operations',
   'academic_oversight',
-  'user_admin',
 ] as const
 
 export const DESIGNATION_FLAGS = {
   it_operations: 'isItCoordinator',
   academic_oversight: 'isDepartmentHead',
-  user_admin: 'isUserRegistrar',
 } as const
 
 export const DESIGNATION_LABELS: Record<FacultyDesignation, string> = {
   it_operations: 'IT Coordinator',
   academic_oversight: 'Course Head',
-  user_admin: 'Registrar',
 }
 
 export const DESIGNATION_DESCRIPTIONS: Record<FacultyDesignation, string> = {
   it_operations: 'Server status, issue triage, and maintenance controls.',
   academic_oversight: 'Course-wide reports, excuses, and at-risk oversight.',
-  user_admin: 'Campus-wide or course-scoped account creation, resets, and roster imports.',
 }
 
 export interface DesignationCarrier {
@@ -40,7 +36,6 @@ export interface DesignationCarrier {
   department?: string | null
   isItCoordinator?: boolean
   isDepartmentHead?: boolean
-  isUserRegistrar?: boolean
   managedCourses?: readonly string[] | null
   managesAllCourses?: boolean | null
 }
@@ -75,9 +70,9 @@ export function canAccessAcademicOversight(user: DesignationCarrier | null | und
   return teacherHasFlag(user, 'isDepartmentHead')
 }
 
-/** Registrar Suite: department-scoped account administration. */
+/** Accounts are created and managed by administrators only. */
 export function canAccessUserAdmin(user: DesignationCarrier | null | undefined): boolean {
-  return teacherHasFlag(user, 'isUserRegistrar')
+  return user?.role === 'super_admin'
 }
 
 /** Maintenance-mode exemption is deliberately limited to super admins and IT coordinators. */

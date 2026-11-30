@@ -10,22 +10,13 @@ export interface CourseScopeValue {
 interface CourseScopeEditorProps {
   value: CourseScopeValue
   onChange: (next: CourseScopeValue) => void
-  /** What the scope governs, for the helper copy: course oversight (head) and/or account administration (registrar). */
-  subject: 'head' | 'registrar' | 'both'
-}
-
-const SUBJECT_COPY: Record<CourseScopeEditorProps['subject'], string> = {
-  head: 'reports, excuses and at-risk students of the selected courses',
-  registrar: 'student accounts and imports of the selected courses (all accounts when every course is selected)',
-  both: 'oversight and student accounts of the selected courses',
 }
 
 /**
- * Course multi-select for head/registrar designees. "All courses" is the Head of
- * Academic Programs (and the campus-wide registrar); with nothing selected the
- * designation is fail-closed and sees no data.
+ * Course multi-select for a course head. "All courses" is the Head of Academic Programs; with
+ * nothing selected the designation is fail-closed and sees no data.
  */
-export function CourseScopeEditor({ value, onChange, subject }: CourseScopeEditorProps) {
+export function CourseScopeEditor({ value, onChange }: CourseScopeEditorProps) {
   const toggleCourse = (code: string, checked: boolean) => {
     const next = checked ? [...value.managedCourses, code] : value.managedCourses.filter((entry) => entry !== code)
     onChange({ ...value, managedCourses: next })
@@ -39,7 +30,7 @@ export function CourseScopeEditor({ value, onChange, subject }: CourseScopeEdito
     >
       <p className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">Course scope</p>
       <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-        Controls {SUBJECT_COPY[subject]}. Courses come from the campus catalog.
+        Controls reports, excuses and at-risk students of the selected courses. Courses come from the campus catalog.
       </p>
 
       <label className="mt-3 flex cursor-pointer items-start gap-2">

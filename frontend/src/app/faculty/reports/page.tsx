@@ -2,10 +2,8 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Download, FileText, Loader2 } from 'lucide-react'
-import { PaginationBar } from '@/components/ui/pagination-bar'
+import { CalendarCheck, Download, FileText, GraduationCap, Hourglass, Layers, Loader2, Percent, Users } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
-import { brandColors } from '@/lib/colors'
 import { isInstitutionAdmin } from '@/lib/admin-users'
 import {
   canAccessAcademicOversight,
@@ -17,15 +15,21 @@ import {
   type Subject,
   type Section,
   type Teacher,
-  type AttendanceReport,
   type AttendanceReportFilters,
+  type ReportGroupRow,
+  type ReportOverview,
 } from '@polycheck/shared'
-import { formatSectionHeading, listTerms } from '@polycheck/shared/utils'
+import { formatDisplayDate, formatSectionHeading, listTerms } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
-import { PageHeader, SummaryStrip } from '@/components/list/ListParts'
+import { PageHeader, StatusTabs, SummaryStrip } from '@/components/list/ListParts'
+import { OverviewView } from '@/components/attendance-reports/OverviewView'
+import { GroupTable, type GroupShow } from '@/components/attendance-reports/GroupTable'
+import { ClassMeetingsTable } from '@/components/attendance-reports/ClassMeetingsTable'
+import { StudentTable } from '@/components/attendance-reports/StudentTable'
+import { percent } from '@/components/attendance-reports/parts'
 import { useNotifications } from '@/lib/notifications'
 import { ErrorDisplay } from '@/lib/hooks'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
@@ -40,8 +44,6 @@ import {
 } from '@/lib/list-filters'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 
-const REPORTS_PAGE_SIZE = 10
-
 const FILTER_SCHEMA = {
   term: { defaultValue: '' },
   course: { defaultValue: '' },
@@ -51,7 +53,17 @@ const FILTER_SCHEMA = {
   sectionId: { defaultValue: '' },
   teacherId: { defaultValue: '' },
   department: { defaultValue: '' },
+  mode: { defaultValue: '' },
+  view: { defaultValue: '' },
 } as const
+
+/** Every filter back to its start; the tab on screen stays. */
+const CLEARED = { term: '', course: '', from: '', to: '', subjectId: '', sectionId: '', teacherId: '', department: '', mode: '' }
+
+const CLASS_TYPES = [
+  { value: 'in_person', label: 'Face to face' },
+  { value: 'online', label: 'Online' },
+]
 
 /** F4 (WF-LD1): the official class record is generated server-side (pdfkit). */
 function triggerBrowserDownload(blob: Blob, filename: string) {
@@ -87,9 +99,13 @@ function ReportsContent() {
     sectionId: selectedSection,
     teacherId: selectedTeacher,
     department: selectedDepartment,
+    mode: selectedMode,
+    view,
   } = filters.values
+  // A shortcut on the overview opens a table already narrowed to what it was about.
+  const [sectionShow, setSectionShow] = useState<GroupShow>('')
+  const [studentsBelowOnly, setStudentsBelowOnly] = useState(false)
   const { terms, currentTermKey } = useTerms()
-  const [page, setPage] = useState(1)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadRetry, setLoadRetry] = useState(0)
   const [reportError, setReportError] = useState<string | null>(null)
@@ -97,10 +113,7 @@ function ReportsContent() {
   const { run, isPending } = useRunMutation()
   const exporting = isPending('export')
 
-  useEffect(() => {
-    setPage(1)
-  }, [term, selectedSubject, selectedSection, selectedDepartment, selectedCourse, selectedTeacher, from, to])
-  const [report, setReport] = useState<AttendanceReport | null>(null)
+  const [report, setReport] = useState<ReportOverview | null>(null)
 
   useEffect(() => {
     let active = true
@@ -113,7 +126,7 @@ function ReportsContent() {
     const fetchData = async () => {
       setLoadError(null)
       try {
-        // The teacher directory is registrar/super-admin only. Department heads
+        // The teacher directory is for administrators only. Department heads
         // rely on the server-side department pinning instead of a teacher filter.
         const [subjectsData, sectionsData, teachersData] = await Promise.all([
           api.getSubjects(),
@@ -147,6 +160,7 @@ function ReportsContent() {
     sectionId: selectedSection || undefined,
     department: selectedDepartment || undefined,
     course: selectedCourse || undefined,
+    mode: (selectedMode || undefined) as AttendanceReportFilters['mode'],
   }
   const requestKey = JSON.stringify(request)
 
@@ -155,7 +169,7 @@ function ReportsContent() {
     let active = true
     setReportError(null)
     void api
-      .getAttendanceReport(JSON.parse(requestKey) as AttendanceReportFilters)
+      .getReportOverview(JSON.parse(requestKey) as AttendanceReportFilters)
       .then((nextReport) => {
         if (active) setReport(nextReport)
       })
@@ -193,6 +207,13 @@ function ReportsContent() {
     [sections, termKey, selectedSubject, selectedCourse, subjects],
   )
 
+  const professorOptions = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const section of sections) if (section.teacherName) names.set(section.teacherId, section.teacherName)
+    for (const teacher of teachers) names.set(teacher.id, teacher.fullName)
+    return [...names].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label))
+  }, [sections, teachers])
+
   const departmentOptions = useMemo(() => {
     const values = new Set<string>()
     for (const teacher of teachers) if (teacher.department) values.add(teacher.department)
@@ -227,10 +248,17 @@ function ReportsContent() {
       kind: 'select',
       id: 'report-term',
       label: 'Term',
-      main: true,
       value: term,
       options: termOptions(termChoices, currentTermKey ?? termChoices[0]?.key ?? null),
       onChange: (value) => filters.setFilters({ term: value, sectionId: '' }),
+    },
+    {
+      kind: 'date',
+      id: 'report-date',
+      label: 'Date',
+      from,
+      to,
+      onChange: (range) => filters.setFilters(range),
     },
     ...(canFilterCourse
       ? [
@@ -238,7 +266,6 @@ function ReportsContent() {
             kind: 'select' as const,
             id: 'report-course',
             label: 'Course',
-            main: true,
             value: selectedCourse,
             allLabel: 'All courses',
             options: courseOptions.map((value) => ({ value, label: `${value} — ${campusCourseName(value)}` })),
@@ -246,15 +273,19 @@ function ReportsContent() {
           },
         ]
       : []),
-    {
-      kind: 'date',
-      id: 'report-date',
-      label: 'Date',
-      main: true,
-      from,
-      to,
-      onChange: (range) => filters.setFilters(range),
-    },
+    ...(professorOptions.length > 1 || selectedTeacher
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'report-teacher',
+            label: 'Professor',
+            value: selectedTeacher,
+            allLabel: 'All professors',
+            options: professorOptions,
+            onChange: (value: string) => filters.setFilters({ teacherId: value, sectionId: '' }),
+          },
+        ]
+      : []),
     {
       kind: 'select',
       id: 'report-subject',
@@ -273,19 +304,15 @@ function ReportsContent() {
       options: sectionOptions,
       onChange: (value) => filters.setFilter('sectionId', value),
     },
-    ...(teachers.length > 0
-      ? [
-          {
-            kind: 'select' as const,
-            id: 'report-teacher',
-            label: 'Professor',
-            value: selectedTeacher,
-            allLabel: 'All professors',
-            options: teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName })),
-            onChange: (value: string) => filters.setFilter('teacherId', value),
-          },
-        ]
-      : []),
+    {
+      kind: 'select',
+      id: 'report-mode',
+      label: 'Class type',
+      value: selectedMode,
+      allLabel: 'Face to face and online',
+      options: CLASS_TYPES,
+      onChange: (value) => filters.setFilter('mode', value),
+    },
     // Only worth showing where accounts really are split into departments.
     ...(canFilterDepartment && departmentOptions.length > 1
       ? [
@@ -302,32 +329,6 @@ function ReportsContent() {
       : []),
   ]
   const chips = activeFilters(definitions)
-
-  const filteredSummaries = useMemo(() => report?.summaries ?? [], [report])
-  const totalPages = Math.max(1, Math.ceil(filteredSummaries.length / REPORTS_PAGE_SIZE))
-  const safePage = Math.min(page, totalPages)
-  const pagedSummaries = useMemo(
-    () => filteredSummaries.slice((safePage - 1) * REPORTS_PAGE_SIZE, safePage * REPORTS_PAGE_SIZE),
-    [filteredSummaries, safePage]
-  )
-  const total = {
-    total: report?.totals.totalRecords ?? 0,
-    present: report?.totals.present ?? 0,
-    late: report?.totals.late ?? 0,
-    absent: report?.totals.absent ?? 0,
-    pending: report?.totals.pending ?? 0,
-    disputed: report?.totals.disputed ?? 0,
-    excused: report?.totals.excused ?? 0,
-    incomplete: report?.totals.incomplete ?? 0,
-  }
-
-  const presentPct = total.total > 0 ? Math.round((total.present / total.total) * 100) : 0
-  const latePct = total.total > 0 ? Math.round((total.late / total.total) * 100) : 0
-  const absentPct = total.total > 0 ? Math.round((total.absent / total.total) * 100) : 0
-  const pendingPct = total.total > 0 ? Math.round((total.pending / total.total) * 100) : 0
-  const disputedPct = total.total > 0 ? Math.round((total.disputed / total.total) * 100) : 0
-  const excusedPct = total.total > 0 ? Math.round((total.excused / total.total) * 100) : 0
-  const incompletePct = total.total > 0 ? Math.round((total.incomplete / total.total) * 100) : 0
 
   const handleExport = async () => {
     await run('export', () => api.exportAttendanceCsv(request), {
@@ -385,10 +386,29 @@ function ReportsContent() {
     }
   }
 
-  const sectionDetail = (id: string) => {
-    const section = sections.find((item) => item.id === id)
-    return section ? `${formatSectionHeading(section)}${section.teacherName ? ` · ${section.teacherName}` : ''}` : ''
-  }
+  const threshold = report?.thresholdPercent ?? 75
+  const totals = report?.totals
+
+  const openRow = (filter: 'sectionId' | 'teacherId' | 'course' | 'subjectId', row: ReportGroupRow) =>
+    filters.setFilters({ [filter]: row.key, view: 'classes' })
+
+  const tabs = [
+    { value: '', label: 'Overview' },
+    { value: 'sections', label: 'Sections', count: report?.bySection.length },
+    { value: 'professors', label: 'Professors', count: report?.byProfessor.length },
+    { value: 'courses', label: 'Courses', count: report?.byCourse.length },
+    { value: 'subjects', label: 'Subjects', count: report?.bySubject.length },
+    { value: 'classes', label: 'Class meetings', count: totals ? totals.classesHeld + totals.classesNotStarted : undefined },
+    { value: 'students', label: 'Students', count: totals?.students },
+  ]
+
+  const covered = report
+    ? [
+        termName ?? 'All terms',
+        from || to ? `${formatDisplayDate(from || report.range.startDate)} to ${formatDisplayDate(to || report.range.endDate)}` : 'all dates',
+        ...chips.filter((chip) => !['report-term', 'report-date'].includes(chip.key)).map((chip) => chip.label),
+      ].join(' · ')
+    : ''
 
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
@@ -418,10 +438,10 @@ function ReportsContent() {
       <Sidebar user={user} onLogout={handleLogout} />
 
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+        <div className="page-shell">
           <PageHeader
             title="Attendance Reports"
-            description="Totals and exports across the classes you oversee."
+            description="How attendance is going across the classes you oversee: totals, trends, every class meeting and every student."
             actions={
               <>
                 {selectedSection ? (
@@ -436,7 +456,7 @@ function ReportsContent() {
                 ) : null}
                 <Button onClick={() => void handleExport()} disabled={exporting}>
                   {exporting ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <Download className="w-4 h-4" />}
-                  Export
+                  Export every mark
                 </Button>
               </>
             }
@@ -480,205 +500,102 @@ function ReportsContent() {
           ) : null}
 
           <FilterToolbar
-            className="mb-4"
+            className="mb-3"
             label="Report filters"
             filters={definitions}
-            onClearAll={filters.clearAll}
+            onClearAll={() => filters.setFilters(CLEARED)}
+            showAll
           />
+          <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400" role="status">
+            {report ? (
+              <>
+                <span className="font-semibold text-foreground">Showing: </span>
+                {covered}
+              </>
+            ) : (
+              'Loading the report…'
+            )}
+          </p>
 
-          <div className="mb-6">
+          <div className="mb-5">
             <SummaryStrip
               label="Totals for these filters"
               figures={[
-                { label: 'Total records', value: report?.totals.totalRecords ?? 0, tone: 'text-maroon dark:text-golden' },
-                { label: 'Present %', value: `${presentPct}%`, tone: 'text-present' },
-                { label: 'Late %', value: `${latePct}%`, tone: 'text-maroon dark:text-red-300' },
-                { label: 'Incomplete %', value: `${incompletePct}%`, tone: 'text-maroon-dark dark:text-golden' },
-                { label: 'Absent %', value: `${absentPct}%`, tone: 'text-maroon-dark dark:text-red-400' },
-                { label: 'Pending %', value: `${pendingPct}%`, tone: 'text-zinc-600 dark:text-zinc-400' },
-                { label: 'Disputed %', value: `${disputedPct}%`, tone: 'text-amber-700 dark:text-amber-400' },
-                { label: 'Excused %', value: `${excusedPct}%`, tone: 'text-golden-ink dark:text-golden-dark' },
+                {
+                  label: 'Attendance rate',
+                  value: totals ? percent(totals.attendanceRate) : '—',
+                  caption: totals ? `${totals.attended} of ${totals.counted} counted marks · required ${threshold}%` : undefined,
+                  icon: <Percent />,
+                  hero: true,
+                },
+                {
+                  label: 'Classes held',
+                  value: totals?.classesHeld ?? '—',
+                  caption: totals ? `${totals.classesHeldOnline} online · ${totals.classesNotStarted} not started` : undefined,
+                  icon: <CalendarCheck />,
+                },
+                {
+                  label: 'Students',
+                  value: totals?.students ?? '—',
+                  caption: totals ? `${totals.studentsBelowRequired} below ${threshold}%` : undefined,
+                  icon: <Users />,
+                },
+                {
+                  label: 'Sections',
+                  value: totals?.sections ?? '—',
+                  caption: totals ? `${totals.sectionsBelowRequired} below ${threshold}% · ${totals.sectionsWithoutClasses} with no class` : undefined,
+                  icon: <Layers />,
+                },
+                { label: 'Professors', value: totals?.professors ?? '—', icon: <GraduationCap /> },
+                {
+                  label: 'Marks waiting',
+                  value: totals ? totals.pending + totals.disputed : '—',
+                  caption: totals ? `${totals.pending} pending · ${totals.disputed} disputed` : undefined,
+                  icon: <Hourglass />,
+                },
               ]}
             />
           </div>
 
-          {/* Charts */}
-          <div className="grid sm:grid-cols-2 gap-6 mb-8">
-            {/* Donut Chart */}
-            <Card>
-              <CardContent className="p-6">
-                <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 mb-4">Attendance Distribution</p>
-                <div className="flex flex-col items-center justify-center gap-6 md:flex-row md:gap-8">
-                  <svg width="140" height="140" viewBox="0 0 140 140" className="shrink-0">
-                    <circle cx="70" cy="70" r="60" fill="none" strokeWidth="20" className="stroke-zinc-200 dark:stroke-zinc-800" />
-                    {total.total > 0 && (
-                      <>
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.golden} strokeWidth="20"
-                          strokeDasharray={`${(total.present / total.total) * 377} 377`}
-                          strokeDashoffset="0"
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.maroon} strokeWidth="20"
-                          strokeDasharray={`${(total.late / total.total) * 377} 377`}
-                          strokeDashoffset={-((total.present / total.total) * 377)}
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.maroonDark} strokeWidth="20"
-                          strokeDasharray={`${(total.absent / total.total) * 377} 377`}
-                          strokeDashoffset={-(((total.present + total.late) / total.total) * 377)}
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.chartIncomplete} strokeWidth="20"
-                          strokeDasharray={`${(total.incomplete / total.total) * 377} 377`}
-                          strokeDashoffset={-(((total.present + total.late + total.absent) / total.total) * 377)}
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.chartPending} strokeWidth="20"
-                          strokeDasharray={`${(total.pending / total.total) * 377} 377`}
-                          strokeDashoffset={-(((total.present + total.late + total.absent + total.incomplete) / total.total) * 377)}
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.chartDisputed} strokeWidth="20"
-                          strokeDasharray={`${(total.disputed / total.total) * 377} 377`}
-                          strokeDashoffset={-(((total.present + total.late + total.absent + total.incomplete + total.pending) / total.total) * 377)}
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                        <circle cx="70" cy="70" r="60" fill="none" stroke={brandColors.goldenDark} strokeWidth="20"
-                          strokeDasharray={`${(total.excused / total.total) * 377} 377`}
-                          strokeDashoffset={-(((total.present + total.late + total.absent + total.incomplete + total.pending + total.disputed) / total.total) * 377)}
-                          transform="rotate(-90 70 70)"
-                          style={{ transition: 'stroke-dasharray 0.5s ease' }}
-                        />
-                      </>
-                    )}
-                    <text x="70" y="70" textAnchor="middle" dominantBaseline="middle" className="text-lg font-bold fill-zinc-900 dark:fill-zinc-100">{total.total}</text>
-                    <text x="70" y="86" textAnchor="middle" dominantBaseline="middle" className="text-xs fill-zinc-500 uppercase tracking-wider">total</text>
-                  </svg>
-                  <div className="space-y-3">
-                    {[
-                      { label: 'Present', count: total.present, pct: presentPct, color: brandColors.golden, textColor: 'text-maroon-dark dark:text-golden' },
-                      { label: 'Late', count: total.late, pct: latePct, color: brandColors.maroon, textColor: 'text-maroon dark:text-red-300' },
-                      { label: 'Incomplete', count: total.incomplete, pct: incompletePct, color: brandColors.chartIncomplete, textColor: 'text-maroon-dark dark:text-golden' },
-                      { label: 'Absent', count: total.absent, pct: absentPct, color: brandColors.maroonDark, textColor: 'text-maroon-dark dark:text-red-400' },
-                      { label: 'Pending', count: total.pending, pct: pendingPct, color: brandColors.chartPending, textColor: 'text-zinc-500 dark:text-zinc-400' },
-                      { label: 'Disputed', count: total.disputed, pct: disputedPct, color: brandColors.chartDisputed, textColor: 'text-amber-600 dark:text-amber-400' },
-                      { label: 'Excused', count: total.excused, pct: excusedPct, color: brandColors.goldenDark, textColor: 'text-golden-ink dark:text-golden-dark' },
-                    ].map((item) => (
-                      <div key={item.label} className="flex items-center gap-3">
-                        <div className="w-3 h-3 shrink-0" style={{ backgroundColor: item.color }} />
-                        <div>
-                          <p className="text-xs font-bold uppercase tracking-widest text-zinc-500">{item.label}</p>
-                          <p className={`text-sm font-bold ${item.textColor}`}>{item.count} ({item.pct}%)</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          <StatusTabs
+            label="Report views"
+            value={view}
+            onChange={(value) => {
+              setSectionShow('')
+              setStudentsBelowOnly(false)
+              filters.setFilter('view', value)
+            }}
+            tabs={tabs}
+            className="mb-4"
+          />
 
-            {/* Attendance Rate Bar */}
-            <Card>
-              <CardContent className="p-6">
-                <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2">Attendance Rate</p>
-                <p className="text-4xl font-heading font-bold text-present mb-4">{presentPct}%</p>
-                <div className="w-full h-6 bg-zinc-200 dark:bg-zinc-800 relative overflow-hidden">
-                  <div
-                    className="h-full bg-golden transition-all duration-700 ease-out"
-                    style={{ width: `${presentPct}%` }}
-                  />
-                </div>
-                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-2 uppercase tracking-wider">
-                  {total.present} of {total.total} records marked present
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-zinc-800 dark:text-zinc-100">Attendance Summary by Section</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50">
-                      <th className="text-left px-6 py-3 font-medium text-zinc-500 dark:text-zinc-400">Subject</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Sessions</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Present</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Late</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Incomplete</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Absent</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Pending</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Disputed</th>
-                      <th className="text-center px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Excused</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedSummaries.map((s) => (
-                      <tr key={s.sectionId} className="border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-                        <td className="px-6 py-3 text-zinc-900 dark:text-zinc-100 font-medium">
-                          {s.subjectName}
-                          {sectionDetail(s.sectionId) ? (
-                            <span className="block text-xs font-normal text-zinc-500 dark:text-zinc-400">{sectionDetail(s.sectionId)}</span>
-                          ) : null}
-                        </td>
-                        <td className="px-4 py-3 text-center text-zinc-600 dark:text-zinc-400">{s.totalSessions}</td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-golden text-maroon-dark">{s.present}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-maroon text-white">{s.late}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold border border-dashed border-maroon text-maroon-dark dark:border-golden dark:text-golden">{s.incomplete ?? 0}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-maroon-dark text-golden border border-golden">{s.absent}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold border border-zinc-300 text-zinc-500">{s.pending}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-amber-600 text-white">{s.disputed}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-maroon text-golden border border-golden">{s.excused ?? 0}</span>
-                        </td>
-                      </tr>
-                    ))}
-                    {filteredSummaries.length === 0 && (
-                      <tr>
-                        <td colSpan={9} className="px-6 py-8 text-center text-zinc-500 dark:text-zinc-400">
-                          {chips.length > 0 || termName
-                            ? `No data matching filters: ${[...chips.map((chip) => chip.label), ...(termName ? [`Term: ${termName}`] : [])].join(' · ')}.`
-                            : 'No attendance data yet.'}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              {filteredSummaries.length > 0 && (
-                <PaginationBar
-                  page={safePage}
-                  totalPages={totalPages}
-                  totalItems={filteredSummaries.length}
-                  pageSize={REPORTS_PAGE_SIZE}
-                  itemName="sections"
-                  onPageChange={setPage}
-                  showNumbers
-                />
-              )}
-            </CardContent>
-          </Card>
+          {!report ? (
+            reportError ? null : <p role="status" className="py-16 text-center text-sm text-zinc-500">Loading the report…</p>
+          ) : view === 'sections' ? (
+            <GroupTable key="sections" rows={report.bySection} noun="section" plural="sections" showStudents initialShow={sectionShow} onOpen={(row) => openRow('sectionId', row)} />
+          ) : view === 'professors' ? (
+            <GroupTable key="professors" rows={report.byProfessor} noun="professor" plural="professors" onOpen={(row) => openRow('teacherId', row)} />
+          ) : view === 'courses' ? (
+            <GroupTable key="courses" rows={report.byCourse} noun="course" plural="courses" onOpen={(row) => openRow('course', row)} />
+          ) : view === 'subjects' ? (
+            <GroupTable key="subjects" rows={report.bySubject} noun="subject" plural="subjects" onOpen={(row) => openRow('subjectId', row)} />
+          ) : view === 'classes' ? (
+            <ClassMeetingsTable filters={request} threshold={threshold} />
+          ) : view === 'students' ? (
+            <StudentTable filters={request} threshold={threshold} initialBelowOnly={studentsBelowOnly} />
+          ) : (
+            <OverviewView
+              report={report}
+              onSections={(show) => {
+                setSectionShow(show)
+                filters.setFilter('view', 'sections')
+              }}
+              onStudentsBelow={() => {
+                setStudentsBelowOnly(true)
+                filters.setFilter('view', 'students')
+              }}
+            />
+          )}
         </div>
       </main>
     </div>

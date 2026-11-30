@@ -28,7 +28,8 @@ export const STUDENT_API_DEVICE_ID = 'web-e2e-api-context'
 // Dual-hat seed accounts (seeded with administrative designations).
 export const IT_COORDINATOR_EMAIL = 'bry.mis@example.edu.ph'
 export const DEPARTMENT_HEAD_EMAIL = 'chair.ccis@example.edu.ph'
-export const REGISTRAR_EMAIL = 'reg.campus@example.edu.ph'
+/** A professor with no designation. */
+export const PLAIN_PROFESSOR_EMAIL = 'reg.campus@example.edu.ph'
 
 /** Campus (Asia/Manila, UTC+8) calendar date, matching shared `formatCampusDate`. */
 export function campusDate(daysAgo = 0): string {

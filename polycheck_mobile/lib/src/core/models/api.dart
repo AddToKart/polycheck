@@ -460,6 +460,14 @@ abstract class AuditLogEntry with _$AuditLogEntry {
     required AuditOutcome outcome,
     String? ipAddress,
     @Default('') String createdAt,
+    // What happened in plain words. Absent from older servers.
+    String? summary,
+    String? context,
+    String? detail,
+    // `critical`, `review` or `normal`.
+    String? severity,
+    String? flag,
+    String? href,
   }) = _AuditLogEntry;
 
   factory AuditLogEntry.fromJson(Map<String, dynamic> json) =>

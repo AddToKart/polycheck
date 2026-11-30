@@ -111,6 +111,8 @@ test.describe('Super Admin user management', () => {
 
     await page.goto('/faculty/users')
     await page.getByRole('button', { name: 'Students', exact: true }).click()
+    // The tab lives in the page address; type only once it has changed.
+    await expect(page).toHaveURL(/tab=student/)
     await page.getByLabel('Search accounts', { exact: true }).fill(student.studentId)
     const row = page.getByRole('row').filter({ hasText: student.studentId })
     await expect(row).toBeVisible()

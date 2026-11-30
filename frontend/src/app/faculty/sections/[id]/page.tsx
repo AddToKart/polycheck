@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, FileDown, FileUp, Loader2, Search, Key, RefreshCw, Ban, UserPlus, ChevronDown, ChevronUp, Crown, Camera, Shield, Clock, XCircle, CheckCircle, CalendarDays, ClipboardList } from 'lucide-react'
+import { AlertTriangle, FileUp, Search, RefreshCw, Ban, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
 import { SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
@@ -12,7 +12,7 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
 import type { FilterDefinition } from '@/lib/list-filters'
 import { BulkImportDialog } from '@/components/import/BulkImportDialog'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -21,29 +21,21 @@ import { useNotifications } from '@/lib/notifications'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { createSessionHref, sessionsListHref } from '@/lib/section-context'
 import { PaginationBar } from '@/components/ui/pagination-bar'
-import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
-import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
 import { AdminSectionInspector } from '@/components/admin/AdminSectionInspector'
+import { PageHeader, StatusTabs, SummaryStrip } from '@/components/list/ListParts'
+import { Panel } from '@/components/layout/Panel'
+import { SectionDocuments } from '@/components/documents/SectionDocuments'
 
-const PAGE_SIZE = 10
-const SESSIONS_PAGE_SIZE = 6
+const PAGE_SIZE = 15
+const SESSIONS_PAGE_SIZE = 10
 
-/** F4 (WF-LD1): the official class record is generated server-side (pdfkit). */
-function triggerBrowserDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.style.display = 'none'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
-}
-
-function safeFileSegment(value: string): string {
-  return value.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
-}
+type SectionTab = 'meetings' | 'students' | 'documents' | 'officers'
+const SECTION_TABS: Array<{ value: SectionTab; label: string }> = [
+  { value: 'meetings', label: 'Class meetings' },
+  { value: 'students', label: 'Students' },
+  { value: 'documents', label: 'Documents & reports' },
+  { value: 'officers', label: 'Class officers' },
+]
 
 export default function SectionDetailPage() {
   const params = useParams()
@@ -56,9 +48,21 @@ export default function SectionDetailPage() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [sessionPage, setSessionPage] = useState(1)
-  const [isEnrollOpen, setIsEnrollOpen] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
-  const importRequested = useSearchParams().get('importRoster') === '1'
+  const searchParams = useSearchParams()
+  const importRequested = searchParams.get('importRoster') === '1'
+  const [tab, setTab] = useState<SectionTab>(() => {
+    const asked = searchParams.get('tab')
+    if (importRequested) return 'students'
+    return SECTION_TABS.some((item) => item.value === asked) ? (asked as SectionTab) : 'meetings'
+  })
+  // The address follows the tab, so reload and Back return to the same place.
+  const openTab = (next: string) => {
+    setTab(next as SectionTab)
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', next)
+    window.history.replaceState(window.history.state, '', url)
+  }
   const importAutoOpened = useRef(false)
   const [enrollSearch, setEnrollSearch] = useState('')
   const [enrollSuccess, setEnrollSuccess] = useState('')
@@ -67,40 +71,7 @@ export default function SectionDetailPage() {
   const [sessionPermissions, setSessionPermissions] = useState<SessionPermission[]>([])
   const [expiredPermissionIds, setExpiredPermissionIds] = useState<Set<string>>(new Set())
 
-  // F4: the official class record export.
   const { addNotification } = useNotifications()
-  const [classRecordLoading, setClassRecordLoading] = useState(false)
-  const handleClassRecordExport = async () => {
-    if (!id || classRecordLoading || !section) return
-    setClassRecordLoading(true)
-    try {
-      const blob = await api.downloadAssistantFile(
-        `/docs/class-record/${encodeURIComponent(id)}?format=pdf`,
-      )
-      const filenameSegments = [subjectCode, section.section, section.semester]
-        .map(safeFileSegment)
-        .filter(Boolean)
-      triggerBrowserDownload(
-        blob,
-        filenameSegments.length > 0
-          ? `Class-Record-${filenameSegments.join('-')}.pdf`
-          : 'Class-Record.pdf',
-      )
-      addNotification(
-        'success',
-        'Class record downloaded',
-        'The official class record PDF has been saved.',
-      )
-    } catch (error) {
-      addNotification(
-        'error',
-        'Download failed',
-        error instanceof Error ? error.message : 'Unable to download the class record.',
-      )
-    } finally {
-      setClassRecordLoading(false)
-    }
-  }
 
   const applyPermissions = (permissions: SessionPermission[]) => {
     const now = Date.now()
@@ -302,7 +273,6 @@ export default function SectionDetailPage() {
   useEffect(() => {
     if (!importRequested || importAutoOpened.current || !section || user?.role !== 'teacher') return
     importAutoOpened.current = true
-    setIsEnrollOpen(true)
     setIsImportOpen(true)
   }, [importRequested, section, user])
 
@@ -465,7 +435,13 @@ export default function SectionDetailPage() {
   if (user?.role === 'super_admin') {
     // The super admin's console gets the descriptive read-only inspector,
     // not the professor's management page.
-    return <AdminSectionInspector user={user} sectionId={id} />
+    return (
+      <AdminSectionInspector
+        user={user}
+        sectionId={id}
+        initialTab={searchParams.get('tab') === 'documents' ? 'documents' : 'overview'}
+      />
+    )
   }
 
   if (loading) return (
@@ -487,64 +463,213 @@ export default function SectionDetailPage() {
   const totalPresent = students.reduce((sum, s) => sum + s.attendance.present, 0)
   const totalLate = students.reduce((sum, s) => sum + s.attendance.late, 0)
   const totalAbsent = students.reduce((sum, s) => sum + s.attendance.absent, 0)
+  const counted = totalPresent + totalLate + totalAbsent
+  const attendedRate = counted > 0 ? Math.round(((totalPresent + totalLate) / counted) * 100) : null
+  const needAttention = [...standings.values()].filter((value) => value === 'at_risk' || value === 'below_threshold').length
+  const live = sessions.find((session) => session.isActive)
+  const held = sessions.filter((session) => session.endedAt || session.isActive).length
+  const canManage = user.role === 'teacher'
+  const tabs = SECTION_TABS.filter((item) => canManage || item.value !== 'officers').map((item) => ({
+    ...item,
+    count: item.value === 'meetings' ? sessions.length : item.value === 'students' ? students.length : undefined,
+  }))
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref={`/faculty/subjects/${section.subjectId}`} backLabel="Back to Subject" />
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-wrap items-center gap-4 mb-8">
-            <Link href={`/faculty/subjects/${section.subjectId}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Subject
-            </Link>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-heading font-bold text-maroon-dark dark:text-white">{subjectName}</h1>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">{subjectCode} &middot; {formatSectionHeading(section)}</p>
-            </div>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/faculty/subjects/${section.subjectId}`, label: 'Subject' }}
+            title={subjectName}
+            description={`${subjectCode} · ${formatSectionHeading(section)}`}
+            facts={[
+              { label: 'Room', value: section.room || 'Not set' },
+              { label: 'Term', value: section.semester },
+              {
+                label: 'Weekly meetings',
+                value:
+                  section.schedule.length === 0
+                    ? 'Not set'
+                    : section.schedule.map((slot) => `${slot.day} ${formatTimeRange(slot.startTime, slot.endTime)}`).join('  ·  '),
+              },
+            ]}
+            actions={
+              <>
+                <Button variant="outline" asChild>
+                  <Link href={sessionsListHref(id)}>All sessions</Link>
+                </Button>
+                {live ? (
+                  <Button asChild variant={canManage ? 'outline' : 'default'}>
+                    <Link href={`/faculty/sessions/${live.id}`}>Open the class in progress</Link>
+                  </Button>
+                ) : null}
+                {canManage ? (
+                  <Button asChild>
+                    <Link href={createSessionHref(id)}>
+                      <Plus /> Create Session
+                    </Link>
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
 
-          {/* Section Info */}
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardContent className="pt-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Room</p>
-                  <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">{section.room}</p>
+          <SummaryStrip
+            label="Section figures"
+            figures={[
+              {
+                label: 'Attendance rate',
+                value: attendedRate === null ? '—' : `${attendedRate}%`,
+                caption: counted > 0 ? `${totalPresent + totalLate} of ${counted} marks attended` : 'No marks yet',
+                icon: <Percent />,
+                hero: true,
+              },
+              { label: 'Students', value: students.length, caption: 'Enrolled', icon: <Users />, onSelect: () => openTab('students') },
+              { label: 'Classes held', value: held, caption: `${sessions.length} created`, icon: <CalendarDays />, onSelect: () => openTab('meetings') },
+              { label: 'Late marks', value: totalLate, caption: 'This section', icon: <Clock /> },
+              {
+                label: 'Need attention',
+                value: standings.size > 0 ? needAttention : '—',
+                caption: 'At risk or below the required rate',
+                icon: <AlertTriangle />,
+              },
+            ]}
+          />
+
+          <StatusTabs label="Section pages" className="mb-5 mt-5" value={tab} tabs={tabs} onChange={openTab} />
+
+          {tab === 'meetings' ? (
+            <Panel
+              title="Class meetings"
+              description="Open a meeting to see who attended, change a mark or download its sheet."
+              flush
+            >
+              {sessions.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+                  <CalendarDays className="h-8 w-8 text-zinc-400" aria-hidden="true" />
+                  <p className="font-heading text-lg font-bold">No class meetings yet</p>
+                  <p className="max-w-md text-sm text-zinc-600 dark:text-zinc-400">
+                    Create a meeting, then start it in class to show the attendance QR code.
+                  </p>
                 </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Semester</p>
-                  <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">{section.semester}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Enrolled</p>
-                  <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">{section.studentCount} students</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Schedule</p>
-                  <div className="flex flex-wrap gap-1">
-                    {section.schedule.map((sd, i) => (
-                      <span key={i} className="text-xs bg-zinc-100 dark:bg-zinc-800 text-maroon dark:text-golden px-2 py-0.5 border border-zinc-300/80 dark:border-zinc-700">
-                        {sd.day} {formatTimeRange(sd.startTime, sd.endTime)}{sd.room ? ` (${sd.room})` : ''}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+              ) : (
+                <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {pagedSectionSessions.map((session) => (
+                    <li key={session.id}>
+                      <Link
+                        href={`/faculty/sessions/${session.id}`}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-foreground">{formatDisplayDate(session.date)}</p>
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                            {formatTimeRange(session.startTime, session.endTime)}
+                            {session.room ? ` · ${session.room}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <Badge variant={session.isActive ? 'active' : 'inactive'}>
+                            {session.isActive ? 'Active' : session.endedAt ? 'Completed' : 'Not started'}
+                          </Badge>
+                          <ChevronRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {sessions.length > SESSIONS_PAGE_SIZE ? (
+                <PaginationBar
+                  page={safeSessionPage}
+                  totalPages={totalSessionPages}
+                  totalItems={sortedSessions.length}
+                  pageSize={SESSIONS_PAGE_SIZE}
+                  itemName="sessions"
+                  onPageChange={setSessionPage}
+                  showNumbers
+                />
+              ) : null}
+            </Panel>
+          ) : null}
+
+          {tab === 'students' ? (
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+              <div className="min-w-0">
+                <FilterToolbar
+                  className="mb-3"
+                  label="Student filters"
+                  search={{ id: 'roster-search', value: search, onChange: setSearch, placeholder: 'Search students...' }}
+                  filters={rosterFilters}
+                  onClearAll={clearRosterFilters}
+                />
+
+                <p className="mb-2 text-sm font-semibold text-foreground" role="status">
+                  {filtered.length === students.length
+                    ? `${students.length} student${students.length !== 1 ? 's' : ''}`
+                    : `${filtered.length} of ${students.length} students`}
+                </p>
+
+                {paged.length === 0 ? (
+                  <p className="border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                    No students found.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-zinc-200 border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+                    {paged.map((student) => {
+                      const marks = student.attendance.present + student.attendance.late + student.attendance.absent
+                      const rate = marks > 0 ? Math.round(((student.attendance.present + student.attendance.late) / marks) * 100) : null
+                      return (
+                        <li key={student.id}>
+                          <Link
+                            href={`/faculty/students/${student.id}?sectionId=${id}`}
+                            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                          >
+                            <span aria-hidden="true" className="hidden h-9 w-9 shrink-0 items-center justify-center bg-maroon text-xs font-bold text-golden sm:flex">
+                              {student.fullName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+                            </span>
+                            <span className="min-w-0 flex-1 basis-48">
+                              <span className="block break-words text-sm font-semibold text-foreground">{student.fullName}</span>
+                              <span className="block text-xs text-zinc-600 dark:text-zinc-400">
+                                {student.studentId} · {student.program}
+                              </span>
+                            </span>
+                            <span className="flex gap-4 text-xs text-zinc-600 dark:text-zinc-400">
+                              <span>Present <b className="text-foreground">{student.attendance.present}</b></span>
+                              <span>Late <b className="text-foreground">{student.attendance.late}</b></span>
+                              <span>Absent <b className="text-foreground">{student.attendance.absent}</b></span>
+                            </span>
+                            <span className="flex w-32 items-center gap-2">
+                              <span aria-hidden="true" className="h-1.5 flex-1 bg-zinc-200 dark:bg-zinc-700">
+                                <span className="block h-full bg-maroon dark:bg-golden" style={{ width: `${rate ?? 0}%` }} />
+                              </span>
+                              <span className="w-10 text-right text-xs font-bold tabular-nums">{rate === null ? '—' : `${rate}%`}</span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                          </Link>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+
+                {pageCount > 1 ? (
+                  <PaginationBar
+                    page={page + 1}
+                    totalPages={pageCount}
+                    totalItems={filtered.length}
+                    pageSize={PAGE_SIZE}
+                    itemName="students"
+                    onPageChange={(next) => setPage(next - 1)}
+                    showNumbers
+                  />
+                ) : null}
               </div>
-            </CardContent>
-          </Card>
 
-          {user.role === 'teacher' && <>
-          {/* Enrollment Code */}
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-zinc-800 dark:text-zinc-100 text-base">
-                <Key className="w-4 h-4 text-maroon dark:text-golden" />
-                Enrollment Code
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+              {canManage ? (
+                <div className="space-y-5">
+                  <Panel title="Enrollment Code" description="Students type this code to join the class.">
               {section.enrollmentCode ? (
                 <div className="flex flex-wrap items-center gap-4 mb-3">
                   <span className="break-all text-2xl font-mono font-bold text-maroon dark:text-golden tracking-wider">{section.enrollmentCode}</span>
@@ -579,29 +704,17 @@ export default function SectionDetailPage() {
                   <Ban className="w-3.5 h-3.5 mr-1.5" /> Disable
                 </Button>
               </div>
-            </CardContent>
-          </Card>
+                  </Panel>
 
-          {/* Enroll Student */}
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardHeader className="cursor-pointer" onClick={() => setIsEnrollOpen(!isEnrollOpen)}>
-              <CardTitle className="flex items-center gap-2 text-zinc-800 dark:text-zinc-100 text-base">
-                <UserPlus className="w-4 h-4 text-maroon dark:text-golden" />
-                Enroll Student
-                <span className="ml-auto">
-                  {isEnrollOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            {isEnrollOpen && (
-              <CardContent>
-                {user?.role === 'teacher' ? (
-                  <div className="mb-3 flex flex-wrap justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setIsImportOpen(true)}>
-                      <FileUp className="w-3.5 h-3.5 mr-1.5" /> Import from master list
-                    </Button>
-                  </div>
-                ) : null}
+                  <Panel
+                    title="Add students"
+                    description="Add one student, or bring in the whole class list."
+                    actions={
+                      <Button variant="outline" size="sm" onClick={() => setIsImportOpen(true)}>
+                        <FileUp className="w-3.5 h-3.5" /> Import from master list
+                      </Button>
+                    }
+                  >
                 {enrollSuccess && (
                   <div className="border border-green-300 bg-green-50 dark:bg-green-950/30 dark:border-green-800 p-3 mb-4 text-xs text-green-700 dark:text-green-300 font-medium">
                     Enrolled {enrollSuccess} successfully!
@@ -658,38 +771,20 @@ export default function SectionDetailPage() {
                     )}
                   </div>
                 )}
-              </CardContent>
-            )}
-          </Card>
-
-          <BulkImportDialog
-            open={isImportOpen}
-            onOpenChange={setIsImportOpen}
-            mode="enrollments"
-            sectionId={id}
-            onCompleted={() => {
-              void api.getSectionStudents(id!).then(setStudents).catch((error: unknown) => {
-                addNotification('error', 'Could not refresh students', describeMutationError(error))
-              })
-            }}
-          />
-
-          {/* Section Roles */}
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-zinc-800 dark:text-zinc-100 text-base">
-                <Shield className="w-4 h-4 text-maroon dark:text-golden" />
-                Section Roles
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/* President */}
-              <div className="mb-5 pb-5 border-b border-zinc-200 dark:border-zinc-800">
-                <div className="flex items-center gap-2 mb-2">
-                  <Crown className="w-4 h-4 text-maroon dark:text-golden" />
-                  <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">President</span>
+                  </Panel>
                 </div>
-                {(() => {
+              ) : null}
+            </div>
+          ) : null}
+
+          {tab === 'documents' ? <SectionDocuments section={section} subjectCode={subjectCode} canImport={canManage} /> : null}
+
+          {tab === 'officers' && canManage ? (
+            <div className="grid items-start gap-5 lg:grid-cols-2">
+              <Panel title="President" description="Can create and run the in-person classes you allow.">
+              {/* President */}
+              <div>
+                                {(() => {
                   const pres = sectionRoles.find((r) => r.role === 'president')
                   if (pres) {
                     const perm = sessionPermissions.find((p) => p.studentId === pres.studentId)
@@ -803,21 +898,18 @@ export default function SectionDetailPage() {
               </div>
 
               {permissionError ? (
-                <p role="alert" className="-mt-3 mb-4 text-xs text-red-600 dark:text-red-400">{permissionError}</p>
+                <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{permissionError}</p>
               ) : null}
-              <p className="-mt-3 mb-5 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
                 The president can create the number of sessions you allow, and start and end only those, until the time
                 runs out. Revoking also stops them ending a session they started.
               </p>
 
+              </Panel>
+              <Panel title="Quality Assurance Coordinator" description="Takes class photos while a class is on. You can assign more than one.">
               {/* QAC */}
               <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <Camera className="w-4 h-4 text-maroon dark:text-golden" />
-                  <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Quality Assurance Coordinator</span>
-                  <span className="text-xs text-zinc-400">(multiple allowed)</span>
-                </div>
-                {(() => {
+                                {(() => {
                   const qacs = sectionRoles.filter((r) => r.role === 'qac')
                   return (
                     <>
@@ -857,222 +949,22 @@ export default function SectionDetailPage() {
                   )
                 })()}
               </div>
-            </CardContent>
-          </Card>
-          </>}
+              </Panel>
+            </div>
+          ) : null}
 
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-              <CardTitle className="flex items-center gap-2 text-base text-zinc-800 dark:text-zinc-100">
-                <CalendarDays className="h-5 w-5 text-maroon dark:text-golden" />
-                Section Sessions
-              </CardTitle>
-              <div className="flex flex-wrap items-center gap-2">
-                <AttendanceReportExport sectionId={id} label={formatSectionHeading(section)} />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void handleClassRecordExport()}
-                  disabled={classRecordLoading}
-                >
-                  {classRecordLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <FileDown className="w-3.5 h-3.5" />
-                  )}
-                  Class record
-                </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`/faculty/sections/${id}/monitoring-form`}>
-                    <ClipboardList className="w-3.5 h-3.5" /> Monthly monitoring form
-                  </Link>
-                </Button>
-                {user.role === 'teacher' && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={`/faculty/sections/${id}/import-attendance`}>
-                      <FileUp className="w-3.5 h-3.5" /> Import attendance
-                    </Link>
-                  </Button>
-                )}
-                <PhotoReportButton
-                  scope={{ sectionId: id }}
-                  label={section.section}
-                  text="Class photos"
-                  chooseDates
-                />
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={sessionsListHref(id)}>All sessions</Link>
-                </Button>
-                {user.role === 'teacher' && (
-                  <Button size="sm" asChild>
-                    <Link href={createSessionHref(id)}>Create Session</Link>
-                  </Button>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {sessions.length === 0 ? (
-                <p className="py-6 text-center text-sm text-zinc-400">No sessions have been created for this section.</p>
-              ) : (
-                <div className="divide-y divide-zinc-200 border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-                  {pagedSectionSessions.map((session) => (
-                    <Link
-                      key={session.id}
-                      href={`/faculty/sessions/${session.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                          {formatDisplayDate(session.date)}
-                        </p>
-                        <p className="mt-1 text-xs text-zinc-500">
-                          {formatTimeRange(session.startTime, session.endTime)}{session.room ? ` · ${session.room}` : ''}
-                        </p>
-                      </div>
-                      <Badge variant={session.isActive ? 'active' : 'inactive'}>
-                        {session.isActive ? 'Active' : 'Completed'}
-                      </Badge>
-                    </Link>
-                  ))}
-                </div>
-              )}
-              {sessions.length > 0 && (
-                <PaginationBar
-                  page={safeSessionPage}
-                  totalPages={totalSessionPages}
-                  totalItems={sortedSessions.length}
-                  pageSize={SESSIONS_PAGE_SIZE}
-                  itemName="sessions"
-                  onPageChange={setSessionPage}
-                  showNumbers
-                />
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Attendance Overview */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <Card className="border-t-4 border-t-golden">
-              <CardContent className="py-6 text-center">
-                <p className="text-3xl font-bold text-present">{totalPresent}</p>
-                <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mt-1">Present</p>
-              </CardContent>
-            </Card>
-            <Card className="border-t-4 border-t-maroon">
-              <CardContent className="py-6 text-center">
-                <p className="text-3xl font-bold text-maroon">{totalLate}</p>
-                <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mt-1">Late</p>
-              </CardContent>
-            </Card>
-            <Card className="border-t-4 border-t-maroon-dark">
-              <CardContent className="py-6 text-center">
-                <p className="text-3xl font-bold text-maroon-dark">{totalAbsent}</p>
-                <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mt-1">Absent</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <FilterToolbar
-            className="mb-4"
-            label="Student filters"
-            search={{ id: 'roster-search', value: search, onChange: setSearch, placeholder: 'Search students...' }}
-            filters={rosterFilters}
-            onClearAll={clearRosterFilters}
+          <BulkImportDialog
+            open={isImportOpen}
+            onOpenChange={setIsImportOpen}
+            mode="enrollments"
+            sectionId={id}
+            onCompleted={() => {
+              void api.getSectionStudents(id!).then(setStudents).catch((error: unknown) => {
+                addNotification('error', 'Could not refresh students', describeMutationError(error))
+              })
+            }}
           />
 
-          <p className="text-sm font-semibold text-foreground mb-3" role="status">
-            {filtered.length === students.length
-              ? `${students.length} student${students.length !== 1 ? 's' : ''}`
-              : `${filtered.length} of ${students.length} students`}
-          </p>
-
-          {/* Student List */}
-          {paged.length === 0 ? (
-            <p className="text-center py-12 text-zinc-400 dark:text-zinc-600">No students found.</p>
-          ) : (
-            <div className="space-y-2">
-              {paged.map((student) => {
-                const total = student.attendance.present + student.attendance.late + student.attendance.absent
-                const rate = total > 0 ? Math.round((student.attendance.present / total) * 100) : 0
-                return (
-                  <Link
-                    key={student.id}
-                    href={`/faculty/students/${student.id}?sectionId=${id}`}
-                    className="block bg-white dark:bg-zinc-900 border border-zinc-300/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors shadow-[0_2px_8px_rgba(123,17,19,0.02)] hover:shadow-md"
-                  >
-                    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4">
-                      <div className="w-10 h-10 bg-maroon dark:bg-golden flex items-center justify-center shrink-0">
-                        <span className="text-xs font-bold text-white dark:text-maroon-dark">
-                          {student.fullName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-                        </span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 truncate">{student.fullName}</p>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">{student.studentId}</p>
-                        <p className="text-xs text-zinc-400 dark:text-zinc-500">{student.program}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
-                        <div className="flex flex-wrap gap-1">
-                          <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950 text-amber-600 border-amber-200 dark:border-amber-800">
-                            P {student.attendance.present}
-                          </Badge>
-                          <Badge variant="outline" className="bg-red-50 dark:bg-red-950 text-red-700 border-red-200 dark:border-red-800">
-                            L {student.attendance.late}
-                          </Badge>
-                          <Badge variant="outline" className="bg-zinc-100 dark:bg-zinc-800 text-zinc-600 border-zinc-200 dark:border-zinc-700">
-                            A {student.attendance.absent}
-                          </Badge>
-                        </div>
-                        {total > 0 && (
-                          <div className="w-24">
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
-                                <div className="h-full bg-golden rounded-full" style={{ width: `${rate}%` }} />
-                              </div>
-                              <span className="text-xs text-zinc-500 dark:text-zinc-400 w-8 text-right">{rate}%</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </Link>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Pagination */}
-          {pageCount > 1 && (
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage(Math.max(0, page - 1))}
-                disabled={page === 0}
-              >
-                Prev
-              </Button>
-              {Array.from({ length: pageCount }, (_, i) => (
-                <Button
-                  key={i}
-                  variant={page === i ? 'default' : 'outline'}
-                  size="sm"
-                  className="min-w-[36px]"
-                  onClick={() => setPage(i)}
-                >
-                  {i + 1}
-                </Button>
-              ))}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage(Math.min(pageCount - 1, page + 1))}
-                disabled={page === pageCount - 1}
-              >
-                Next
-              </Button>
-            </div>
-          )}
         </div>
       </main>
     </div>

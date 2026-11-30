@@ -38,9 +38,6 @@ const Set<String> itCoordinatorAdminPaths = <String>{
   '/admin/settings',
 };
 
-/// Admin console subset a registrar teacher may enter (department-pinned).
-const Set<String> registrarAdminPaths = <String>{'/admin/users'};
-
 bool isAdminPath(String path) =>
     path == AppRoutes.adminPrefix ||
     path.startsWith('${AppRoutes.adminPrefix}/');
@@ -55,7 +52,6 @@ String? adminLandingPath(User? user) {
   if (user.role == UserRole.superAdmin) return AppRoutes.adminHome;
   if (user.role != UserRole.teacher) return null;
   if (canAccessItOperations(user)) return '/admin/server-status';
-  if (canAccessUserAdmin(user)) return '/admin/users';
   return null;
 }
 
@@ -66,9 +62,6 @@ bool canOpenAdminPath(User? user, String path) {
         AppRoutes.adminPathPrefixes.any(path.startsWith);
   }
   if (canAccessItOperations(user) && itCoordinatorAdminPaths.contains(path)) {
-    return true;
-  }
-  if (canAccessUserAdmin(user) && registrarAdminPaths.contains(path)) {
     return true;
   }
   return false;
@@ -246,8 +239,8 @@ RouteDecision decideRoute({
   }
 
   // K13 administrator suites: super admins own every console route; IT
-  // coordinators get server status / triage / settings; registrars get the
-  // account console. Everyone else - including department heads - never
+  // coordinators get server status / triage / settings.
+  // Everyone else - including course heads - never
   // enters `/admin/*`, and wrong sub-routes land on the permitted console.
   if (isAdminPath(path)) {
     if (path != AppRoutes.adminPrefix && canOpenAdminPath(user, path)) {

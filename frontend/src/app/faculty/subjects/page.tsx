@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
-import { ResultsBar, StatusTabs } from '@/components/list/ListParts'
+import { PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
 import { sectionInTerm, type FilterDefinition } from '@/lib/list-filters'
 import { listTerms } from '@polycheck/shared/utils'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
@@ -200,40 +200,28 @@ function SubjectsContent() {
       <Sidebar user={user} onLogout={handleLogout} />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 md:p-12 max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-12 border-b border-zinc-200 dark:border-zinc-800 pb-8">
-            <div>
-              <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
-                {isSuper ? 'Global Directory' : 'Faculty Management'}
-              </p>
-              <h1 className="text-4xl md:text-5xl font-heading font-bold text-foreground tracking-tight">
-                {isSuper ? 'All Subjects' : 'My Subjects'}
-              </h1>
-              <p className="text-sm font-medium text-zinc-500 mt-4 uppercase tracking-widest">
-                {subjects.length} Subject{subjects.length !== 1 ? 's' : ''}
-              </p>
-            </div>
-            <div className="mt-6 md:mt-0">
-              {isSuper ? (
-                <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-12 px-6">
+        <div className="page-shell">
+          <PageHeader
+            title={isSuper ? 'All Subjects' : 'My Subjects'}
+            description={`${subjects.length} subject${subjects.length !== 1 ? 's' : ''}`}
+            actions={
+              isSuper ? (
+                <Button asChild>
                   <Link href="/faculty/subjects/create">
-                    <Plus className="w-4 h-4 mr-2" />
-                    New Subject
+                    <Plus /> New Subject
                   </Link>
                 </Button>
               ) : adminManaged ? (
-                <p className="max-w-xs text-sm text-zinc-600 dark:text-zinc-400">Your classes come from your administrator.</p>
+                <p className="max-w-xs text-sm text-white/80">Your classes come from your administrator.</p>
               ) : (
-                <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-12 px-6">
+                <Button asChild>
                   <Link href="/faculty/subjects/create">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add subject
+                    <Plus /> Add subject
                   </Link>
                 </Button>
-              )}
-            </div>
-          </div>
+              )
+            }
+          />
 
           <StatusTabs
             label="Show"

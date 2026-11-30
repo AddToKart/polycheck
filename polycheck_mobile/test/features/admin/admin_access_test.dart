@@ -26,14 +26,6 @@ const itCoordinator = User(
   isItCoordinator: true,
 );
 
-const registrar = User(
-  id: 'teacher-reg',
-  fullName: 'Registrar',
-  role: UserRole.teacher,
-  department: 'CCIS',
-  isUserRegistrar: true,
-);
-
 const departmentHead = User(
   id: 'teacher-head',
   fullName: 'Department Head',
@@ -99,23 +91,6 @@ void main() {
       expect(access.canManageDesignations, isFalse);
     });
 
-    test('registrar gets the department-pinned user console only', () {
-      final access = adminAccessFor(registrar);
-      expect(access.sections, <AdminSection>{AdminSection.users});
-      expect(access.isDepartmentPinned, isTrue);
-      expect(access.departmentPin, 'CCIS');
-      expect(access.canManageDesignations, isFalse);
-      expect(access.canOpen(AdminSection.settings), isFalse);
-    });
-
-    test('dual-hat teachers receive the union of their suites', () {
-      final both = itCoordinator.copyWith(isUserRegistrar: true);
-      final access = adminAccessFor(both);
-      expect(access.canOpen(AdminSection.serverStatus), isTrue);
-      expect(access.canOpen(AdminSection.users), isTrue);
-      expect(access.isDepartmentPinned, isTrue);
-    });
-
     test(
       'department heads, plain teachers, and students get no admin console',
       () {
@@ -131,7 +106,6 @@ void main() {
     test('routes each designation to its first console', () {
       expect(adminLandingRoute(superAdmin), AdminSection.dashboard.route);
       expect(adminLandingRoute(itCoordinator), AdminSection.serverStatus.route);
-      expect(adminLandingRoute(registrar), AdminSection.users.route);
       expect(adminLandingRoute(departmentHead), '/faculty/dashboard');
       expect(adminLandingRoute(student), '/student/dashboard');
     });

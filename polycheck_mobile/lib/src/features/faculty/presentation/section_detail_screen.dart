@@ -34,6 +34,7 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
   List<SessionPermission> _permissions = const <SessionPermission>[];
   final TextEditingController _search = TextEditingController();
   int _page = 1;
+  int _tab = 0;
 
   @override
   void initState() {
@@ -487,25 +488,37 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // The one thing a professor comes here to do, first.
+                  CampusButton(
+                    key: const ValueKey<String>('section-create-session'),
+                    label: 'Create Session',
+                    icon: Icons.add,
+                    onPressed: () => context.push(
+                      '/faculty/sessions/create?sectionId='
+                      '${Uri.encodeComponent(section!.id)}',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  CampusButton(
+                    label: 'View class meetings',
+                    icon: Icons.qr_code_2,
+                    variant: CampusButtonVariant.outline,
+                    onPressed: () => context.push(
+                      '/faculty/sessions?sectionId='
+                      '${Uri.encodeComponent(section!.id)}',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SummaryTiles(figures: _figures(section!)),
+                  const SizedBox(height: 14),
                   CampusCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SectionHeadingLabel(
-                          section: section!.section,
-                          course: section.course,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            FacultyPill(
-                              label: '${section.studentCount} students',
-                              icon: Icons.people_outline,
-                            ),
                             if (section.room.trim().isNotEmpty)
                               FacultyPill(
                                 label: section.room,
@@ -527,339 +540,380 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: tokens.muted),
                           ),
-                        const SizedBox(height: 12),
-                        _EnrollmentCodeRow(
-                          code: section.enrollmentCode,
-                          expiry: section.enrollmentCodeExpiry,
-                          onCopy: _copyCode,
-                          onReset: _resetCode,
-                          onDisable: _disableCode,
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              key: const ValueKey<String>(
-                                'section-create-session',
-                              ),
-                              onPressed: () => context.push(
-                                '/faculty/sessions/create?sectionId='
-                                '${Uri.encodeComponent(section.id)}',
-                              ),
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('New session'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => context.push(
-                                '/faculty/sessions?sectionId='
-                                '${Uri.encodeComponent(section.id)}',
-                              ),
-                              icon: const Icon(Icons.qr_code_2, size: 16),
-                              label: const Text('Sessions'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => showSectionImportSheet(
-                                context,
-                                sectionId: section.id,
-                                sectionLabel: formatSectionHeading(
-                                  section: section.section,
-                                  course: section.course,
-                                ),
-                                onCompleted: _load,
-                              ),
-                              icon: const Icon(Icons.upload_file, size: 16),
-                              label: const Text('Import students'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              key: const ValueKey<String>(
-                                'section-import-attendance',
-                              ),
-                              onPressed: () async {
-                                await context.push(
-                                  '/faculty/sections/'
-                                  '${Uri.encodeComponent(section.id)}'
-                                  '/import-attendance',
-                                );
-                                // Imports and undos change classes and rates.
-                                if (mounted) await _load();
-                              },
-                              icon: const Icon(Icons.fact_check, size: 16),
-                              label: const Text('Import attendance'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              key: const ValueKey<String>(
-                                'section-monitoring-form',
-                              ),
-                              onPressed: () => context.push(
-                                '/faculty/sections/'
-                                '${Uri.encodeComponent(section.id)}'
-                                '/monitoring-form',
-                              ),
-                              icon: const Icon(
-                                Icons.assignment_outlined,
-                                size: 16,
-                              ),
-                              label: const Text('Monthly monitoring form'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              key: const ValueKey<String>(
-                                'section-attendance-report',
-                              ),
-                              onPressed: () => _openAttendanceReport(section),
-                              icon: const Icon(
-                                Icons.assessment_outlined,
-                                size: 16,
-                              ),
-                              label: const Text('Attendance report'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _downloadMasterList,
-                              icon: const Icon(
-                                Icons.description_outlined,
-                                size: 16,
-                              ),
-                              label: const Text('Master list'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _downloadClassRecord,
-                              icon: const Icon(
-                                Icons.table_chart_outlined,
-                                size: 16,
-                              ),
-                              label: const Text('Class record'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        PhotoReportButton(
-                          sectionId: section.id,
-                          label: 'Class photos PDF',
-                          chooseDates: true,
-                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 14),
-                  CampusCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Section officers',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: _openRoleDialog,
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('Assign'),
-                            ),
-                          ],
-                        ),
-                        if (_roles.isEmpty)
-                          Text(
-                            'No officers assigned. Presidents can create '
-                            'sessions; QAC members can upload proof of class.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.muted),
-                          )
-                        else
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final role in _roles)
-                                InputChip(
-                                  label: Text(
-                                    '${role.role == SectionRoleType.president ? 'President' : 'QAC'} · '
-                                    '${role.studentName}',
-                                  ),
-                                  onDeleted: () => _removeRole(role),
-                                  deleteIcon: const Icon(Icons.close, size: 14),
-                                  backgroundColor: tokens.campus,
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.zero,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        for (final role in _roles)
-                          if (role.role == SectionRoleType.president)
-                            PresidentPermissionTile(
-                              studentName: role.studentName,
-                              permission: _permissionFor(role.studentId),
-                              onGrant: () => _grantPermission(role),
-                              onRevoke: () => _revokePermission(role),
-                            ),
-                      ],
-                    ),
+                  FacultyTabs(
+                    labels: const ['Students', 'Documents', 'Officers'],
+                    selectedIndex: _tab,
+                    onSelected: (index) => setState(() => _tab = index),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Roster (${filtered.length})',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _openEnrollStudent,
-                        icon: const Icon(Icons.person_add_alt_1, size: 16),
-                        label: const Text('Enroll'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  CampusTextField(
-                    controller: _search,
-                    hint: 'Search name or student number',
-                    prefixIcon: Icons.search,
-                    onChanged: (_) => setState(() => _page = 1),
-                  ),
-                  const SizedBox(height: 8),
-                  if (pageRows.isEmpty)
-                    FacultyEmptyState(
-                      icon: Icons.people_outline,
-                      title: _students.isEmpty
-                          ? 'No students enrolled yet'
-                          : 'No students match the search',
-                      message: _students.isEmpty
-                          ? 'Share the enrollment code or enroll students '
-                                'manually.'
-                          : null,
-                    )
-                  else
-                    for (final entry in pageRows)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: CampusCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          onTap: () => context.push(
-                            '/faculty/students/${entry.student.id}'
-                            '?sectionId=${Uri.encodeComponent(widget.sectionId)}',
-                          ),
-                          child: Row(
+                  const SizedBox(height: 12),
+                  if (_tab == 1) ..._documents(section),
+                  if (_tab == 2) ...[
+                    CampusCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.student.fullName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    Text(
-                                      entry.student.studentId ?? '',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(color: tokens.muted),
-                                    ),
-                                  ],
+                                child: Text(
+                                  'Section officers',
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
                               ),
-                              for (final role
-                                  in roleByStudent[entry.student.id] ??
-                                      const <SectionRoleType>{})
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 4),
-                                  child: FacultyPill(
-                                    label: role == SectionRoleType.president
-                                        ? 'PRES'
-                                        : 'QAC',
-                                    background: tokens.gold,
-                                    foreground: tokens.deepMaroon,
-                                    border: tokens.gold,
-                                  ),
-                                ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'P${entry.attendance.present} '
-                                'L${entry.attendance.late} '
-                                'A${entry.attendance.absent}',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: tokens.muted),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove from section',
-                                onPressed: () => _removeStudent(entry),
-                                icon: Icon(
-                                  Icons.person_remove_outlined,
-                                  size: 18,
-                                  color: tokens.muted,
-                                ),
+                              TextButton.icon(
+                                onPressed: _openRoleDialog,
+                                icon: const Icon(Icons.add, size: 16),
+                                label: const Text('Assign'),
                               ),
                             ],
                           ),
-                        ),
+                          if (_roles.isEmpty)
+                            Text(
+                              'No officers assigned. Presidents can create '
+                              'sessions; QAC members can upload proof of class.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.muted),
+                            )
+                          else
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final role in _roles)
+                                  InputChip(
+                                    label: Text(
+                                      '${role.role == SectionRoleType.president ? 'President' : 'QAC'} · '
+                                      '${role.studentName}',
+                                    ),
+                                    onDeleted: () => _removeRole(role),
+                                    deleteIcon: const Icon(
+                                      Icons.close,
+                                      size: 14,
+                                    ),
+                                    backgroundColor: tokens.campus,
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.zero,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          for (final role in _roles)
+                            if (role.role == SectionRoleType.president)
+                              PresidentPermissionTile(
+                                studentName: role.studentName,
+                                permission: _permissionFor(role.studentId),
+                                onGrant: () => _grantPermission(role),
+                                onRevoke: () => _revokePermission(role),
+                              ),
+                        ],
                       ),
-                  if (totalPages > 1)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: 'Previous page',
-                          onPressed: safePage == 1
-                              ? null
-                              : () => setState(() => _page = safePage - 1),
-                          icon: const Icon(Icons.chevron_left),
+                    ),
+                  ],
+                  if (_tab == 0) ...[
+                    TitledPanel(
+                      title: 'Enrollment code',
+                      description: 'Students join this section with it.',
+                      child: _EnrollmentCodeRow(
+                        code: section.enrollmentCode,
+                        expiry: section.enrollmentCodeExpiry,
+                        onCopy: _copyCode,
+                        onReset: _resetCode,
+                        onDisable: _disableCode,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    CampusButton(
+                      label: 'Import students from a master list',
+                      icon: Icons.upload_file,
+                      variant: CampusButtonVariant.outline,
+                      onPressed: () => showSectionImportSheet(
+                        context,
+                        sectionId: section.id,
+                        sectionLabel: formatSectionHeading(
+                          section: section.section,
+                          course: section.course,
                         ),
-                        Text('Page $safePage of $totalPages'),
-                        IconButton(
-                          tooltip: 'Next page',
-                          onPressed: safePage == totalPages
-                              ? null
-                              : () => setState(() => _page = safePage + 1),
-                          icon: const Icon(Icons.chevron_right),
+                        onCompleted: _load,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Roster (${filtered.length})',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _openEnrollStudent,
+                          icon: const Icon(Icons.person_add_alt_1, size: 16),
+                          label: const Text('Enroll'),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    CampusTextField(
+                      controller: _search,
+                      hint: 'Search name or student number',
+                      prefixIcon: Icons.search,
+                      onChanged: (_) => setState(() => _page = 1),
+                    ),
+                    const SizedBox(height: 8),
+                    if (pageRows.isEmpty)
+                      FacultyEmptyState(
+                        icon: Icons.people_outline,
+                        title: _students.isEmpty
+                            ? 'No students enrolled yet'
+                            : 'No students match the search',
+                        message: _students.isEmpty
+                            ? 'Share the enrollment code or enroll students '
+                                  'manually.'
+                            : null,
+                      )
+                    else
+                      for (final entry in pageRows)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: CampusCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            onTap: () => context.push(
+                              '/faculty/students/${entry.student.id}'
+                              '?sectionId=${Uri.encodeComponent(widget.sectionId)}',
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        entry.student.fullName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      Text(
+                                        entry.student.studentId ?? '',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(color: tokens.muted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                for (final role
+                                    in roleByStudent[entry.student.id] ??
+                                        const <SectionRoleType>{})
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: FacultyPill(
+                                      label: role == SectionRoleType.president
+                                          ? 'PRES'
+                                          : 'QAC',
+                                      background: tokens.gold,
+                                      foreground: tokens.deepMaroon,
+                                      border: tokens.gold,
+                                    ),
+                                  ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'P${entry.attendance.present} '
+                                  'L${entry.attendance.late} '
+                                  'A${entry.attendance.absent}',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: tokens.muted),
+                                ),
+                                IconButton(
+                                  tooltip: 'Remove from section',
+                                  onPressed: () => _removeStudent(entry),
+                                  icon: Icon(
+                                    Icons.person_remove_outlined,
+                                    size: 18,
+                                    color: tokens.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    if (totalPages > 1)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous page',
+                            onPressed: safePage == 1
+                                ? null
+                                : () => setState(() => _page = safePage - 1),
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Text('Page $safePage of $totalPages'),
+                          IconButton(
+                            tooltip: 'Next page',
+                            onPressed: safePage == totalPages
+                                ? null
+                                : () => setState(() => _page = safePage + 1),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      ),
+                  ],
                 ],
               ),
             ),
     );
+  }
+
+  List<SummaryFigure> _figures(Section section) {
+    var present = 0;
+    var late = 0;
+    var absent = 0;
+    for (final row in _students) {
+      present += row.attendance.present;
+      late += row.attendance.late;
+      absent += row.attendance.absent;
+    }
+    final counted = present + late + absent;
+    return [
+      SummaryFigure(
+        'Attendance rate',
+        counted == 0 ? '—' : '${((present + late) * 100 / counted).round()}%',
+        caption: counted == 0
+            ? 'No marks yet'
+            : '${present + late} of $counted marks attended',
+        icon: Icons.percent,
+        hero: true,
+      ),
+      SummaryFigure(
+        'Students',
+        '${section.studentCount}',
+        icon: Icons.people_outline,
+      ),
+      SummaryFigure('Late marks', '$late', icon: Icons.schedule),
+    ];
+  }
+
+  /// Each document says what it is for and what is inside it.
+  List<Widget> _documents(Section section) {
+    final id = Uri.encodeComponent(section.id);
+    Widget action(
+      String label,
+      IconData icon,
+      VoidCallback onPressed, {
+      Key? key,
+    }) =>
+        CampusButton(key: key, label: label, icon: icon, onPressed: onPressed);
+    return [
+      const PartHeading('Download documents'),
+      const SizedBox(height: 8),
+      DocumentCard(
+        title: 'Attendance report',
+        description: 'Who attended each class in a period you choose.',
+        icon: Icons.assessment_outlined,
+        contains: const [
+          'Every student’s mark for each class date',
+          'Totals and attendance rate per student',
+          'No check-in times',
+        ],
+        child: action(
+          'Choose the period and export',
+          Icons.download_outlined,
+          () => _openAttendanceReport(section),
+          key: const ValueKey<String>('section-attendance-report'),
+        ),
+      ),
+      const SizedBox(height: 10),
+      DocumentCard(
+        title: 'Class record',
+        description: 'The official grading sheet for the whole term.',
+        icon: Icons.table_chart_outlined,
+        contains: const [
+          '18-week attendance grid with totals and rate',
+          'Signature lines for the professor, chair and dean',
+        ],
+        child: action(
+          'Download class record',
+          Icons.download_outlined,
+          _downloadClassRecord,
+        ),
+      ),
+      const SizedBox(height: 10),
+      DocumentCard(
+        title: 'Monthly monitoring form',
+        description: 'The campus attendance monitoring form for one month.',
+        icon: Icons.assignment_outlined,
+        contains: const [
+          'One row for each class held',
+          'Each class’s attendance sheet as evidence',
+        ],
+        child: action(
+          'Open monthly form',
+          Icons.open_in_new,
+          () => context.push('/faculty/sections/$id/monitoring-form'),
+          key: const ValueKey<String>('section-monitoring-form'),
+        ),
+      ),
+      const SizedBox(height: 10),
+      DocumentCard(
+        title: 'Class photos',
+        description: 'Proof that classes met, gathered into one PDF.',
+        icon: Icons.photo_library_outlined,
+        contains: const ['The date and time each photo was taken'],
+        child: PhotoReportButton(
+          sectionId: section.id,
+          label: 'Choose dates and download',
+          chooseDates: true,
+        ),
+      ),
+      const SizedBox(height: 10),
+      DocumentCard(
+        title: 'Master list',
+        description: 'The official list of students enrolled in this class.',
+        icon: Icons.description_outlined,
+        child: action(
+          'Download master list',
+          Icons.download_outlined,
+          _downloadMasterList,
+        ),
+      ),
+      const SizedBox(height: 16),
+      const PartHeading('Bring in attendance'),
+      const SizedBox(height: 8),
+      DocumentCard(
+        title: 'Import attendance',
+        description:
+            'For students who could not scan: add marks from your own sheet.',
+        icon: Icons.fact_check,
+        contains: const ['You check every mark before anything is saved'],
+        child: action(
+          'Import attendance',
+          Icons.upload_file,
+          () async {
+            await context.push('/faculty/sections/$id/import-attendance');
+            // Imports and undos change classes and rates.
+            if (mounted) await _load();
+          },
+          key: const ValueKey<String>('section-import-attendance'),
+        ),
+      ),
+    ];
   }
 }
 

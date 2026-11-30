@@ -365,7 +365,7 @@ function SessionsContent() {
       <Sidebar user={user} onLogout={handleLogout} />
 
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+        <div className="page-shell">
           <PageHeader
             title="Sessions"
             description="Class meetings and their attendance."

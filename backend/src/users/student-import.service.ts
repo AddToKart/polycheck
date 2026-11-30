@@ -17,7 +17,7 @@ import {
   type StudentImportSummary,
   normalizeCourse,
 } from '@polycheck/shared'
-import { courseInScope, courseScopeMode } from '../common/course-scope'
+import { courseScopeMode } from '../common/course-scope'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountActivationService } from '../account-activation/account-activation.service'
 import { MailService } from '../mail/mail.service'
@@ -322,16 +322,6 @@ export class StudentImportService {
       let blocked = row.blocked
       const existing = existingByStudentId.get(row.studentId)
 
-      if (existing && scope.kind === 'courses' && !courseInScope(scope, existing.program)) {
-        row.issues.push({
-          rowNumber: row.rowNumber,
-          column: 'program',
-          code: 'DEPARTMENT_MISMATCH',
-          message: `This account is enrolled in ${existing.program ?? 'another course'}, which is outside your courses.`,
-        })
-        blocked = true
-      }
-
       if (
         existing &&
         scope.kind === 'department' &&
@@ -494,19 +484,6 @@ export class StudentImportService {
           blocked = true
         }
         department = scope.department
-      } else if (scope.kind === 'courses') {
-        // Course-pinned registrar: the program must be one of their courses. The legacy
-        // `department` column is auto-filled with the course code.
-        if (!matchedCourse?.matched || !courseInScope(scope, matchedCourse.code)) {
-          issues.push({
-            rowNumber,
-            column: 'program',
-            code: 'DEPARTMENT_MISMATCH',
-            message: `Rows for this import must belong to one of your courses (${scope.courses.join(', ')}).`,
-          })
-          blocked = true
-        }
-        department = providedDepartment ?? matchedCourse?.code ?? DEFAULT_DEPARTMENT
       } else {
         // The campus has no departments: default to the course code when the program is in the catalog.
         department = providedDepartment ?? matchedCourse?.code ?? DEFAULT_DEPARTMENT
@@ -668,12 +645,7 @@ export class StudentImportService {
         data: {
           kind: IMPORT_BATCH_KIND,
           actorId: user.id,
-          department:
-            scope.kind === 'department'
-              ? scope.department
-              : scope.kind === 'courses' && scope.courses.length === 1
-                ? scope.courses[0]
-                : null,
+          department: scope.kind === 'department' ? scope.department : null,
           total: plan.summary.total,
           created: plan.summary.new,
           updated: plan.summary.update,

@@ -159,8 +159,8 @@ describe('AllExceptionsFilter', () => {
   it('preserves the missing designation on suite 403s', () => {
     const exception = new ForbiddenException({
       code: 'designation_required',
-      designation: 'user_admin',
-      message: 'This action requires the Registrar designation',
+      designation: 'academic_oversight',
+      message: 'This action requires the Course Head designation',
     })
 
     filter.catch(exception, makeHost('/users'))
@@ -168,9 +168,9 @@ describe('AllExceptionsFilter', () => {
     expect(response.json).toHaveBeenCalledWith({
       statusCode: 403,
       error: 'ForbiddenException',
-      message: 'This action requires the Registrar designation',
+      message: 'This action requires the Course Head designation',
       code: 'designation_required',
-      designation: 'user_admin',
+      designation: 'academic_oversight',
       path: '/users',
       timestamp: expect.any(String),
     })

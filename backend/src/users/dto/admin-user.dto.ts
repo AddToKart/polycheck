@@ -53,9 +53,10 @@ export class UpdateUserDto {
    */
   @IsOptional() @IsBoolean() isItCoordinator?: boolean
   @IsOptional() @IsBoolean() isDepartmentHead?: boolean
+  /** Sent by older apps. There is no registrar role any more, so it is accepted and ignored. */
   @IsOptional() @IsBoolean() isUserRegistrar?: boolean
   /**
-   * Course scope of a head/registrar designee (catalog codes; super admin only,
+   * Course scope of a course head (catalog codes; super admin only,
    * like the designation flags). `managesAllCourses` wins over the list.
    */
   @IsOptional()

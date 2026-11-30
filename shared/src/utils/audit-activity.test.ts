@@ -13,7 +13,8 @@ describe('activity log wording', () => {
   it('describes named actions, and stays readable for ones it does not know', () => {
     expect(describeAuditAction('ledger.verified')).toBe('Checked the attendance ledger')
     expect(describeAuditAction('ai.tool.find_sections')).toBe('The assistant looked up information')
-    expect(describeAuditAction('admin.user.created')).toBe('Admin user created')
+    expect(describeAuditAction('admin.user.created')).toBe('Created an account')
+    expect(describeAuditAction('some.new_event')).toBe('Some new event')
     expect(describeAuditAction('PATCH /api/new-thing/:id')).toBe('Edited: new thing')
     expect(describeAuditAction('  ')).toBe('Unknown action')
   })

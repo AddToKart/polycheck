@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input'
 import { CourseScopeEditor, type CourseScopeValue } from '@/components/admin/course-scope-editor'
 import { Label } from '@/components/ui/label'
 import { ProgramSelect } from '@/components/admin/ProgramSelect'
-import { Check, Ban, ShieldCheck, Wrench, GraduationCap, ClipboardList } from 'lucide-react'
+import { Check, Ban, ShieldCheck, Wrench, GraduationCap } from 'lucide-react'
 
 type PermissionChoice = 'inherit' | 'allow' | 'deny'
 
@@ -52,7 +52,6 @@ interface UserProfileDialogProps {
 interface DesignationValues {
   isItCoordinator: boolean
   isDepartmentHead: boolean
-  isUserRegistrar: boolean
 }
 
 interface DesignationCapability {
@@ -94,19 +93,6 @@ const DESIGNATION_FIELDS: Array<{
       { label: 'Server Maintenance & System Settings', allowed: false },
     ],
   },
-  {
-    key: 'isUserRegistrar',
-    label: 'Registrar',
-    icon: ClipboardList,
-    badge: 'Registrar Suite',
-    description: 'Campus-wide (or course-scoped) account administration, student creation, temporary password resets, and CSV roster imports.',
-    capabilities: [
-      { label: 'Faculty & Student Accounts (by course scope)', allowed: true },
-      { label: 'Delegated Password Resets', allowed: true },
-      { label: 'Bulk CSV Roster Import', allowed: true },
-      { label: 'Infrastructure & System Metrics', allowed: false },
-    ],
-  },
 ]
 
 export function UserProfileDialog({
@@ -123,7 +109,6 @@ export function UserProfileDialog({
   const [designations, setDesignations] = useState<DesignationValues>({
     isItCoordinator: false,
     isDepartmentHead: false,
-    isUserRegistrar: false,
   })
   const [courseScope, setCourseScope] = useState<CourseScopeValue>({ managedCourses: [], managesAllCourses: false })
   const [error, setError] = useState('')
@@ -137,7 +122,6 @@ export function UserProfileDialog({
     setDesignations({
       isItCoordinator: target.isItCoordinator === true,
       isDepartmentHead: target.isDepartmentHead === true,
-      isUserRegistrar: target.isUserRegistrar === true,
     })
     setCourseScope({
       managedCourses: [...(target.managedCourses ?? [])],
@@ -174,10 +158,7 @@ export function UserProfileDialog({
       if (designations.isDepartmentHead !== (target.isDepartmentHead === true)) {
         input.isDepartmentHead = designations.isDepartmentHead
       }
-      if (designations.isUserRegistrar !== (target.isUserRegistrar === true)) {
-        input.isUserRegistrar = designations.isUserRegistrar
-      }
-      const scopeApplies = designations.isDepartmentHead || designations.isUserRegistrar
+      const scopeApplies = designations.isDepartmentHead
       const currentCourses = [...(target.managedCourses ?? [])].sort().join('|')
       if (scopeApplies || currentCourses || target.managesAllCourses) {
         if ([...courseScope.managedCourses].sort().join('|') !== currentCourses) {
@@ -371,18 +352,8 @@ export function UserProfileDialog({
                 })}
               </div>
 
-              {designations.isDepartmentHead || designations.isUserRegistrar ? (
-                <CourseScopeEditor
-                  value={courseScope}
-                  onChange={setCourseScope}
-                  subject={
-                    designations.isDepartmentHead && designations.isUserRegistrar
-                      ? 'both'
-                      : designations.isDepartmentHead
-                        ? 'head'
-                        : 'registrar'
-                  }
-                />
+              {designations.isDepartmentHead ? (
+                <CourseScopeEditor value={courseScope} onChange={setCourseScope} />
               ) : null}
 
               <p className="text-xs text-zinc-400 mt-3 italic">

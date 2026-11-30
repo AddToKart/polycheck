@@ -8,6 +8,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import type { Subject, User } from '@polycheck/shared'
 import { SubjectCatalogBrowser, useSubjectCatalog } from '@/components/subjects/SubjectCatalogBrowser'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
 import { ManagedByOffice } from '@/components/schedules/ManagedByOffice'
@@ -111,10 +112,11 @@ function CreateSubjectContent() {
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-8 max-w-4xl mx-auto">
-          <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white">
-            {isTeacher ? 'Add a subject' : 'New Subject'}
-          </h1>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: '/faculty/subjects', label: 'Subjects' }}
+            title={isTeacher ? 'Add a subject' : 'New Subject'}
+          />
           {isTeacher ? (
             <>
               <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">

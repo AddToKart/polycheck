@@ -71,13 +71,6 @@ describe('designeeCourseScope', () => {
     })
     expect(designeeCourseScope(null)).toEqual({ kind: 'none' })
   })
-
-  it('a registrar designee carries a scope too', () => {
-    expect(designeeCourseScope({ role: 'teacher', isUserRegistrar: true, managedCourses: ['BSHM'] })).toEqual({
-      kind: 'courses',
-      courses: ['BSHM'],
-    })
-  })
 })
 
 describe('courseInScope / sectionCourseWhere', () => {
@@ -161,12 +154,6 @@ describe('oversightSectionWhere — course mode', () => {
     expect(oversightSectionWhere({ role: 'super_admin', managesAllCourses: true }, 'course')).toBeNull()
     expect(oversightSectionWhere(null, 'course')).toBeNull()
   })
-
-  it('a registrar-only designee is not an oversight head', () => {
-    expect(
-      oversightSectionWhere({ role: 'teacher', isUserRegistrar: true, managesAllCourses: true }, 'course'),
-    ).toBeNull()
-  })
 })
 
 describe('oversight session/record wrappers', () => {
@@ -201,7 +188,7 @@ describe('oversightCourseList', () => {
     expect(oversightCourseList(head({ managesAllCourses: true }))).toBeNull()
     expect(oversightCourseList(head({ managedCourses: ['BSIT', 'BSHM'] }))).toEqual(['BSIT', 'BSHM'])
     expect(oversightCourseList(head())).toEqual([])
-    expect(oversightCourseList({ role: 'teacher', isUserRegistrar: true, managesAllCourses: true })).toEqual([])
+    expect(oversightCourseList({ role: 'teacher', managesAllCourses: true })).toEqual([])
     expect(oversightCourseList(null)).toEqual([])
   })
 })

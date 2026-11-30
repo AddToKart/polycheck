@@ -2,13 +2,13 @@
 
 import { Suspense, useEffect, useState, useMemo } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
-import { Search, ArrowLeft, CalendarDays } from 'lucide-react'
+import { Search, CalendarDays } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import type { User, Subject, Section, Session } from '@polycheck/shared'
 import { formatSectionHeading, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -167,17 +167,12 @@ function SubjectSessionsContent() {
       <Sidebar user={user} onLogout={handleLogout} backHref={`/faculty/subjects/${id}`} backLabel="Back to Subject" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-5xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-wrap items-center gap-4 mb-6">
-            <Link href={`/faculty/subjects/${id}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Subject
-            </Link>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-heading font-bold text-maroon-dark dark:text-white">{subject.name}</h1>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">{subject.code} &middot; {filtered.length} session{filtered.length !== 1 ? 's' : ''}</p>
-            </div>
-          </div>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/faculty/subjects/${id}`, label: 'Subject' }}
+            title={subject.name}
+            description={`${subject.code} · ${filtered.length} session${filtered.length !== 1 ? 's' : ''}`}
+          />
 
           {/* Filters Bar */}
           <Card className="mb-8">

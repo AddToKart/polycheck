@@ -333,56 +333,11 @@ void main() {
     }
   });
 
-  testWidgets(
-    'IT coordinators see the IT suite but not the registrar console',
-    (tester) async {
-      final coordinator = testFaculty.copyWith(isItCoordinator: true);
-      final container = _containerWith(coordinator);
-      await _pumpFacultyApp(
-        tester,
-        container: container,
-        initialLocation: '/faculty/dashboard',
-        routes: <RouteBase>[
-          GoRoute(
-            path: '/faculty/dashboard',
-            builder: (context, state) => const FacultyScaffold(
-              title: 'Faculty dashboard',
-              body: Text('dashboard body'),
-            ),
-          ),
-          ..._sentinelRoutes(),
-        ],
-      );
-
-      await tester.tap(
-        find.byKey(const ValueKey<String>('faculty-more-button')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const ValueKey<String>('faculty-more-server-status')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('faculty-more-system-reports')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('faculty-more-settings')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('faculty-more-users')),
-        findsNothing,
-      );
-    },
-  );
-
-  testWidgets('registrars see the account console but not the IT suite', (
+  testWidgets('IT coordinators see the IT suite but no account console', (
     tester,
   ) async {
-    final registrar = testFaculty.copyWith(isUserRegistrar: true);
-    final container = _containerWith(registrar);
+    final coordinator = testFaculty.copyWith(isItCoordinator: true);
+    final container = _containerWith(coordinator);
     await _pumpFacultyApp(
       tester,
       container: container,
@@ -403,11 +358,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.byKey(const ValueKey<String>('faculty-more-users')),
+      find.byKey(const ValueKey<String>('faculty-more-server-status')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey<String>('faculty-more-server-status')),
+      find.byKey(const ValueKey<String>('faculty-more-system-reports')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('faculty-more-settings')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('faculty-more-users')),
       findsNothing,
     );
   });

@@ -176,7 +176,7 @@ export function OutageSimulator() {
         >
           <Zap className="h-4 w-4 text-golden" aria-hidden="true" />
           <span>Simulate Outage</span>
-          <span className="ml-1 rounded-sm border border-golden/50 px-1.5 py-0.5 text-xs leading-none">
+          <span className="ml-1 border border-golden/50 px-1.5 py-0.5 text-xs leading-none">
             LIVE
           </span>
         </button>

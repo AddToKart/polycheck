@@ -66,8 +66,11 @@ test.describe('Faculty (Teacher) Flows', () => {
     const errors = trackErrors(page)
     await page.goto('/faculty/sections/sec-001')
     await expect(page.getByText(/Section A/).first()).toBeVisible()
+    // The roster and the class code are on the Students tab; Create Session is always in view.
+    await expect(page.getByRole('link', { name: /Create Session/i })).toBeVisible()
+    await page.locator('button[aria-pressed]').filter({ hasText: /^Students/ }).click()
     await expect(page.getByText(/Alexandra Marie Reyes/i).first()).toBeVisible()
-    await expect(page.getByText(/Enrollment Code/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Enrollment Code' })).toBeVisible()
     assertNoErrors(errors)
   })
 

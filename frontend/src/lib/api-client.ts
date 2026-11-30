@@ -66,6 +66,12 @@ import {
   type ScanEvidenceInput,
   type AttendanceReport,
   type AttendanceReportFilters,
+  type ReportClassQuery,
+  type ReportClassRow,
+  type ReportOverview,
+  type ReportPage,
+  type ReportStudentQuery,
+  type ReportStudentRow,
   type DashboardOverview,
   type ApiClient,
   type InstitutionBranding,
@@ -1591,6 +1597,28 @@ const apiBase = {
       queryPath("/attendance/report", reportQuery(filters)),
     );
   },
+  getReportOverview(filters: AttendanceReportFilters = {}): Promise<ReportOverview> {
+    return get(queryPath("/attendance/report/overview", reportQuery(filters)));
+  },
+  getReportClasses(
+    filters: AttendanceReportFilters = {},
+    view: ReportClassQuery = {},
+  ): Promise<ReportPage<ReportClassRow>> {
+    return get(queryPath("/attendance/report/classes", { ...reportQuery(filters), ...view }));
+  },
+  getReportStudents(
+    filters: AttendanceReportFilters = {},
+    view: ReportStudentQuery = {},
+  ): Promise<ReportPage<ReportStudentRow>> {
+    const { belowOnly, ...rest } = view;
+    return get(
+      queryPath("/attendance/report/students", {
+        ...reportQuery(filters),
+        ...rest,
+        belowOnly: belowOnly ? "true" : undefined,
+      }),
+    );
+  },
   getDashboardOverview(
     filters: Pick<AttendanceReportFilters, "startDate" | "endDate" | "term"> = {},
   ): Promise<DashboardOverview> {
@@ -2388,7 +2416,8 @@ const apiBase = {
     }
   },
   getAuditLogs(filters: AuditLogFilters = {}): Promise<AuditLogPage> {
-    return get(queryPath("/audit-logs", { ...filters }));
+    const { includeRoutine, ...rest } = filters;
+    return get(queryPath("/audit-logs", { ...rest, includeRoutine: includeRoutine ? "true" : undefined }));
   },
   getMyAttendance(studentId: string): Promise<AttendanceRecord[]> {
     return this.getAttendanceForStudent(studentId);
@@ -2499,6 +2528,10 @@ const apiBase = {
     endDate: string,
   ): Promise<CalendarEvent[]> {
     return get(`/calendar/events?startDate=${startDate}&endDate=${endDate}`);
+  },
+  /** One professor's class meetings, for an administrator. */
+  getProfessorCalendar(teacherId: string, startDate: string, endDate: string): Promise<CalendarEvent[]> {
+    return get(queryPath("/calendar/events", { startDate, endDate, teacherId }));
   },
   createBulkSessions(data: BulkSessionInput): Promise<Session[]> {
     const { teacherId, ...body } = data;

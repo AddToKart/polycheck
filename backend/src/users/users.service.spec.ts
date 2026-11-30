@@ -554,7 +554,6 @@ describe('UsersService', () => {
             yearLevel: 2,
             isItCoordinator: false,
             isDepartmentHead: false,
-            isUserRegistrar: false,
           }),
           update: jest.fn().mockResolvedValue(updated),
         },
@@ -572,7 +571,6 @@ describe('UsersService', () => {
         canEmergencyUnbindDevices: null,
         isItCoordinator: false,
         isDepartmentHead: false,
-        isUserRegistrar: false,
         managedCourses: [],
         managesAllCourses: false,
         authVersion: { increment: 1 },
@@ -594,7 +592,6 @@ describe('UsersService', () => {
             yearLevel: 2,
             isItCoordinator: true,
             isDepartmentHead: true,
-            isUserRegistrar: false,
           }),
           update: jest.fn().mockResolvedValue(updated),
         },
@@ -612,7 +609,6 @@ describe('UsersService', () => {
       expect(data).toMatchObject({
         isItCoordinator: false,
         isDepartmentHead: false,
-        isUserRegistrar: false,
         authVersion: { increment: 1 },
       })
       expect(prisma.auditLog.create.mock.calls[0][0].data.metadata).toEqual({
@@ -640,7 +636,6 @@ describe('UsersService', () => {
             email: 'student@example.edu.ph',
             isItCoordinator: true,
             isDepartmentHead: true,
-            isUserRegistrar: true,
           }),
           update: jest.fn().mockResolvedValue(updated),
         },

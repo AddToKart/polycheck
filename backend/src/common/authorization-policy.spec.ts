@@ -69,15 +69,6 @@ describe('role capability policy', () => {
   })
 
   it.each([
-    [UsersController.prototype.findAll, 'user_admin'],
-    [UsersController.prototype.findTeachers, 'user_admin'],
-    [UsersController.prototype.createTeacher, 'user_admin'],
-    [UsersController.prototype.createStudent, 'user_admin'],
-    [UsersController.prototype.importStudents, 'user_admin'],
-    [UsersController.prototype.importJobStatus, 'user_admin'],
-    [UsersController.prototype.resetPassword, 'user_admin'],
-    [UsersController.prototype.setStatus, 'user_admin'],
-    [UsersController.prototype.update, 'user_admin'],
     [DashboardController.prototype.serverStatusSnapshot, 'it_operations'],
     [SettingsController.prototype.set, 'it_operations'],
     [SettingsController.prototype.privacyCenter, 'it_operations'],
@@ -90,7 +81,20 @@ describe('role capability policy', () => {
     expect(designationsFor(method as ControllerMethod)).toEqual([designation])
   })
 
+  // There is no registrar role: only administrators create and manage accounts.
   it.each([
+    UsersController.prototype.findAll,
+    UsersController.prototype.findTeachers,
+    UsersController.prototype.createTeacher,
+    UsersController.prototype.createStudent,
+    UsersController.prototype.importStudents,
+    UsersController.prototype.importJobStatus,
+    UsersController.prototype.activationStatus,
+    UsersController.prototype.resendActivation,
+    UsersController.prototype.resendPendingActivation,
+    UsersController.prototype.resetPassword,
+    UsersController.prototype.setStatus,
+    UsersController.prototype.update,
     UsersController.prototype.changeRole,
     UsersController.prototype.createAdmin,
     AuditLogsController.prototype.list,

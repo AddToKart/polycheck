@@ -302,7 +302,7 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     tab: 'accounts',
     label: 'Email activation links for imported students',
     caption:
-      'Lets registrars and super admins choose "Email an activation link" when importing students. Requires the mail provider to be configured on the server; turn it off to go back to temporary passwords only.',
+      'Lets administrators choose "Email an activation link" when importing students. Requires the mail provider to be configured on the server; turn it off to go back to temporary passwords only.',
     defaultValue: 'false',
   },
   {

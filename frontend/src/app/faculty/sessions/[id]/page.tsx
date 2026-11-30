@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileText, CheckCircle2 } from 'lucide-react'
+import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileSpreadsheet, FileText, CheckCircle2 } from 'lucide-react'
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import { randomMeetingPin } from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
@@ -40,6 +40,7 @@ import QRCode from 'qrcode'
 import { InstitutionHeaderLines } from '@/components/branding/InstitutionHeaderLines'
 import { ClassDetailsDialog } from '@/components/monitoring-form/ClassDetailsDialog'
 import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
+import { DocumentCard } from '@/components/documents/DocumentCard'
 import { SessionRoomCard } from '@/components/faculty/SessionRoomCard'
 import { OnlineMeetingCard } from '@/components/faculty/OnlineMeetingCard'
 import { formatDisplayDate, formatTimeOfDay, formatTimeRange } from '@polycheck/shared/utils'
@@ -723,7 +724,7 @@ export default function SessionDetailPage() {
           </div>
         </div>
 
-        <div className="p-6 space-y-6 max-w-4xl mx-auto">
+        <div className="page-shell space-y-6">
           {refreshError ? (
             <div className="flex flex-col gap-3 border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200 sm:flex-row sm:items-center sm:justify-between" role="alert">
               <div>
@@ -734,91 +735,19 @@ export default function SessionDetailPage() {
             </div>
           ) : null}
 
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+          {/* Left: what the professor does during class. */}
+          <div className="min-w-0 space-y-6">
+
           {/* Completed sessions keep the final record only: no QR can be armed. */}
           {isTeacher && sessionStatus === 'completed' && (
-            <Card className="dark:border-golden/15 dark:bg-surface-dark">
-              <CardContent className="p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <CheckCircle2 className="w-5 h-5 mt-0.5 text-maroon dark:text-golden shrink-0" />
-                    <div className="min-w-0">
-                      <h2 className="text-base font-bold dark:text-white">Session completed</h2>
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                        Attendance is final. Download the full record — every student with their status and
-                        check-in timestamp — as CSV or PDF.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={exportingFormat !== null}
-                      onClick={() => void handleExportAttendance('csv')}
-                    >
-                      <FileDown className="w-3.5 h-3.5" /> Export CSV
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={exportingFormat !== null}
-                      onClick={() => void handleExportAttendance('pdf')}
-                    >
-                      <FileText className="w-3.5 h-3.5" /> Export PDF
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {isTeacher && (
-            <SessionRoomCard
-              session={session}
-              onChanged={(updated) => {
-                setSession(updated)
-                void refreshData()
-              }}
-            />
-          )}
-          {isTeacher && onlineMode && <OnlineMeetingCard session={session} onEdit={() => setEditingDetails(true)} />}
-
-          {/* The class list with check-in times, for any class that has been held. */}
-          {isTeacher && sessionStatus !== 'scheduled' && (
-            <Card className="dark:border-golden/15 dark:bg-surface-dark">
-              <CardContent className="p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <ClipboardList className="w-5 h-5 mt-0.5 text-maroon dark:text-golden shrink-0" />
-                    <div className="min-w-0">
-                      <h2 className="text-base font-bold dark:text-white">Class monitoring form</h2>
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                        Your class list with each student’s check-in time where their signature would be. Add the
-                        activities, teaching strategy and online meeting in Class details.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <Button variant="outline" size="sm" onClick={() => setEditingDetails(true)}>
-                      Class details
-                    </Button>
-                    <ClassFormButton sessionId={session.id} label={session.date} text="Download form" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-          {editingDetails && (
-            <ClassDetailsDialog
-              sessionId={session.id}
-              label={`${session.date} · ${session.startTime}-${session.endTime}`}
-              onClose={() => setEditingDetails(false)}
-              onSaved={() => {
-                addNotification('success', 'Class details saved', 'They will print on the monitoring form.')
-                // The meeting link shown on this page may have changed.
-                void refreshData()
-              }}
-            />
+            <div className="flex items-start gap-3 border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-4 dark:border-zinc-800 dark:border-t-golden dark:bg-zinc-900">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-maroon dark:text-golden" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="font-heading text-base font-bold">Session completed</h2>
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Attendance is final. Download it under Downloads for this class.</p>
+              </div>
+            </div>
           )}
 
           {/* QR Code Card — in-person single check-in */}
@@ -1022,6 +951,24 @@ export default function SessionDetailPage() {
             )
           })()}
 
+          {/* End Session */}
+          {isTeacher && session.isActive && (
+            <Button className="w-full bg-red-700 hover:bg-red-800 text-white flex items-center gap-2 py-6" onClick={handleEndSession} disabled={endingSession}>
+              <StopCircle className="w-5 h-5" /> {endingSession ? 'Ending Session…' : 'End Session'}
+            </Button>
+          )}
+
+          {isTeacher && (
+            <SessionRoomCard
+              session={session}
+              onChanged={(updated) => {
+                setSession(updated)
+                void refreshData()
+              }}
+            />
+          )}
+          {isTeacher && onlineMode && <OnlineMeetingCard session={session} onEdit={() => setEditingDetails(true)} />}
+
           {/* Session Info */}
           <Card className="dark:border-golden/15 dark:bg-surface-dark">
             <CardContent className="p-6">
@@ -1081,42 +1028,10 @@ export default function SessionDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Campus Map Card */}
-          <Card className="dark:border-golden/15 dark:bg-surface-dark">
-            <CardContent className="p-6">
-              <CampusMap
-                session={session}
-                records={records}
-                isActive={session.isActive}
-                refreshLabel={refreshLabel}
-              />
-            </CardContent>
-          </Card>
+          </div>
 
-          {/* Proof of Class */}
-          <Card className="dark:border-golden/15 dark:bg-surface-dark">
-            <CardContent className="p-6">
-              <div className="flex flex-wrap items-center gap-2 mb-4">
-                <Camera className="w-5 h-5 text-maroon dark:text-golden" />
-                <h2 className="text-base font-bold dark:text-white">Proof of Class</h2>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">({proofsOfClass.length})</span>
-                {proofsOfClass.length > 0 ? (
-                  <div className="ml-auto">
-                    <PhotoReportButton scope={{ sessionId: session.id }} label={session.date} />
-                  </div>
-                ) : null}
-              </div>
-              {proofsOfClass.length === 0 ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-4">No proof photos uploaded yet.</p>
-              ) : (
-                <ProofPhotoGrid
-                  proofs={proofsOfClass}
-                  onDelete={isTeacher ? handleDeleteProof : undefined}
-                  isDeleting={(proof) => isPending(`proof:${proof.id}`)}
-                />
-              )}
-            </CardContent>
-          </Card>
+          {/* Right: who is here, then the evidence and downloads. */}
+          <div className="min-w-0 space-y-6">
 
           {/* Student Roster */}
           <Card className="dark:border-golden/15 dark:bg-surface-dark">
@@ -1226,11 +1141,93 @@ export default function SessionDetailPage() {
             </CardContent>
           </Card>
 
-          {/* End Session */}
-          {isTeacher && session.isActive && (
-            <Button className="w-full bg-red-500 hover:bg-red-600 text-white flex items-center gap-2 py-6" onClick={handleEndSession} disabled={endingSession}>
-              <StopCircle className="w-5 h-5" /> {endingSession ? 'Ending Session…' : 'End Session'}
-            </Button>
+          {/* What can be downloaded from this class */}
+          {isTeacher && sessionStatus !== 'scheduled' && (
+            <section aria-labelledby="downloads-heading">
+              <h2 id="downloads-heading" className="mb-3 flex items-center gap-2.5 font-heading text-base font-bold">
+                <span aria-hidden="true" className="h-4 w-[3px] bg-golden" />
+                Downloads for this class
+              </h2>
+              <div className="grid gap-4 md:grid-cols-2">
+                {sessionStatus === 'completed' ? (
+                  <DocumentCard
+                    title="Attendance sheet"
+                    description="Every student’s final status and check-in time."
+                    icon={<FileSpreadsheet />}
+                  >
+                    <Button size="sm" disabled={exportingFormat !== null} onClick={() => void handleExportAttendance('pdf')}>
+                      <FileText className="w-3.5 h-3.5" /> Export PDF
+                    </Button>
+                    <Button variant="outline" size="sm" disabled={exportingFormat !== null} onClick={() => void handleExportAttendance('csv')}>
+                      <FileDown className="w-3.5 h-3.5" /> Export CSV
+                    </Button>
+                  </DocumentCard>
+                ) : null}
+                <DocumentCard
+                  title="Class monitoring form"
+                  description="Your class list with each check-in time where a signature would be. Add activities, teaching strategy and the online meeting in Class details."
+                  icon={<ClipboardList />}
+                >
+                  <ClassFormButton sessionId={session.id} label={session.date} text="Download form" />
+                  <Button variant="outline" size="sm" onClick={() => setEditingDetails(true)}>
+                    Class details
+                  </Button>
+                </DocumentCard>
+              </div>
+            </section>
+          )}
+
+          {/* Proof of Class */}
+          <Card className="dark:border-golden/15 dark:bg-surface-dark">
+            <CardContent className="p-6">
+              <div className="flex flex-wrap items-center gap-2 mb-4">
+                <Camera className="w-5 h-5 text-maroon dark:text-golden" />
+                <h2 className="text-base font-bold dark:text-white">Proof of Class</h2>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">({proofsOfClass.length})</span>
+                {proofsOfClass.length > 0 ? (
+                  <div className="ml-auto">
+                    <PhotoReportButton scope={{ sessionId: session.id }} label={session.date} />
+                  </div>
+                ) : null}
+              </div>
+              {proofsOfClass.length === 0 ? (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-4">No proof photos uploaded yet.</p>
+              ) : (
+                <ProofPhotoGrid
+                  proofs={proofsOfClass}
+                  onDelete={isTeacher ? handleDeleteProof : undefined}
+                  isDeleting={(proof) => isPending(`proof:${proof.id}`)}
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Campus Map Card */}
+          <Card className="dark:border-golden/15 dark:bg-surface-dark">
+            <CardContent className="p-6">
+              <CampusMap
+                session={session}
+                records={records}
+                isActive={session.isActive}
+                refreshLabel={refreshLabel}
+              />
+            </CardContent>
+          </Card>
+
+          </div>
+          </div>
+
+          {editingDetails && (
+            <ClassDetailsDialog
+              sessionId={session.id}
+              label={`${session.date} · ${session.startTime}-${session.endTime}`}
+              onClose={() => setEditingDetails(false)}
+              onSaved={() => {
+                addNotification('success', 'Class details saved', 'They will print on the monitoring form.')
+                // The meeting link shown on this page may have changed.
+                void refreshData()
+              }}
+            />
           )}
         </div>
       </div>
@@ -1547,7 +1544,7 @@ export default function SessionDetailPage() {
                           nameClassName="text-[10px] font-bold text-golden tracking-wider leading-none"
                           campusClassName="text-[8px] font-medium text-white/80 tracking-[2px] mt-0.5 leading-none"
                         />
-                        <div className="w-7 h-7 bg-white/15 rounded-full flex items-center justify-center">
+                        <div className="w-7 h-7 bg-white/15 flex items-center justify-center">
                           <School className="w-4 h-4 text-white" />
                         </div>
                       </div>
@@ -1651,7 +1648,7 @@ export default function SessionDetailPage() {
                   : null
                 const curStatus = (curRec?.status ?? 'pending') as AttendanceStatus
                 return (
-                  <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-4 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
+                  <div className="border border-zinc-200 dark:border-zinc-800 p-4 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
                     <div className="flex items-center justify-between">
                       <div>
                         <span className="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
@@ -1667,7 +1664,7 @@ export default function SessionDetailPage() {
                     </div>
 
                     {onlineMode && curRec ? (
-                      <div className="text-xs text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-800/80 p-2.5 rounded border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-between">
+                      <div className="text-xs text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-800/80 p-2.5 border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-between">
                         <span>
                           <strong>Check-in:</strong> {curRec.checkInTime ? formatTimeOfDay(curRec.checkInTime) : 'None'}
                           {curRec.checkInStatus === 'late' ? ' (Late)' : ''}

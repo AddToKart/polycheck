@@ -75,7 +75,7 @@ export function ContactSettingsForm({ user, onUpdated }: { user: User; onUpdated
         </p>
       ) : null}
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={submitting || !dirty} className="bg-maroon text-white hover:bg-maroon-dark">
+        <Button type="submit" disabled={submitting || !dirty}>
           {submitting ? 'Saving…' : 'Save contacts'}
         </Button>
         {dirty ? <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">Unsaved changes</span> : null}
@@ -129,7 +129,7 @@ export function DevicePanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <div className="border border-zinc-200 p-4 dark:border-zinc-800">
         <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Bound mobile device</p>
         {user.boundDeviceId ? (
           <div className="mt-2 space-y-1">
@@ -144,13 +144,13 @@ export function DevicePanel({
           </p>
         )}
         {cooldownMinutes !== null ? (
-          <p className="mt-3 inline-flex rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+          <p className="mt-3 inline-flex border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
             Mobile sign-ins locked · {formatCooldownRemaining(cooldownMinutes)} left
           </p>
         ) : null}
       </div>
 
-      <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <div className="border border-zinc-200 p-4 dark:border-zinc-800">
         <p className="text-sm font-semibold text-foreground">Unregister this device</p>
         <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
           Use this when you are switching to a new phone. Your mobile sessions end immediately and new mobile sign-ins

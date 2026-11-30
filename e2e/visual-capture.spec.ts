@@ -5,7 +5,6 @@ import {
   ADMIN_EMAIL,
   DEPARTMENT_HEAD_EMAIL,
   IT_COORDINATOR_EMAIL,
-  REGISTRAR_EMAIL,
   loginFaculty,
   loginStudent,
   shot,
@@ -16,7 +15,6 @@ import {
   DEPARTMENT_HEAD_ROUTES,
   FACULTY_ROUTES,
   IT_COORDINATOR_ROUTES,
-  REGISTRAR_ROUTES,
   SUPER_ADMIN_ROUTES,
   STUDENT_ROUTES,
   type RouteCase,
@@ -64,11 +62,6 @@ const MOBILE_CAPTURE_GROUPS: MobileCaptureGroup[] = [
     role: 'it-coordinator',
     routes: IT_COORDINATOR_ROUTES,
     login: (page) => loginFaculty(page, IT_COORDINATOR_EMAIL),
-  },
-  {
-    role: 'registrar',
-    routes: REGISTRAR_ROUTES,
-    login: (page) => loginFaculty(page, REGISTRAR_EMAIL),
   },
 ]
 

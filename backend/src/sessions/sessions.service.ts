@@ -19,7 +19,7 @@ import { AttendanceGateway } from '../realtime/attendance.gateway'
 import { RedisService } from '../infrastructure/redis.service'
 import { Prisma, type Session, type SessionMode } from '../prisma/client'
 import { ErrorCode } from '../common/constants/error-codes'
-import { haversineDistance } from '@polycheck/shared'
+import { defaultCampus, haversineDistance } from '@polycheck/shared'
 import type { FinaleCountStatus } from '@polycheck/shared'
 import { parseIsoDate } from '../common/utils/iso-date'
 import { sessionDurationMinutes } from '../common/utils/session-time'
@@ -81,6 +81,11 @@ export interface ActivationHooks {
 function reservesRoom(mode: string, room: { id: string } | null, wanted: boolean | undefined): boolean {
   return mode !== 'online' && room !== null && (wanted ?? true)
 }
+
+/** A class area centred farther than this from the campus is not on campus. */
+const CAMPUS_AREA_METERS = 500
+/** A classroom needs 30 to 50 metres; anything past this is unusually generous. */
+const USUAL_CLASS_RADIUS_METERS = 150
 
 @Injectable()
 export class SessionsService {
@@ -216,6 +221,7 @@ export class SessionsService {
       return { session: created, teacherId: authorized.teacherId }
     })
     this.realtime.emitSessionState(session, 'created')
+    await this.reportUnusualClassArea([session], user)
     return this.present(session, await this.teacherPublicKey(teacherId), user.role !== 'student')
   }
 
@@ -300,6 +306,7 @@ export class SessionsService {
       throw error
     }
     for (const session of sessions) this.realtime.emitSessionState(session, 'created')
+    await this.reportUnusualClassArea(sessions, user)
     const publicKey = await this.teacherPublicKey(user.id)
     return sessions.map((session) => this.present(session, publicKey, true))
   }
@@ -544,6 +551,45 @@ export class SessionsService {
     } catch (error) {
       Logger.error(
         `Could not record the cancelled reservation of ${session.id}: ${error instanceof Error ? error.message : 'unknown'}`,
+        'SessionsService',
+      )
+    }
+  }
+
+  /**
+   * Notes a class whose attendance area is away from campus, or much wider than a classroom needs.
+   * Nothing is refused: the administrator sees it highlighted in the Audit Log. One entry per
+   * request, and it fails open because the classes are already saved.
+   */
+  private async reportUnusualClassArea(sessions: Session[], user: RequestUser) {
+    const session = sessions[0]
+    if (!session || session.mode === 'online') return
+    const { geofenceLatitude: latitude, geofenceLongitude: longitude, geofenceRadiusMeters } = session
+    if (latitude == null || longitude == null) return
+    try {
+      const [campusLongitude, campusLatitude] = defaultCampus.center
+      const distanceMeters = Math.round(haversineDistance(latitude, longitude, campusLatitude, campusLongitude))
+      const radiusMeters = geofenceRadiusMeters ?? 0
+      const action =
+        distanceMeters > CAMPUS_AREA_METERS
+          ? 'session.geofence_off_campus'
+          : radiusMeters > USUAL_CLASS_RADIUS_METERS
+            ? 'session.geofence_wide'
+            : null
+      if (!action) return
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          actorRole: user.role,
+          action,
+          entityType: 'session',
+          entityId: session.id,
+          metadata: { distanceMeters, radiusMeters, meetings: sessions.length, sectionId: session.sectionId },
+        },
+      })
+    } catch (error) {
+      Logger.error(
+        `Could not note the class area of session ${session.id}: ${error instanceof Error ? error.message : 'unknown'}`,
         'SessionsService',
       )
     }

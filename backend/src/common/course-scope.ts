@@ -3,10 +3,10 @@ import type { RequestUser } from '../auth/authenticated-principal'
 import type { Prisma } from '../prisma/client'
 
 /**
- * Course scoping for academic-oversight heads and registrars
+ * Course scoping for academic-oversight heads
  * (plan/course-scope-plan.md).
  *
- * This campus has no departments; heads and registrars are scoped by
+ * This campus has no departments; heads are scoped by
  * course (the catalog program code) instead. This module is the single place
  * that decides *which* scoping rule is live, selected by `COURSE_SCOPE_MODE`:
  *
@@ -46,7 +46,7 @@ export function isCourseScopeMode(env: NodeJS.ProcessEnv = process.env): boolean
 
 type ScopeCarrier = Pick<
   RequestUser,
-  'role' | 'department' | 'isDepartmentHead' | 'isUserRegistrar' | 'managedCourses' | 'managesAllCourses'
+  'role' | 'department' | 'isDepartmentHead' | 'managedCourses' | 'managesAllCourses'
 >
 
 function cleanCourses(input: readonly string[] | null | undefined): string[] {
@@ -70,7 +70,7 @@ function cleanCourses(input: readonly string[] | null | undefined): string[] {
  */
 export function designeeCourseScope(user: ScopeCarrier | null | undefined): CourseScope {
   if (!user || user.role !== 'teacher') return { kind: 'none' }
-  if (user.isDepartmentHead !== true && user.isUserRegistrar !== true) return { kind: 'none' }
+  if (user.isDepartmentHead !== true) return { kind: 'none' }
   if (user.managesAllCourses === true) return { kind: 'all' }
   const courses = cleanCourses(user.managedCourses)
   return courses.length > 0 ? { kind: 'courses', courses } : { kind: 'none' }

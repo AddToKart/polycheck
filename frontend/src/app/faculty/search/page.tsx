@@ -8,6 +8,7 @@ import { describeMutationError } from '@/lib/run-mutation'
 import { createLatestRequestGuard, runLatest } from '@/lib/latest-request'
 import type { User, Student, Subject, Section, Session } from '@polycheck/shared'
 import { formatDisplayDate, formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Input } from '@/components/ui/input'
 import { Search, Users, BookOpen, CalendarCheck, X } from 'lucide-react'
@@ -133,10 +134,9 @@ function SearchPageInner() {
       <Sidebar user={user} onLogout={handleLogout} />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl p-4 sm:p-8">
-          <div className="mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6">
-            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">Search</p>
-            <h1 className="text-3xl font-heading font-bold text-foreground mb-6">Global Search</h1>
+        <div className="page-shell">
+          <PageHeader title="Global Search" description="Find a student, subject, section or class meeting." />
+          <div className="mb-6">
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
               <Input

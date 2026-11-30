@@ -2,29 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import {
-  ArrowLeft,
-  CalendarDays,
-  CheckCircle2,
-  Clock,
-  Download,
-  Edit3,
-  FileDown,
-  FileText,
-  Gavel,
-  MapPin,
-  ShieldCheck,
-  Users,
-  Video,
-} from 'lucide-react'
+import { ClipboardList, Edit3, FileDown, FileText, Gavel, Images, Users, Video } from 'lucide-react'
 import { api, isNetworkFailure, requestUserLogout } from '@/lib/api-client'
 import type { AttendanceRecord, ProofOfClass, Section, Session, Student, User } from '@polycheck/shared'
 import { formatSectionHeading, formatDisplayDate, formatTimeOfDay, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader, SummaryStrip } from '@/components/list/ListParts'
+import { Panel } from '@/components/layout/Panel'
+import { PaginationBar } from '@/components/ui/pagination-bar'
+import { DocumentCard } from '@/components/documents/DocumentCard'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner } from '@/lib/hooks'
 import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
 import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
@@ -44,13 +31,6 @@ const STATUS_STYLES: Record<string, string> = {
   incomplete: 'bg-white text-maroon-dark border border-dashed border-maroon dark:text-golden dark:border-golden',
 }
 
-const SESSION_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, string> = {
-  active: 'bg-green-500 text-white',
-  scheduled: 'border border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300',
-  completed: 'bg-zinc-800 text-zinc-100 dark:bg-zinc-200 dark:text-zinc-800',
-  rescheduled: 'bg-maroon-dark text-golden border border-golden',
-}
-
 const dayLabel = (iso: string) =>
   iso
     ? formatDisplayDate(iso)
@@ -63,9 +43,12 @@ const dayLabel = (iso: string) =>
  * extraction. The live cockpit (QR, PIN, overrides, ending) stays with the
  * professor; nothing here changes classroom data.
  */
+const STUDENTS_PER_PAGE = 20
+
 export function AdminSessionInspector({ user, sessionId }: { user: User; sessionId: string }) {
   const router = useRouter()
   const { addNotification } = useNotifications()
+  const [page, setPage] = useState(1)
   const [session, setSession] = useState<Session | null>(null)
   const [section, setSection] = useState<Section | null>(null)
   const [students, setStudents] = useState<Student[]>([])
@@ -156,177 +139,124 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/sessions" backLabel="Back to Sessions" />
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-5xl mx-auto">
-          <div className="flex flex-wrap items-center gap-3 mb-6">
-            <Link href={`/faculty/sections/${section.id}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Back to section
-            </Link>
-            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-wider text-xs">
-              <ShieldCheck className="w-3 h-3 mr-1" /> Admin inspector · read-only
-            </Badge>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/faculty/sections/${section.id}`, label: 'Back to section' }}
+            title={session.subjectName}
+            description={[formatSectionHeading(section), section.semester].filter(Boolean).join(' · ')}
+            facts={[
+              { label: 'Status', value: SESSION_STATUS_LABELS[status] },
+              { label: 'Date', value: dayLabel(session.date) },
+              { label: 'Time', value: formatTimeRange(session.startTime, session.endTime) },
+              { label: online ? 'Mode' : 'Room', value: online ? 'Online · no GPS' : session.room || '—' },
+              { label: 'Professor', value: [section.teacherName, section.teacherEmail].filter(Boolean).join(' · ') },
+              { label: 'Your access', value: 'Read-only' },
+            ]}
+          />
+
+          <div className="mb-5">
+            <SummaryStrip
+              label="Marks for this meeting"
+              figures={[
+                { label: 'Recorded', value: `${records.length}/${students.length}`, caption: 'Marks for enrolled students', icon: <Users />, hero: true },
+                { label: 'Present', value: count('present') },
+                { label: 'Late', value: count('late') },
+                { label: 'Incomplete', value: count('incomplete') },
+                { label: 'Absent', value: count('absent') },
+                { label: 'Excused', value: count('excused') },
+                { label: 'Disputed', value: count('disputed') },
+              ]}
+            />
           </div>
 
-          {/* Session identity */}
-          <Card className="mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-              <div className="min-w-0">
-                <CardTitle className="flex flex-wrap items-center gap-2 text-2xl font-heading font-bold text-maroon-dark dark:text-white">
-                  {session.subjectName}
-                  <Badge className={SESSION_BADGE_CLASSES[status]}>{SESSION_STATUS_LABELS[status]}</Badge>
-                </CardTitle>
-                <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-                  {formatSectionHeading(section)} · {section.semester}
-                  {section.course ? ` · ${section.course}` : ''}
-                </p>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Professor {section.teacherName}
-                  {section.teacherEmail ? ` · ${section.teacherEmail}` : ''}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleExport('csv')}>
-                  <FileDown className="w-3.5 h-3.5" /> Export CSV
-                </Button>
-                <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleExport('pdf')}>
-                  <FileText className="w-3.5 h-3.5" /> Export PDF
-                </Button>
-                {status !== 'scheduled' ? <ClassFormButton sessionId={session.id} label={session.date} /> : null}
-                <PhotoReportButton scope={{ sessionId: session.id }} label={session.date} text="Class photos" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="flex items-start gap-2">
-                  <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Date</p>
-                    <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{dayLabel(session.date)}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Time</p>
-                    <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                      {formatTimeRange(session.startTime, session.endTime)}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">{online ? 'Mode' : 'Room'}</p>
-                    <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                      {online ? 'Online · no GPS' : session.room || '—'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Users className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Recorded</p>
-                    <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                      {records.length} of {students.length} students
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-3 gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-6 dark:border-zinc-800">
-                {(
-                  [
-                    ['Present', count('present'), 'text-present'],
-                    ['Late', count('late'), 'text-maroon dark:text-red-300'],
-                    ['Incomplete', count('incomplete'), 'text-maroon-dark dark:text-golden'],
-                    ['Absent', count('absent'), 'text-maroon-dark dark:text-red-400'],
-                    ['Excused', count('excused'), 'text-maroon dark:text-golden'],
-                    ['Disputed', count('disputed'), 'text-maroon dark:text-golden'],
-                  ] as const
-                ).map(([label, value, tone]) => (
-                  <div key={label} className="text-center">
-                    <p className={`text-2xl font-bold ${tone}`}>{value}</p>
-                    <p className="text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</p>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Roster */}
-          <Card className="mb-6">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base text-zinc-800 dark:text-zinc-100">
-                <Users className="w-4 h-4 text-maroon dark:text-golden" /> Attendance record
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Panel
+              title="Attendance record"
+              id="attendance-record"
+              description="These are the final marks. Changing them is the professor’s tool, and every change is logged."
+              flush
+            >
               {students.length === 0 ? (
-                <p className="py-6 text-center text-sm text-zinc-400">No students enrolled in this section.</p>
+                <p className="px-4 py-8 text-center text-sm text-zinc-500">No students enrolled in this section.</p>
               ) : (
-                <div className="space-y-1">
+                <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {[...students]
                     .sort((a, b) => (a.studentId ?? '').localeCompare(b.studentId ?? ''))
+                    .slice((page - 1) * STUDENTS_PER_PAGE, page * STUDENTS_PER_PAGE)
                     .map((student) => {
                       const record = recordByStudent.get(student.id)
                       const value = (record?.status ?? 'pending') as string
                       return (
-                        <div
-                          key={student.id}
-                          className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 px-3 py-2.5 dark:border-zinc-800"
-                        >
+                        <li key={student.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium dark:text-white">{student.fullName}</p>
                             <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{student.studentId}</p>
                           </div>
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             {online && record ? (
-                              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                                 In {record.checkInTime ? formatTimeOfDay(record.checkInTime) : '—'}
                                 {' · '}
                                 Out {record.checkOutTime ? formatTimeOfDay(record.checkOutTime) : '—'}
                               </span>
                             ) : null}
-                            {record?.importId ? (
-                              <span className="text-xs uppercase tracking-wider text-zinc-400">Imported</span>
+                            {record?.importId ? <span className="text-xs text-zinc-500">Imported</span> : null}
+                            {record?.manuallySet ? (
+                              <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
+                                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" /> Set by hand
+                              </span>
                             ) : null}
-                            {record?.manuallySet ? <Edit3 className="h-3.5 w-3.5 text-maroon dark:text-golden" /> : null}
-                            {record?.disputeReason ? <Gavel className="h-3.5 w-3.5 text-maroon dark:text-golden" /> : null}
+                            {record?.disputeReason ? <Gavel className="h-3.5 w-3.5 text-maroon dark:text-golden" aria-label="Disputed before" /> : null}
                             <span className={`px-2 py-0.5 text-xs font-semibold uppercase ${STATUS_STYLES[value] ?? STATUS_STYLES.pending}`}>
                               {value}
                             </span>
                           </div>
-                        </div>
+                        </li>
                       )
                     })}
-                </div>
+                </ul>
               )}
-              <div className="mt-3 border border-dashed border-zinc-300 p-3 text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                Statuses are final here. Overrides, dispute resolutions and manual marks are the professor&apos;s tools
-                and are audited; use the exports or the dispute timeline on a record for forensics.
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Proof of class */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base text-zinc-800 dark:text-zinc-100">
-                <CheckCircle2 className="w-4 h-4 text-maroon dark:text-golden" /> Proof of class ({proofs.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {proofs.length === 0 ? (
-                <p className="py-4 text-center text-sm text-zinc-400">No proof photos were uploaded for this meeting.</p>
-              ) : (
-                <ProofPhotoGrid proofs={proofs} />
-              )}
-              {proofs.length > 0 ? (
-                <p className="mt-3 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  <Download className="h-3 w-3" /> Use “Class photos” above to download the timestamped PDF.
-                </p>
+              {students.length > STUDENTS_PER_PAGE ? (
+                <PaginationBar
+                  page={page}
+                  totalPages={Math.ceil(students.length / STUDENTS_PER_PAGE)}
+                  totalItems={students.length}
+                  pageSize={STUDENTS_PER_PAGE}
+                  itemName="students"
+                  onPageChange={setPage}
+                />
               ) : null}
-            </CardContent>
-          </Card>
+            </Panel>
+
+            <div className="min-w-0 space-y-5">
+              <section aria-label="Downloads for this class" className="grid gap-4">
+                <DocumentCard title="Attendance sheet" description="Every student’s final status and check-in time." icon={<FileText />}>
+                  <Button size="sm" disabled={Boolean(exporting)} onClick={() => void handleExport('pdf')}>
+                    <FileText className="h-3.5 w-3.5" /> Export PDF
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={Boolean(exporting)} onClick={() => void handleExport('csv')}>
+                    <FileDown className="h-3.5 w-3.5" /> Export CSV
+                  </Button>
+                </DocumentCard>
+                {status !== 'scheduled' ? (
+                  <DocumentCard title="Class monitoring form" description="The class list with check-in times where signatures would be." icon={<ClipboardList />}>
+                    <ClassFormButton sessionId={session.id} label={session.date} />
+                  </DocumentCard>
+                ) : null}
+                <DocumentCard title="Class photos" description="Time-stamped proof that the class met." icon={<Images />}>
+                  <PhotoReportButton scope={{ sessionId: session.id }} label={session.date} text="Class photos" />
+                </DocumentCard>
+              </section>
+
+              <Panel title={`Proof of class (${proofs.length})`} id="proof">
+                {proofs.length === 0 ? (
+                  <p className="py-2 text-center text-sm text-zinc-500">No proof photos were uploaded for this meeting.</p>
+                ) : (
+                  <ProofPhotoGrid proofs={proofs} />
+                )}
+              </Panel>
+            </div>
+          </div>
 
           {online ? (
             <p className="mt-4 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">

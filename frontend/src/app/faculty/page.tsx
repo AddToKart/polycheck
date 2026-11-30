@@ -55,7 +55,7 @@ export default function FacultyPortalPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={user} onLogout={handleLogout} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+        <div className="page-shell">
           {isSuper ? (
             <AdminHome />
           ) : (

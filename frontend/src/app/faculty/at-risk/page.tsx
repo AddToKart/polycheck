@@ -293,7 +293,7 @@ function AtRiskContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl p-4 sm:p-6">
+        <div className="page-shell">
           <PageHeader
             title="At-risk students"
             description={

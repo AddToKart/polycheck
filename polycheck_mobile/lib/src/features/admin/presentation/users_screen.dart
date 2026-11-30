@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/page_parts.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/models/dashboard.dart';
 import '../../../core/models/user.dart';
@@ -194,20 +195,13 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(sessionProvider).user;
     final access = adminAccessFor(user);
-    final registrar =
-        user?.role == UserRole.teacher && canAccessUserAdmin(user);
     final institutionAdmin = user?.role == UserRole.superAdmin;
-    final tabs = userRoleTabsFor(
-      institutionAdmin: institutionAdmin,
-      registrar: registrar,
-    );
+    final tabs = userRoleTabsFor(institutionAdmin: institutionAdmin);
     final page = _page;
 
     return AdminScaffold(
       title: 'User management',
-      subtitle: registrar
-          ? 'Department-pinned account administration'
-          : 'Accounts, roles, and credentials',
+      subtitle: 'Accounts, roles, and credentials',
       section: AdminSection.users,
       actions: <Widget>[
         IconButton(
@@ -234,7 +228,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
               AdminInfoBanner(
                 icon: Icons.pin_drop_outlined,
                 message:
-                    '${registrar ? 'Registrar scope' : 'Department scope'} — '
+                    'Department scope — '
                     'this console only lists and manages accounts in '
                     '${access.departmentPin ?? 'your department'}. Role changes, '
                     'designations, and email edits are super-admin only.',
@@ -297,7 +291,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       _filter(_filters.copyWith(sectionId: value)),
                 ),
             ],
-            if (!registrar && _tab != UserRoleTab.student) ...<Widget>[
+            if (_tab != UserRoleTab.student) ...<Widget>[
               const SizedBox(height: 12),
               CampusTextField(
                 controller: _department,
@@ -459,9 +453,9 @@ class _UserRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: account.isActive ? tokens.maroon : tokens.campus,
+          SquareMonogram(
+            size: 40,
+            color: account.isActive ? tokens.maroon : tokens.campus,
             child: Text(
               accountInitials(account.fullName),
               style: TextStyle(

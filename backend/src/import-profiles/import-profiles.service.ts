@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
 import type { RequestUser } from '../auth/authenticated-principal'
-import { isRegistrar } from '../common/designations/department-pin'
 import { PrismaService } from '../prisma/prisma.service'
 import type { ImportProfileMode, UpsertImportProfileDto } from './dto/import-profile.dto'
 
@@ -15,7 +14,7 @@ export type StoredMapping = Partial<Record<(typeof MAPPING_FIELDS)[number], numb
 /**
  * Shared column-mapping profiles. Contains header names and column positions only — never student data —
  * so sharing across administrators needs no extra privacy review. Who may read or write follows who may
- * run that import: account admins (super admins, registrars) for student imports, section teachers for roster
+ * run that import: account admins (super admins) for student imports, section teachers for roster
  * imports.
  */
 @Injectable()
@@ -23,10 +22,7 @@ export class ImportProfilesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private assertMayUse(user: RequestUser, mode: ImportProfileMode): void {
-    const allowed =
-      user.role === 'super_admin' ||
-      (mode === 'students' && isRegistrar(user)) ||
-      (mode === 'enrollments' && user.role === 'teacher')
+    const allowed = user.role === 'super_admin' || (mode === 'enrollments' && user.role === 'teacher')
     if (!allowed) throw new ForbiddenException('You cannot use import mapping profiles for this import')
   }
 

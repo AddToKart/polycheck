@@ -49,7 +49,6 @@ _User _$UserFromJson(Map<String, dynamic> json) => _User(
         ),
   isItCoordinator: json['isItCoordinator'] as bool? ?? false,
   isDepartmentHead: json['isDepartmentHead'] as bool? ?? false,
-  isUserRegistrar: json['isUserRegistrar'] as bool? ?? false,
   managedCourses:
       (json['managedCourses'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -92,7 +91,6 @@ Map<String, dynamic> _$UserToJson(_User instance) => <String, dynamic>{
   'delegatedPermissions': instance.delegatedPermissions?.toJson(),
   'isItCoordinator': instance.isItCoordinator,
   'isDepartmentHead': instance.isDepartmentHead,
-  'isUserRegistrar': instance.isUserRegistrar,
   'managedCourses': instance.managedCourses,
   'managesAllCourses': instance.managesAllCourses,
   'courseScopeMode': instance.courseScopeMode,

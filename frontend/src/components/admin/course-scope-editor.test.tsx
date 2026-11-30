@@ -5,9 +5,9 @@ import { CourseScopeEditor, type CourseScopeValue } from './course-scope-editor'
 
 afterEach(cleanup)
 
-function renderEditor(value: CourseScopeValue, subject: 'head' | 'registrar' | 'both' = 'head') {
+function renderEditor(value: CourseScopeValue) {
   const onChange = vi.fn()
-  render(<CourseScopeEditor value={value} onChange={onChange} subject={subject} />)
+  render(<CourseScopeEditor value={value} onChange={onChange} />)
   return onChange
 }
 
@@ -43,10 +43,5 @@ describe('CourseScopeEditor', () => {
     cleanup()
     renderEditor({ managedCourses: ['BSIT'], managesAllCourses: false })
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
-  })
-
-  it('describes what the scope governs per designation', () => {
-    renderEditor({ managedCourses: [], managesAllCourses: false }, 'registrar')
-    expect(screen.getByText(/student accounts and imports/i)).toBeInTheDocument()
   })
 })

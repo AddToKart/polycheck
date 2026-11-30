@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/page_parts.dart';
 import '../../../../core/api/api_providers.dart';
 import '../../../../core/models/dashboard.dart';
 import '../../../../core/models/user.dart';
@@ -63,7 +64,6 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
   );
   late bool _isItCoordinator = widget.account.isItCoordinator;
   late bool _isDepartmentHead = widget.account.isDepartmentHead;
-  late bool _isUserRegistrar = widget.account.isUserRegistrar;
   late List<String> _managedCourses = [...widget.account.managedCourses];
   late bool _managesAllCourses = widget.account.managesAllCourses;
 
@@ -96,11 +96,8 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
       unbindChoice: isTeacher ? _unbindChoice : null,
       isItCoordinator: isTeacher ? _isItCoordinator : null,
       isDepartmentHead: isTeacher ? _isDepartmentHead : null,
-      isUserRegistrar: isTeacher ? _isUserRegistrar : null,
-      managedCourses: isTeacher && (_isDepartmentHead || _isUserRegistrar)
-          ? _managedCourses
-          : null,
-      managesAllCourses: isTeacher && (_isDepartmentHead || _isUserRegistrar)
+      managedCourses: isTeacher && _isDepartmentHead ? _managedCourses : null,
+      managesAllCourses: isTeacher && _isDepartmentHead
           ? _managesAllCourses
           : null,
     );
@@ -290,8 +287,6 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
     final target = widget.account;
     final actor = ref.watch(sessionProvider).user;
     final access = adminAccessFor(actor);
-    final registrar =
-        actor?.role == UserRole.teacher && canAccessUserAdmin(actor);
     final fields = editableFieldsForRole(target.role).toSet();
     final manageable = canManageUser(target);
     final isTeacher = target.role == UserRole.teacher;
@@ -303,9 +298,9 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
       children: <Widget>[
         Row(
           children: <Widget>[
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: tokens.maroon,
+            SquareMonogram(
+              size: 44,
+              color: tokens.maroon,
               child: Text(
                 accountInitials(target.fullName),
                 style: const TextStyle(
@@ -397,11 +392,10 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
               controller: _controllers[EditableUserField.email],
               label: 'Institutional email',
               keyboardType: TextInputType.emailAddress,
-              enabled: !_busy && !registrar,
-              helperText: registrar ? 'Registrars cannot change emails.' : null,
+              enabled: !_busy,
             ),
           ],
-          if (fields.contains(EditableUserField.department) && !registrar) ...[
+          if (fields.contains(EditableUserField.department)) ...[
             const SizedBox(height: 12),
             CampusTextField(
               controller: _controllers[EditableUserField.department],
@@ -426,7 +420,7 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
               enabled: !_busy,
             ),
           ],
-          if (isTeacher && !registrar) ...<Widget>[
+          if (isTeacher) ...<Widget>[
             const SizedBox(height: 16),
             const AdminSectionLabel('Delegated capabilities'),
             const SizedBox(height: 8),
@@ -476,19 +470,7 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
                   ? null
                   : (value) => setState(() => _isDepartmentHead = value),
             ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _isUserRegistrar,
-              title: const Text('Registrar'),
-              subtitle: const Text(
-                'Campus-wide or course-scoped account creation, resets, and '
-                'roster imports.',
-              ),
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _isUserRegistrar = value),
-            ),
-            if (_isDepartmentHead || _isUserRegistrar)
+            if (_isDepartmentHead)
               _CourseScopeEditor(
                 managedCourses: _managedCourses,
                 managesAllCourses: _managesAllCourses,
@@ -657,8 +639,8 @@ class _CapabilityPicker extends StatelessWidget {
   }
 }
 
-/// Course multi-select for head/registrar designees. "All courses" is the
-/// Head of Academic Programs (and the campus-wide registrar); with nothing
+/// Course multi-select for a course head. "All courses" is the
+/// Head of Academic Programs; with nothing
 /// selected the designation is fail-closed and sees no data.
 class _CourseScopeEditor extends StatelessWidget {
   const _CourseScopeEditor({

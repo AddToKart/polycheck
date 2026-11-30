@@ -1454,7 +1454,7 @@ as bool,
 /// @nodoc
 mixin _$UpdateUserInput {
 
- String? get fullName; String? get department; String? get email; String? get program; int? get yearLevel; bool? get canResetStudentPasswords; bool? get canEmergencyUnbindDevices; bool? get isItCoordinator; bool? get isDepartmentHead; bool? get isUserRegistrar;
+ String? get fullName; String? get department; String? get email; String? get program; int? get yearLevel; bool? get canResetStudentPasswords; bool? get canEmergencyUnbindDevices; bool? get isItCoordinator; bool? get isDepartmentHead;
 /// Create a copy of UpdateUserInput
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1467,16 +1467,16 @@ $UpdateUserInputCopyWith<UpdateUserInput> get copyWith => _$UpdateUserInputCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UpdateUserInput&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.department, department) || other.department == department)&&(identical(other.email, email) || other.email == email)&&(identical(other.program, program) || other.program == program)&&(identical(other.yearLevel, yearLevel) || other.yearLevel == yearLevel)&&(identical(other.canResetStudentPasswords, canResetStudentPasswords) || other.canResetStudentPasswords == canResetStudentPasswords)&&(identical(other.canEmergencyUnbindDevices, canEmergencyUnbindDevices) || other.canEmergencyUnbindDevices == canEmergencyUnbindDevices)&&(identical(other.isItCoordinator, isItCoordinator) || other.isItCoordinator == isItCoordinator)&&(identical(other.isDepartmentHead, isDepartmentHead) || other.isDepartmentHead == isDepartmentHead)&&(identical(other.isUserRegistrar, isUserRegistrar) || other.isUserRegistrar == isUserRegistrar));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UpdateUserInput&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.department, department) || other.department == department)&&(identical(other.email, email) || other.email == email)&&(identical(other.program, program) || other.program == program)&&(identical(other.yearLevel, yearLevel) || other.yearLevel == yearLevel)&&(identical(other.canResetStudentPasswords, canResetStudentPasswords) || other.canResetStudentPasswords == canResetStudentPasswords)&&(identical(other.canEmergencyUnbindDevices, canEmergencyUnbindDevices) || other.canEmergencyUnbindDevices == canEmergencyUnbindDevices)&&(identical(other.isItCoordinator, isItCoordinator) || other.isItCoordinator == isItCoordinator)&&(identical(other.isDepartmentHead, isDepartmentHead) || other.isDepartmentHead == isDepartmentHead));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,fullName,department,email,program,yearLevel,canResetStudentPasswords,canEmergencyUnbindDevices,isItCoordinator,isDepartmentHead,isUserRegistrar);
+int get hashCode => Object.hash(runtimeType,fullName,department,email,program,yearLevel,canResetStudentPasswords,canEmergencyUnbindDevices,isItCoordinator,isDepartmentHead);
 
 @override
 String toString() {
-  return 'UpdateUserInput(fullName: $fullName, department: $department, email: $email, program: $program, yearLevel: $yearLevel, canResetStudentPasswords: $canResetStudentPasswords, canEmergencyUnbindDevices: $canEmergencyUnbindDevices, isItCoordinator: $isItCoordinator, isDepartmentHead: $isDepartmentHead, isUserRegistrar: $isUserRegistrar)';
+  return 'UpdateUserInput(fullName: $fullName, department: $department, email: $email, program: $program, yearLevel: $yearLevel, canResetStudentPasswords: $canResetStudentPasswords, canEmergencyUnbindDevices: $canEmergencyUnbindDevices, isItCoordinator: $isItCoordinator, isDepartmentHead: $isDepartmentHead)';
 }
 
 
@@ -1487,7 +1487,7 @@ abstract mixin class $UpdateUserInputCopyWith<$Res>  {
   factory $UpdateUserInputCopyWith(UpdateUserInput value, $Res Function(UpdateUserInput) _then) = _$UpdateUserInputCopyWithImpl;
 @useResult
 $Res call({
- String? fullName, String? department, String? email, String? program, int? yearLevel, bool? canResetStudentPasswords, bool? canEmergencyUnbindDevices, bool? isItCoordinator, bool? isDepartmentHead, bool? isUserRegistrar
+ String? fullName, String? department, String? email, String? program, int? yearLevel, bool? canResetStudentPasswords, bool? canEmergencyUnbindDevices, bool? isItCoordinator, bool? isDepartmentHead
 });
 
 
@@ -1504,7 +1504,7 @@ class _$UpdateUserInputCopyWithImpl<$Res>
 
 /// Create a copy of UpdateUserInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? fullName = freezed,Object? department = freezed,Object? email = freezed,Object? program = freezed,Object? yearLevel = freezed,Object? canResetStudentPasswords = freezed,Object? canEmergencyUnbindDevices = freezed,Object? isItCoordinator = freezed,Object? isDepartmentHead = freezed,Object? isUserRegistrar = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? fullName = freezed,Object? department = freezed,Object? email = freezed,Object? program = freezed,Object? yearLevel = freezed,Object? canResetStudentPasswords = freezed,Object? canEmergencyUnbindDevices = freezed,Object? isItCoordinator = freezed,Object? isDepartmentHead = freezed,}) {
   return _then(UpdateUserInput(
 fullName: freezed == fullName ? _self.fullName : fullName // ignore: cast_nullable_to_non_nullable
 as String?,department: freezed == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
@@ -1515,7 +1515,6 @@ as int?,canResetStudentPasswords: freezed == canResetStudentPasswords ? _self.ca
 as bool?,canEmergencyUnbindDevices: freezed == canEmergencyUnbindDevices ? _self.canEmergencyUnbindDevices : canEmergencyUnbindDevices // ignore: cast_nullable_to_non_nullable
 as bool?,isItCoordinator: freezed == isItCoordinator ? _self.isItCoordinator : isItCoordinator // ignore: cast_nullable_to_non_nullable
 as bool?,isDepartmentHead: freezed == isDepartmentHead ? _self.isDepartmentHead : isDepartmentHead // ignore: cast_nullable_to_non_nullable
-as bool?,isUserRegistrar: freezed == isUserRegistrar ? _self.isUserRegistrar : isUserRegistrar // ignore: cast_nullable_to_non_nullable
 as bool?,
   ));
 }
@@ -1601,10 +1600,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? fullName,  String? department,  String? email,  String? program,  int? yearLevel,  bool? canResetStudentPasswords,  bool? canEmergencyUnbindDevices,  bool? isItCoordinator,  bool? isDepartmentHead,  bool? isUserRegistrar)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? fullName,  String? department,  String? email,  String? program,  int? yearLevel,  bool? canResetStudentPasswords,  bool? canEmergencyUnbindDevices,  bool? isItCoordinator,  bool? isDepartmentHead)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _UpdateUserInput() when $default != null:
-return $default(_that.fullName,_that.department,_that.email,_that.program,_that.yearLevel,_that.canResetStudentPasswords,_that.canEmergencyUnbindDevices,_that.isItCoordinator,_that.isDepartmentHead,_that.isUserRegistrar);case _:
+return $default(_that.fullName,_that.department,_that.email,_that.program,_that.yearLevel,_that.canResetStudentPasswords,_that.canEmergencyUnbindDevices,_that.isItCoordinator,_that.isDepartmentHead);case _:
   return orElse();
 
 }
@@ -1622,10 +1621,10 @@ return $default(_that.fullName,_that.department,_that.email,_that.program,_that.
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? fullName,  String? department,  String? email,  String? program,  int? yearLevel,  bool? canResetStudentPasswords,  bool? canEmergencyUnbindDevices,  bool? isItCoordinator,  bool? isDepartmentHead,  bool? isUserRegistrar)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? fullName,  String? department,  String? email,  String? program,  int? yearLevel,  bool? canResetStudentPasswords,  bool? canEmergencyUnbindDevices,  bool? isItCoordinator,  bool? isDepartmentHead)  $default,) {final _that = this;
 switch (_that) {
 case _UpdateUserInput():
-return $default(_that.fullName,_that.department,_that.email,_that.program,_that.yearLevel,_that.canResetStudentPasswords,_that.canEmergencyUnbindDevices,_that.isItCoordinator,_that.isDepartmentHead,_that.isUserRegistrar);case _:
+return $default(_that.fullName,_that.department,_that.email,_that.program,_that.yearLevel,_that.canResetStudentPasswords,_that.canEmergencyUnbindDevices,_that.isItCoordinator,_that.isDepartmentHead);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1642,10 +1641,10 @@ return $default(_that.fullName,_that.department,_that.email,_that.program,_that.
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? fullName,  String? department,  String? email,  String? program,  int? yearLevel,  bool? canResetStudentPasswords,  bool? canEmergencyUnbindDevices,  bool? isItCoordinator,  bool? isDepartmentHead,  bool? isUserRegistrar)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? fullName,  String? department,  String? email,  String? program,  int? yearLevel,  bool? canResetStudentPasswords,  bool? canEmergencyUnbindDevices,  bool? isItCoordinator,  bool? isDepartmentHead)?  $default,) {final _that = this;
 switch (_that) {
 case _UpdateUserInput() when $default != null:
-return $default(_that.fullName,_that.department,_that.email,_that.program,_that.yearLevel,_that.canResetStudentPasswords,_that.canEmergencyUnbindDevices,_that.isItCoordinator,_that.isDepartmentHead,_that.isUserRegistrar);case _:
+return $default(_that.fullName,_that.department,_that.email,_that.program,_that.yearLevel,_that.canResetStudentPasswords,_that.canEmergencyUnbindDevices,_that.isItCoordinator,_that.isDepartmentHead);case _:
   return null;
 
 }
@@ -1657,7 +1656,7 @@ return $default(_that.fullName,_that.department,_that.email,_that.program,_that.
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true)
 class _UpdateUserInput implements UpdateUserInput {
-  const _UpdateUserInput({this.fullName, this.department, this.email, this.program, this.yearLevel, this.canResetStudentPasswords, this.canEmergencyUnbindDevices, this.isItCoordinator, this.isDepartmentHead, this.isUserRegistrar});
+  const _UpdateUserInput({this.fullName, this.department, this.email, this.program, this.yearLevel, this.canResetStudentPasswords, this.canEmergencyUnbindDevices, this.isItCoordinator, this.isDepartmentHead});
   factory _UpdateUserInput.fromJson(Map<String, dynamic> json) => _$UpdateUserInputFromJson(json);
 
 @override final  String? fullName;
@@ -1669,7 +1668,6 @@ class _UpdateUserInput implements UpdateUserInput {
 @override final  bool? canEmergencyUnbindDevices;
 @override final  bool? isItCoordinator;
 @override final  bool? isDepartmentHead;
-@override final  bool? isUserRegistrar;
 
 /// Create a copy of UpdateUserInput
 /// with the given fields replaced by the non-null parameter values.
@@ -1684,16 +1682,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UpdateUserInput&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.department, department) || other.department == department)&&(identical(other.email, email) || other.email == email)&&(identical(other.program, program) || other.program == program)&&(identical(other.yearLevel, yearLevel) || other.yearLevel == yearLevel)&&(identical(other.canResetStudentPasswords, canResetStudentPasswords) || other.canResetStudentPasswords == canResetStudentPasswords)&&(identical(other.canEmergencyUnbindDevices, canEmergencyUnbindDevices) || other.canEmergencyUnbindDevices == canEmergencyUnbindDevices)&&(identical(other.isItCoordinator, isItCoordinator) || other.isItCoordinator == isItCoordinator)&&(identical(other.isDepartmentHead, isDepartmentHead) || other.isDepartmentHead == isDepartmentHead)&&(identical(other.isUserRegistrar, isUserRegistrar) || other.isUserRegistrar == isUserRegistrar));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UpdateUserInput&&(identical(other.fullName, fullName) || other.fullName == fullName)&&(identical(other.department, department) || other.department == department)&&(identical(other.email, email) || other.email == email)&&(identical(other.program, program) || other.program == program)&&(identical(other.yearLevel, yearLevel) || other.yearLevel == yearLevel)&&(identical(other.canResetStudentPasswords, canResetStudentPasswords) || other.canResetStudentPasswords == canResetStudentPasswords)&&(identical(other.canEmergencyUnbindDevices, canEmergencyUnbindDevices) || other.canEmergencyUnbindDevices == canEmergencyUnbindDevices)&&(identical(other.isItCoordinator, isItCoordinator) || other.isItCoordinator == isItCoordinator)&&(identical(other.isDepartmentHead, isDepartmentHead) || other.isDepartmentHead == isDepartmentHead));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,fullName,department,email,program,yearLevel,canResetStudentPasswords,canEmergencyUnbindDevices,isItCoordinator,isDepartmentHead,isUserRegistrar);
+int get hashCode => Object.hash(runtimeType,fullName,department,email,program,yearLevel,canResetStudentPasswords,canEmergencyUnbindDevices,isItCoordinator,isDepartmentHead);
 
 @override
 String toString() {
-  return 'UpdateUserInput(fullName: $fullName, department: $department, email: $email, program: $program, yearLevel: $yearLevel, canResetStudentPasswords: $canResetStudentPasswords, canEmergencyUnbindDevices: $canEmergencyUnbindDevices, isItCoordinator: $isItCoordinator, isDepartmentHead: $isDepartmentHead, isUserRegistrar: $isUserRegistrar)';
+  return 'UpdateUserInput(fullName: $fullName, department: $department, email: $email, program: $program, yearLevel: $yearLevel, canResetStudentPasswords: $canResetStudentPasswords, canEmergencyUnbindDevices: $canEmergencyUnbindDevices, isItCoordinator: $isItCoordinator, isDepartmentHead: $isDepartmentHead)';
 }
 
 
@@ -1704,7 +1702,7 @@ abstract mixin class _$UpdateUserInputCopyWith<$Res> implements $UpdateUserInput
   factory _$UpdateUserInputCopyWith(_UpdateUserInput value, $Res Function(_UpdateUserInput) _then) = __$UpdateUserInputCopyWithImpl;
 @override @useResult
 $Res call({
- String? fullName, String? department, String? email, String? program, int? yearLevel, bool? canResetStudentPasswords, bool? canEmergencyUnbindDevices, bool? isItCoordinator, bool? isDepartmentHead, bool? isUserRegistrar
+ String? fullName, String? department, String? email, String? program, int? yearLevel, bool? canResetStudentPasswords, bool? canEmergencyUnbindDevices, bool? isItCoordinator, bool? isDepartmentHead
 });
 
 
@@ -1721,7 +1719,7 @@ class __$UpdateUserInputCopyWithImpl<$Res>
 
 /// Create a copy of UpdateUserInput
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? fullName = freezed,Object? department = freezed,Object? email = freezed,Object? program = freezed,Object? yearLevel = freezed,Object? canResetStudentPasswords = freezed,Object? canEmergencyUnbindDevices = freezed,Object? isItCoordinator = freezed,Object? isDepartmentHead = freezed,Object? isUserRegistrar = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? fullName = freezed,Object? department = freezed,Object? email = freezed,Object? program = freezed,Object? yearLevel = freezed,Object? canResetStudentPasswords = freezed,Object? canEmergencyUnbindDevices = freezed,Object? isItCoordinator = freezed,Object? isDepartmentHead = freezed,}) {
   return _then(_UpdateUserInput(
 fullName: freezed == fullName ? _self.fullName : fullName // ignore: cast_nullable_to_non_nullable
 as String?,department: freezed == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
@@ -1732,7 +1730,6 @@ as int?,canResetStudentPasswords: freezed == canResetStudentPasswords ? _self.ca
 as bool?,canEmergencyUnbindDevices: freezed == canEmergencyUnbindDevices ? _self.canEmergencyUnbindDevices : canEmergencyUnbindDevices // ignore: cast_nullable_to_non_nullable
 as bool?,isItCoordinator: freezed == isItCoordinator ? _self.isItCoordinator : isItCoordinator // ignore: cast_nullable_to_non_nullable
 as bool?,isDepartmentHead: freezed == isDepartmentHead ? _self.isDepartmentHead : isDepartmentHead // ignore: cast_nullable_to_non_nullable
-as bool?,isUserRegistrar: freezed == isUserRegistrar ? _self.isUserRegistrar : isUserRegistrar // ignore: cast_nullable_to_non_nullable
 as bool?,
   ));
 }

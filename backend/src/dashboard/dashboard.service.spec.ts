@@ -402,7 +402,7 @@ describe('DashboardService', () => {
   describe('admin overview', () => {
     it('lists running classes with how many have checked in, and totals today', async () => {
       const prisma = adminPrisma()
-      prisma.session.findMany.mockResolvedValue([
+      prisma.session.findMany.mockResolvedValueOnce([
         {
           id: 'live-1',
           sectionId: 'sec-1',
@@ -435,6 +435,7 @@ describe('DashboardService', () => {
       expect(monitoring?.liveClasses).toEqual([
         expect.objectContaining({ sessionId: 'live-1', teacherName: 'Sample Professor', checkedIn: 2, classSize: 3 }),
       ])
+      expect(monitoring?.todayClasses).toEqual([expect.objectContaining({ sessionId: 'live-1', checkedIn: 2 })])
       expect(monitoring?.attendanceToday).toEqual(expect.objectContaining({ present: 4, absent: 1, late: 0 }))
     })
 

@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { ArrowLeft, UserX, RefreshCw, School } from 'lucide-react'
+import { UserX, RefreshCw, School } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Student, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus } from '@polycheck/shared'
 import { Card, CardContent } from '@/components/ui/card'
@@ -11,6 +10,7 @@ import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import { Button } from '@/components/ui/button'
 import { ErrorDisplay, LoadingSpinner } from '@/lib/hooks'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { StudentGovernanceActions } from '@/components/faculty/StudentGovernanceActions'
 import { HologramOverlay } from '@/components/student/HologramOverlay'
@@ -235,13 +235,8 @@ export default function StudentDetailPage() {
       />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-4xl mx-auto">
-          <div className="flex flex-wrap items-center gap-4 mb-8">
-            <Link href={`/faculty/sections/${sectionId}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Subject
-            </Link>
-            <h1 className="min-w-0 break-words text-2xl font-heading font-bold text-maroon-dark dark:text-white">{student.fullName}</h1>
-          </div>
+        <div className="page-shell">
+          <PageHeader back={{ href: `/faculty/sections/${sectionId}`, label: 'Subject' }} title={student.fullName} />
 
           {/* Flippable Virtual ID Card */}
           <div className="mb-8 flex flex-col items-center">
@@ -260,7 +255,7 @@ export default function StudentDetailPage() {
                       nameClassName="text-xs font-bold text-golden tracking-wider"
                       campusClassName="text-[10px] font-medium text-white/80 tracking-[3px] mt-0.5"
                     />
-                    <div className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center">
+                    <div className="w-9 h-9 bg-white/15 flex items-center justify-center">
                       <School className="w-5 h-5 text-white" />
                     </div>
                   </div>

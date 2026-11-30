@@ -109,7 +109,11 @@ class AttendanceReportFilters {
     this.department,
     this.course,
     this.term,
+    this.mode,
   });
+
+  /// `in_person` or `online`.
+  final String? mode;
 
   /// `current`, `all` or a term key.
   final String? term;
@@ -134,6 +138,19 @@ class AttendanceReportFilters {
     if (department != null && department!.isNotEmpty) 'department': department,
     if (course != null && course!.isNotEmpty) 'course': course,
     if (term != null && term!.isNotEmpty) 'term': term,
+    if (mode != null && mode!.isNotEmpty) 'mode': mode,
+  };
+
+  /// What to send. A screen with a term filter sends no hidden date range; only a request
+  /// without a term falls back to the last 30 days.
+  Map<String, dynamic> toRangedQuery(
+    ({String startDate, String endDate}) recent,
+  ) => <String, dynamic>{
+    ...toQuery(),
+    if (term == null || term!.isEmpty) ...{
+      'startDate': startDate ?? recent.startDate,
+      'endDate': endDate ?? recent.endDate,
+    },
   };
 }
 
@@ -744,7 +761,15 @@ class AuditLogFilters {
     this.endDate,
     this.category,
     this.actorRole,
+    this.highlight,
+    this.includeRoutine = false,
   });
+
+  /// `flagged` lists every highlighted entry; `critical` only rules broken.
+  final String? highlight;
+
+  /// Also lists sign-ins, student check-ins and other everyday use.
+  final bool includeRoutine;
 
   final int? page;
   final int? pageSize;
@@ -766,6 +791,8 @@ class AuditLogFilters {
     if (endDate != null && endDate!.isNotEmpty) 'endDate': endDate,
     if (category != null && category!.isNotEmpty) 'category': category,
     if (actorRole != null && actorRole!.isNotEmpty) 'actorRole': actorRole,
+    if (highlight != null && highlight!.isNotEmpty) 'highlight': highlight,
+    if (includeRoutine) 'includeRoutine': 'true',
   };
 }
 
@@ -777,9 +804,12 @@ class AuditLogPage {
     this.page = 0,
     this.pageSize = 0,
     this.totalPages = 0,
+    this.criticalCount,
+    this.reviewCount,
   });
 
   factory AuditLogPage.fromJson(Map<String, dynamic> json) {
+    final attention = json['attention'];
     return AuditLogPage(
       items: _list(json['items'])
           .whereType<Map>()
@@ -789,6 +819,12 @@ class AuditLogPage {
       page: (json['page'] as num?)?.toInt() ?? 0,
       pageSize: (json['pageSize'] as num?)?.toInt() ?? 0,
       totalPages: (json['totalPages'] as num?)?.toInt() ?? 0,
+      criticalCount: attention is Map
+          ? (attention['critical'] as num?)?.toInt()
+          : null,
+      reviewCount: attention is Map
+          ? (attention['review'] as num?)?.toInt()
+          : null,
     );
   }
 
@@ -797,6 +833,10 @@ class AuditLogPage {
   final int page;
   final int pageSize;
   final int totalPages;
+
+  /// Highlighted entries matching the other filters; null from older servers.
+  final int? criticalCount;
+  final int? reviewCount;
 }
 
 @immutable

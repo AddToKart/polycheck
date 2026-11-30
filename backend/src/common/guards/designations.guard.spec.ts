@@ -36,7 +36,7 @@ describe('DesignationsGuard', () => {
   })
 
   it('passes for super admins without any flag', () => {
-    metadata(['user_admin'])
+    metadata(['academic_oversight'])
     expect(guard.canActivate(mockContext({ id: 'a1', role: 'super_admin' }))).toBe(true)
   })
 
@@ -46,28 +46,28 @@ describe('DesignationsGuard', () => {
   })
 
   it('rejects a teacher without the designation with a typed 403', () => {
-    metadata(['user_admin'])
+    metadata(['academic_oversight'])
     const run = () => guard.canActivate(mockContext({ id: 't1', role: 'teacher' }))
     expect(run).toThrow(ForbiddenException)
     try {
       run()
     } catch (error) {
       const body = (error as ForbiddenException).getResponse()
-      expect(body).toEqual(expect.objectContaining({ code: 'designation_required', designation: 'user_admin' }))
+      expect(body).toEqual(expect.objectContaining({ code: 'designation_required', designation: 'academic_oversight' }))
     }
   })
 
   it('rejects when any of multiple required designations is missing', () => {
-    metadata(['it_operations', 'user_admin'])
+    metadata(['it_operations', 'academic_oversight'])
     expect(() => guard.canActivate(mockContext({ id: 't1', role: 'teacher', isItCoordinator: true }))).toThrow(
       ForbiddenException,
     )
   })
 
   it('passes when the actor holds every required designation', () => {
-    metadata(['it_operations', 'user_admin'])
+    metadata(['it_operations', 'academic_oversight'])
     expect(
-      guard.canActivate(mockContext({ id: 't1', role: 'teacher', isItCoordinator: true, isUserRegistrar: true })),
+      guard.canActivate(mockContext({ id: 't1', role: 'teacher', isItCoordinator: true, isDepartmentHead: true })),
     ).toBe(true)
   })
 
@@ -79,7 +79,7 @@ describe('DesignationsGuard', () => {
   })
 
   it('rejects when no principal is present', () => {
-    metadata(['user_admin'])
+    metadata(['academic_oversight'])
     expect(() => guard.canActivate(mockContext(undefined))).toThrow(ForbiddenException)
   })
 })

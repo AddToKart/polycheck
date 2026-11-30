@@ -97,11 +97,8 @@ test.describe('Student Flows', () => {
       // (the empty state is itself a <tr>, so detect it explicitly).
       await expect(page.locator('tbody tr').first().or(emptyState).first()).toBeVisible()
       if (await emptyState.isVisible().catch(() => false)) return
-      const rows = page.locator('tbody tr')
-      const count = await rows.count()
-      for (let i = 0; i < count; i++) {
-        await expect(rows.nth(i)).toContainText(label)
-      }
+      // Waits for the list to catch up with the chosen filter: no row of another status may remain.
+      await expect(page.locator('tbody tr').filter({ hasNotText: label })).toHaveCount(0)
     }
 
     await assertFilterShowsOnly('present')

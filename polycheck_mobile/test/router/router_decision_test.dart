@@ -546,24 +546,11 @@ void main() {
       role: UserRole.teacher,
       isItCoordinator: true,
     );
-    const registrar = User(
-      id: 'teacher-reg',
-      fullName: 'Registrar',
-      role: UserRole.teacher,
-      isUserRegistrar: true,
-    );
     const departmentHead = User(
       id: 'teacher-head',
       fullName: 'Department Head',
       role: UserRole.teacher,
       isDepartmentHead: true,
-    );
-    const itRegistrar = User(
-      id: 'teacher-it-reg',
-      fullName: 'IT Registrar',
-      role: UserRole.teacher,
-      isItCoordinator: true,
-      isUserRegistrar: true,
     );
 
     RouteDecision decide(User user, String path) {
@@ -617,36 +604,6 @@ void main() {
       }
       expect(
         decide(itCoordinator, AppRoutes.adminPrefix).redirect,
-        '/admin/server-status',
-      );
-    });
-
-    test('registrars open only the account console', () {
-      expect(decide(registrar, '/admin/users').allowed, isTrue);
-      for (final path in <String>[
-        '/admin/dashboard',
-        '/admin/server-status',
-        '/admin/system-reports',
-        '/admin/settings',
-        '/admin/audit-logs',
-        '/admin/search',
-      ]) {
-        expect(decide(registrar, path).redirect, '/admin/users', reason: path);
-      }
-      expect(decide(registrar, AppRoutes.adminPrefix).redirect, '/admin/users');
-    });
-
-    test('dual IT + registrar designations keep the union and IT landing', () {
-      for (final path in <String>[
-        '/admin/server-status',
-        '/admin/system-reports',
-        '/admin/settings',
-        '/admin/users',
-      ]) {
-        expect(decide(itRegistrar, path).allowed, isTrue, reason: path);
-      }
-      expect(
-        decide(itRegistrar, '/admin/dashboard').redirect,
         '/admin/server-status',
       );
     });
@@ -763,12 +720,6 @@ void main() {
         role: UserRole.teacher,
         isItCoordinator: true,
       );
-      const registrar = User(
-        id: 'teacher-reg',
-        fullName: 'Registrar',
-        role: UserRole.teacher,
-        isUserRegistrar: true,
-      );
       expect(
         resolvePostLoginDestination(
           redirect: '/admin/server-status',
@@ -776,14 +727,6 @@ void main() {
           user: itCoordinator,
         ),
         '/admin/server-status',
-      );
-      expect(
-        resolvePostLoginDestination(
-          redirect: '/admin/users',
-          role: AppRole.faculty,
-          user: registrar,
-        ),
-        '/admin/users',
       );
       expect(
         resolvePostLoginDestination(

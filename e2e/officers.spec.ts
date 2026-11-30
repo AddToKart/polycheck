@@ -152,7 +152,7 @@ test.describe('Section officers', () => {
     }
 
     // assign both roles on the real screen: two sessions, 8 hours
-    await page.goto(`/faculty/sections/${section.id}`)
+    await page.goto(`/faculty/sections/${section.id}?tab=officers`)
     await page.getByRole('button', { name: 'Assign President' }).click()
     await page.getByRole('button', { name: new RegExp(STUDENT_NUMBER) }).click()
     await page.getByLabel('Number of sessions allowed').fill('2')

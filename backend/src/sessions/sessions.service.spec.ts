@@ -17,6 +17,7 @@ jest.mock('@polycheck/shared', () => ({
   platformFromLink: jest.requireActual('@polycheck/shared').platformFromLink,
   MONITORING_FORM_LIMITS: jest.requireActual('@polycheck/shared').MONITORING_FORM_LIMITS,
   createSigningKeyPair: jest.requireActual('@polycheck/shared').createSigningKeyPair,
+  defaultCampus: jest.requireActual('@polycheck/shared').defaultCampus,
   decodePinHashRecord: jest.fn(),
   haversineDistance: jest.fn(),
 }))
@@ -416,6 +417,36 @@ describe('SessionsService', () => {
       expect(args.geofence).toBeUndefined()
       expect(realtime.emitSessionState).toHaveBeenCalled()
       expect(result.teacherPublicKey).toBe('pk')
+    })
+
+    it.each([
+      ['away from campus', 2_000, 50, 'session.geofence_off_campus'],
+      ['unusually wide', 40, 300, 'session.geofence_wide'],
+      ['an ordinary classroom', 40, 50, null],
+    ])('notes a class area that is %s', async (_case, distance, radius, action) => {
+      const saved = makeSession({ geofenceLatitude: 14.6, geofenceLongitude: 121, geofenceRadiusMeters: radius })
+      const tx = {
+        $executeRaw: jest.fn().mockResolvedValue(0),
+        section: { findUnique: jest.fn().mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } }) },
+        session: { create: jest.fn().mockResolvedValue(saved) },
+      }
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(tx))
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      jest.mocked(haversineDistance).mockReturnValueOnce(distance)
+
+      await service.create(dto, teacherUser)
+
+      if (action) {
+        expect(prisma.auditLog.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            action,
+            actorId: 'teacher-1',
+            metadata: expect.objectContaining({ distanceMeters: distance, radiusMeters: radius }),
+          }),
+        })
+      } else {
+        expect(prisma.auditLog.create).not.toHaveBeenCalled()
+      }
     })
 
     // "Use anyway" once reached the database as a column and failed every time. The mock accepts anything, so

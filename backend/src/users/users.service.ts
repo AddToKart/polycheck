@@ -19,16 +19,7 @@ import { Prisma } from '../prisma/client'
 import { randomUUID } from 'crypto'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import { adminCanAccessUser, adminScope, adminUserWhere } from '../common/admin-scope'
-import {
-  designationChanges,
-  isDesignationWriteRequest,
-  isRegistrar,
-  registrarCanAccessDepartment,
-  registrarCanAdminister,
-  registrarForcedDepartment,
-  registrarUserWhere,
-  type AccountTarget,
-} from '../common/designations/department-pin'
+import { designationChanges, isDesignationWriteRequest } from '../common/designations/department-pin'
 import { courseScopeMode } from '../common/course-scope'
 import { isStrongPassword, PASSWORD_HASH_COST } from '../auth/password-policy'
 import { paginate, type PaginationParams } from '../common/utils/pagination'
@@ -57,7 +48,6 @@ const SAFE_USER_SELECT = {
   mustChangePassword: true,
   isItCoordinator: true,
   isDepartmentHead: true,
-  isUserRegistrar: true,
   managedCourses: true,
   managesAllCourses: true,
   activationPending: true,
@@ -118,8 +108,8 @@ export class UsersService {
   ) {}
 
   async findAll(user: RequestUser, filters: AdminUserFilters = {}, pagination?: PaginationParams) {
-    if (user.role !== 'super_admin' && !isRegistrar(user)) {
-      throw new ForbiddenException('Only super admins and designated registrars can list all users')
+    if (user.role !== 'super_admin') {
+      throw new ForbiddenException('Only administrators can list all users')
     }
     const params =
       pagination ??
@@ -174,8 +164,6 @@ export class UsersService {
 
     const canAccessOwnProfile = user.id === id
     const canAccessAsSuperAdmin = adminCanAccessUser(user, target.department)
-    const canAccessAsRegistrar =
-      isRegistrar(user) && target.role !== 'super_admin' && registrarCanAdminister(user, target)
     const canAccessStudentInOwnSection =
       user.role === 'teacher' && target.role === 'student'
         ? await this.prisma.enrollment.findFirst({
@@ -184,7 +172,7 @@ export class UsersService {
           })
         : null
 
-    if (!canAccessOwnProfile && !canAccessAsSuperAdmin && !canAccessAsRegistrar && !canAccessStudentInOwnSection) {
+    if (!canAccessOwnProfile && !canAccessAsSuperAdmin && !canAccessStudentInOwnSection) {
       throw new ForbiddenException('Cannot access this user profile')
     }
 
@@ -206,13 +194,13 @@ export class UsersService {
   }
 
   async findTeachers(user: RequestUser) {
-    if (user.role !== 'super_admin' && !isRegistrar(user)) {
-      throw new ForbiddenException('Only super admins and designated registrars can list teachers')
+    if (user.role !== 'super_admin') {
+      throw new ForbiddenException('Only administrators can list teachers')
     }
     return this.prisma.user.findMany({
       where: {
         role: 'teacher',
-        ...(isRegistrar(user) ? registrarUserWhere(user) : (adminUserWhere(user) ?? {})),
+        ...(adminUserWhere(user) ?? {}),
       },
       select: {
         id: true,
@@ -225,7 +213,6 @@ export class UsersService {
         mustChangePassword: true,
         isItCoordinator: true,
         isDepartmentHead: true,
-        isUserRegistrar: true,
         managedCourses: true,
         managesAllCourses: true,
         createdAt: true,
@@ -242,11 +229,9 @@ export class UsersService {
     const students = await this.prisma.user.findMany({
       where: {
         role: 'student',
-        ...(isRegistrar(user)
-          ? registrarUserWhere(user)
-          : user.role === 'super_admin'
-            ? { ...(adminUserWhere(user) ?? {}) }
-            : { isActive: true, enrollments: { some: { section: { teacherId: user.id } } } }),
+        ...(user.role === 'super_admin'
+          ? { ...(adminUserWhere(user) ?? {}) }
+          : { isActive: true, enrollments: { some: { section: { teacherId: user.id } } } }),
       },
       select: {
         id: true,
@@ -262,7 +247,6 @@ export class UsersService {
         mustChangePassword: true,
         isItCoordinator: true,
         isDepartmentHead: true,
-        isUserRegistrar: true,
         createdAt: true,
         updatedAt: true,
         enrollments: { select: { sectionId: true } },
@@ -276,10 +260,8 @@ export class UsersService {
   }
 
   async createTeacher(dto: CreateTeacherDto, user: RequestUser) {
-    this.assertDepartmentScope(user, dto.department, { role: 'teacher' })
-    const forcedDepartment = isRegistrar(user)
-      ? registrarForcedDepartment(user, dto.department)
-      : dto.department?.trim()
+    this.assertDepartmentScope(user, dto.department)
+    const department = dto.department?.trim()
     const exists = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
       select: { id: true },
@@ -298,7 +280,7 @@ export class UsersService {
           email: dto.email.toLowerCase(),
           authEmail: `u-${randomUUID()}@auth.polycheck.invalid`,
           password,
-          department: forcedDepartment ?? undefined,
+          department: department ?? undefined,
           role: 'teacher',
           ...(generated ? { mustChangePassword: true } : {}),
           authAccounts: {
@@ -323,7 +305,6 @@ export class UsersService {
           mustChangePassword: true,
           isItCoordinator: true,
           isDepartmentHead: true,
-          isUserRegistrar: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -331,7 +312,6 @@ export class UsersService {
       await this.recordAdminAudit(user, 'admin.user.created', created.id, {
         role: 'teacher',
         generatedPassword: generated,
-        ...(isRegistrar(user) ? { forcedDepartment: true } : {}),
       })
       return { ...created, ...(generated ? { temporaryPassword } : {}) }
     } catch (error) {
@@ -343,12 +323,10 @@ export class UsersService {
     // The program is stored as its catalog code when it matches; unmatched text is kept as typed.
     const course = normalizeCourse(dto.program)
     const program = course.matched ? (course.code ?? course.raw) : course.raw
-    this.assertDepartmentScope(user, dto.department, { role: 'student', program })
+    this.assertDepartmentScope(user, dto.department)
     // The legacy student `department` column is required by the DB; the campus has no
     // departments, so it falls back to the course code when the caller does not supply one.
-    const forcedDepartment =
-      (isRegistrar(user) ? registrarForcedDepartment(user, dto.department) : (dto.department?.trim() ?? null)) ||
-      program
+    const studentDepartment = dto.department?.trim() || program
     const normalizedStudentId = dto.studentId.toUpperCase()
     const normalizedEmail = dto.email?.toLowerCase()
     const exists = await this.prisma.user.findFirst({
@@ -375,7 +353,7 @@ export class UsersService {
           password,
           program,
           yearLevel: dto.yearLevel,
-          department: forcedDepartment,
+          department: studentDepartment,
           role: 'student',
           ...(generated ? { mustChangePassword: true } : {}),
           authAccounts: {
@@ -403,7 +381,6 @@ export class UsersService {
           mustChangePassword: true,
           isItCoordinator: true,
           isDepartmentHead: true,
-          isUserRegistrar: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -411,7 +388,6 @@ export class UsersService {
       await this.recordAdminAudit(user, 'admin.user.created', student.id, {
         role: 'student',
         generatedPassword: generated,
-        ...(isRegistrar(user) ? { forcedDepartment: true } : {}),
       })
       return { ...student, enrolledSectionIds: [], ...(generated ? { temporaryPassword } : {}) }
     } catch (error) {
@@ -429,7 +405,7 @@ export class UsersService {
     if (target.role === 'super_admin') {
       throw new ForbiddenException('Super Admin passwords cannot be reset through user management')
     }
-    this.assertDepartmentScope(user, target.department ?? undefined, target)
+    this.assertDepartmentScope(user, target.department ?? undefined)
 
     const generated = password === undefined
     const temporaryPassword = password ?? generateTemporaryPassword()
@@ -783,7 +759,6 @@ export class UsersService {
           mustChangePassword: true,
           isItCoordinator: true,
           isDepartmentHead: true,
-          isUserRegistrar: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -805,13 +780,6 @@ export class UsersService {
 
   async updateUser(id: string, dto: UpdateUserDto, user: RequestUser) {
     this.assertAccountAdministrator(user)
-    const registrar = isRegistrar(user)
-    if (registrar && isDesignationWriteRequest(dto)) {
-      throw new ForbiddenException({
-        message: 'Only super admins can change administrative designations',
-        code: 'designations_admin_only',
-      })
-    }
     const target = await this.prisma.user.findUnique({
       where: { id },
       select: {
@@ -821,7 +789,6 @@ export class UsersService {
         program: true,
         isItCoordinator: true,
         isDepartmentHead: true,
-        isUserRegistrar: true,
         managedCourses: true,
         managesAllCourses: true,
       },
@@ -832,12 +799,6 @@ export class UsersService {
     }
     if (!this.canAdministrateAccount(user, target)) {
       throw new ForbiddenException('This account is outside your administrative scope')
-    }
-    if (registrar && dto.email !== undefined) {
-      throw new ForbiddenException('Registrars cannot change account email addresses')
-    }
-    if (registrar && (dto.canResetStudentPasswords !== undefined || dto.canEmergencyUnbindDevices !== undefined)) {
-      throw new ForbiddenException('Registrars cannot change teacher capability overrides')
     }
     if (dto.email !== undefined && target.role !== 'teacher') {
       throw new BadRequestException('Email can only be edited for teacher accounts')
@@ -852,19 +813,6 @@ export class UsersService {
     }
     if (isDesignationWriteRequest(dto) && target.role !== 'teacher') {
       throw new BadRequestException('Administrative designations can only be assigned to teacher accounts')
-    }
-    if (registrar && dto.department !== undefined && courseScopeMode() !== 'course') {
-      const requested = dto.department.trim()
-      if (requested && !registrarCanAccessDepartment(user, requested)) {
-        throw new ForbiddenException('Registrars can only assign their own department')
-      }
-    }
-    if (registrar && dto.program !== undefined && courseScopeMode() === 'course') {
-      // A course-pinned registrar cannot move a student out of their own courses.
-      const requested = normalizeCourse(dto.program)
-      if (!registrarCanAdminister(user, { ...target, program: requested.matched ? requested.code : requested.raw })) {
-        throw new ForbiddenException('Registrars can only assign programs inside their own courses')
-      }
     }
     let nextManagedCourses: string[] | undefined
     if (dto.managedCourses !== undefined) {
@@ -884,7 +832,6 @@ export class UsersService {
     if (dto.canEmergencyUnbindDevices !== undefined) data.canEmergencyUnbindDevices = dto.canEmergencyUnbindDevices
     if (dto.isItCoordinator !== undefined) data.isItCoordinator = dto.isItCoordinator
     if (dto.isDepartmentHead !== undefined) data.isDepartmentHead = dto.isDepartmentHead
-    if (dto.isUserRegistrar !== undefined) data.isUserRegistrar = dto.isUserRegistrar
     if (nextManagedCourses !== undefined) data.managedCourses = nextManagedCourses
     if (dto.managesAllCourses !== undefined) data.managesAllCourses = dto.managesAllCourses
     if (dto.fullName !== undefined) {
@@ -923,7 +870,7 @@ export class UsersService {
       // Domain constraint: every student account keeps a department.
       throw new BadRequestException('Student accounts require a department')
     }
-    if ((dto.isDepartmentHead === true || dto.isUserRegistrar === true) && courseScopeMode() !== 'course') {
+    if (dto.isDepartmentHead === true && courseScopeMode() !== 'course') {
       const nextDepartment = (dto.department ?? target.department)?.trim()
       if (!nextDepartment) {
         throw new BadRequestException('A department is required before assigning this designation')
@@ -934,12 +881,10 @@ export class UsersService {
       {
         isItCoordinator: target.isItCoordinator,
         isDepartmentHead: target.isDepartmentHead,
-        isUserRegistrar: target.isUserRegistrar,
       },
       {
         isItCoordinator: dto.isItCoordinator,
         isDepartmentHead: dto.isDepartmentHead,
-        isUserRegistrar: dto.isUserRegistrar,
       },
     )
 
@@ -993,7 +938,6 @@ export class UsersService {
         yearLevel: true,
         isItCoordinator: true,
         isDepartmentHead: true,
-        isUserRegistrar: true,
       },
     })
     if (!target) throw new NotFoundException('User not found')
@@ -1038,8 +982,7 @@ export class UsersService {
     // additive teacher flags; the DB does not enforce role alignment, so a
     // demoted account that kept `isItCoordinator` would silently pass
     // `@RequireDesignation` routes on its next login.
-    const designationsCleared =
-      role === 'student' && (target.isItCoordinator || target.isDepartmentHead || target.isUserRegistrar)
+    const designationsCleared = role === 'student' && (target.isItCoordinator || target.isDepartmentHead)
 
     const [updated] = await this.prisma.$transaction([
       this.prisma.user.update({
@@ -1053,7 +996,6 @@ export class UsersService {
                 canEmergencyUnbindDevices: null,
                 isItCoordinator: false,
                 isDepartmentHead: false,
-                isUserRegistrar: false,
                 managedCourses: [],
                 managesAllCourses: false,
               }
@@ -1192,7 +1134,7 @@ export class UsersService {
 
   /**
    * Re-send the activation email to one pending student. Uses the same account-admin scope as
-   * every other user-administration action (registrars stay inside their courses/department).
+   * every other user-administration action.
    */
   async resendActivation(id: string, user: RequestUser) {
     this.assertAccountAdministrator(user)
@@ -1285,14 +1227,8 @@ export class UsersService {
 
   private userListWhere(user: RequestUser, filters: AdminUserFilters): Prisma.UserWhereInput {
     const and: Prisma.UserWhereInput[] = []
-    if (isRegistrar(user)) {
-      and.push(registrarUserWhere(user))
-      // Registrars never administer super-admin accounts.
-      and.push(filters.role === 'super_admin' ? { id: { in: [] as string[] } } : { role: { not: 'super_admin' } })
-    } else {
-      const scope = adminUserWhere(user)
-      if (scope) and.push(scope)
-    }
+    const scope = adminUserWhere(user)
+    if (scope) and.push(scope)
     if (filters.role) and.push({ role: filters.role })
 
     const query = filters.q?.trim()
@@ -1344,36 +1280,21 @@ export class UsersService {
     }
   }
 
-  private assertDepartmentScope(user: RequestUser, department?: string, target: AccountTarget = {}) {
+  private assertDepartmentScope(user: RequestUser, department?: string) {
     this.assertAccountAdministrator(user)
-    if (user.role === 'super_admin') {
-      if (adminCanAccessUser(user, department)) return
-      throw new ForbiddenException('Department administrators can only manage accounts in their own department')
-    }
-    if (courseScopeMode() === 'course') {
-      if (registrarCanAdminister(user, { ...target, department })) return
-      throw new ForbiddenException('Registrars can only manage accounts inside their own courses')
-    }
-    // Registrar: a missing department is fine on create (it is forced to the
-    // actor's own department); an explicit department must match.
-    if (!department || registrarCanAccessDepartment(user, department)) return
-    throw new ForbiddenException('Registrars can only manage accounts in their own department')
+    if (adminCanAccessUser(user, department)) return
+    throw new ForbiddenException('Department administrators can only manage accounts in their own department')
   }
 
   private assertAccountAdministrator(user: RequestUser) {
-    if (user.role !== 'super_admin' && !isRegistrar(user)) {
-      throw new ForbiddenException('Only super admins and designated registrars can manage user accounts')
+    if (user.role !== 'super_admin') {
+      throw new ForbiddenException('Only administrators can manage user accounts')
     }
   }
 
   /** Scope check shared by status changes and profile edits. */
-  private canAdministrateAccount(user: RequestUser, target: AccountTarget): boolean {
-    if (user.role === 'super_admin') return adminCanAccessUser(user, target.department)
-    if (isRegistrar(user)) {
-      if (courseScopeMode() === 'course') return registrarCanAdminister(user, target)
-      return target.department !== undefined && registrarCanAccessDepartment(user, target.department)
-    }
-    return false
+  private canAdministrateAccount(user: RequestUser, target: { department?: string | null }): boolean {
+    return user.role === 'super_admin' && adminCanAccessUser(user, target.department)
   }
 
   private assertSuperAdmin(user: RequestUser) {

@@ -36,7 +36,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('UserProfileDialog course scope', () => {
-  it('shows course oversight labels and hides the course scope until a head or registrar designation is on', () => {
+  it('shows course oversight labels and hides the course scope until the course head designation is on', () => {
     renderDialog(teacher())
     expect(screen.getByText('Course Head')).toBeInTheDocument()
     expect(screen.queryByText('Department Head')).not.toBeInTheDocument()

@@ -65,6 +65,7 @@ abstract final class AppRoutes {
     '/admin/subjects',
     '/admin/subjects/create',
     '/admin/rooms',
+    '/admin/reports',
   };
 
   /// Console detail screens with a parameter: any path under these prefixes

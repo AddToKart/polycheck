@@ -142,7 +142,8 @@ class AdminScaffold extends ConsumerWidget {
                               : BrandTheme.of(context).maroon,
                         ),
                         const SizedBox(width: 10),
-                        Text(entry.label),
+                        // A long name wraps inside the narrow menu.
+                        Flexible(child: Text(entry.label)),
                       ],
                     ),
                   ),
@@ -173,6 +174,7 @@ IconData _sectionIcon(AdminSection section) {
     AdminSection.search => Icons.search,
     AdminSection.subjects => Icons.menu_book_outlined,
     AdminSection.rooms => Icons.meeting_room_outlined,
+    AdminSection.reports => Icons.bar_chart_outlined,
   };
 }
 
@@ -187,6 +189,7 @@ IconData _activeSectionIcon(AdminSection section) {
     AdminSection.search => Icons.search,
     AdminSection.subjects => Icons.menu_book,
     AdminSection.rooms => Icons.meeting_room,
+    AdminSection.reports => Icons.bar_chart,
   };
 }
 

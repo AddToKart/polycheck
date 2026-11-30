@@ -80,7 +80,6 @@ export function resolveCourse(input?: string | null): CampusCourse | undefined {
 export interface CourseScopeCarrier {
   role: UserRole
   isDepartmentHead?: boolean
-  isUserRegistrar?: boolean
   managedCourses?: readonly string[] | null
   managesAllCourses?: boolean | null
 }
@@ -101,7 +100,7 @@ export const MAX_MANAGED_COURSES = 20
  */
 export function courseScope(user: CourseScopeCarrier | null | undefined): CourseScope {
   if (!user || user.role !== 'teacher') return { kind: 'none' }
-  if (user.isDepartmentHead !== true && user.isUserRegistrar !== true) return { kind: 'none' }
+  if (user.isDepartmentHead !== true) return { kind: 'none' }
   if (user.managesAllCourses === true) return { kind: 'all' }
   const courses = normalizeCourseList(user.managedCourses)
   return courses.length > 0 ? { kind: 'courses', courses } : { kind: 'none' }

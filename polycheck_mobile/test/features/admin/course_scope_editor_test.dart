@@ -84,7 +84,7 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('course scope stays hidden until a head or registrar is on', (
+  testWidgets('course scope stays hidden until course head is on', (
     tester,
   ) async {
     await _pump(tester, _teacher());

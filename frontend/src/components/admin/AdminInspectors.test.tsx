@@ -26,12 +26,12 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/components/layout/sidebar', () => ({ Sidebar: () => <aside aria-label="Sidebar" /> }))
 vi.mock('@/lib/notifications', () => ({ useNotifications: () => ({ addNotification: vi.fn() }) }))
-vi.mock('@/lib/download', () => ({
+vi.mock('@/lib/download', async (original) => ({
+  ...(await original<typeof import('@/lib/download')>()),
   downloadSessionAttendance: downloadSessionAttendanceMock,
   downloadSubjectAttendance: downloadSubjectAttendanceMock,
 }))
 vi.mock('@/components/proofs/PhotoReportButton', () => ({ PhotoReportButton: () => <button type="button">Class photos</button> }))
-vi.mock('@/components/faculty/AttendanceReportExport', () => ({ AttendanceReportExport: () => <div>Attendance report</div> }))
 vi.mock('@/components/proofs/ProofPhotoGrid', () => ({ ProofPhotoGrid: () => <div>Proof grid</div> }))
 vi.mock('@/components/subjects/ArchiveSubjectButton', () => ({ ArchiveSubjectButton: () => <button type="button">Archive</button> }))
 vi.mock('@/components/subjects/EditSubjectDialog', () => ({ EditSubjectDialog: () => null }))
@@ -138,7 +138,8 @@ describe('AdminSectionInspector', () => {
   it('extracts the master list through the authenticated docs path', async () => {
     render(<AdminSectionInspector user={admin} sectionId="sec-1" />)
 
-    fireEvent.click(await screen.findByRole('button', { name: /Master list/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Documents & reports/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Master list PDF' }))
 
     await waitFor(() =>
       expect(apiMock.downloadAssistantFile).toHaveBeenCalledWith('/docs/master-list/sec-1?format=pdf'),

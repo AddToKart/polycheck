@@ -21,6 +21,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay, LoadingSpinner } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -359,17 +360,12 @@ export default function ImportAttendancePage() {
     <div className="flex min-h-screen flex-col bg-zinc-50 dark:bg-brand-black md:flex-row">
       <Sidebar user={user} onLogout={handleLogout} backHref={`/faculty/sections/${sectionId}`} backLabel="Back to Section" />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
-          <header>
-            <Link
-              href={`/faculty/sections/${sectionId}`}
-              className="inline-flex items-center gap-1 text-sm text-maroon hover:underline dark:text-golden"
-            >
-              <ArrowLeft className="h-4 w-4" /> Section
-            </Link>
-            <h1 className="mt-2 text-2xl font-heading font-bold text-maroon-dark dark:text-white">Import attendance</h1>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">{formatSectionHeading(section)}</p>
-          </header>
+        <div className="page-shell space-y-6">
+          <PageHeader
+            back={{ href: `/faculty/sections/${sectionId}`, label: 'Section' }}
+            title="Import attendance"
+            description={formatSectionHeading(section)}
+          />
 
           {step !== 'done' && (
             <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wider">

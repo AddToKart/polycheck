@@ -58,6 +58,7 @@ String adminBarLabel(AdminSection section) {
     AdminSection.search => 'Search',
     AdminSection.subjects => 'Subjects',
     AdminSection.rooms => 'Rooms',
+    AdminSection.reports => 'Attendance',
   };
 }
 

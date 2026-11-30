@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_providers.dart';
 import '../../../core/api/api_models.dart';
@@ -9,13 +10,13 @@ import '../../../core/models/api.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/brand_theme.dart';
 import '../../../core/utils/audit_activity.dart';
+import '../../../core/utils/display_format.dart';
+import '../../../core/widgets/page_parts.dart';
 import '../../../core/widgets/list_controls.dart';
 import '../../../core/widgets/paged_list.dart';
-import '../../../core/widgets/campus_card.dart';
 import '../../../core/widgets/campus_empty_state.dart';
 import '../domain/admin_access.dart';
 import '../domain/ledger_banner.dart';
-import '../domain/server_metrics.dart';
 import 'widgets/admin_common.dart';
 
 class AuditLogsScreen extends ConsumerStatefulWidget {
@@ -35,6 +36,8 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
   String _role = '';
   String _from = '';
   String _to = '';
+  String _highlight = '';
+  bool _routine = false;
   int _pageNumber = 1;
   bool _loading = true;
   String? _error;
@@ -75,6 +78,8 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
               endDate: _to.isEmpty ? null : _to,
               category: _category.isEmpty ? null : _category,
               actorRole: _role.isEmpty ? null : _role,
+              highlight: _highlight.isEmpty ? null : _highlight,
+              includeRoutine: _routine,
             ),
           );
       if (!mounted || requestId != _requestId) return;
@@ -137,7 +142,7 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
     ),
     ListFilter(
       id: 'role',
-      label: 'Role of the person',
+      label: 'Who did it',
       allLabel: 'Anyone',
       value: _role,
       options: const [
@@ -180,7 +185,7 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
     final page = _page;
     return AdminScaffold(
       title: 'Audit log',
-      subtitle: 'Account, classroom, and settings changes',
+      subtitle: 'What people are doing',
       section: AdminSection.auditLogs,
       actions: <Widget>[
         IconButton(
@@ -201,9 +206,25 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
             _LedgerBannerView(banner: banner),
             const SizedBox(height: 12),
           ],
+          StatusTabs(
+            value: _highlight,
+            onChanged: (value) => _change(() => _highlight = value),
+            tabs: [
+              const StatusTab('', 'All activity'),
+              StatusTab(
+                'flagged',
+                'Highlighted',
+                page?.criticalCount == null
+                    ? null
+                    : page!.criticalCount! + (page.reviewCount ?? 0),
+              ),
+              StatusTab('critical', 'Rules broken', page?.criticalCount),
+            ],
+          ),
+          const SizedBox(height: 10),
           ListControls(
             query: _query,
-            searchHint: 'Person, action, or record ID',
+            searchHint: 'Name of the person who did it',
             onQueryChanged: _onSearchChanged,
             filters: _filters,
             onClear: () => _change(() {
@@ -213,9 +234,21 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
               _role = '';
               _from = '';
               _to = '';
+              _highlight = '';
             }),
           ),
-          const SizedBox(height: 10),
+          SwitchListTile.adaptive(
+            key: const ValueKey<String>('audit-include-routine'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _routine,
+            title: const Text('Include routine activity'),
+            subtitle: const Text(
+              'Sign-ins, student check-ins and the assistant',
+            ),
+            onChanged: (value) => _change(() => _routine = value),
+          ),
+          const SizedBox(height: 6),
           if (_loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 40),
@@ -226,15 +259,26 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
           else if (page == null || page.items.isEmpty)
             const CampusEmptyState(
               icon: Icons.history,
-              title: 'No audited changes',
+              title: 'Nothing to show',
               message: 'No activity matches these filters.',
             )
           else ...<Widget>[
-            for (final entry in page.items)
+            for (var index = 0; index < page.items.length; index += 1) ...[
+              // A heading wherever the day changes.
+              if (index == 0 ||
+                  formatDisplayDate(page.items[index].createdAt) !=
+                      formatDisplayDate(page.items[index - 1].createdAt))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
+                  child: PartHeading(
+                    formatDisplayDate(page.items[index].createdAt),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _AuditRow(entry: entry),
+                child: _AuditRow(entry: page.items[index]),
               ),
+            ],
             Row(
               children: <Widget>[
                 OutlinedButton(
@@ -271,9 +315,16 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
 }
 
 String _outcomeLabel(AuditOutcome outcome) => switch (outcome) {
-  AuditOutcome.initiated => 'Incomplete',
+  AuditOutcome.initiated => 'Unfinished',
   AuditOutcome.succeeded => 'Succeeded',
-  AuditOutcome.failed => 'Failed',
+  AuditOutcome.failed => 'Refused',
+};
+
+const Map<String, String> _roleLabels = {
+  'student': 'Student',
+  'teacher': 'Professor',
+  'super_admin': 'Administrator',
+  'system': 'System',
 };
 
 class _LedgerBannerView extends StatelessWidget {
@@ -349,132 +400,92 @@ class _LedgerBannerView extends StatelessWidget {
   }
 }
 
-class _AuditRow extends StatefulWidget {
+/// One entry: who, when, what happened and to what. Broken rules and changes made by hand
+/// carry a colored edge and say why.
+class _AuditRow extends StatelessWidget {
   const _AuditRow({required this.entry});
 
   final AuditLogEntry entry;
 
   @override
-  State<_AuditRow> createState() => _AuditRowState();
-}
-
-class _AuditRowState extends State<_AuditRow> {
-  bool _expanded = false;
-
-  @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
-    final entry = widget.entry;
-    final failed = entry.outcome == AuditOutcome.failed;
-    return CampusCard(
-      onTap: () => setState(() => _expanded = !_expanded),
+    final text = Theme.of(context).textTheme;
+    final critical = entry.severity == 'critical';
+    final review = entry.severity == 'review';
+    const alarm = Color(0xFFB91C1C);
+    final edge = critical
+        ? alarm
+        : review
+        ? tokens.gold
+        : tokens.borderSubtle;
+    // Only the administrator's own screens can be opened from here.
+    final section = RegExp(
+      r'^/faculty/sections/([^/?]+)$',
+    ).firstMatch(entry.href ?? '')?.group(1);
+    return Container(
+      decoration: BoxDecoration(
+        color: critical ? alarm.withValues(alpha: 0.06) : tokens.surface,
+        border: Border(
+          left: BorderSide(color: edge, width: critical || review ? 4 : 1),
+          top: BorderSide(color: tokens.borderSubtle),
+          right: BorderSide(color: tokens.borderSubtle),
+          bottom: BorderSide(color: tokens.borderSubtle),
+        ),
+      ),
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Icon(
-                failed
-                    ? Icons.error_outline
-                    : entry.outcome == AuditOutcome.succeeded
-                    ? Icons.check_circle_outline
-                    : Icons.schedule,
-                size: 18,
-                color: failed ? tokens.maroon : tokens.muted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      entry.actorName.isEmpty
-                          ? 'Unknown account'
-                          : entry.actorName,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      describeAuditAction(entry.action),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    Text(
-                      formatDateTimeLabel(entry.createdAt),
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: tokens.muted),
-                    ),
-                  ],
+          if (entry.flag != null) ...<Widget>[
+            Container(
+              color: critical ? alarm : tokens.gold,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: Text(
+                '${critical ? 'Rule broken' : 'Review'}: ${entry.flag}',
+                style: text.labelSmall?.copyWith(
+                  color: critical ? Colors.white : tokens.deepMaroon,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              AdminStatusChip(
-                label: _outcomeLabel(entry.outcome),
-                active: entry.outcome == AuditOutcome.succeeded,
-                positive: entry.outcome != AuditOutcome.failed,
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                _expanded ? Icons.expand_less : Icons.expand_more,
-                size: 18,
-                color: tokens.muted,
-              ),
-            ],
-          ),
-          if (_expanded) ...<Widget>[
-            const SizedBox(height: 10),
-            Divider(color: tokens.borderSubtle, height: 1),
-            const SizedBox(height: 8),
-            _DetailLine(label: 'Action', value: entry.action),
-            _DetailLine(label: 'Entity', value: entry.entityType),
-            _DetailLine(label: 'Entity ID', value: entry.entityId ?? '—'),
-            _DetailLine(
-              label: 'Actor role',
-              value: entry.actorRole.isEmpty ? '—' : entry.actorRole,
             ),
-            _DetailLine(
-              label: 'IP address',
-              value: entry.ipAddress ?? 'Not recorded',
-            ),
-            _DetailLine(
-              label: 'Timestamp',
-              value: formatDateTimeLabel(entry.createdAt),
-            ),
+            const SizedBox(height: 6),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = BrandTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 96,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.muted,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          Text(
+            entry.summary ?? describeAuditAction(entry.action),
+            style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          Expanded(
-            child: Text(value, style: Theme.of(context).textTheme.bodySmall),
+          if (entry.context != null)
+            Text(entry.context!, style: text.bodySmall),
+          if (entry.detail != null)
+            Text(
+              entry.detail!,
+              style: text.bodySmall?.copyWith(color: tokens.muted),
+            ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '${entry.actorName.isEmpty ? 'Unknown account' : entry.actorName}'
+                  ' · ${_roleLabels[entry.actorRole] ?? entry.actorRole}'
+                  ' · ${formatTimeOfDay(entry.createdAt)}',
+                  style: text.bodySmall?.copyWith(color: tokens.muted),
+                ),
+              ),
+              if (entry.outcome != AuditOutcome.succeeded)
+                AdminStatusChip(
+                  label: _outcomeLabel(entry.outcome),
+                  active: false,
+                  positive: entry.outcome != AuditOutcome.failed,
+                ),
+              if (section != null)
+                TextButton(
+                  onPressed: () => context.push('/admin/sections/$section'),
+                  child: const Text('Open'),
+                ),
+            ],
           ),
         ],
       ),

@@ -6,13 +6,10 @@ import { parseIsoDate } from '../common/utils/iso-date'
 import type { Prisma } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import type { AuditLogQueryDto } from './audit-logs.controller'
+import { describeEntry, lookupNames, targetsOf } from './audit-describe'
+import { isRequestAction, quietWhere, ruleFor, rulesWhere } from './audit-rules'
 
 const MAX_AUDIT_RANGE_DAYS = 366
-
-type AuditMetadata = {
-  outcome?: string
-  ip?: string
-}
 
 @Injectable()
 export class AuditLogsService {
@@ -21,8 +18,14 @@ export class AuditLogsService {
   async list(user: RequestUser, query: AuditLogQueryDto) {
     const page = query.page ?? 1
     const pageSize = query.pageSize ?? 25
-    const where = await this.buildWhere(user, query)
-    const [items, total] = await Promise.all([
+    const matching = await this.buildWhere(user, query)
+    const only = (levels: Array<'critical' | 'review'>): Prisma.AuditLogWhereInput => ({
+      AND: [matching, rulesWhere(levels)],
+    })
+    const where = query.highlight
+      ? only(query.highlight === 'critical' ? ['critical'] : ['critical', 'review'])
+      : matching
+    const [items, total, critical, review] = await Promise.all([
       this.prisma.auditLog.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -30,6 +33,8 @@ export class AuditLogsService {
         take: pageSize,
       }),
       this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.count({ where: only(['critical']) }),
+      this.prisma.auditLog.count({ where: only(['review']) }),
     ])
     const actorIds = [...new Set(items.map((item) => item.actorId))]
     const actors = await this.prisma.user.findMany({
@@ -38,24 +43,37 @@ export class AuditLogsService {
     })
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.fullName]))
 
+    const entries = items.map((item) => {
+      const metadata = this.metadata(item.metadata)
+      const subject = { action: item.action, entityType: item.entityType, entityId: item.entityId, metadata }
+      return { item, metadata, subject, targets: targetsOf(subject) }
+    })
+    const names = await lookupNames(
+      this.prisma,
+      entries.map((entry) => entry.targets),
+    )
+
     return {
-      items: items.map((item) => {
-        const metadata = this.metadata(item.metadata)
-        const outcome: AuditOutcome =
-          metadata.outcome === 'succeeded' || metadata.outcome === 'failed' ? metadata.outcome : 'initiated'
+      items: entries.map(({ item, metadata, subject, targets }) => {
+        const outcome = this.outcomeOf(item.action, metadata.outcome)
+        const rule = ruleFor({ action: item.action, outcome, metadata })
         return {
           id: item.id,
           actorId: item.actorId,
-          actorName: actorNames.get(item.actorId) ?? 'Unknown account',
+          actorName: actorNames.get(item.actorId) ?? (item.actorId === 'system' ? 'PolyCheck' : 'Unknown account'),
           actorRole: item.actorRole,
           action: item.action,
           entityType: item.entityType,
           entityId: item.entityId ?? undefined,
           outcome,
-          ipAddress: metadata.ip,
+          ipAddress: typeof metadata.ip === 'string' ? metadata.ip : undefined,
           createdAt: item.createdAt.toISOString(),
+          ...describeEntry(subject, targets, names),
+          severity: rule?.level ?? ('normal' as const),
+          flag: rule?.flag,
         }
       }),
+      attention: { critical, review },
       total,
       page,
       pageSize,
@@ -81,15 +99,26 @@ export class AuditLogsService {
       : []
 
     const category = auditCategory(query.category)
+    const result: Prisma.AuditLogWhereInput | null = !query.outcome
+      ? null
+      : query.outcome === 'succeeded'
+        ? // A named entry is saved only once the thing has happened.
+          { OR: [{ metadata: { path: ['outcome'], equals: 'succeeded' } }, { NOT: { action: { contains: ' ' } } }] }
+        : { metadata: { path: ['outcome'], equals: query.outcome } }
+    // In `AND` so none of these can replace the search's `OR`.
+    const and: Prisma.AuditLogWhereInput[] = [
+      ...(category ? [{ OR: category.patterns.map((pattern) => ({ action: { contains: pattern } })) }] : []),
+      ...(result ? [result] : []),
+      // Naming an action asks for exactly those entries.
+      ...(query.action ? [] : quietWhere(query.includeRoutine === 'true')),
+    ]
 
     return {
       ...(scopedActors ? { actorId: { in: scopedActors.map((actor) => actor.id) } } : {}),
       ...(query.actorRole ? { actorRole: query.actorRole } : {}),
-      // In `AND` so it cannot replace the search's `OR`.
-      ...(category ? { AND: [{ OR: category.patterns.map((pattern) => ({ action: { contains: pattern } })) }] } : {}),
+      ...(and.length > 0 ? { AND: and } : {}),
       ...(createdAt ? { createdAt } : {}),
       ...(query.action ? { action: { contains: query.action.trim(), mode: 'insensitive' } } : {}),
-      ...(query.outcome ? { metadata: { path: ['outcome'], equals: query.outcome } } : {}),
       ...(search
         ? {
             OR: [
@@ -122,8 +151,14 @@ export class AuditLogsService {
     }
   }
 
-  private metadata(value: Prisma.JsonValue | null): AuditMetadata {
+  /** A request entry without a result never finished; a named entry records something that happened. */
+  private outcomeOf(action: string, saved: unknown): AuditOutcome {
+    if (saved === 'succeeded' || saved === 'failed') return saved
+    return isRequestAction(action) ? 'initiated' : 'succeeded'
+  }
+
+  private metadata(value: Prisma.JsonValue | null): Record<string, unknown> {
     if (!value || Array.isArray(value) || typeof value !== 'object') return {}
-    return value as AuditMetadata
+    return value
   }
 }

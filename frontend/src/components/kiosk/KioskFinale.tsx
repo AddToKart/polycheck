@@ -146,7 +146,7 @@ export default function KioskFinale({ summary, subjectName, sectionLabel }: Kios
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-zinc-400">
           <PartyPopper className="h-3 w-3" aria-hidden="true" />
-          The same records the registrar will audit — server-authoritative, hash-chained.
+          The same records an auditor will check — server-authoritative, hash-chained.
         </p>
       </section>
     </div>

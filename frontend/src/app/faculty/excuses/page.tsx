@@ -237,7 +237,7 @@ function ExcusesContent() {
     <div className="flex flex-col md:flex-row min-h-screen bg-zinc-100 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-5xl mx-auto">
+        <div className="page-shell">
           <PageHeader
             title="Excuse Requests"
             description={

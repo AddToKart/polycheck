@@ -12,6 +12,7 @@ import type { Student, Section, Session, SectionRole, SessionPermission } from '
 import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { SESSION_STATUS_LABELS, deriveSessionStatus } from '@/lib/session-status'
@@ -120,17 +121,12 @@ export default function StudentSubjectDetailPage() {
       <Sidebar user={{ ...user, email: user.email || '' } as any} onLogout={handleLogout} backHref="/student/dashboard" backLabel="Back to Dashboard" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-3xl mx-auto">
-          <div className="flex items-center gap-4 mb-8">
-            <Button variant="ghost" asChild className="text-maroon dark:text-golden text-sm">
-              <button onClick={() => router.push('/student/dashboard')}>
-                <ArrowLeft className="w-4 h-4 mr-1" /> My Subjects
-              </button>
-            </Button>
-          </div>
-
-          <h1 className="text-3xl font-heading font-bold text-foreground mb-2">{subject?.name}</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">{subject?.code} &middot; {formatSectionHeading(section)}</p>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: '/student/dashboard', label: 'My Subjects' }}
+            title={subject?.name ?? 'Subject'}
+            description={`${subject?.code ?? ''} · ${formatSectionHeading(section)}`}
+          />
 
           {/* Role Badges */}
           {studentRoles.length > 0 && (

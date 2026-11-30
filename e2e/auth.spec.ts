@@ -214,7 +214,7 @@ test.describe('Auth & Session', () => {
     const errors = trackErrors(page)
     await loginFaculty(page, 'mcreyes@example.edu.ph')
     await expect(page.getByRole('heading', { name: 'Monitoring' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Classes happening now' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Today.s classes/ })).toBeVisible()
     assertNoErrors(errors)
   })
 

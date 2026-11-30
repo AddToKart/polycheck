@@ -139,7 +139,6 @@ void main() {
       expect(user.enrolledSectionIds, isEmpty);
       expect(user.isItCoordinator, isFalse);
       expect(user.isDepartmentHead, isFalse);
-      expect(user.isUserRegistrar, isFalse);
       expect(user.mustChangePassword, isFalse);
       // Course scope fields are additive: legacy payloads decode to an empty (fail-closed) scope.
       expect(user.managedCourses, isEmpty);

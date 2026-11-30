@@ -108,8 +108,9 @@ model User {
   // Concurrent administrative designations (teacher accounts only).
   isItCoordinator           Boolean   @default(false)
   isDepartmentHead          Boolean   @default(false)
+  // No longer used: the registrar role was removed. Kept so no data is dropped.
   isUserRegistrar           Boolean   @default(false)
-  // Course scope of head/registrar designees (catalog program codes). Ignored for
+  // Course scope of course heads (catalog program codes). Ignored for
   // everyone else; managesAllCourses wins; an empty scope is fail-closed.
   managedCourses            String[]  @default([])
   managesAllCourses         Boolean   @default(false)

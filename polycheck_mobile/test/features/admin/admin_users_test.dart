@@ -66,17 +66,6 @@ void main() {
         expect(filters.limit, userPageSize);
       },
     );
-
-    test('registrar tabs exclude protected super admins', () {
-      expect(
-        userRoleTabsFor(institutionAdmin: false, registrar: true),
-        <UserRoleTab>[UserRoleTab.teacher, UserRoleTab.student],
-      );
-      expect(
-        userRoleTabsFor(institutionAdmin: true, registrar: false),
-        UserRoleTab.values,
-      );
-    });
   });
 
   group('profile edits', () {
@@ -183,7 +172,6 @@ void main() {
         editableValuesForUser(teacher),
         isItCoordinator: true,
         isDepartmentHead: false,
-        isUserRegistrar: false,
       );
       expect(payload, <String, dynamic>{'isItCoordinator': true});
     });

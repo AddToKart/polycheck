@@ -17,7 +17,6 @@ describe('designation helpers', () => {
       role: 'student' as const,
       isItCoordinator: true,
       isDepartmentHead: true,
-      isUserRegistrar: true,
     }
     expect(activeDesignations(student)).toEqual([])
     expect(canAccessItOperations(student)).toBe(false)
@@ -38,7 +37,7 @@ describe('designation helpers', () => {
 
   it('grants every suite implicitly to super admins without flags', () => {
     const superAdmin = { role: 'super_admin' as const }
-    expect(activeDesignations(superAdmin)).toEqual(['it_operations', 'academic_oversight', 'user_admin'])
+    expect(activeDesignations(superAdmin)).toEqual(['it_operations', 'academic_oversight'])
     expect(canAccessItOperations(superAdmin)).toBe(true)
     expect(canAccessAcademicOversight(superAdmin)).toBe(true)
     expect(canAccessUserAdmin(superAdmin)).toBe(true)
@@ -72,23 +71,11 @@ describe('designation helpers', () => {
     expect(oversightDepartment(head)).toBeNull()
   })
 
-  it('grants only user administration to a registrar', () => {
-    const registrar = { role: 'teacher' as const, isUserRegistrar: true, department: 'Registrar' }
-    expect(canAccessUserAdmin(registrar)).toBe(true)
-    expect(canAccessItOperations(registrar)).toBe(false)
-    expect(canAccessAcademicOversight(registrar)).toBe(false)
-    expect(isMaintenanceExempt(registrar)).toBe(false)
-    expect(activeDesignations(registrar)).toEqual(['user_admin'])
-  })
-
   it('supports multiple concurrent designations in stable order', () => {
-    const dualHat = {
-      role: 'teacher' as const,
-      isItCoordinator: true,
-      isDepartmentHead: true,
-      isUserRegistrar: true,
-    }
-    expect(activeDesignations(dualHat)).toEqual(['it_operations', 'academic_oversight', 'user_admin'])
-    expect(hasDesignation(dualHat, 'user_admin')).toBe(true)
+    const dualHat = { role: 'teacher' as const, isItCoordinator: true, isDepartmentHead: true }
+    expect(activeDesignations(dualHat)).toEqual(['it_operations', 'academic_oversight'])
+    expect(hasDesignation(dualHat, 'academic_oversight')).toBe(true)
+    // No designation lets a professor manage accounts; only administrators can.
+    expect(canAccessUserAdmin(dualHat)).toBe(false)
   })
 })

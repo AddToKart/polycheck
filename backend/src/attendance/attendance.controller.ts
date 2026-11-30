@@ -11,6 +11,8 @@ import {
   DecideExcuseDto,
   GenerateAtRiskReferralDto,
   ListExcusesQueryDto,
+  ReportClassQueryDto,
+  ReportStudentQueryDto,
   RequestExcuseDto,
   ScanAttendanceDto,
   SubmitAttendanceDto,
@@ -20,6 +22,7 @@ import {
 import { AttendanceService } from './attendance.service'
 import { AttendanceAtRiskService } from './attendance-at-risk.service'
 import { AttendanceForensicsService } from './attendance-forensics.service'
+import { AttendanceInsightsService } from './attendance-insights.service'
 import { AttendanceReferralService } from './attendance-referral.service'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
 import { BlocksArchivedSubject } from '../common/guards/archived-subject.guard'
@@ -32,6 +35,7 @@ export class AttendanceController {
     private readonly atRisk: AttendanceAtRiskService,
     private readonly forensics: AttendanceForensicsService,
     private readonly referrals: AttendanceReferralService,
+    private readonly insights: AttendanceInsightsService,
   ) {}
 
   @Get()
@@ -57,6 +61,24 @@ export class AttendanceController {
   @Roles('teacher', 'super_admin')
   report(@Request() req: AuthenticatedRequest, @Query() query: AttendanceReportQueryDto) {
     return this.attendance.report(req.user, query)
+  }
+
+  @Get('report/overview')
+  @Roles('teacher', 'super_admin')
+  reportOverview(@Request() req: AuthenticatedRequest, @Query() query: AttendanceReportQueryDto) {
+    return this.insights.overview(req.user, query)
+  }
+
+  @Get('report/classes')
+  @Roles('teacher', 'super_admin')
+  reportClasses(@Request() req: AuthenticatedRequest, @Query() query: ReportClassQueryDto) {
+    return this.insights.classes(req.user, query)
+  }
+
+  @Get('report/students')
+  @Roles('teacher', 'super_admin')
+  reportStudents(@Request() req: AuthenticatedRequest, @Query() query: ReportStudentQueryDto) {
+    return this.insights.students(req.user, query)
   }
 
   @Get('attempts')

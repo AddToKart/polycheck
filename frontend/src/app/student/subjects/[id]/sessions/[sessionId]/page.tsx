@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { ArrowLeft, Camera } from 'lucide-react'
+import { Camera } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
@@ -11,11 +11,11 @@ import { isProofWindowOpen } from '@polycheck/shared'
 import { ErrorDisplay } from '@/lib/hooks'
 import { SESSION_STATUS_LABELS, deriveSessionStatus } from '@/lib/session-status'
 import type { Student, Session, Section, ProofOfClass } from '@polycheck/shared'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { HostSessionPanel } from '@/components/president/HostSessionPanel'
 import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
@@ -106,19 +106,15 @@ export default function StudentSessionDetailPage() {
       <Sidebar user={{ ...user, email: user?.email || '' } as any} onLogout={handleLogout} backHref={`/student/subjects/${sectionId}`} backLabel="Back to Subject" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-3xl mx-auto">
-          <div className="flex items-center gap-4 mb-8">
-            <Button variant="ghost" className="text-maroon dark:text-golden text-sm" onClick={() => router.push(`/student/subjects/${sectionId}`)}>
-              <ArrowLeft className="w-4 h-4 mr-1" /> Back
-            </Button>
-          </div>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/student/subjects/${sectionId}`, label: 'Back' }}
+            title={subject?.name ?? 'Class meeting'}
+            description={[formatDisplayDate(session.date), formatTimeRange(session.startTime, session.endTime), session.room]
+              .filter(Boolean)
+              .join(' · ')}
+          />
 
-          <h1 className="text-3xl font-heading font-bold text-foreground mb-2">{subject?.name}</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-8">
-            {formatDisplayDate(session.date)}
-            {' · '}{formatTimeRange(session.startTime, session.endTime)}
-            {session.room ? ` · ${session.room}` : ''}
-          </p>
           <JoinClassButton session={session} className="mb-6" />
 
           {/* Session Info */}

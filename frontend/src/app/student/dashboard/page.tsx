@@ -319,7 +319,7 @@ function StudentDashboardContent() {
     <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={{ ...user, email: user.email || '' }} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+        <div className="page-shell">
           <PageHeader
             title={TAB_TITLES[activeTab]}
             description={`${user.fullName} · ${formatDisplayDate(formatCampusDate(), { weekday: true })}`}

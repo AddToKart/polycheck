@@ -534,7 +534,7 @@ export default function GeofenceRadarModal({
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 gap-3 p-4 md:grid-cols-[1fr_15rem]">
-          <div className="relative min-h-[240px] overflow-hidden rounded border border-golden/25">
+          <div className="relative min-h-[240px] overflow-hidden border border-golden/25">
             {error ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center" role="alert">
                 <p className="text-xs font-bold uppercase tracking-widest text-golden">Radar unavailable</p>

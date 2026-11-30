@@ -319,135 +319,137 @@ class _ProfileHeader extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The identity card: deep maroon, a fine gold frame, square corners.
         Container(
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            border: Border.all(color: tokens.borderSubtle),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(height: 3, color: tokens.gold),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          color: tokens.maroon,
-                          alignment: Alignment.center,
-                          child: Text(
-                            _initials(user.fullName),
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  color: tokens.gold,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.fullName,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: tokens.onSurface,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${_roleLabel(user.role)}'
-                                '${_identitySuffix(user)}',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: tokens.muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+          color: tokens.deepMaroon,
+          padding: const EdgeInsets.all(6),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: tokens.gold.withValues(alpha: 0.55)),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: tokens.gold.withValues(alpha: 0.45),
+                      ),
                     ),
-                    if (user.role == UserRole.superAdmin ||
-                        designations.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 5,
-                        runSpacing: 5,
-                        children: [
-                          if (user.role == UserRole.superAdmin)
-                            _DesignationChip(label: 'SUPER ADMIN')
-                          else
-                            for (final designation in designations)
-                              _DesignationChip(
-                                label: designation.label.toUpperCase(),
-                              ),
-                        ],
+                    child: Container(
+                      width: compact ? 52 : 72,
+                      height: compact ? 52 : 72,
+                      decoration: BoxDecoration(
+                        color: tokens.maroon,
+                        border: Border.all(color: tokens.gold, width: 2),
                       ),
-                    ],
-                    if (!compact) ...[
-                      const SizedBox(height: 12),
-                      Divider(color: tokens.borderSubtle, height: 1),
-                      const SizedBox(height: 10),
-                      _identityRow(
-                        context,
-                        'ID / STUDENT NUMBER',
-                        user.studentId ?? '\u2014',
+                      alignment: Alignment.center,
+                      child: Text(
+                        _initials(user.fullName),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              color: tokens.gold,
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
-                      _identityRow(
-                        context,
-                        'INSTITUTIONAL EMAIL',
-                        user.email ?? '\u2014',
-                      ),
-                      // Students have no department; their program says it.
-                      if (user.role != UserRole.student)
-                        _identityRow(
-                          context,
-                          'DEPARTMENT',
-                          user.department ?? '\u2014',
-                        ),
-                      if (user.role == UserRole.student) ...[
-                        _identityRow(
-                          context,
-                          'PROGRAM',
-                          user.program ?? '\u2014',
-                        ),
-                        _identityRow(
-                          context,
-                          'YEAR LEVEL',
-                          user.yearLevel?.toString() ?? '\u2014',
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      Text(
-                        'Institutional identity fields are read-only. Contact '
-                        'the registrar or an administrator to correct them.',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: tokens.muted,
-                          height: 1.35,
-                        ),
-                      ),
-                      if (user.role == UserRole.teacher) ...[
-                        const SizedBox(height: 10),
-                        _DelegatedPermissions(user: user),
-                      ],
-                      if (user.role == UserRole.superAdmin) ...[
-                        const SizedBox(height: 10),
-                        _AdminScopeSummary(user: user),
-                      ],
-                    ],
-                  ],
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Text(
+                  user.fullName,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    width: 48,
+                    height: 1,
+                    color: tokens.gold,
+                  ),
+                ),
+                Text(
+                  '${_roleLabel(user.role)}${_identitySuffix(user)}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: tokens.gold,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (user.role == UserRole.superAdmin ||
+                    designations.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 5,
+                    runSpacing: 5,
+                    children: [
+                      if (user.role == UserRole.superAdmin)
+                        _DesignationChip(label: 'SUPER ADMIN')
+                      else
+                        for (final designation in designations)
+                          _DesignationChip(
+                            label: designation.label.toUpperCase(),
+                          ),
+                    ],
+                  ),
+                ],
+                if (!compact) ...[
+                  const SizedBox(height: 14),
+                  _identityRow(
+                    context,
+                    'ID / STUDENT NUMBER',
+                    user.studentId ?? '\u2014',
+                  ),
+                  _identityRow(
+                    context,
+                    'INSTITUTIONAL EMAIL',
+                    user.email ?? '\u2014',
+                  ),
+                  // Students have no department; their program says it.
+                  if (user.role != UserRole.student)
+                    _identityRow(
+                      context,
+                      'DEPARTMENT',
+                      user.department ?? '\u2014',
+                    ),
+                  if (user.role == UserRole.student) ...[
+                    _identityRow(context, 'PROGRAM', user.program ?? '\u2014'),
+                    _identityRow(
+                      context,
+                      'YEAR LEVEL',
+                      user.yearLevel?.toString() ?? '\u2014',
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Text(
+                    'These details are read-only. Ask an administrator to '
+                    'correct them.',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.65),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
+        if (!compact && user.role == UserRole.teacher) ...[
+          const SizedBox(height: 10),
+          _DelegatedPermissions(user: user),
+        ],
+        if (!compact && user.role == UserRole.superAdmin) ...[
+          const SizedBox(height: 10),
+          _AdminScopeSummary(user: user),
+        ],
         const SizedBox(height: 10),
         SizedBox(
           height: 38,
@@ -488,9 +490,13 @@ class _ProfileHeader extends ConsumerWidget {
   }
 
   Widget _identityRow(BuildContext context, String label, String value) {
-    final tokens = BrandTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -499,9 +505,9 @@ class _ProfileHeader extends ConsumerWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: tokens.muted,
+                color: Colors.white.withValues(alpha: 0.6),
                 fontWeight: FontWeight.w700,
-                fontSize: 9,
+                fontSize: 10,
                 letterSpacing: 0.7,
               ),
             ),
@@ -512,7 +518,7 @@ class _ProfileHeader extends ConsumerWidget {
               value,
               textAlign: TextAlign.right,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.onSurface,
+                color: Colors.white,
                 fontWeight: FontWeight.w600,
               ),
             ),

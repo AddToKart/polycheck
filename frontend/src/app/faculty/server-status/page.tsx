@@ -271,7 +271,7 @@ export default function ServerStatusPage() {
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-7xl p-6 md:p-10">
+        <div className="page-shell">
           <div className="flex flex-col gap-5 border-b border-zinc-200 pb-8 mb-8 lg:flex-row lg:items-end lg:justify-between dark:border-zinc-800">
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">

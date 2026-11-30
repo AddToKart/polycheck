@@ -18,6 +18,8 @@ export class AuditLogQueryDto {
   @IsOptional() @IsIn(['initiated', 'succeeded', 'failed']) outcome?: 'initiated' | 'succeeded' | 'failed'
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) startDate?: string
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) endDate?: string
+  @IsOptional() @IsIn(['flagged', 'critical']) highlight?: 'flagged' | 'critical'
+  @IsOptional() @IsIn(['true', 'false']) includeRoutine?: 'true' | 'false'
 }
 
 @Controller('audit-logs')

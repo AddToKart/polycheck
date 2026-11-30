@@ -127,7 +127,7 @@ describe('Student subject detail page', () => {
     expect(screen.getByText('1st Semester 2025-2026')).toBeInTheDocument()
 
     // Session history rows, newest first
-    const sessionLinks = screen.getAllByRole('link')
+    const sessionLinks = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.includes('/sessions/'))
     expect(sessionLinks).toHaveLength(2)
     expect(sessionLinks[0]).toHaveAttribute('href', '/student/subjects/sec-1/sessions/sess-1')
     expect(sessionLinks[1]).toHaveAttribute('href', '/student/subjects/sec-1/sessions/sess-2')

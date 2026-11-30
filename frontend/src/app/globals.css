@@ -68,6 +68,56 @@ body {
     linear-gradient(transparent, rgba(0, 0, 0, 0.16)) bottom / 100% 0.75rem no-repeat scroll;
 }
 
+/* Every page uses the screen. Only very wide monitors get side margins. */
+@utility page-shell {
+  width: 100%;
+  max-width: 112rem;
+  margin-inline: auto;
+  padding: 1rem;
+  /* Room to scroll the last row above the floating assistant button. */
+  padding-bottom: 5.5rem;
+  @media (min-width: 640px) {
+    padding: 1.25rem 1.5rem;
+    padding-bottom: 5.5rem;
+  }
+  @media (min-width: 1280px) {
+    padding: 1.5rem 2rem;
+    padding-bottom: 5.5rem;
+  }
+}
+
+/* The maroon page banner: faint ruled lines, like ledger paper. */
+.masthead {
+  background-color: var(--color-maroon);
+  background-image:
+    linear-gradient(100deg, rgba(74, 10, 11, 0.95) 0%, rgba(123, 17, 19, 0) 62%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 11px);
+}
+.dark .masthead {
+  background-color: var(--color-maroon-dark);
+}
+/* On the banner the main button is gold and the others are outlined in white. */
+.masthead [data-variant='default'] {
+  background: var(--color-golden);
+  color: var(--color-maroon-dark);
+}
+.masthead [data-variant='default']:hover {
+  background: #ffe93d;
+}
+.masthead [data-variant='outline'] {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+.masthead [data-variant='outline']:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #fff;
+}
+.masthead :focus-visible {
+  outline: 2px solid var(--color-golden);
+  outline-offset: 2px;
+}
+
 /* iOS Safari auto-zooms a focused control below 16px on touch widths. */
 @media (max-width: 639px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),

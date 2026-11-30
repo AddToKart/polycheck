@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/page_parts.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/api/api_models.dart';
 import '../../../core/models/subject.dart';
@@ -217,9 +218,9 @@ class _StudentResult extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: <Widget>[
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: tokens.campus,
+          SquareMonogram(
+            size: 36,
+            color: tokens.campus,
             child: Icon(Icons.person_outline, size: 18, color: tokens.muted),
           ),
           const SizedBox(width: 10),
@@ -270,9 +271,9 @@ class _SectionResult extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: <Widget>[
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: tokens.campus,
+          SquareMonogram(
+            size: 36,
+            color: tokens.campus,
             child: Icon(Icons.class_outlined, size: 18, color: tokens.muted),
           ),
           const SizedBox(width: 10),

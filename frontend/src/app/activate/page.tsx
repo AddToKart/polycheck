@@ -44,7 +44,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
         <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
-          {branding.name}{branding.campus ? ` · ${branding.campus}` : ''} · If something looks wrong, do not enter your details and contact the registrar.
+          {branding.name}{branding.campus ? ` · ${branding.campus}` : ''} · If something looks wrong, do not enter your details and contact your administrator.
         </p>
         <LegalLinks className="mt-2" />
       </div>

@@ -152,7 +152,6 @@ _UpdateUserInput _$UpdateUserInputFromJson(Map<String, dynamic> json) =>
       canEmergencyUnbindDevices: json['canEmergencyUnbindDevices'] as bool?,
       isItCoordinator: json['isItCoordinator'] as bool?,
       isDepartmentHead: json['isDepartmentHead'] as bool?,
-      isUserRegistrar: json['isUserRegistrar'] as bool?,
     );
 
 Map<String, dynamic> _$UpdateUserInputToJson(_UpdateUserInput instance) =>
@@ -166,7 +165,6 @@ Map<String, dynamic> _$UpdateUserInputToJson(_UpdateUserInput instance) =>
       'canEmergencyUnbindDevices': instance.canEmergencyUnbindDevices,
       'isItCoordinator': instance.isItCoordinator,
       'isDepartmentHead': instance.isDepartmentHead,
-      'isUserRegistrar': instance.isUserRegistrar,
     };
 
 _CreateAdminInput _$CreateAdminInputFromJson(Map<String, dynamic> json) =>

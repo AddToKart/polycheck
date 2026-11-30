@@ -3,7 +3,6 @@ import type { RequestUser } from '../auth/authenticated-principal'
 import { ImportProfilesService, MAX_IMPORT_PROFILES } from './import-profiles.service'
 
 const superAdmin: RequestUser = { id: 'admin-1', role: 'super_admin', scope: 'institution' }
-const registrar: RequestUser = { id: 'reg-1', role: 'teacher', isUserRegistrar: true, managesAllCourses: true }
 const teacher: RequestUser = { id: 't-1', role: 'teacher' }
 const student: RequestUser = { id: 's-1', role: 'student' }
 
@@ -57,8 +56,6 @@ describe('ImportProfilesService access', () => {
     for (const [user, mode, allowed] of [
       [superAdmin, 'students', true],
       [superAdmin, 'enrollments', true],
-      [registrar, 'students', true],
-      [registrar, 'enrollments', true], // a registrar is also a teacher who may own sections
       [teacher, 'enrollments', true],
       [teacher, 'students', false],
       [student, 'students', false],
@@ -92,7 +89,7 @@ describe('ImportProfilesService storage', () => {
 
   it('upserts a sanitized profile, counting reuse and recording who first made it', async () => {
     const { service, prisma } = build()
-    await expect(service.save(registrar, dto())).resolves.toEqual({ saved: true })
+    await expect(service.save(superAdmin, dto())).resolves.toEqual({ saved: true })
     expect(prisma.importMappingProfile.upsert).toHaveBeenCalledWith({
       where: { mode_fingerprint: { mode: 'students', fingerprint: 'student no|name|program' } },
       create: {
@@ -100,7 +97,7 @@ describe('ImportProfilesService storage', () => {
         fingerprint: 'student no|name|program',
         headers: ['Student No.', 'Name', 'Program'],
         mapping: { studentId: 0, fullName: 1, program: 2 },
-        createdById: 'reg-1',
+        createdById: superAdmin.id,
       },
       update: {
         headers: ['Student No.', 'Name', 'Program'],

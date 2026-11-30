@@ -99,10 +99,9 @@ export interface AuthResult {
     canEmergencyUnbindDevices?: boolean | null
     isItCoordinator?: boolean
     isDepartmentHead?: boolean
-    isUserRegistrar?: boolean
     managedCourses?: string[]
     managesAllCourses?: boolean
-    /** Which scoping rule is live (heads/registrars), so clients describe the scope accurately. */
+    /** Which scoping rule is live (course heads), so clients describe the scope accurately. */
     courseScopeMode?: CourseScopeMode
     delegatedPermissions?: DelegatedTeacherPermissions
   }
@@ -702,7 +701,6 @@ export class AuthService {
       canEmergencyUnbindDevices: user.canEmergencyUnbindDevices,
       isItCoordinator: user.isItCoordinator,
       isDepartmentHead: user.isDepartmentHead,
-      isUserRegistrar: user.isUserRegistrar,
       managedCourses: user.managedCourses,
       managesAllCourses: user.managesAllCourses,
       courseScopeMode: courseScopeMode(),

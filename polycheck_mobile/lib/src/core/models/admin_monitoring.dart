@@ -19,6 +19,8 @@ class AdminLiveClass {
     this.online = false,
     this.checkedIn = 0,
     this.classSize = 0,
+    this.otherDate,
+    this.state = 'running',
   });
 
   factory AdminLiveClass.fromJson(Map<String, dynamic> json) => AdminLiveClass(
@@ -34,6 +36,8 @@ class AdminLiveClass {
     online: json['mode'] == 'online',
     checkedIn: _int(json['checkedIn']),
     classSize: _int(json['classSize']),
+    otherDate: json['otherDate'] as String?,
+    state: json['state'] as String? ?? 'running',
   );
 
   final String sessionId;
@@ -49,6 +53,12 @@ class AdminLiveClass {
   final int checkedIn;
   final int classSize;
 
+  /// `YYYY-MM-DD`, only when a running class is dated another day than today.
+  final String? otherDate;
+
+  /// `running`, `ended` or `not_started`.
+  final String state;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'sessionId': sessionId,
     'sectionId': sectionId,
@@ -62,6 +72,8 @@ class AdminLiveClass {
     'mode': online ? 'online' : 'in_person',
     'checkedIn': checkedIn,
     'classSize': classSize,
+    'otherDate': ?otherDate,
+    'state': state,
   };
 }
 
@@ -69,6 +81,7 @@ class AdminMonitoring {
   const AdminMonitoring({
     required this.date,
     this.liveClasses = const <AdminLiveClass>[],
+    this.todayClasses,
     this.classesToday = 0,
     this.classesHeldToday = 0,
     this.attendanceToday = const <String, int>{},
@@ -79,6 +92,7 @@ class AdminMonitoring {
   factory AdminMonitoring.fromJson(Map<String, dynamic> json) {
     final live = json['liveClasses'];
     final totals = json['attendanceToday'];
+    final todays = json['todayClasses'];
     return AdminMonitoring(
       date: json['date'] as String? ?? '',
       liveClasses: live is List
@@ -90,6 +104,15 @@ class AdminMonitoring {
                 )
                 .toList(growable: false)
           : const <AdminLiveClass>[],
+      todayClasses: todays is List
+          ? todays
+                .whereType<Map>()
+                .map(
+                  (item) =>
+                      AdminLiveClass.fromJson(item.cast<String, dynamic>()),
+                )
+                .toList(growable: false)
+          : null,
       classesToday: _int(json['classesToday']),
       classesHeldToday: _int(json['classesHeldToday']),
       attendanceToday: <String, int>{
@@ -112,6 +135,9 @@ class AdminMonitoring {
   /// Campus date, `YYYY-MM-DD`.
   final String date;
   final List<AdminLiveClass> liveClasses;
+
+  /// Today's classes, running ones first; null from older servers.
+  final List<AdminLiveClass>? todayClasses;
   final int classesToday;
 
   /// Today's classes that are running or have ended.
@@ -135,6 +161,7 @@ class AdminMonitoring {
   Map<String, dynamic> toJson() => <String, dynamic>{
     'date': date,
     'liveClasses': liveClasses.map((item) => item.toJson()).toList(),
+    'todayClasses': ?todayClasses?.map((item) => item.toJson()).toList(),
     'classesToday': classesToday,
     'classesHeldToday': classesHeldToday,
     'attendanceToday': attendanceToday,

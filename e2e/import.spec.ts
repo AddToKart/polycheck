@@ -122,8 +122,7 @@ test.describe('Bulk import wizards', () => {
   test('teacher checks a class list that has school emails but no student numbers', async ({ page }) => {
     await loginFaculty(page)
     const errors = trackErrors(page)
-    await page.goto('/faculty/sections/sec-001')
-    await page.getByText('Enroll Student', { exact: true }).click()
+    await page.goto('/faculty/sections/sec-001?tab=students')
     await page.getByRole('button', { name: 'Import from master list' }).click()
     // Same columns as a registrar class list with no student numbers. The first address belongs to a seeded
     // student who is already in this section; the second belongs to nobody. Validation only: nothing is saved.
@@ -155,7 +154,7 @@ test.describe('Bulk import wizards', () => {
     const errors = trackErrors(page)
     await page.goto('/faculty/sections/sec-001')
     await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: 'Software Engineering' })).toBeVisible()
-    await page.getByText('Enroll Student', { exact: true }).click()
+    await page.locator('button[aria-pressed]').filter({ hasText: /^Students/ }).click()
     await page.getByRole('button', { name: 'Import from master list' }).click()
     await expect(page.getByRole('dialog')).toContainText('Import section enrollment')
     await page.keyboard.press('Escape')

@@ -116,23 +116,32 @@ interface FilterToolbarProps {
   onClearAll: () => void
   children?: ReactNode
   className?: string
+  /** Shows every filter at once, in a grid, for screens that are mainly about filtering. */
+  showAll?: boolean
 }
 
 /**
  * The one filter row every list uses: search, up to three main filters and "More filters",
  * then the filters in use as removable labels.
  */
-export function FilterToolbar({ label, search, filters = [], onClearAll, children, className }: FilterToolbarProps) {
+export function FilterToolbar({ label, search, filters = [], onClearAll, children, className, showAll }: FilterToolbarProps) {
   const [moreOpen, setMoreOpen] = useState(false)
-  const main = filters.filter((filter) => filter.main)
-  const more = filters.filter((filter) => !filter.main)
+  const main = showAll ? filters : filters.filter((filter) => filter.main)
+  const more = showAll ? [] : filters.filter((filter) => !filter.main)
   const active = activeFilters(filters)
   const moreCount = activeFilters(more).length
   const searching = Boolean(search?.value)
 
   return (
     <section aria-label={label} className={cn('space-y-2', className)}>
-      <div className="flex flex-wrap items-end gap-2 border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
+      <div
+        className={cn(
+          'border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900/40',
+          showAll
+            ? 'grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
+            : 'flex flex-wrap items-end gap-2',
+        )}
+      >
         {search ? (
           <div className="min-w-[13rem] flex-[2] max-sm:basis-full">
             <label htmlFor={search.id} className={fieldLabel}>

@@ -1,5 +1,5 @@
-/// Activity-log entries in plain words. The stored action stays as it is and is still shown in the
-/// entry's details for auditing. Generated from `shared/src/utils/audit-activity.ts`.
+/// Activity-log entries in plain words. The stored action stays as it is in the audit
+/// log. Generated from `shared/src/utils/audit-activity.ts`.
 library;
 
 const Map<String, String> _routes = {
@@ -119,6 +119,38 @@ const Map<String, String> _names = {
   'attendance.import.undone': 'Undid an attendance import',
   'attendance.import.page_read': 'Read a scanned attendance page',
   'schedule.saved': 'Saved class schedules',
+  'attendance.status.changed': 'Changed an attendance mark',
+  'attendance.excuse.requested': 'Requested an excuse',
+  'attendance.excuse.approved': 'Approved an excuse request',
+  'attendance.excuse.rejected': 'Rejected an excuse request',
+  'attendance.referral_created': 'Filed an at-risk notice',
+  'attendance.referral_updated': 'Updated an at-risk notice',
+  'session.geofence_off_campus': 'Set a class area away from campus',
+  'session.geofence_wide': 'Set an unusually wide class area',
+  'admin.room.created': 'Added a room',
+  'admin.room.updated': 'Edited a room',
+  'admin.room.deleted': 'Deleted a room',
+  'admin.room.reservation_cancelled': 'Cancelled a room reservation',
+  'admin.subject.approved': 'Approved a subject',
+  'subject.archived': 'Archived a subject',
+  'subject.restored': 'Restored a subject',
+  'subject.evidence_purged': 'Erased old evidence of an archived subject',
+  'admin.user.created': 'Created an account',
+  'admin.user.updated': 'Edited an account',
+  'admin.user.role_changed': 'Changed an account role',
+  'admin.user.promoted': 'Made an account an administrator',
+  'admin.user.password_reset': 'Reset a password',
+  'admin.user.designations_changed': 'Changed an account’s extra duties',
+  'admin.user.activation_resent': 'Sent an activation link again',
+  'admin.user.activation_resent_bulk': 'Sent pending activation links again',
+  'admin.user.import_refused': 'An account import was refused',
+  'admin.report.status_changed': 'Updated an issue report',
+  'account.activation_completed': 'Activated their account',
+  'account.activation_link_requested': 'Asked for an activation link',
+  'account.password_reset_requested': 'Asked to reset a password',
+  'account.password_reset_completed': 'Reset their password by email',
+  'student.device_cooldown_armed':
+      'Started the wait before another phone may sign in',
 };
 
 const Map<String, String> _verbs = {

@@ -82,10 +82,6 @@ describe('courseScope', () => {
     })
     expect(courseScope(null)).toEqual({ kind: 'none' })
   })
-
-  it('treats a registrar designee as a scope holder too', () => {
-    expect(courseScope({ role: 'teacher', isUserRegistrar: true, managesAllCourses: true })).toEqual({ kind: 'all' })
-  })
 })
 
 describe('oversightCourses', () => {

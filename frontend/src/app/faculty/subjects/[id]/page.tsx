@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Users, CalendarDays, Copy, Plus } from 'lucide-react'
+import { CalendarDays, Check, Copy, FileText, Plus, Users } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
@@ -11,9 +11,9 @@ import type { User, Subject, Section } from '@polycheck/shared'
 import { formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
+import { PageHeader } from '@/components/list/ListParts'
 import { AdminSubjectInspector } from '@/components/admin/AdminSubjectInspector'
 import { ArchiveSubjectButton } from '@/components/subjects/ArchiveSubjectButton'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
@@ -111,148 +111,126 @@ export default function SubjectDetailPage() {
     )
   }
 
+  const canAddSection = user.role === 'teacher' && !adminManaged
+  const addSectionHref = `/faculty/sections/create?subjectId=${id}`
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
 
       {/* An archived subject is shown behind the archive screen, with nothing in it usable. */}
-      <main className={`flex-1 overflow-y-auto ${subject.archivedAt ? 'opacity-40' : ''}`} inert={Boolean(subject.archivedAt)}>
-        <div className="p-8 max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-wrap items-center gap-4 mb-8">
-            <Link href="/faculty/subjects" className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Subjects
-            </Link>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-heading font-bold text-maroon-dark dark:text-white">{subject.name}</h1>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">{subject.code}</p>
-            </div>
-            {!subject.archivedAt && canManageCatalog ? (
-              <div className="ml-auto flex flex-wrap items-center gap-2">
-                <ArchiveSubjectButton subject={subject} onArchived={() => setReloadKey((key) => key + 1)} />
-              </div>
-            ) : null}
-          </div>
+      <main className={`min-w-0 flex-1 overflow-y-auto ${subject.archivedAt ? 'opacity-40' : ''}`} inert={Boolean(subject.archivedAt)}>
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: '/faculty/subjects', label: 'Subjects' }}
+            title={subject.name}
+            description={subject.description || subject.code}
+            facts={[
+              { label: 'Subject code', value: subject.code },
+              { label: 'Your sections', value: sections.length },
+              { label: 'Students enrolled', value: sections.reduce((sum, section) => sum + section.studentCount, 0) },
+            ]}
+            actions={
+              <>
+                {!subject.archivedAt && canManageCatalog ? (
+                  <ArchiveSubjectButton subject={subject} onArchived={() => setReloadKey((key) => key + 1)} />
+                ) : null}
+                {canAddSection ? (
+                  <Button asChild>
+                    <Link href={addSectionHref}>
+                      <Plus /> Add Section
+                    </Link>
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
 
-          {/* Subject Info */}
-          <Card className="mb-8 border-t-4 border-t-maroon dark:border-t-golden">
-            <CardContent className="pt-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Code</p>
-                  <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">{subject.code}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Sections</p>
-                  <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">{sections.length}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Description</p>
-                  <p className="text-sm text-zinc-600 dark:text-zinc-400">{subject.description || '\u2014'}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Sections */}
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="text-lg font-heading font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-2">
-              <Users className="w-4 h-4 text-maroon dark:text-golden" />
-              Sections
-            </h2>
-            {user.role === 'teacher' && !adminManaged && (
-              <Button variant="default" size="sm" className="text-xs font-bold uppercase tracking-wider rounded-none h-9" asChild>
-                <Link href={`/faculty/sections/create?subjectId=${id}`}>
-                  <Plus className="w-4 h-4 mr-1" /> Add Section
-                </Link>
-              </Button>
-            )}
-          </div>
+          <h2 className="mb-3 flex items-center gap-2.5 font-heading text-lg font-bold">
+            <span aria-hidden="true" className="h-4 w-[3px] bg-golden" />
+            Sections
+          </h2>
 
           {sections.length === 0 ? (
-            <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50/50 dark:bg-zinc-900/20">
-              <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SECTIONS FOUND</p>
-              <p className="text-xs uppercase tracking-widest text-zinc-500">
+            <div className="flex flex-col items-center gap-3 border border-dashed border-zinc-300 px-4 py-14 text-center dark:border-zinc-700">
+              <Users className="h-8 w-8 text-zinc-400" aria-hidden="true" />
+              <p className="font-heading text-lg font-bold">No sections yet</p>
+              <p className="max-w-md text-sm text-zinc-600 dark:text-zinc-400">
                 {adminManaged ? 'Your administrator has not assigned a section of this subject yet.' : 'Create a section to get started.'}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {sections.map((section) => (
-                <Card key={section.id} className="rounded-none border-zinc-300/80 dark:border-zinc-800 border-l-4 border-l-maroon dark:border-l-golden hover:border-maroon dark:hover:border-golden transition-colors bg-zinc-50 dark:bg-zinc-900/50 flex flex-col h-full">
-                  <CardHeader className="pb-4 pt-6 px-6">
-                    <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 px-2 py-1">
-                        {formatSectionHeading(section)}
-                      </span>
-                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                        {section.studentCount} enrolled
-                      </span>
+                <li key={section.id} className="flex min-w-0 flex-col border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex items-start justify-between gap-3 border-t-[3px] border-t-maroon p-4 dark:border-t-golden">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-heading text-xl font-bold">{formatSectionHeading(section)}</h3>
+                      <p className="text-sm text-zinc-600 dark:text-zinc-400">{section.room || 'No room set'}</p>
                     </div>
-                    <CardTitle className="text-xl font-heading font-bold text-foreground leading-tight">
-                      {section.room}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-6 pb-6 flex-1 flex flex-col">
-                    <div className="space-y-3 text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-6 flex-1 uppercase tracking-wider">
-                      <div className="flex justify-between gap-3 border-b border-zinc-300/60 dark:border-zinc-800 pb-2">
-                        <span className="text-zinc-400">Instructor</span>
-                        <span className="text-foreground text-right">{section.teacherName}</span>
-                      </div>
-                      <div className="flex justify-between gap-3 border-b border-zinc-300/60 dark:border-zinc-800 pb-2">
-                        <span className="text-zinc-400">Schedule</span>
-                        <span className="text-foreground text-right">
-                          {section.schedule.map((s) => `${s.day} ${formatTimeRange(s.startTime, s.endTime)}${s.room ? ` (${s.room})` : ''}`).join(', ')}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
-                        <span className="text-zinc-400">Join Code</span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono bg-zinc-200 dark:bg-zinc-800 px-2 py-1 text-foreground">{section.enrollmentCode}</span>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleCopy(section.enrollmentCode!, section.id) }}
-                            className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500 transition-colors md:min-h-0 md:min-w-0"
-                            title="Copy Code"
-                          >
-                            {copiedId === section.id ? <span className="text-xs text-maroon dark:text-golden font-bold">COPIED</span> : <Copy className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                    <p className="shrink-0 text-right">
+                      <span className="block font-heading text-3xl font-bold leading-none">{section.studentCount}</span>
+                      <span className="text-xs text-zinc-500">students</span>
+                    </p>
+                  </div>
 
-                    <div className="flex gap-2 mt-auto">
-                      <Button
-                        variant="default"
-                        size="sm"
-                        className="flex-1 text-xs font-bold uppercase tracking-wider rounded-none h-10"
-                        asChild
-                      >
-                        <Link href={`/faculty/sections/${section.id}`}>
-                          View
-                        </Link>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 text-xs font-bold uppercase tracking-wider rounded-none h-10"
-                        asChild
-                      >
-                        <Link href={`/faculty/subjects/${id}/sessions?sectionId=${section.id}`}>
-                          <CalendarDays className="w-3 h-3 mr-1" />
-                          Sessions
-                        </Link>
-                      </Button>
+                  <dl className="mx-4 space-y-2 border-t border-zinc-100 py-3 text-sm dark:border-zinc-800">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-zinc-500">Meets</dt>
+                      <dd className="text-right font-medium">
+                        {section.schedule.length === 0
+                          ? 'Not set'
+                          : section.schedule.map((slot) => (
+                              <span key={`${slot.day}-${slot.startTime}`} className="block">
+                                {slot.day} {formatTimeRange(slot.startTime, slot.endTime)}
+                                {slot.room ? ` · ${slot.room}` : ''}
+                              </span>
+                            ))}
+                      </dd>
                     </div>
-                    <div className="mt-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-800">
-                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        Attendance report
-                      </p>
-                      <AttendanceReportExport sectionId={section.id} label={formatSectionHeading(section)} />
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-zinc-500">Join code</dt>
+                      <dd className="flex items-center gap-2">
+                        <span className="font-mono font-bold">{section.enrollmentCode || 'Off'}</span>
+                        {section.enrollmentCode ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(section.enrollmentCode!, section.id)}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center border border-zinc-200 text-zinc-600 hover:border-maroon hover:text-maroon md:min-h-8 md:min-w-8 dark:border-zinc-700 dark:text-zinc-300"
+                            aria-label={`Copy the join code of ${formatSectionHeading(section)}`}
+                            title="Copy code"
+                          >
+                            {copiedId === section.id ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                          </button>
+                        ) : null}
+                      </dd>
                     </div>
-                  </CardContent>
-                </Card>
+                  </dl>
+
+                  <div className="mt-auto border-t border-zinc-200 p-4 dark:border-zinc-800">
+                    <Button asChild className="w-full">
+                      <Link href={`/faculty/sections/${section.id}`}>Open section</Link>
+                    </Button>
+                    <nav aria-label={`${formatSectionHeading(section)} shortcuts`} className="mt-2 grid grid-cols-3 gap-px bg-zinc-200 dark:bg-zinc-800">
+                      {[
+                        { label: 'Meetings', href: `/faculty/subjects/${id}/sessions?sectionId=${section.id}`, icon: CalendarDays },
+                        { label: 'Students', href: `/faculty/sections/${section.id}?tab=students`, icon: Users },
+                        { label: 'Documents', href: `/faculty/sections/${section.id}?tab=documents`, icon: FileText },
+                      ].map((link) => (
+                        <Link
+                          key={link.label}
+                          href={link.href}
+                          className="flex min-h-11 flex-col items-center justify-center gap-1 bg-white py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-maroon dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-golden"
+                        >
+                          <link.icon className="h-4 w-4" aria-hidden="true" />
+                          {link.label}
+                        </Link>
+                      ))}
+                    </nav>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </main>

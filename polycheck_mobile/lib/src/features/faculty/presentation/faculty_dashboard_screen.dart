@@ -287,7 +287,6 @@ class _FacultyDashboardScreenState
                 ),
               ),
             const SizedBox(height: 20),
-            const SizedBox(height: 20),
             FacultyStatGrid(
               wideColumns: 3,
               children: [
@@ -324,6 +323,10 @@ class _FacultyDashboardScreenState
               ],
             ),
             const SizedBox(height: 20),
+            if (_overview != null) ...[
+              _AttendancePanel(days: _overview!.trends),
+              const SizedBox(height: 20),
+            ],
             FacultySectionTitle(
               title: 'My subjects',
               trailing: managed
@@ -405,6 +408,41 @@ class _FacultyDashboardScreenState
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The rate for the period, and how each day went.
+class _AttendancePanel extends StatelessWidget {
+  const _AttendancePanel({required this.days});
+
+  final List<DashboardTrendPoint> days;
+
+  @override
+  Widget build(BuildContext context) {
+    final rates = [
+      for (final day in days)
+        DailyRate(
+          date: day.date,
+          present: day.present,
+          late: day.late,
+          absent: day.absent,
+          incomplete: day.incomplete,
+        ),
+    ];
+    var attended = 0;
+    var counted = 0;
+    for (final day in rates) {
+      attended += day.attended;
+      counted += day.counted;
+    }
+    return TitledPanel(
+      title: 'Attendance this week',
+      description: counted == 0
+          ? 'No counted attendance records yet.'
+          : '${(attended * 100 / counted).round()}% attended across '
+                '$counted records',
+      child: DailyRateBars(days: rates, label: 'Your attendance rate by day'),
     );
   }
 }

@@ -36,14 +36,13 @@ export interface User {
    */
   isItCoordinator?: boolean
   isDepartmentHead?: boolean
-  isUserRegistrar?: boolean
   /**
-   * Course scope of a head/registrar designee (catalog codes). Ignored for everyone else;
+   * Course scope of a course head designee (catalog codes). Ignored for everyone else;
    * `managesAllCourses` wins. Empty scope is fail-closed.
    */
   managedCourses?: string[]
   managesAllCourses?: boolean
-  /** Live head/registrar scoping rule reported by the server (`legacy` = department, `course` = course). */
+  /** Live course head scoping rule reported by the server (`legacy` = department, `course` = course). */
   courseScopeMode?: 'legacy' | 'course'
   /** True while an emailed activation link has not been used (the account cannot log in yet). */
   activationPending?: boolean

@@ -668,7 +668,36 @@ export class AttendanceService {
       throw new ForbiddenException('You can only update records in your sessions')
     const updated = await this.prisma.attendanceRecord.update({ where: { id }, data: { status, manuallySet: true } })
     this.realtime.emitAttendanceUpdated(updated)
+    if (record.status !== status) await this.recordStatusAudit(user, record, status)
     return this.present(updated)
+  }
+
+  /** Fails open: the mark is already saved, and the log must not undo it. */
+  private async recordStatusAudit(
+    user: RequestUser,
+    record: { id: string; status: string; sessionId: string; sectionId: string; studentId: string },
+    status: string,
+  ) {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'attendance.status.changed',
+          entityType: 'attendance',
+          entityId: record.id,
+          metadata: {
+            from: record.status,
+            to: status,
+            sessionId: record.sessionId,
+            sectionId: record.sectionId,
+            studentId: record.studentId,
+          },
+        },
+      })
+    } catch (error) {
+      this.logger.warn(`Could not write the status-change audit row for record ${record.id}: ${String(error)}`)
+    }
   }
 
   async createManual(user: RequestUser, dto: CreateManualAttendanceDto) {

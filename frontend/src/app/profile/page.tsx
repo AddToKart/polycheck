@@ -60,7 +60,7 @@ export default function ProfileRoute() {
   if (pendingUser) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 dark:bg-brand-black">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="w-full max-w-md border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-8 dark:border-zinc-800 dark:bg-zinc-950">
           <PendingPasswordChange
             user={pendingUser}
             onDone={(updated) => {
@@ -80,7 +80,7 @@ export default function ProfileRoute() {
         <p className="text-sm text-zinc-600 dark:text-zinc-300">We could not verify your session.</p>
         <button
           type="button"
-          className="rounded-lg bg-maroon px-4 py-2 text-sm font-semibold text-white"
+          className="bg-maroon px-4 py-2 text-sm font-semibold text-white"
           onClick={() => void load()}
         >
           Try again

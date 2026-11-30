@@ -9,8 +9,7 @@ import 'campus_courses.dart';
 /// `role == super_admin` without requiring flags on the account.
 enum FacultyDesignation {
   itOperations('it_operations', 'isItCoordinator', 'IT Coordinator'),
-  academicOversight('academic_oversight', 'isDepartmentHead', 'Course Head'),
-  userAdmin('user_admin', 'isUserRegistrar', 'Registrar');
+  academicOversight('academic_oversight', 'isDepartmentHead', 'Course Head');
 
   const FacultyDesignation(this.wire, this.flag, this.label);
 
@@ -26,8 +25,6 @@ const Map<FacultyDesignation, String> designationDescriptions = {
       'Server status, issue triage, and maintenance controls.',
   FacultyDesignation.academicOversight:
       'Course-wide reports, excuses, and at-risk oversight.',
-  FacultyDesignation.userAdmin:
-      'Campus-wide or course-scoped account creation, resets, and roster imports.',
 };
 
 bool _teacherHasFlag(PolyUser? user, bool? Function(PolyUser) flag) {
@@ -42,8 +39,6 @@ bool hasDesignation(PolyUser? user, FacultyDesignation designation) {
       return _teacherHasFlag(user, (u) => u.isItCoordinator);
     case FacultyDesignation.academicOversight:
       return _teacherHasFlag(user, (u) => u.isDepartmentHead);
-    case FacultyDesignation.userAdmin:
-      return _teacherHasFlag(user, (u) => u.isUserRegistrar);
   }
 }
 
@@ -63,9 +58,8 @@ bool canAccessItOperations(PolyUser? user) =>
 bool canAccessAcademicOversight(PolyUser? user) =>
     _teacherHasFlag(user, (u) => u.isDepartmentHead);
 
-/// Registrar Suite: department-scoped account administration.
-bool canAccessUserAdmin(PolyUser? user) =>
-    _teacherHasFlag(user, (u) => u.isUserRegistrar);
+/// Accounts are created and managed by administrators only.
+bool canAccessUserAdmin(PolyUser? user) => user?.role == UserRole.superAdmin;
 
 /// Maintenance-mode exemption is deliberately limited to super admins and IT
 /// coordinators.

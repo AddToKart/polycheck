@@ -23,7 +23,6 @@ function activeAccount(overrides: Record<string, unknown> = {}) {
     isActive: true,
     isItCoordinator: false,
     isDepartmentHead: false,
-    isUserRegistrar: false,
     ...overrides,
   }
 }
@@ -177,7 +176,6 @@ describe('StudentImportQueueService', () => {
           scope: 'institution',
           isItCoordinator: false,
           isDepartmentHead: false,
-          isUserRegistrar: false,
         }),
       )
     })
@@ -200,9 +198,7 @@ describe('StudentImportQueueService', () => {
     })
 
     it('fails the job when the actor is demoted out of the import privilege', async () => {
-      prisma.user.findUnique.mockResolvedValue(
-        activeAccount({ role: 'student', scope: null, isItCoordinator: false, isUserRegistrar: false }),
-      )
+      prisma.user.findUnique.mockResolvedValue(activeAccount({ role: 'student', scope: null, isItCoordinator: false }))
 
       await expect(runJob(job())).rejects.toMatchObject({
         message: 'The account that queued this import is no longer allowed to import students',
@@ -211,30 +207,6 @@ describe('StudentImportQueueService', () => {
       expect(prisma.auditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ metadata: { reason: 'privileges_revoked' } }),
       })
-    })
-
-    it('fails the job when the actor lost the registrar designation', async () => {
-      prisma.user.findUnique.mockResolvedValue(
-        activeAccount({ role: 'teacher', scope: null, department: 'CCIS', isUserRegistrar: false }),
-      )
-
-      await expect(runJob(job())).rejects.toMatchObject({
-        message: 'The account that queued this import is no longer allowed to import students',
-      })
-      expect(importer.importStudents).not.toHaveBeenCalled()
-    })
-
-    it('accepts a registrar who still holds the designation and department', async () => {
-      importer.importStudents.mockResolvedValue({ mode: 'execute', summary: {} })
-      prisma.user.findUnique.mockResolvedValue(
-        activeAccount({ role: 'teacher', scope: null, department: 'CCIS', isUserRegistrar: true }),
-      )
-
-      await expect(runJob(job())).resolves.toMatchObject({ mode: 'execute' })
-      expect(importer.importStudents).toHaveBeenCalledWith(
-        executeRequest(),
-        expect.objectContaining({ role: 'teacher', department: 'CCIS', isUserRegistrar: true }),
-      )
     })
 
     it('fails the job when the actor row disappeared and still never crashes on audit failure', async () => {

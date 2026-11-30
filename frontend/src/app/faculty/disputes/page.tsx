@@ -260,7 +260,7 @@ function DisputesContent() {
     <div className="flex flex-col md:flex-row min-h-screen bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-6 max-w-5xl mx-auto">
+        <div className="page-shell">
           <PageHeader
             title="Disputed Records"
             description={counts ? `${counts.pending} pending, ${counts.resolved} resolved` : 'Attendance a student or the system has questioned.'}

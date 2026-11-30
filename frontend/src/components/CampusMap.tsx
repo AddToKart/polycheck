@@ -134,7 +134,7 @@ function StudentPopoverCard({ studentName, studentId, studentProgram, status, ti
       <p className="text-sm font-bold text-maroon-dark dark:text-white">{studentName}</p>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{studentId}{studentProgram ? ` · ${studentProgram}` : ''}</p>
       <div className="flex items-center gap-2 mt-1.5">
-        <span className={`px-1.5 py-0.5 text-xs font-semibold rounded ${STATUS_TEXT_CLASSES[status] || ''}`}>
+        <span className={`px-1.5 py-0.5 text-xs font-semibold ${STATUS_TEXT_CLASSES[status] || ''}`}>
           {status.charAt(0).toUpperCase() + status.slice(1)}
         </span>
         <span className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -203,7 +203,7 @@ export default function CampusMap({ session, records, isActive, refreshLabel }: 
         )}
       </div>
 
-      <div className="h-[420px] rounded-lg overflow-hidden border border-gray-200 dark:border-golden/15">
+      <div className="h-[420px] overflow-hidden border border-gray-200 dark:border-golden/15">
         <Map
           center={[geofence.longitude, geofence.latitude]}
           zoom={17}

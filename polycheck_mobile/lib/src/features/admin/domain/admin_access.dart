@@ -7,7 +7,7 @@ import 'admin_settings.dart';
 ///
 /// Visibility follows `shared/src/utils/designations.ts` (K13):
 /// super admins implicitly hold every suite, IT coordinators get server
-/// status / issue triage / settings-System, registrars get the
+/// status / issue triage / settings-System.
 /// department-pinned account console, and department heads get no admin
 /// surface at all (their oversight screens live inside the faculty section).
 enum AdminSection {
@@ -19,7 +19,8 @@ enum AdminSection {
   systemReports('/admin/system-reports', 'Issue reports'),
   search('/admin/search', 'Global search'),
   subjects('/admin/subjects', 'Subjects'),
-  rooms('/admin/rooms', 'Rooms');
+  rooms('/admin/rooms', 'Rooms'),
+  reports('/admin/reports', 'Attendance reports');
 
   const AdminSection(this.route, this.label);
 
@@ -51,8 +52,8 @@ class AdminAccess {
   /// Super admin or an IT-coordinator teacher (maintenance trio keys only).
   final bool canWriteMaintenance;
 
-  /// Registrar (and department-scope super admin) account administration is
-  /// pinned to the actor's own department server-side.
+  /// A department-scope super admin's account administration is pinned to
+  /// their own department server-side.
   final bool isDepartmentPinned;
   final String? departmentPin;
 
@@ -110,7 +111,6 @@ AdminAccess adminAccessFor(PolyUser? user) {
   final sections = <AdminSection>{};
   final tabs = <SettingsTab>{};
   final itCoordinator = canAccessItOperations(user);
-  final registrar = canAccessUserAdmin(user);
 
   if (itCoordinator) {
     sections.addAll(<AdminSection>{
@@ -120,16 +120,10 @@ AdminAccess adminAccessFor(PolyUser? user) {
     });
     tabs.addAll(<SettingsTab>{SettingsTab.system, SettingsTab.privacy});
   }
-  if (registrar) {
-    sections.add(AdminSection.users);
-  }
-
   return AdminAccess(
     sections: sections,
     settingsTabs: tabs,
     canWriteMaintenance: itCoordinator,
-    isDepartmentPinned: registrar && _trimmedDepartment(user) != null,
-    departmentPin: registrar ? _trimmedDepartment(user) : null,
   );
 }
 
@@ -138,9 +132,8 @@ bool canAccessAdminSection(PolyUser? user, AdminSection section) =>
 
 /// Landing surface after login/deep-link fallback.
 ///
-/// Super admins land on the dashboard, IT coordinators on server status, and
-/// registrars on the account console. Accounts with no admin suite keep the
-/// normal role home.
+/// Super admins land on the dashboard and IT coordinators on server status.
+/// Accounts with no admin suite keep the normal role home.
 String adminLandingRoute(PolyUser? user) {
   final access = adminAccessFor(user);
   if (access.canOpen(AdminSection.dashboard)) {

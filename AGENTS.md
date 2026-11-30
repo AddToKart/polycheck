@@ -846,6 +846,48 @@ import { haversineDistance } from '@polycheck/shared/utils'
     database that already holds data were not tested. Screenshots (made-up data, new screens only):
     `documentation/screenshots/reevaluation-after/`.
 
+- **UX refinement, deeper monitoring, no registrar (2026-12-01, `plan/ux-refinement-plan.md`):** branch
+  `feat/ux-refinement`.
+  - **Layout:** pages use the full width (`page-shell`), every page opens with the maroon masthead
+    (`PageHeader`, in `components/list/ListParts.tsx`), figures use `SummaryStrip` (one `hero`), blocks use
+    `components/layout/Panel`, downloads use `components/documents/DocumentCard` (say what the document is for).
+    Square corners everywhere; round only for dots, spinners and map pins. App equivalents:
+    `core/widgets/page_parts.dart`.
+  - **Section page:** tabs Meetings / Students / Documents & reports / Officers (`?tab=`), Create Session in the
+    header. The app puts Create Session first.
+  - **Attendance Reports:** `GET /attendance/report/overview|classes|students` (+ `mode` filter on the report and
+    export). The rate is the standing rule (present+late over present+late+absent+incomplete) everywhere.
+    Sections with no class held are listed on purpose. The old `/attendance/report` stays for installed apps.
+    The app gained an administrator screen at `/admin/reports`.
+  - **Class Schedules:** month calendar (planned weekly classes overlaid with real meetings), week time grid,
+    paged class table, overlap warnings. `GET /calendar/events?teacherId=` (administrators only).
+  - **Audit Log:** `audit-logs/audit-rules.ts` is the one table for what is routine (hidden unless asked), which
+    request entries are twins of a named entry (hidden when successful), and what is highlighted (`critical` =
+    rule broken, `review` = changed by hand). **Add a new audit action there.** `audit-describe.ts` adds names
+    and plain text at read time. Named entries without an outcome read as succeeded (they used to read
+    "Incomplete"). New entries: `attendance.status.changed`, `session.geofence_off_campus` (class area over
+    500 m from campus) and `session.geofence_wide` (radius over 150 m). The interceptor saves only
+    allow-listed body fields and the refusal reason, never secrets.
+  - **No registrar role.** Only administrators create and manage accounts. The `User.isUserRegistrar` column
+    is kept but unused (no data dropped), and `UpdateUserDto` still accepts and ignores it for installed apps.
+    This replaces every "registrar suite" note above. Importing the registrar office's spreadsheets stays.
+
+- **Dependency security upgrades (2026-12-01):** `pnpm audit` went from 31 advisories (2 critical, 10 high) to
+  none. Next 16.4.6, `pdfjs-dist` 6.5.438, Vitest 4.1.12, plus `pnpm-workspace.yaml` overrides for the
+  transitive ones (`effect`, `handlebars`, `brace-expansion`, `js-yaml`, `minimatch`, `glob`, `esbuild`,
+  `fast-uri`).
+  - **`@napi-rs/canvas` in the server must be the same version `pdfjs-dist` resolves** (now 1.2.1). With two
+    versions installed, drawing a PDF page fails and the reader can crash the process (segmentation fault).
+    Check `pnpm why @napi-rs/canvas` shows one version after upgrading either package.
+  - `pdfjs-dist` 6 has no `PDFDocumentProxy.destroy()`; close the loading task (`task.destroy()`).
+  - PDF text and page drawing were checked on `node:22-alpine`, the server's base image.
+  - **Verification of this branch (2026-12-01):** shared 295, backend 1,820 (1 skipped), ingest 103 (22 need a
+    database and were skipped), web 851, Flutter 1,082; type checks, lint and builds clean. Chromium E2E 147
+    passed, 7 skipped, against a throwaway local copy (database and cache in Docker, server and web run on
+    the host). The server's Docker image was then built from this branch; PDF reading and
+    `prisma validate` work inside it. Firefox, WebKit, a real phone and a copy of the live data were not
+    tested. No database migration.
+
 ### Blocked
 - (none)
 

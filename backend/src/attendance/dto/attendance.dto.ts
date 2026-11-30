@@ -91,6 +91,25 @@ export class AttendanceReportQueryDto {
   @IsOptional() @IsString() @MaxLength(30) course?: string
   /** `current`, `all`, or a term key. Without dates, a term covers the whole report window. */
   @IsOptional() @IsString() @MaxLength(80) term?: string
+  @IsOptional() @IsIn(['in_person', 'online']) mode?: 'in_person' | 'online'
+}
+
+class ReportViewQueryDto extends AttendanceReportQueryDto {
+  @IsOptional() @IsString() @MaxLength(100) search?: string
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(1) @Max(100_000) page?: number
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(1) @Max(100) pageSize?: number
+}
+
+export class ReportClassQueryDto extends ReportViewQueryDto {
+  @IsOptional() @IsIn(['newest', 'oldest', 'lowest_rate']) sort?: 'newest' | 'oldest' | 'lowest_rate'
+  @IsOptional() @IsIn(['running', 'ended', 'not_started']) state?: 'running' | 'ended' | 'not_started'
+}
+
+export class ReportStudentQueryDto extends ReportViewQueryDto {
+  @IsOptional()
+  @IsIn(['lowest_rate', 'most_absences', 'most_late', 'name'])
+  sort?: 'lowest_rate' | 'most_absences' | 'most_late' | 'name'
+  @IsOptional() @IsIn(['true', 'false']) belowOnly?: 'true' | 'false'
 }
 
 const EXCUSE_REASONS: ExcuseReason[] = [

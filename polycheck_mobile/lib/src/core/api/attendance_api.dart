@@ -1,6 +1,7 @@
 import '../models/at_risk.dart';
 import '../models/attendance.dart';
 import '../models/list_filters.dart';
+import '../models/report_insights.dart';
 import '../models/standing.dart';
 import '../utils/calendar_utils.dart';
 import 'api_base.dart';
@@ -55,13 +56,79 @@ class AttendanceApi extends ApiBase {
     final range = getRecentCampusDateRange(30);
     final data = await getJson(
       '/attendance/report',
-      query: <String, dynamic>{
-        ...filters.toQuery(),
-        'startDate': filters.startDate ?? range.startDate,
-        'endDate': filters.endDate ?? range.endDate,
-      },
+      query: filters.toRangedQuery((
+        startDate: range.startDate,
+        endDate: range.endDate,
+      )),
     );
     return AttendanceReport.fromJson(asMap(data));
+  }
+
+  Map<String, dynamic> _reportQuery(AttendanceReportFilters filters) {
+    final range = getRecentCampusDateRange(30);
+    return filters.toRangedQuery((
+      startDate: range.startDate,
+      endDate: range.endDate,
+    ));
+  }
+
+  Future<ReportOverview> getReportOverview(
+    AttendanceReportFilters filters,
+  ) async {
+    final data = await getJson(
+      '/attendance/report/overview',
+      query: _reportQuery(filters),
+    );
+    return ReportOverview.fromJson(asMap(data));
+  }
+
+  /// Class meetings in the report. [sort] is `newest`, `oldest` or `lowest_rate`.
+  Future<ReportRows<ReportClassRow>> getReportClasses(
+    AttendanceReportFilters filters, {
+    String search = '',
+    String sort = 'newest',
+    String state = '',
+    int page = 1,
+    int pageSize = 15,
+  }) async {
+    final data = await getJson(
+      '/attendance/report/classes',
+      query: <String, dynamic>{
+        ..._reportQuery(filters),
+        if (search.isNotEmpty) 'search': search,
+        if (state.isNotEmpty) 'state': state,
+        'sort': sort,
+        'page': page,
+        'pageSize': pageSize,
+      },
+    );
+    return ReportRows<ReportClassRow>.fromJson(asMap(data), ReportClassRow.new);
+  }
+
+  /// Students in the report. [sort] is `lowest_rate`, `most_absences`, `most_late` or `name`.
+  Future<ReportRows<ReportStudentRow>> getReportStudents(
+    AttendanceReportFilters filters, {
+    String search = '',
+    String sort = 'lowest_rate',
+    bool belowOnly = false,
+    int page = 1,
+    int pageSize = 15,
+  }) async {
+    final data = await getJson(
+      '/attendance/report/students',
+      query: <String, dynamic>{
+        ..._reportQuery(filters),
+        if (search.isNotEmpty) 'search': search,
+        if (belowOnly) 'belowOnly': 'true',
+        'sort': sort,
+        'page': page,
+        'pageSize': pageSize,
+      },
+    );
+    return ReportRows<ReportStudentRow>.fromJson(
+      asMap(data),
+      ReportStudentRow.new,
+    );
   }
 
   Future<List<AttendanceRecord>> getAttendanceForStudent(

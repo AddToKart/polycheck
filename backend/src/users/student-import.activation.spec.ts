@@ -5,7 +5,6 @@ import type { StudentImportRequestDto } from './dto/import-students.dto'
 import type { RequestUser } from '../auth/authenticated-principal'
 
 const institutionAdmin: RequestUser = { id: 'admin-1', role: 'super_admin', scope: 'institution' }
-const campusRegistrar: RequestUser = { id: 'reg-1', role: 'teacher', isUserRegistrar: true, managesAllCourses: true }
 
 interface StoredUser {
   id: string
@@ -224,30 +223,5 @@ describe('StudentImportService — activation_email delivery', () => {
     expect(result.activation).toEqual({ queued: 0, fallbackTemporary: 0 })
     expect(mails).toHaveLength(0)
     expect(users.get('old-1')?.activationPending).toBe(false)
-  })
-
-  it('keeps registrar scope: a course-pinned registrar still only imports their own courses', async () => {
-    const original = process.env.COURSE_SCOPE_MODE
-    process.env.COURSE_SCOPE_MODE = 'course'
-    try {
-      const { service } = build()
-      const result = await service.importStudents(
-        request([row(2, '2024-00001-MN-0', { email: 'one@example.com', program: 'BSHM', department: undefined })], {
-          deliveryMode: 'activation_email',
-        }),
-        { id: 'reg-2', role: 'teacher', isUserRegistrar: true, managedCourses: ['BSIT'] },
-      )
-      expect(result.summary).toMatchObject({ new: 0, invalid: 1 })
-      const campus = await service.importStudents(
-        request([row(2, '2024-00001-MN-0', { email: 'one@example.com', program: 'BSHM', department: undefined })], {
-          deliveryMode: 'activation_email',
-        }),
-        campusRegistrar,
-      )
-      expect(campus.summary).toMatchObject({ new: 1, invalid: 0 })
-    } finally {
-      if (original === undefined) delete process.env.COURSE_SCOPE_MODE
-      else process.env.COURSE_SCOPE_MODE = original
-    }
   })
 })

@@ -223,7 +223,7 @@ export class StudentImportQueueService implements OnModuleInit, OnModuleDestroy 
 
   /**
    * Fresh privilege snapshot for a queued import. Mirrors the foreground
-   * `@Roles + @RequireDesignation('user_admin')` gate and the
+   * `@Roles('super_admin')` gate and the
    * `accountAdminScope` check `StudentImportService` applies per row.
    * Refusals are unrecoverable: retrying cannot restore a revoked privilege,
    * so the job fails immediately with the reason surfaced to the requester.
@@ -240,7 +240,6 @@ export class StudentImportQueueService implements OnModuleInit, OnModuleDestroy 
         isActive: true,
         isItCoordinator: true,
         isDepartmentHead: true,
-        isUserRegistrar: true,
         managedCourses: true,
         managesAllCourses: true,
       },
@@ -250,7 +249,7 @@ export class StudentImportQueueService implements OnModuleInit, OnModuleDestroy 
       throw new UnrecoverableError('The account that queued this import is no longer active')
     }
 
-    const allowedRole = account.role === 'super_admin' || account.role === 'teacher'
+    const allowedRole = account.role === 'super_admin'
     const actor: RequestUser = {
       id: account.id,
       role: account.role,
@@ -258,7 +257,6 @@ export class StudentImportQueueService implements OnModuleInit, OnModuleDestroy 
       department: account.department,
       isItCoordinator: account.isItCoordinator,
       isDepartmentHead: account.isDepartmentHead,
-      isUserRegistrar: account.isUserRegistrar,
       managedCourses: account.managedCourses,
       managesAllCourses: account.managesAllCourses,
     }

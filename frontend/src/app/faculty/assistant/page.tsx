@@ -49,7 +49,7 @@ export default function FacultyAssistantPage() {
         }}
       />
       <main className="min-h-0 flex-1 overflow-hidden">
-        <div className="mx-auto flex h-full min-h-0 max-w-6xl flex-col px-4 py-6 md:px-8 md:py-8">
+        <div className="page-shell flex h-full min-h-0 flex-col">
           <AssistantChat geometry="focus" className="min-h-0 flex-1" />
         </div>
       </main>

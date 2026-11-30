@@ -1,13 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AttendanceReport, Section, Subject } from '@polycheck/shared'
+import type { ReportOverview, Section, Subject } from '@polycheck/shared'
 
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getSubjects: vi.fn(),
   getSections: vi.fn(),
   getTeachers: vi.fn(),
-  getAttendanceReport: vi.fn(),
+  getReportOverview: vi.fn(),
+  getReportClasses: vi.fn(),
+  getReportStudents: vi.fn(),
   exportAttendanceCsv: vi.fn(),
   downloadAssistantFile: vi.fn(),
   logout: vi.fn(),
@@ -80,27 +82,38 @@ const sections: Section[] = [
   },
 ]
 
-const emptyReport: AttendanceReport = {
+const noMarks = { present: 0, late: 0, absent: 0, incomplete: 0, excused: 0, pending: 0, disputed: 0 }
+
+const emptyReport: ReportOverview = {
   range: { startDate: '2026-06-19', endDate: '2026-07-18' },
+  appliedTerm: null,
+  thresholdPercent: 75,
   totals: {
-    totalRecords: 0,
-    totalSessions: 0,
-    present: 0,
-    late: 0,
-    absent: 0,
-    pending: 0,
-    disputed: 0,
-    excused: 0,
-    incomplete: 0,
+    ...noMarks,
+    totalMarks: 0,
+    attended: 0,
+    counted: 0,
+    attendanceRate: null,
+    classesHeld: 0,
+    classesHeldOnline: 0,
+    classesNotStarted: 0,
+    sections: 0,
+    sectionsWithoutClasses: 0,
+    professors: 0,
+    students: 0,
+    studentsBelowRequired: 0,
+    sectionsBelowRequired: 0,
   },
-  summaries: [],
+  days: [],
+  bySection: [],
+  byProfessor: [],
+  byCourse: [],
+  bySubject: [],
 }
 
-/** Section, subject and professor are under "More filters". */
+/** Every report filter is on screen at once. */
 function chooseSection(value: string) {
-  fireEvent.click(screen.getByRole('button', { name: /More filters/ }))
   fireEvent.change(screen.getByLabelText('Section'), { target: { value } })
-  fireEvent.click(screen.getByRole('button', { name: 'Show results' }))
 }
 
 function renderPage() {
@@ -120,7 +133,7 @@ beforeEach(() => {
   apiMock.getSubjects.mockResolvedValue(subjects)
   apiMock.getSections.mockResolvedValue(sections)
   apiMock.getTeachers.mockResolvedValue([])
-  apiMock.getAttendanceReport.mockResolvedValue(emptyReport)
+  apiMock.getReportOverview.mockResolvedValue(emptyReport)
   apiMock.exportAttendanceCsv.mockResolvedValue('')
 })
 
@@ -131,7 +144,7 @@ describe('Reports page (F4 class record export)', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Attendance Reports' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Export$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export every mark' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Class record' })).not.toBeInTheDocument()
   })
 
@@ -142,7 +155,7 @@ describe('Reports page (F4 class record export)', () => {
 
     await screen.findByRole('heading', { name: 'Attendance Reports' })
     chooseSection('sec-1')
-    await waitFor(() => expect(apiMock.getAttendanceReport).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(apiMock.getReportOverview).toHaveBeenCalledTimes(2))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Class record' }))
 
@@ -157,7 +170,7 @@ describe('Reports page (F4 class record export)', () => {
     // Selecting another section re-exports from the new section id.
     apiMock.downloadAssistantFile.mockClear()
     chooseSection('sec-2')
-    await waitFor(() => expect(apiMock.getAttendanceReport).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(apiMock.getReportOverview).toHaveBeenCalledTimes(3))
     fireEvent.click(screen.getByRole('button', { name: 'Class record' }))
     await waitFor(() =>
       expect(apiMock.downloadAssistantFile).toHaveBeenCalledWith(
@@ -206,7 +219,7 @@ describe('Reports page course filter and scope banner', () => {
     fireEvent.change(select, { target: { value: 'BSHM' } })
 
     await waitFor(() =>
-      expect(apiMock.getAttendanceReport).toHaveBeenLastCalledWith(expect.objectContaining({ course: 'BSHM' })),
+      expect(apiMock.getReportOverview).toHaveBeenLastCalledWith(expect.objectContaining({ course: 'BSHM' })),
     )
   })
 
@@ -248,9 +261,9 @@ describe('Reports page filters', () => {
     await screen.findByRole('heading', { name: 'Attendance Reports' })
 
     await waitFor(() =>
-      expect(apiMock.getAttendanceReport).toHaveBeenCalledWith(expect.objectContaining({ term: 'current' })),
+      expect(apiMock.getReportOverview).toHaveBeenCalledWith(expect.objectContaining({ term: 'current' })),
     )
-    fireEvent.click(screen.getByRole('button', { name: /More filters/ }))
+    expect(screen.getByLabelText('Class type')).toBeInTheDocument()
     expect(screen.queryByLabelText('Department')).not.toBeInTheDocument()
   })
 
@@ -259,7 +272,7 @@ describe('Reports page filters', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Attendance Reports' })
 
-    fireEvent.click(screen.getByRole('button', { name: /^Export$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export every mark' }))
 
     await waitFor(() =>
       expect(apiMock.exportAttendanceCsv).toHaveBeenCalledWith(

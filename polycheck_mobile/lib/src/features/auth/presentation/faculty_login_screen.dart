@@ -124,8 +124,8 @@ class _FacultyLoginScreenState extends ConsumerState<FacultyLoginScreen> {
           ),
           const SizedBox(height: 14),
           Text(
-            'Need an account? Faculty and staff accounts are provisioned by '
-            'the campus registrar or a super admin.',
+            'Need an account? Your administrator creates faculty and staff '
+            'accounts.',
             style: textTheme.bodySmall?.copyWith(
               color: tokens.muted,
               height: 1.45,

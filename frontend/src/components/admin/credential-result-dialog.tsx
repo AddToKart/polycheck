@@ -55,7 +55,7 @@ export function CredentialResultDialog({
     <Dialog open={credentials !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-xl bg-maroon/5 text-maroon dark:bg-golden/10 dark:text-golden">
+          <div className="mb-1 flex h-11 w-11 items-center justify-center bg-maroon/5 text-maroon dark:bg-golden/10 dark:text-golden">
             <KeyRound className="h-5 w-5" aria-hidden="true" />
           </div>
           <DialogTitle className="font-heading text-xl">Temporary credentials</DialogTitle>
@@ -67,7 +67,7 @@ export function CredentialResultDialog({
 
         {credentials ? (
           <div className="space-y-4">
-            <dl className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+            <dl className="divide-y divide-zinc-200 border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
               <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <dt className="text-zinc-500 dark:text-zinc-400">Role</dt>
                 <dd className="font-semibold capitalize text-foreground">{credentials.role}</dd>
@@ -82,7 +82,7 @@ export function CredentialResultDialog({
               </div>
               <div className="space-y-2 px-4 py-3">
                 <dt className="text-zinc-500 dark:text-zinc-400">Temporary password</dt>
-                <dd className="rounded-lg bg-zinc-100 px-3 py-2 font-mono text-base font-semibold tracking-wide text-foreground dark:bg-zinc-900">
+                <dd className="bg-zinc-100 px-3 py-2 font-mono text-base font-semibold tracking-wide text-foreground dark:bg-zinc-900">
                   {credentials.password}
                 </dd>
               </div>

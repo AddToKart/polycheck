@@ -645,7 +645,7 @@ function StudentScheduleContent() {
     <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={{ ...user, email: user.email || '' } as any} onLogout={handleLogout} />
       <main className="flex-1 overflow-y-auto md:overflow-hidden flex flex-col">
-        <div className="p-8 md:p-12 max-w-6xl w-full mx-auto flex-1 flex flex-col md:overflow-hidden min-h-0">
+        <div className="page-shell flex-1 flex flex-col md:overflow-hidden min-h-0">
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6 shrink-0">
             <div>
               <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">My Schedule</p>

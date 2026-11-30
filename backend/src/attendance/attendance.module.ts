@@ -4,6 +4,7 @@ import { AttendanceService } from './attendance.service'
 import { IngestFallbackService } from './ingest-fallback.service'
 import { AttendanceScopeService } from './attendance-scope.service'
 import { AttendanceReportService } from './attendance-report.service'
+import { AttendanceInsightsService } from './attendance-insights.service'
 import { AttendanceAtRiskService } from './attendance-at-risk.service'
 import { AttendanceForensicsService } from './attendance-forensics.service'
 import { AttendanceReferralService } from './attendance-referral.service'
@@ -22,6 +23,7 @@ import { UsersModule } from '../users/users.module'
   providers: [
     AttendanceScopeService,
     AttendanceReportService,
+    AttendanceInsightsService,
     AttendanceAtRiskService,
     AttendanceForensicsService,
     AttendanceReferralService,

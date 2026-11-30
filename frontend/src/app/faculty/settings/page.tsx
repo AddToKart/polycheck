@@ -11,12 +11,12 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { AiCapabilities, PrivacyCenterSnapshot, User } from '@polycheck/shared'
 import { canAccessItOperations, PRIVACY_DATA_INVENTORY, consentCoveragePercent } from '@polycheck/shared'
-import { KeyRound, Loader2, RefreshCw, Save, Settings, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { KeyRound, Loader2, RefreshCw, Save, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { BRANDING_CHANGED_EVENT } from '@/components/branding/BrandingProvider'
 import { numberRangeIssue } from '@/components/NumberField'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { PageHeader } from '@/components/list/ListParts'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, requestUserLogout } from '@/lib/api-client'
@@ -93,7 +93,7 @@ function SettingFieldRow({
     'w-full border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-maroon focus:outline-none focus:ring-2 focus:ring-maroon/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100'
   const issue = settingIssue(field, value)
   return (
-    <div className="space-y-2">
+    <div className={cn('h-full space-y-2 border border-zinc-200 p-3.5 dark:border-zinc-800', field.type === 'textarea' && 'lg:col-span-2')}>
       <Label htmlFor={field.key}>{field.label}</Label>
       {field.type === 'textarea' ? (
         <textarea
@@ -212,7 +212,7 @@ function PrivacyTabPanel() {
   const coverageDenominator = snapshot?.consent.totalActive ?? 0
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <ShieldCheck
@@ -262,9 +262,9 @@ function PrivacyTabPanel() {
       ) : null}
 
       {snapshot ? (
-        <div className="space-y-6" aria-busy={loading}>
+        <div className="grid items-start gap-4 xl:grid-cols-2" aria-busy={loading}>
           {/* Card 1 — What we store */}
-          <section className="space-y-3">
+          <section className="space-y-3 xl:col-span-2">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                 What we store
@@ -483,8 +483,8 @@ function InstitutionSettingsPageInner() {
     (event: KeyboardEvent<HTMLDivElement>) => {
       const index = visibleTabs.findIndex((tab) => tab.id === activeTab)
       let next = -1
-      if (event.key === 'ArrowRight') next = (index + 1) % visibleTabs.length
-      else if (event.key === 'ArrowLeft')
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % visibleTabs.length
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
         next = (index - 1 + visibleTabs.length) % visibleTabs.length
       else if (event.key === 'Home') next = 0
       else if (event.key === 'End') next = visibleTabs.length - 1
@@ -677,25 +677,17 @@ function InstitutionSettingsPageInner() {
         }}
       />
       <main className="flex-1 overflow-y-auto">
-        <div className="p-4 sm:p-8 max-w-3xl mx-auto">
-          <div className="mb-8 flex items-center gap-3">
-            <Settings className="h-7 w-7 text-maroon dark:text-golden" />
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-heading font-bold text-maroon dark:text-white">
-                Institution Settings
-              </h1>
-              <p className="mt-1 text-sm text-zinc-500">
-                Institution-wide defaults for sessions, attendance policy, accounts, and the AI
-                assistant.
-              </p>
-              {!canEdit && (
-                <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-                  Department administrators can view these institution-wide defaults but only an
-                  institution administrator can change them.
-                </p>
-              )}
-            </div>
-          </div>
+        <div className="page-shell">
+          <PageHeader
+            title="Institution Settings"
+            description="Institution-wide defaults for sessions, attendance policy, accounts, and the AI assistant."
+          />
+          {!canEdit && (
+            <p className="mb-4 border-l-4 border-amber-500 bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+              Department administrators can view these institution-wide defaults but only an institution
+              administrator can change them.
+            </p>
+          )}
 
           {loadError ? (
             <p
@@ -706,11 +698,12 @@ function InstitutionSettingsPageInner() {
             </p>
           ) : null}
 
+          <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <div
             role="tablist"
             aria-label="Institution settings categories"
             onKeyDown={handleTabKeyDown}
-            className="mb-6 flex snap-x gap-2 overflow-x-auto py-1 md:flex-wrap md:overflow-visible md:py-0"
+            className="flex snap-x gap-px overflow-x-auto border border-zinc-200 bg-zinc-200 lg:sticky lg:top-4 lg:flex-col lg:overflow-visible dark:border-zinc-800 dark:bg-zinc-800"
           >
             {visibleTabs.map((tab, index) => {
               const selected = tab.id === activeTab
@@ -729,11 +722,11 @@ function InstitutionSettingsPageInner() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => selectTab(tab.id)}
                   className={cn(
-                    'inline-flex shrink-0 snap-start items-center gap-2 border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2',
+                    'inline-flex min-h-11 shrink-0 snap-start items-center justify-between gap-3 whitespace-nowrap border-b-[3px] px-4 py-2.5 text-left text-sm font-semibold transition-colors lg:border-b-0 lg:border-l-[3px] lg:whitespace-normal',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-golden',
                     selected
-                      ? 'border-maroon bg-maroon text-white shadow-sm dark:border-golden dark:bg-golden dark:text-maroon-dark'
-                      : 'border-zinc-300 bg-white text-zinc-600 hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-golden dark:hover:text-golden',
+                      ? 'border-golden bg-maroon-dark text-golden'
+                      : 'border-transparent bg-white text-zinc-700 hover:bg-zinc-50 hover:text-maroon dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-golden',
                   )}
                 >
                   {tab.label}
@@ -741,8 +734,8 @@ function InstitutionSettingsPageInner() {
                     <span
                       aria-hidden="true"
                       className={cn(
-                        'h-1.5 w-1.5 rounded-full',
-                        selected ? 'bg-golden dark:bg-maroon-dark' : 'bg-maroon dark:bg-golden',
+                        'h-2 w-2 shrink-0',
+                        selected ? 'bg-golden' : 'bg-maroon dark:bg-golden',
                       )}
                     />
                   ) : null}
@@ -752,16 +745,15 @@ function InstitutionSettingsPageInner() {
             })}
           </div>
 
-          <Card>
-            <CardContent className="p-6">
+          <div className="min-w-0 border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-4 dark:border-zinc-800 dark:border-t-golden dark:bg-zinc-900">
               <div
                 id={`settings-panel-${activeTab}`}
                 role="tabpanel"
                 aria-labelledby={`settings-tab-${activeTab}`}
-                className="space-y-6"
+                className="space-y-4"
               >
                 {activeTab === 'institution' ? (
-                  <>
+                  <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                     {SETTING_FIELDS.filter((field) => field.tab === 'institution').map((field) => (
                       <SettingFieldRow
                         key={field.key}
@@ -783,11 +775,11 @@ function InstitutionSettingsPageInner() {
                       />
                     ))}
                     <BrandingLogoCard disabled={!canEdit || loading} />
-                  </>
+                  </div>
                 ) : null}
 
                 {activeTab === 'sessions' ? (
-                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                     {SETTING_FIELDS.filter((field) => field.tab === 'sessions').map((field) => (
                       <SettingFieldRow
                         key={field.key}
@@ -801,7 +793,7 @@ function InstitutionSettingsPageInner() {
                 ) : null}
 
                 {activeTab === 'accounts' ? (
-                  <div className="space-y-6">
+                  <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                     {accountsSwitches.map((item) => (
                       <SettingSwitch
                         key={item.key}
@@ -813,25 +805,21 @@ function InstitutionSettingsPageInner() {
                         onCheckedChange={(checked) => updateSwitch(item.key, checked)}
                       />
                     ))}
-                    {accountsFields.length > 0 ? (
-                      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        {accountsFields.map((field) => (
-                          <SettingFieldRow
-                            key={field.key}
-                            field={field}
-                            value={values[field.key] ?? ''}
-                            disabled={!canEdit || loading}
-                            onChange={(value) => updateValue(field.key, value)}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
+                    {accountsFields.map((field) => (
+                      <SettingFieldRow
+                        key={field.key}
+                        field={field}
+                        value={values[field.key] ?? ''}
+                        disabled={!canEdit || loading}
+                        onChange={(value) => updateValue(field.key, value)}
+                      />
+                    ))}
                   </div>
                 ) : null}
 
                 {activeTab === 'ai' ? (
-                  <div className="space-y-6">
-                    <section className="space-y-4">
+                  <div className="space-y-5">
+                    <section className="space-y-3">
                       <div>
                         <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Availability
@@ -855,7 +843,7 @@ function InstitutionSettingsPageInner() {
 
                       <div
                         className={cn(
-                          'space-y-5 border-l-2 pl-4',
+                          'grid gap-3 border-l-2 pl-3 lg:grid-cols-2',
                           masterEnabled
                             ? 'border-golden/70'
                             : 'border-zinc-200 dark:border-zinc-800',
@@ -903,7 +891,7 @@ function InstitutionSettingsPageInner() {
                       <p className="mt-1 leading-relaxed">{status.message}</p>
                     </div>
 
-                    <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+                    <section className="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
                       <div>
                         <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Daily message limits
@@ -913,7 +901,7 @@ function InstitutionSettingsPageInner() {
                           midnight, campus time. A message that gets no reply is not counted.
                         </p>
                       </div>
-                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                         {aiLimitFields.map((field) => (
                           <SettingFieldRow
                             key={field.key}
@@ -926,7 +914,7 @@ function InstitutionSettingsPageInner() {
                       </div>
                     </section>
 
-                    <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+                    <section className="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
                       <div>
                         <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Configuration
@@ -937,17 +925,19 @@ function InstitutionSettingsPageInner() {
                         </p>
                       </div>
 
-                      {aiFields.map((field) => (
-                        <SettingFieldRow
-                          key={field.key}
-                          field={field}
-                          value={values[field.key] ?? ''}
-                          disabled={!canEdit || loading}
-                          onChange={(value) => updateValue(field.key, value)}
-                        />
-                      ))}
+                      <div className="grid items-start gap-3 lg:grid-cols-2">
+                        {aiFields.map((field) => (
+                          <SettingFieldRow
+                            key={field.key}
+                            field={field}
+                            value={values[field.key] ?? ''}
+                            disabled={!canEdit || loading}
+                            onChange={(value) => updateValue(field.key, value)}
+                          />
+                        ))}
+                      </div>
 
-                      <div className="space-y-3 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+                      <div className="space-y-3 border border-zinc-200 p-3.5 dark:border-zinc-800">
                         <div className="flex items-center gap-2">
                           <Sparkles
                             className="h-4 w-4 text-maroon dark:text-golden"
@@ -1023,7 +1013,7 @@ function InstitutionSettingsPageInner() {
                       </div>
                     </section>
 
-                    <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+                    <section className="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
                       <div>
                         <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Reading attendance sheets
@@ -1033,33 +1023,37 @@ function InstitutionSettingsPageInner() {
                           and photos.
                         </p>
                       </div>
-                      {sheetSwitch ? (
-                        <SettingSwitch
-                          id={sheetSwitch.key}
-                          label={sheetSwitch.label}
-                          caption={sheetSwitch.caption}
-                          checked={values[sheetSwitch.key] === 'true'}
-                          disabled={!canEdit || loading}
-                          onCheckedChange={(checked) => updateSwitch(sheetSwitch.key, checked)}
-                        />
-                      ) : null}
-                      {visionFields.map((field) => (
-                        <SettingFieldRow
-                          key={field.key}
-                          field={field}
-                          value={values[field.key] ?? ''}
-                          disabled={!canEdit || loading}
-                          onChange={(value) => updateValue(field.key, value)}
-                        />
-                      ))}
-                      <VisionKeyField disabled={!canEdit || loading} onSaved={() => void refreshCapabilities()} />
+                      <div className="grid items-start gap-3 lg:grid-cols-2">
+                        {sheetSwitch ? (
+                          <SettingSwitch
+                            id={sheetSwitch.key}
+                            label={sheetSwitch.label}
+                            caption={sheetSwitch.caption}
+                            checked={values[sheetSwitch.key] === 'true'}
+                            disabled={!canEdit || loading}
+                            onCheckedChange={(checked) => updateSwitch(sheetSwitch.key, checked)}
+                          />
+                        ) : null}
+                        {visionFields.map((field) => (
+                          <SettingFieldRow
+                            key={field.key}
+                            field={field}
+                            value={values[field.key] ?? ''}
+                            disabled={!canEdit || loading}
+                            onChange={(value) => updateValue(field.key, value)}
+                          />
+                        ))}
+                        <div className="border border-zinc-200 p-3.5 lg:col-span-2 dark:border-zinc-800">
+                          <VisionKeyField disabled={!canEdit || loading} onSaved={() => void refreshCapabilities()} />
+                        </div>
+                      </div>
                     </section>
                   </div>
                 ) : null}
 
                 {activeTab === 'system' ? (
-                  <div className="space-y-6">
-                    <section className="space-y-4">
+                  <div className="space-y-4">
+                    <section className="space-y-3">
                       <div>
                         <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Institutional maintenance
@@ -1091,7 +1085,7 @@ function InstitutionSettingsPageInner() {
                         </p>
                       ) : null}
                     </section>
-                    <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <section className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                       {SETTING_FIELDS.filter((field) => field.tab === 'system').map((field) => (
                         <SettingFieldRow
                           key={field.key}
@@ -1113,7 +1107,7 @@ function InstitutionSettingsPageInner() {
                 {activeTab === 'privacy' ? <PrivacyTabPanel /> : null}
 
                 {activeTab !== 'privacy' ? (
-                <div className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+                <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 border-t border-zinc-200 bg-white px-4 py-3 max-sm:pr-20 sm:flex-row-reverse sm:items-center sm:justify-end dark:border-zinc-800 dark:bg-zinc-900">
                   <div className="min-h-5">
                     {tabFeedback ? (
                       <p
@@ -1148,8 +1142,8 @@ function InstitutionSettingsPageInner() {
                 </div>
                 ) : null}
               </div>
-            </CardContent>
-          </Card>
+          </div>
+          </div>
         </div>
       </main>
     </div>

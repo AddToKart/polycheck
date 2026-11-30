@@ -48,7 +48,6 @@ const base: Omit<User, 'id' | 'fullName' | 'role'> = {
 const plainTeacher: User = { ...base, id: 't-1', fullName: 'Prof. Plain', role: 'teacher' }
 const itCoordinator: User = { ...plainTeacher, id: 't-2', isItCoordinator: true }
 const head: User = { ...plainTeacher, id: 't-3', isDepartmentHead: true }
-const registrar: User = { ...plainTeacher, id: 't-4', isUserRegistrar: true }
 const superAdmin: User = {
   ...base,
   id: 'a-1',
@@ -109,22 +108,13 @@ describe('Sidebar designation suites', () => {
     expect(screen.queryByText('IT Operations Suite')).not.toBeInTheDocument()
   })
 
-  it('appends the Registrar Suite for a registrar', () => {
-    renderSidebar(registrar)
-
-    expect(screen.getByText('Registrar Suite')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'User Management' })).toHaveAttribute(
-      'href',
-      '/faculty/users',
-    )
-  })
-
   it('renders both suites for a dual-hat teacher', () => {
-    renderSidebar({ ...itCoordinator, isDepartmentHead: true, isUserRegistrar: true })
+    renderSidebar({ ...itCoordinator, isDepartmentHead: true })
 
     expect(screen.getByText('IT Operations Suite')).toBeInTheDocument()
     expect(screen.getByText('Academic Course Oversight')).toBeInTheDocument()
-    expect(screen.getByText('Registrar Suite')).toBeInTheDocument()
+    // No designation lets a professor manage accounts.
+    expect(screen.queryByRole('link', { name: 'User Management' })).not.toBeInTheDocument()
   })
 
   it('keeps the super-admin console list unchanged (no designee groups)', () => {
@@ -132,7 +122,6 @@ describe('Sidebar designation suites', () => {
 
     expect(screen.queryByText('IT Operations Suite')).not.toBeInTheDocument()
     expect(screen.queryByText('Academic Course Oversight')).not.toBeInTheDocument()
-    expect(screen.queryByText('Registrar Suite')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'User Management' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Institution Settings' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Server Status' })).toBeInTheDocument()

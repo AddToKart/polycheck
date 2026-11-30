@@ -8,7 +8,7 @@
  *
  * A few paths appear in more than one group on purpose: the same page renders
  * different role-scoped data (e.g. `/faculty/reports` for a department head vs.
- * a super admin, `/faculty/users` for a registrar vs. an institution admin), so
+ * a super admin, `/faculty/users` for a department vs. an institution admin), so
  * each audience is audited separately. Designation groups cover surfaces that
  * are not reachable from the default faculty/student seed accounts.
  */
@@ -86,11 +86,6 @@ export const IT_COORDINATOR_ROUTES: RouteCase[] = [
   { name: 'system-reports', path: '/faculty/system-reports', settleMs: 1800 },
   { name: 'server-status', path: '/faculty/server-status', settleMs: 1500 },
   { name: 'settings-system', path: '/faculty/settings?tab=system', settleMs: 1500 },
-]
-
-/** Registrars (`isUserRegistrar`) get department-pinned account administration. */
-export const REGISTRAR_ROUTES: RouteCase[] = [
-  { name: 'users', path: '/faculty/users', settleMs: 1500 },
 ]
 
 export const STUDENT_ROUTES: RouteCase[] = [

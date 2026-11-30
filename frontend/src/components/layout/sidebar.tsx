@@ -7,7 +7,6 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import {
   canAccessAcademicOversight,
   canAccessItOperations,
-  canAccessUserAdmin,
   type User,
 } from '@polycheck/shared'
 import {
@@ -97,10 +96,6 @@ const academicOversightNav: NavItem[] = [
   { label: 'At-Risk Students', href: '/faculty/at-risk', icon: ClipboardCheck, group: 'Academic Course Oversight' },
 ]
 
-const registrarSuiteNav: NavItem[] = [
-  { label: 'User Management', href: '/faculty/users', icon: Users, group: 'Registrar Suite' },
-]
-
 function buildTeacherNavigation(user: User): NavItem[] {
   const oversight = canAccessAcademicOversight(user)
   // A department head sees the campus excuse queue under the oversight group,
@@ -109,7 +104,6 @@ function buildTeacherNavigation(user: User): NavItem[] {
   const items = [...base]
   if (canAccessItOperations(user)) items.push(...itOperationsNav)
   if (oversight) items.push(...academicOversightNav)
-  if (canAccessUserAdmin(user)) items.push(...registrarSuiteNav)
   return items
 }
 

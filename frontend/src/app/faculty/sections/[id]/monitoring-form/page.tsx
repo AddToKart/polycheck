@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeft, ClipboardList, FileDown, Loader2, Pencil } from 'lucide-react'
+import { AlertTriangle, FileDown, Loader2, Pencil } from 'lucide-react'
 import {
   MONITORING_FORM_LIMITS,
   formatCampusDate,
@@ -18,6 +18,7 @@ import { attendanceLine, classTimeLabel, monthChoices } from '@/lib/monitoring-f
 import { LoadingSpinner, ErrorDisplay } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
+import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { ClassDetailsDialog } from '@/components/monitoring-form/ClassDetailsDialog'
 import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
@@ -153,22 +154,17 @@ export default function MonitoringFormPage() {
     <div className="flex min-h-screen flex-col bg-zinc-50 md:flex-row dark:bg-brand-black">
       <Sidebar user={user} onLogout={logout} backHref={`/faculty/sections/${sectionId}`} backLabel="Back to section" />
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl p-4 sm:p-8">
-          <Link
-            href={`/faculty/sections/${sectionId}`}
-            className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-maroon hover:underline md:min-h-0 dark:text-golden"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to section
-          </Link>
-          <h1 className="mb-1 flex items-center gap-2 font-heading text-3xl font-bold text-maroon-dark dark:text-white">
-            <ClipboardList className="h-7 w-7 shrink-0" /> Monthly monitoring form
-          </h1>
-          {preview ? (
-            <p className="mb-2 text-sm text-zinc-600 dark:text-zinc-300">
-              {preview.subjectCode} {preview.subjectName} · {preview.courseSection} · {preview.semester}
-            </p>
-          ) : null}
-          <p className="mb-6 text-sm text-zinc-500 dark:text-zinc-400">
+        <div className="page-shell">
+          <PageHeader
+            back={{ href: `/faculty/sections/${sectionId}`, label: 'Back to section' }}
+            title="Monthly monitoring form"
+            description={
+              preview
+                ? `${preview.subjectCode} ${preview.subjectName} · ${preview.courseSection} · ${preview.semester}`
+                : 'One month of classes on the Faculty Attendance Monitoring Form.'
+            }
+          />
+          <p className="mb-5 max-w-3xl text-sm text-zinc-600 dark:text-zinc-400">
             The Faculty Attendance Monitoring Form for one month: one row for every class you held, each with its Class
             Monitoring Form. It is separate from the 7-day, 30-day and semester reports.
           </p>

@@ -55,8 +55,6 @@ class SessionState {
 
   bool get isDepartmentHead => user?.isDepartmentHead ?? false;
 
-  bool get isUserRegistrar => user?.isUserRegistrar ?? false;
-
   DelegatedTeacherPermissions? get delegatedPermissions =>
       user?.delegatedPermissions;
 
