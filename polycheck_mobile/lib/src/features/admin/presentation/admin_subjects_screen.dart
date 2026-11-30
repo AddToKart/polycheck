@@ -8,6 +8,7 @@ import '../../../core/models/subject_lifecycle.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/brand_theme.dart';
 import '../../../core/utils/list_search.dart';
+import '../../../core/utils/section_label.dart';
 import '../../../core/widgets/campus_badge.dart';
 import '../../../core/widgets/campus_bottom_sheet.dart';
 import '../../../core/widgets/campus_button.dart';
@@ -18,6 +19,55 @@ import '../../../core/widgets/campus_toast.dart';
 import '../../../core/widgets/form_feedback.dart';
 import '../domain/admin_access.dart';
 import 'widgets/admin_common.dart';
+
+/// Who teaches each section of a subject, described for the administrator.
+/// Picking one opens the read-only section inspector.
+Future<Section?> showAdminSubjectSectionsSheet(
+  BuildContext context, {
+  required Subject subject,
+  required List<Section> sections,
+}) {
+  return showCampusBottomSheet<Section>(
+    context,
+    title: 'Sections of ${subject.code}',
+    child: sections.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'No professor has adopted this subject into a section yet.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: BrandTheme.of(context).muted,
+              ),
+            ),
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final section in sections)
+                ListTile(
+                  key: ValueKey('admin-section-${section.id}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    formatSectionHeading(
+                      section: section.section,
+                      course: section.course,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${section.teacherName}'
+                    '${section.studentCount > 0 ? ' · ${section.studentCount} students' : ''}'
+                    '${section.room.trim().isEmpty ? '' : ' · ${section.room}'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => Navigator.of(context).pop(section),
+                ),
+            ],
+          ),
+  );
+}
 
 /// Institution subject catalog ("data bank") — W6 admin console surface.
 ///
@@ -281,12 +331,38 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
                           onEdit: () => _openEdit(subject),
                           onArchive: () => _archive(subject),
                           onRestore: () => _restore(subject),
+                          onSections: () => _openSections(subject),
                         ),
                       ),
                 ],
               ),
             ),
     );
+  }
+
+  /// Administrative inspector: lists the subject's sections and opens the
+  /// read-only section inspector for one of them.
+  Future<void> _openSections(Subject subject) async {
+    if (_busyId != null) return;
+    setState(() => _busyId = subject.id);
+    try {
+      final sections = await ref
+          .read(sectionsApiProvider)
+          .getSections(subjectId: subject.id);
+      if (!mounted) return;
+      final picked = await showAdminSubjectSectionsSheet(
+        context,
+        subject: subject,
+        sections: sections,
+      );
+      if (picked == null || !mounted) return;
+      await context.push('/admin/sections/${Uri.encodeComponent(picked.id)}');
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
   }
 }
 
@@ -298,6 +374,7 @@ class _SubjectRow extends StatelessWidget {
     required this.onEdit,
     required this.onArchive,
     required this.onRestore,
+    required this.onSections,
   });
 
   final Subject subject;
@@ -306,6 +383,7 @@ class _SubjectRow extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onArchive;
   final VoidCallback onRestore;
+  final VoidCallback onSections;
 
   @override
   Widget build(BuildContext context) {
@@ -392,6 +470,13 @@ class _SubjectRow extends StatelessWidget {
           Row(
             children: [
               if (!archived) ...[
+                TextButton.icon(
+                  key: ValueKey('admin-subject-sections-${subject.id}'),
+                  onPressed: busy ? null : onSections,
+                  icon: const Icon(Icons.list_alt_outlined, size: 16),
+                  label: const Text('Sections'),
+                ),
+                const SizedBox(width: 4),
                 TextButton.icon(
                   key: ValueKey('admin-subject-edit-${subject.id}'),
                   onPressed: busy ? null : onEdit,

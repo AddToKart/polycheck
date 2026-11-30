@@ -127,6 +127,11 @@ abstract class Section with _$Section {
     @Default('') String semester,
     required String teacherId,
     @Default('') String teacherName,
+
+    /// Administrative inspector only: who teaches this section, with contact
+    /// details. Teachers and students never receive another account's email.
+    String? teacherEmail,
+    String? teacherDepartment,
     String? enrollmentCode,
     String? enrollmentCodeExpiry,
     @Default(0) int studentCount,

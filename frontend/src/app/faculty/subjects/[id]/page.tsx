@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Users, CalendarDays, Copy, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, Users, CalendarDays, Copy, Plus } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
@@ -13,9 +13,9 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
+import { AdminSubjectInspector } from '@/components/admin/AdminSubjectInspector'
 import { ArchiveSubjectButton } from '@/components/subjects/ArchiveSubjectButton'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
-import { EditSubjectDialog } from '@/components/subjects/EditSubjectDialog'
 
 export default function SubjectDetailPage() {
   const params = useParams()
@@ -25,7 +25,6 @@ export default function SubjectDetailPage() {
   const [subject, setSubject] = useState<Subject | null>(null)
   const [sections, setSections] = useState<Section[]>([])
   const [copiedId, setCopiedId] = useState('')
-  const [editOpen, setEditOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -96,6 +95,20 @@ export default function SubjectDetailPage() {
 
   if (!user || !subject) return null
 
+  // The super admin's Academic Catalog console gets its own descriptive,
+  // extraction-focused inspector instead of the professor's classroom page.
+  if (user.role === 'super_admin') {
+    return (
+      <AdminSubjectInspector
+        user={user}
+        subject={subject}
+        sections={sections}
+        onLogout={handleLogout}
+        onChanged={() => setReloadKey((key) => key + 1)}
+      />
+    )
+  }
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
@@ -114,16 +127,6 @@ export default function SubjectDetailPage() {
             </div>
             {!subject.archivedAt && canManageCatalog ? (
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                {user.role === 'super_admin' ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 rounded-none text-[10px] font-bold uppercase tracking-widest"
-                    onClick={() => setEditOpen(true)}
-                  >
-                    <Pencil className="mr-1 h-4 w-4" /> Edit
-                  </Button>
-                ) : null}
                 <ArchiveSubjectButton subject={subject} onArchived={() => setReloadKey((key) => key + 1)} />
               </div>
             ) : null}
@@ -256,16 +259,6 @@ export default function SubjectDetailPage() {
         onRestored={() => setReloadKey((key) => key + 1)}
         onDeleted={() => router.replace('/faculty/subjects')}
       />
-      {editOpen && subject ? (
-        <EditSubjectDialog
-          subject={subject}
-          onClose={() => setEditOpen(false)}
-          onSaved={(updated) => {
-            setEditOpen(false)
-            setSubject(updated)
-          }}
-        />
-      ) : null}
     </div>
   )
 }

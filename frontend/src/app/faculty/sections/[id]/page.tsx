@@ -21,6 +21,7 @@ import { createSessionHref, sessionsListHref } from '@/lib/section-context'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
 import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
+import { AdminSectionInspector } from '@/components/admin/AdminSectionInspector'
 
 const PAGE_SIZE = 10
 const SESSIONS_PAGE_SIZE = 6
@@ -370,6 +371,12 @@ export default function SectionDetailPage() {
       },
       { errorTitle: 'Could not remove the QAC' },
     )
+  }
+
+  if (user?.role === 'super_admin') {
+    // The super admin's console gets the descriptive read-only inspector,
+    // not the professor's management page.
+    return <AdminSectionInspector user={user} sectionId={id} />
   }
 
   if (loading) return (

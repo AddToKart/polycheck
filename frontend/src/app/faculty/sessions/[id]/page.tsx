@@ -15,6 +15,7 @@ import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
 import { NumberField, numberRangeIssue } from '@/components/NumberField'
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
+import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
 import { downloadSessionAttendance } from '@/lib/download'
 import { deriveSessionStatus } from '@/lib/session-status'
 import { describeMutationError } from '@/lib/run-mutation'
@@ -358,6 +359,12 @@ export default function SessionDetailPage() {
   if (!user || !session) return null
   const isTeacher = user.role === 'teacher'
   const sessionStatus = deriveSessionStatus(session)
+
+  // The super admin gets the descriptive read-only inspector, never the live
+  // cockpit: QR, PIN and overrides are professor tools.
+  if (!isTeacher) {
+    return <AdminSessionInspector user={user} sessionId={id} />
+  }
 
   const presentCount = records.filter((r) => r.status === 'present').length
   const lateCount = records.filter((r) => r.status === 'late').length

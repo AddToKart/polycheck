@@ -23,7 +23,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 const sectionInclude = {
   subject: { select: { id: true, name: true, code: true, archivedAt: true } },
-  teacher: { select: { id: true, fullName: true, department: true } },
+  teacher: { select: { id: true, fullName: true, email: true, department: true } },
   schedule: true,
 } as const
 
@@ -48,7 +48,7 @@ export class SectionsService {
         include: sectionInclude,
         orderBy: [{ semester: 'desc' }, { section: 'asc' }],
       })
-      return sections.map((section) => this.presentSection(section, false))
+      return sections.map((section) => this.presentSection(section, false, true))
     }
 
     if (user.role === 'teacher') {
@@ -99,7 +99,7 @@ export class SectionsService {
 
     if (user.role === 'student' && section.subject.archivedAt) throw new NotFoundException('Section not found')
 
-    return this.presentSection(section, user.role === 'teacher')
+    return this.presentSection(section, user.role === 'teacher', user.role === 'super_admin')
   }
 
   async create(dto: CreateSectionDto, user: RequestUser) {
@@ -542,7 +542,7 @@ export class SectionsService {
     }
   }
 
-  private presentSection(section: SectionWithIncludes, includeEnrollmentCode = true) {
+  private presentSection(section: SectionWithIncludes, includeEnrollmentCode = true, includeTeacherContact = false) {
     return {
       id: section.id,
       subjectId: section.subjectId,
@@ -555,6 +555,11 @@ export class SectionsService {
       semester: section.semester,
       teacherId: section.teacherId,
       teacherName: section.teacher.fullName,
+      // Administrative inspector only: who teaches this section, with contact
+      // details. Teachers/students never receive another account's email.
+      ...(includeTeacherContact
+        ? { teacherEmail: section.teacher.email ?? undefined, teacherDepartment: section.teacher.department }
+        : {}),
       ...(includeEnrollmentCode
         ? {
             enrollmentCode: section.enrollmentCode ?? undefined,

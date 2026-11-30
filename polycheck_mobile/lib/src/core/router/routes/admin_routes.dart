@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../features/admin/domain/admin_settings.dart';
 import '../../../features/admin/presentation/admin_dashboard_screen.dart';
 import '../../../features/admin/presentation/admin_rooms_screen.dart';
+import '../../../features/admin/presentation/admin_section_inspector_screen.dart';
 import '../../../features/admin/presentation/admin_subjects_screen.dart';
 import '../../../features/admin/presentation/audit_logs_screen.dart';
 import '../../../features/admin/presentation/global_search_screen.dart';
@@ -75,5 +76,12 @@ final List<RouteBase> adminRoutes = <RouteBase>[
         builder: (context, state) => const AdminRoomsScreen(),
       ),
     ],
+  ),
+  // Detail screens ride outside the shell: no console bottom bar on an
+  // inspector, matching how faculty detail screens leave their tabs.
+  GoRoute(
+    path: '/admin/sections/:id',
+    builder: (context, state) =>
+        AdminSectionInspectorScreen(sectionId: state.pathParameters['id']!),
   ),
 ];

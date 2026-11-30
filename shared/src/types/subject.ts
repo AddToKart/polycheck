@@ -41,6 +41,9 @@ export interface Section {
   semester: string
   teacherId: string
   teacherName: string
+  /** Administrative inspector only: who teaches this section, with contact details. */
+  teacherEmail?: string
+  teacherDepartment?: string | null
   enrollmentCode?: string
   enrollmentCodeExpiry?: string
   studentCount: number

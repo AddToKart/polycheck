@@ -67,5 +67,9 @@ abstract final class AppRoutes {
     '/admin/rooms',
   };
 
+  /// Console detail screens with a parameter: any path under these prefixes
+  /// passes the guard for the roles allowed into the console itself.
+  static const List<String> adminPathPrefixes = <String>['/admin/sections/'];
+
   static const Set<String> loginPaths = <String>{studentLogin, facultyLogin};
 }

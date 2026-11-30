@@ -62,7 +62,8 @@ String? adminLandingPath(User? user) {
 bool canOpenAdminPath(User? user, String path) {
   if (user == null) return false;
   if (user.role == UserRole.superAdmin) {
-    return AppRoutes.adminPaths.contains(path);
+    return AppRoutes.adminPaths.contains(path) ||
+        AppRoutes.adminPathPrefixes.any(path.startsWith);
   }
   if (canAccessItOperations(user) && itCoordinatorAdminPaths.contains(path)) {
     return true;

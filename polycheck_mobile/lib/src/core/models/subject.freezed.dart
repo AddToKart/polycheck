@@ -880,7 +880,9 @@ mixin _$Section {
 
  String get id; String get subjectId;/// Present when the section belongs to an archived subject.
  String? get subjectArchivedAt; String get section; String? get course; String get room;/// Catalog room link for the default room; `room` stays the snapshot.
- String? get roomId; List<ScheduleDay> get schedule; String get semester; String get teacherId; String get teacherName; String? get enrollmentCode; String? get enrollmentCodeExpiry; int get studentCount; String get createdAt; String get updatedAt;
+ String? get roomId; List<ScheduleDay> get schedule; String get semester; String get teacherId; String get teacherName;/// Administrative inspector only: who teaches this section, with contact
+/// details. Teachers and students never receive another account's email.
+ String? get teacherEmail; String? get teacherDepartment; String? get enrollmentCode; String? get enrollmentCodeExpiry; int get studentCount; String get createdAt; String get updatedAt;
 /// Create a copy of Section
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -893,16 +895,16 @@ $SectionCopyWith<Section> get copyWith => _$SectionCopyWithImpl<Section>(this as
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Section&&(identical(other.id, id) || other.id == id)&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.subjectArchivedAt, subjectArchivedAt) || other.subjectArchivedAt == subjectArchivedAt)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&const DeepCollectionEquality().equals(other.schedule, schedule)&&(identical(other.semester, semester) || other.semester == semester)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.enrollmentCode, enrollmentCode) || other.enrollmentCode == enrollmentCode)&&(identical(other.enrollmentCodeExpiry, enrollmentCodeExpiry) || other.enrollmentCodeExpiry == enrollmentCodeExpiry)&&(identical(other.studentCount, studentCount) || other.studentCount == studentCount)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Section&&(identical(other.id, id) || other.id == id)&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.subjectArchivedAt, subjectArchivedAt) || other.subjectArchivedAt == subjectArchivedAt)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&const DeepCollectionEquality().equals(other.schedule, schedule)&&(identical(other.semester, semester) || other.semester == semester)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.teacherEmail, teacherEmail) || other.teacherEmail == teacherEmail)&&(identical(other.teacherDepartment, teacherDepartment) || other.teacherDepartment == teacherDepartment)&&(identical(other.enrollmentCode, enrollmentCode) || other.enrollmentCode == enrollmentCode)&&(identical(other.enrollmentCodeExpiry, enrollmentCodeExpiry) || other.enrollmentCodeExpiry == enrollmentCodeExpiry)&&(identical(other.studentCount, studentCount) || other.studentCount == studentCount)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,subjectId,subjectArchivedAt,section,course,room,roomId,const DeepCollectionEquality().hash(schedule),semester,teacherId,teacherName,enrollmentCode,enrollmentCodeExpiry,studentCount,createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,subjectId,subjectArchivedAt,section,course,room,roomId,const DeepCollectionEquality().hash(schedule),semester,teacherId,teacherName,teacherEmail,teacherDepartment,enrollmentCode,enrollmentCodeExpiry,studentCount,createdAt,updatedAt);
 
 @override
 String toString() {
-  return 'Section(id: $id, subjectId: $subjectId, subjectArchivedAt: $subjectArchivedAt, section: $section, course: $course, room: $room, roomId: $roomId, schedule: $schedule, semester: $semester, teacherId: $teacherId, teacherName: $teacherName, enrollmentCode: $enrollmentCode, enrollmentCodeExpiry: $enrollmentCodeExpiry, studentCount: $studentCount, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Section(id: $id, subjectId: $subjectId, subjectArchivedAt: $subjectArchivedAt, section: $section, course: $course, room: $room, roomId: $roomId, schedule: $schedule, semester: $semester, teacherId: $teacherId, teacherName: $teacherName, teacherEmail: $teacherEmail, teacherDepartment: $teacherDepartment, enrollmentCode: $enrollmentCode, enrollmentCodeExpiry: $enrollmentCodeExpiry, studentCount: $studentCount, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -913,7 +915,7 @@ abstract mixin class $SectionCopyWith<$Res>  {
   factory $SectionCopyWith(Section value, $Res Function(Section) _then) = _$SectionCopyWithImpl;
 @useResult
 $Res call({
- String id, String subjectId, String? subjectArchivedAt, String section, String? course, String room, String? roomId, List<ScheduleDay> schedule, String semester, String teacherId, String teacherName, String? enrollmentCode, String? enrollmentCodeExpiry, int studentCount, String createdAt, String updatedAt
+ String id, String subjectId, String? subjectArchivedAt, String section, String? course, String room, String? roomId, List<ScheduleDay> schedule, String semester, String teacherId, String teacherName, String? teacherEmail, String? teacherDepartment, String? enrollmentCode, String? enrollmentCodeExpiry, int studentCount, String createdAt, String updatedAt
 });
 
 
@@ -930,7 +932,7 @@ class _$SectionCopyWithImpl<$Res>
 
 /// Create a copy of Section
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? subjectId = null,Object? subjectArchivedAt = freezed,Object? section = null,Object? course = freezed,Object? room = null,Object? roomId = freezed,Object? schedule = null,Object? semester = null,Object? teacherId = null,Object? teacherName = null,Object? enrollmentCode = freezed,Object? enrollmentCodeExpiry = freezed,Object? studentCount = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? subjectId = null,Object? subjectArchivedAt = freezed,Object? section = null,Object? course = freezed,Object? room = null,Object? roomId = freezed,Object? schedule = null,Object? semester = null,Object? teacherId = null,Object? teacherName = null,Object? teacherEmail = freezed,Object? teacherDepartment = freezed,Object? enrollmentCode = freezed,Object? enrollmentCodeExpiry = freezed,Object? studentCount = null,Object? createdAt = null,Object? updatedAt = null,}) {
   return _then(Section(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,subjectId: null == subjectId ? _self.subjectId : subjectId // ignore: cast_nullable_to_non_nullable
@@ -943,7 +945,9 @@ as String?,schedule: null == schedule ? _self.schedule : schedule // ignore: cas
 as List<ScheduleDay>,semester: null == semester ? _self.semester : semester // ignore: cast_nullable_to_non_nullable
 as String,teacherId: null == teacherId ? _self.teacherId : teacherId // ignore: cast_nullable_to_non_nullable
 as String,teacherName: null == teacherName ? _self.teacherName : teacherName // ignore: cast_nullable_to_non_nullable
-as String,enrollmentCode: freezed == enrollmentCode ? _self.enrollmentCode : enrollmentCode // ignore: cast_nullable_to_non_nullable
+as String,teacherEmail: freezed == teacherEmail ? _self.teacherEmail : teacherEmail // ignore: cast_nullable_to_non_nullable
+as String?,teacherDepartment: freezed == teacherDepartment ? _self.teacherDepartment : teacherDepartment // ignore: cast_nullable_to_non_nullable
+as String?,enrollmentCode: freezed == enrollmentCode ? _self.enrollmentCode : enrollmentCode // ignore: cast_nullable_to_non_nullable
 as String?,enrollmentCodeExpiry: freezed == enrollmentCodeExpiry ? _self.enrollmentCodeExpiry : enrollmentCodeExpiry // ignore: cast_nullable_to_non_nullable
 as String?,studentCount: null == studentCount ? _self.studentCount : studentCount // ignore: cast_nullable_to_non_nullable
 as int,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
@@ -1033,10 +1037,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String subjectId,  String? subjectArchivedAt,  String section,  String? course,  String room,  String? roomId,  List<ScheduleDay> schedule,  String semester,  String teacherId,  String teacherName,  String? enrollmentCode,  String? enrollmentCodeExpiry,  int studentCount,  String createdAt,  String updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String subjectId,  String? subjectArchivedAt,  String section,  String? course,  String room,  String? roomId,  List<ScheduleDay> schedule,  String semester,  String teacherId,  String teacherName,  String? teacherEmail,  String? teacherDepartment,  String? enrollmentCode,  String? enrollmentCodeExpiry,  int studentCount,  String createdAt,  String updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Section() when $default != null:
-return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester,_that.teacherId,_that.teacherName,_that.enrollmentCode,_that.enrollmentCodeExpiry,_that.studentCount,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester,_that.teacherId,_that.teacherName,_that.teacherEmail,_that.teacherDepartment,_that.enrollmentCode,_that.enrollmentCodeExpiry,_that.studentCount,_that.createdAt,_that.updatedAt);case _:
   return orElse();
 
 }
@@ -1054,10 +1058,10 @@ return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String subjectId,  String? subjectArchivedAt,  String section,  String? course,  String room,  String? roomId,  List<ScheduleDay> schedule,  String semester,  String teacherId,  String teacherName,  String? enrollmentCode,  String? enrollmentCodeExpiry,  int studentCount,  String createdAt,  String updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String subjectId,  String? subjectArchivedAt,  String section,  String? course,  String room,  String? roomId,  List<ScheduleDay> schedule,  String semester,  String teacherId,  String teacherName,  String? teacherEmail,  String? teacherDepartment,  String? enrollmentCode,  String? enrollmentCodeExpiry,  int studentCount,  String createdAt,  String updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _Section():
-return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester,_that.teacherId,_that.teacherName,_that.enrollmentCode,_that.enrollmentCodeExpiry,_that.studentCount,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester,_that.teacherId,_that.teacherName,_that.teacherEmail,_that.teacherDepartment,_that.enrollmentCode,_that.enrollmentCodeExpiry,_that.studentCount,_that.createdAt,_that.updatedAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1074,10 +1078,10 @@ return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String subjectId,  String? subjectArchivedAt,  String section,  String? course,  String room,  String? roomId,  List<ScheduleDay> schedule,  String semester,  String teacherId,  String teacherName,  String? enrollmentCode,  String? enrollmentCodeExpiry,  int studentCount,  String createdAt,  String updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String subjectId,  String? subjectArchivedAt,  String section,  String? course,  String room,  String? roomId,  List<ScheduleDay> schedule,  String semester,  String teacherId,  String teacherName,  String? teacherEmail,  String? teacherDepartment,  String? enrollmentCode,  String? enrollmentCodeExpiry,  int studentCount,  String createdAt,  String updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _Section() when $default != null:
-return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester,_that.teacherId,_that.teacherName,_that.enrollmentCode,_that.enrollmentCodeExpiry,_that.studentCount,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_that.course,_that.room,_that.roomId,_that.schedule,_that.semester,_that.teacherId,_that.teacherName,_that.teacherEmail,_that.teacherDepartment,_that.enrollmentCode,_that.enrollmentCodeExpiry,_that.studentCount,_that.createdAt,_that.updatedAt);case _:
   return null;
 
 }
@@ -1089,7 +1093,7 @@ return $default(_that.id,_that.subjectId,_that.subjectArchivedAt,_that.section,_
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [DayOfWeekConverter()])
 class _Section implements Section {
-  const _Section({required this.id, required this.subjectId, this.subjectArchivedAt, required this.section, this.course, this.room = '', this.roomId,  List<ScheduleDay> schedule = const <ScheduleDay>[], this.semester = '', required this.teacherId, this.teacherName = '', this.enrollmentCode, this.enrollmentCodeExpiry, this.studentCount = 0, this.createdAt = '', this.updatedAt = ''}): _schedule = schedule;
+  const _Section({required this.id, required this.subjectId, this.subjectArchivedAt, required this.section, this.course, this.room = '', this.roomId,  List<ScheduleDay> schedule = const <ScheduleDay>[], this.semester = '', required this.teacherId, this.teacherName = '', this.teacherEmail, this.teacherDepartment, this.enrollmentCode, this.enrollmentCodeExpiry, this.studentCount = 0, this.createdAt = '', this.updatedAt = ''}): _schedule = schedule;
   factory _Section.fromJson(Map<String, dynamic> json) => _$SectionFromJson(json);
 
 @override final  String id;
@@ -1111,6 +1115,10 @@ class _Section implements Section {
 @override@JsonKey() final  String semester;
 @override final  String teacherId;
 @override@JsonKey() final  String teacherName;
+/// Administrative inspector only: who teaches this section, with contact
+/// details. Teachers and students never receive another account's email.
+@override final  String? teacherEmail;
+@override final  String? teacherDepartment;
 @override final  String? enrollmentCode;
 @override final  String? enrollmentCodeExpiry;
 @override@JsonKey() final  int studentCount;
@@ -1130,16 +1138,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Section&&(identical(other.id, id) || other.id == id)&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.subjectArchivedAt, subjectArchivedAt) || other.subjectArchivedAt == subjectArchivedAt)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&const DeepCollectionEquality().equals(other._schedule, _schedule)&&(identical(other.semester, semester) || other.semester == semester)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.enrollmentCode, enrollmentCode) || other.enrollmentCode == enrollmentCode)&&(identical(other.enrollmentCodeExpiry, enrollmentCodeExpiry) || other.enrollmentCodeExpiry == enrollmentCodeExpiry)&&(identical(other.studentCount, studentCount) || other.studentCount == studentCount)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Section&&(identical(other.id, id) || other.id == id)&&(identical(other.subjectId, subjectId) || other.subjectId == subjectId)&&(identical(other.subjectArchivedAt, subjectArchivedAt) || other.subjectArchivedAt == subjectArchivedAt)&&(identical(other.section, section) || other.section == section)&&(identical(other.course, course) || other.course == course)&&(identical(other.room, room) || other.room == room)&&(identical(other.roomId, roomId) || other.roomId == roomId)&&const DeepCollectionEquality().equals(other._schedule, _schedule)&&(identical(other.semester, semester) || other.semester == semester)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.teacherEmail, teacherEmail) || other.teacherEmail == teacherEmail)&&(identical(other.teacherDepartment, teacherDepartment) || other.teacherDepartment == teacherDepartment)&&(identical(other.enrollmentCode, enrollmentCode) || other.enrollmentCode == enrollmentCode)&&(identical(other.enrollmentCodeExpiry, enrollmentCodeExpiry) || other.enrollmentCodeExpiry == enrollmentCodeExpiry)&&(identical(other.studentCount, studentCount) || other.studentCount == studentCount)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,subjectId,subjectArchivedAt,section,course,room,roomId,const DeepCollectionEquality().hash(_schedule),semester,teacherId,teacherName,enrollmentCode,enrollmentCodeExpiry,studentCount,createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,subjectId,subjectArchivedAt,section,course,room,roomId,const DeepCollectionEquality().hash(_schedule),semester,teacherId,teacherName,teacherEmail,teacherDepartment,enrollmentCode,enrollmentCodeExpiry,studentCount,createdAt,updatedAt);
 
 @override
 String toString() {
-  return 'Section(id: $id, subjectId: $subjectId, subjectArchivedAt: $subjectArchivedAt, section: $section, course: $course, room: $room, roomId: $roomId, schedule: $schedule, semester: $semester, teacherId: $teacherId, teacherName: $teacherName, enrollmentCode: $enrollmentCode, enrollmentCodeExpiry: $enrollmentCodeExpiry, studentCount: $studentCount, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Section(id: $id, subjectId: $subjectId, subjectArchivedAt: $subjectArchivedAt, section: $section, course: $course, room: $room, roomId: $roomId, schedule: $schedule, semester: $semester, teacherId: $teacherId, teacherName: $teacherName, teacherEmail: $teacherEmail, teacherDepartment: $teacherDepartment, enrollmentCode: $enrollmentCode, enrollmentCodeExpiry: $enrollmentCodeExpiry, studentCount: $studentCount, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -1150,7 +1158,7 @@ abstract mixin class _$SectionCopyWith<$Res> implements $SectionCopyWith<$Res> {
   factory _$SectionCopyWith(_Section value, $Res Function(_Section) _then) = __$SectionCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String subjectId, String? subjectArchivedAt, String section, String? course, String room, String? roomId, List<ScheduleDay> schedule, String semester, String teacherId, String teacherName, String? enrollmentCode, String? enrollmentCodeExpiry, int studentCount, String createdAt, String updatedAt
+ String id, String subjectId, String? subjectArchivedAt, String section, String? course, String room, String? roomId, List<ScheduleDay> schedule, String semester, String teacherId, String teacherName, String? teacherEmail, String? teacherDepartment, String? enrollmentCode, String? enrollmentCodeExpiry, int studentCount, String createdAt, String updatedAt
 });
 
 
@@ -1167,7 +1175,7 @@ class __$SectionCopyWithImpl<$Res>
 
 /// Create a copy of Section
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? subjectId = null,Object? subjectArchivedAt = freezed,Object? section = null,Object? course = freezed,Object? room = null,Object? roomId = freezed,Object? schedule = null,Object? semester = null,Object? teacherId = null,Object? teacherName = null,Object? enrollmentCode = freezed,Object? enrollmentCodeExpiry = freezed,Object? studentCount = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? subjectId = null,Object? subjectArchivedAt = freezed,Object? section = null,Object? course = freezed,Object? room = null,Object? roomId = freezed,Object? schedule = null,Object? semester = null,Object? teacherId = null,Object? teacherName = null,Object? teacherEmail = freezed,Object? teacherDepartment = freezed,Object? enrollmentCode = freezed,Object? enrollmentCodeExpiry = freezed,Object? studentCount = null,Object? createdAt = null,Object? updatedAt = null,}) {
   return _then(_Section(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,subjectId: null == subjectId ? _self.subjectId : subjectId // ignore: cast_nullable_to_non_nullable
@@ -1180,7 +1188,9 @@ as String?,schedule: null == schedule ? _self._schedule : schedule // ignore: ca
 as List<ScheduleDay>,semester: null == semester ? _self.semester : semester // ignore: cast_nullable_to_non_nullable
 as String,teacherId: null == teacherId ? _self.teacherId : teacherId // ignore: cast_nullable_to_non_nullable
 as String,teacherName: null == teacherName ? _self.teacherName : teacherName // ignore: cast_nullable_to_non_nullable
-as String,enrollmentCode: freezed == enrollmentCode ? _self.enrollmentCode : enrollmentCode // ignore: cast_nullable_to_non_nullable
+as String,teacherEmail: freezed == teacherEmail ? _self.teacherEmail : teacherEmail // ignore: cast_nullable_to_non_nullable
+as String?,teacherDepartment: freezed == teacherDepartment ? _self.teacherDepartment : teacherDepartment // ignore: cast_nullable_to_non_nullable
+as String?,enrollmentCode: freezed == enrollmentCode ? _self.enrollmentCode : enrollmentCode // ignore: cast_nullable_to_non_nullable
 as String?,enrollmentCodeExpiry: freezed == enrollmentCodeExpiry ? _self.enrollmentCodeExpiry : enrollmentCodeExpiry // ignore: cast_nullable_to_non_nullable
 as String?,studentCount: null == studentCount ? _self.studentCount : studentCount // ignore: cast_nullable_to_non_nullable
 as int,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable

@@ -79,6 +79,40 @@ describe('SectionsService', () => {
     expect(result).not.toHaveProperty('enrollmentCode')
   })
 
+  it('gives administrators the teacher contact details for the inspector', async () => {
+    const teacher = { ...section, teacher: { ...section.teacher, email: 't1@example.edu.ph' } }
+    const prisma = {
+      section: {
+        findUnique: jest.fn().mockResolvedValue(teacher),
+        findMany: jest.fn().mockResolvedValue([teacher]),
+      },
+      enrollment: { findUnique: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) },
+    }
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
+    const admin = { id: 'admin-1', role: 'super_admin', scope: 'institution' } as const
+
+    const detail = await service.findOne('section-1', admin)
+    const [listed] = await service.findAll(admin)
+
+    expect(detail).toMatchObject({ teacherEmail: 't1@example.edu.ph', teacherDepartment: 'CCIS' })
+    expect(listed).toMatchObject({ teacherEmail: 't1@example.edu.ph' })
+  })
+
+  it('never sends another account email to teachers or students', async () => {
+    const teacher = { ...section, teacher: { ...section.teacher, email: 't1@example.edu.ph' } }
+    const prisma = {
+      section: { findUnique: jest.fn().mockResolvedValue(teacher) },
+      enrollment: { findUnique: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) },
+    }
+    const service = new SectionsService(prisma as never, settings as never, roomsService as never)
+
+    const owner = await service.findOne('section-1', { id: 'teacher-1', role: 'teacher' })
+    const student = await service.findOne('section-1', { id: 'student-1', role: 'student' })
+
+    expect(owner).not.toHaveProperty('teacherEmail')
+    expect(student).not.toHaveProperty('teacherEmail')
+  })
+
   describe('course persistence (CS2)', () => {
     const createDto = {
       subjectId: 'subject-1',
