@@ -40,6 +40,8 @@ import QRCode from 'qrcode'
 import { InstitutionHeaderLines } from '@/components/branding/InstitutionHeaderLines'
 import { ClassDetailsDialog } from '@/components/monitoring-form/ClassDetailsDialog'
 import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
+import { SessionRoomCard } from '@/components/faculty/SessionRoomCard'
+import { OnlineMeetingCard } from '@/components/faculty/OnlineMeetingCard'
 
 // F2 radar opens as a cockpit dialog; maplibre and its worker chain load only
 // when the teacher actually opens it.
@@ -769,6 +771,17 @@ export default function SessionDetailPage() {
             </Card>
           )}
 
+          {isTeacher && (
+            <SessionRoomCard
+              session={session}
+              onChanged={(updated) => {
+                setSession(updated)
+                void refreshData()
+              }}
+            />
+          )}
+          {isTeacher && onlineMode && <OnlineMeetingCard session={session} onEdit={() => setEditingDetails(true)} />}
+
           {/* The class list with check-in times, for any class that has been held. */}
           {isTeacher && sessionStatus !== 'scheduled' && (
             <Card className="dark:border-golden/15 dark:bg-surface-dark">
@@ -799,7 +812,11 @@ export default function SessionDetailPage() {
               sessionId={session.id}
               label={`${session.date} · ${session.startTime}-${session.endTime}`}
               onClose={() => setEditingDetails(false)}
-              onSaved={() => addNotification('success', 'Class details saved', 'They will print on the monitoring form.')}
+              onSaved={() => {
+                addNotification('success', 'Class details saved', 'They will print on the monitoring form.')
+                // The meeting link shown on this page may have changed.
+                void refreshData()
+              }}
             />
           )}
 

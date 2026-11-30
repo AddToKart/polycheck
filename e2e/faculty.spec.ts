@@ -50,6 +50,8 @@ test.describe('Faculty (Teacher) Flows', () => {
   test('create subject flow', async ({ page }) => {
     const errors = trackErrors(page)
     await page.goto('/faculty/subjects/create')
+    // A professor lands on the catalog; a new subject is made on its own tab.
+    await page.getByRole('tab', { name: 'Create new' }).click()
     const name = `E2E Subject ${Date.now()}`
     await page.getByLabel('Subject Name').fill(name)
     await page.getByLabel('Code').fill(`E2E-${Date.now() % 100000}`)

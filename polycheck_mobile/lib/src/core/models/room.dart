@@ -37,6 +37,12 @@ abstract class RoomOccupant with _$RoomOccupant {
     @Default('') String teacherName,
     @Default(false) bool live,
     @Default('') String sectionId,
+
+    /// The class reserved the room.
+    @Default(false) bool reserved,
+
+    /// Another professor's reservation: this time cannot be booked.
+    @Default(false) bool blocking,
   }) = _RoomOccupant;
 
   factory RoomOccupant.fromJson(Map<String, dynamic> json) =>
@@ -84,6 +90,9 @@ abstract class RoomAvailabilityResult with _$RoomAvailabilityResult {
     required String code,
     String? name,
     required RoomAvailabilityStatus status,
+
+    /// Another professor reserved part of this time.
+    @Default(false) bool blocked,
     @Default(<RoomOccupant>[]) List<RoomOccupant> occupants,
   }) = _RoomAvailabilityResult;
 
@@ -147,6 +156,101 @@ abstract class UpdateRoomInput with _$UpdateRoomInput {
 
   factory UpdateRoomInput.fromJson(Map<String, dynamic> json) =>
       _$UpdateRoomInputFromJson(json);
+}
+
+/// What a room is doing right now.
+enum RoomLiveStatus {
+  available('available', 'Available'),
+  occupied('occupied', 'Occupied'),
+  reserved('reserved', 'Reserved'),
+  inactive('inactive', 'Inactive');
+
+  const RoomLiveStatus(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static RoomLiveStatus? tryParse(Object? value) {
+    for (final status in values) {
+      if (status.wire == value) return status;
+    }
+    return null;
+  }
+}
+
+/// One class's use of a room on one day.
+class RoomBooking {
+  const RoomBooking({
+    required this.sessionId,
+    required this.date,
+    required this.startTime,
+    required this.endTime,
+    required this.subjectName,
+    required this.sectionLabel,
+    required this.teacherName,
+    required this.reserved,
+    required this.started,
+    required this.live,
+    required this.released,
+  });
+
+  factory RoomBooking.fromJson(Map<String, dynamic> json) => RoomBooking(
+    sessionId: json['sessionId'] as String,
+    date: json['date'] as String,
+    startTime: json['startTime'] as String,
+    endTime: json['endTime'] as String,
+    subjectName: json['subjectName'] as String? ?? '',
+    sectionLabel: json['sectionLabel'] as String? ?? '',
+    teacherName: json['teacherName'] as String? ?? '',
+    reserved: json['reserved'] == true,
+    started: json['started'] == true,
+    live: json['live'] == true,
+    released: json['released'] == true,
+  );
+
+  final String sessionId;
+  final String date;
+  final String startTime;
+  final String endTime;
+  final String subjectName;
+  final String sectionLabel;
+  final String teacherName;
+  final bool reserved;
+  final bool started;
+  final bool live;
+  final bool released;
+
+  String get who => '$teacherName · $subjectName · $sectionLabel';
+}
+
+class RoomStatusEntry {
+  const RoomStatusEntry({
+    required this.roomId,
+    required this.status,
+    this.current,
+    this.next,
+  });
+
+  /// Null for a status this build does not know.
+  static RoomStatusEntry? tryParse(Map<String, dynamic> json) {
+    final status = RoomLiveStatus.tryParse(json['status']);
+    final roomId = json['roomId'];
+    if (status == null || roomId is! String) return null;
+    RoomBooking? booking(Object? value) => value is Map
+        ? RoomBooking.fromJson(Map<String, dynamic>.from(value))
+        : null;
+    return RoomStatusEntry(
+      roomId: roomId,
+      status: status,
+      current: booking(json['current']),
+      next: booking(json['next']),
+    );
+  }
+
+  final String roomId;
+  final RoomLiveStatus status;
+  final RoomBooking? current;
+  final RoomBooking? next;
 }
 
 /// One occupied occurrence inside a `409 room_conflict` body

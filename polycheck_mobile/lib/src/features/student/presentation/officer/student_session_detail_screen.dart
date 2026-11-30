@@ -11,6 +11,7 @@ import '../../../../core/utils/proof_window.dart';
 import '../../../../core/widgets/proof_photo_grid.dart';
 import '../../data/student_providers.dart';
 import '../../student_paths.dart';
+import '../common/join_class_button.dart';
 import 'host_session_panel.dart';
 import 'proof_uploader.dart';
 
@@ -214,6 +215,10 @@ class _SessionBody extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+        JoinClassButton(
+          session: session,
+          padding: const EdgeInsets.only(top: 12),
         ),
         const SizedBox(height: 12),
         if (isHost)

@@ -12,6 +12,7 @@ import '../data/faculty_logic.dart';
 import '../data/session_wizard.dart';
 import '../data/teacher_signing_key.dart';
 import 'widgets/class_monitoring_form.dart';
+import 'widgets/session_room_card.dart';
 import 'widgets/cockpit_dialogs.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/status_change_dialog.dart';
@@ -877,6 +878,36 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           ),
                         ],
                       ),
+                    ),
+                  ],
+                  if (showsRoomCard(
+                    session,
+                    _clock.now(deviceNow: _deviceNow),
+                  )) ...[
+                    const SizedBox(height: 12),
+                    SessionRoomCard(
+                      session: session,
+                      onChanged: (updated) {
+                        setState(() => _session = updated);
+                        unawaited(_refresh());
+                      },
+                    ),
+                  ],
+                  if (session.mode == SessionMode.online) ...[
+                    const SizedBox(height: 12),
+                    OnlineMeetingCard(
+                      session: session,
+                      onEdit: () async {
+                        final saved = await showClassDetailsSheet(
+                          context,
+                          sessionId: session.id,
+                          label:
+                              '${session.date} · '
+                              '${session.startTime}-${session.endTime}',
+                        );
+                        if (!saved || !mounted) return;
+                        await _refresh();
+                      },
                     ),
                   ],
                   // The class list with check-in times, once a class was held.

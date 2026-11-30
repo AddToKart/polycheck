@@ -108,7 +108,8 @@ const occupiedAvailability: RoomAvailabilityResult[] = [
     roomId: 'room-1',
     code: 'CCIS Lab 3',
     status: 'occupied',
-    occupants: [occupant],
+    blocked: true,
+    occupants: [{ ...occupant, reserved: true, blocking: true }],
   },
 ]
 
@@ -262,7 +263,7 @@ describe('faculty create-session slot selector', () => {
     })
   })
 
-  it('shows the D-C occupant details and requires "Use anyway" for an occupied room', async () => {
+  it('shows who reserved the room and does not book over it', async () => {
     apiMock.getRoomAvailability.mockResolvedValue(occupiedAvailability)
     await selectSection()
     fireEvent.change(getClassMeeting(), { target: { value: '1' } })
@@ -270,7 +271,7 @@ describe('faculty create-session slot selector', () => {
     await pickCatalogRoom()
 
     // The chip carries every detail the owner decided to reveal (D-C).
-    await screen.findByText('Occupied')
+    await screen.findByText('Reserved at this time')
     expect(screen.getByText('Discrete Structures')).toBeInTheDocument()
     expect(screen.getByText(/BSIT 3-B/)).toBeInTheDocument()
     expect(screen.getByText(/Prof\. Occupant/)).toBeInTheDocument()
@@ -279,40 +280,58 @@ describe('faculty create-session slot selector', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
 
-    // Submitting must NOT fire the request while the confirmation is open.
-    await screen.findByRole('alertdialog')
-    expect(apiMock.createSession).not.toHaveBeenCalled()
-    expect(
-      screen.getByRole('alertdialog').textContent,
-    ).toContain('Discrete Structures')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Use anyway' }))
-
-    await waitFor(() => expect(apiMock.createSession).toHaveBeenCalledTimes(1))
-    expect(apiMock.createSession.mock.calls[0][0]).toMatchObject({
-      roomId: 'room-1',
-      room: 'CCIS Lab 3',
-      allowRoomOverlap: true,
-    })
-    expect(routerMock.push).toHaveBeenCalledWith('/faculty/sessions')
-  })
-
-  it('lets the teacher pick another room instead of overlapping', async () => {
-    apiMock.getRoomAvailability.mockResolvedValue(occupiedAvailability)
-    await selectSection()
-    fireEvent.change(getClassMeeting(), { target: { value: '1' } })
-    await pickCatalogRoom()
-    await screen.findByText('Occupied')
-    await flushAvailabilityReport()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Pick another room' }))
-
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('Discrete Structures')
+    expect(screen.queryByRole('button', { name: 'Use anyway' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Pick another room or time' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(apiMock.createSession).not.toHaveBeenCalled()
   })
 
-  it('opens the confirmation from a raced 409 room_conflict error', async () => {
+  it('books a room another class uses without reserving it', async () => {
+    apiMock.getRoomAvailability.mockResolvedValue([
+      { ...occupiedAvailability[0], blocked: false, occupants: [{ ...occupant, reserved: false, blocking: false }] },
+    ])
+    await selectSection()
+    fireEvent.change(getClassMeeting(), { target: { value: '1' } })
+    await pickCatalogRoom()
+    await screen.findByText('Also used by another class, not reserved')
+    await flushAvailabilityReport()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+
+    await waitFor(() => expect(apiMock.createSession).toHaveBeenCalledTimes(1))
+    expect(apiMock.createSession.mock.calls[0][0]).toMatchObject({ roomId: 'room-1', reserveRoom: true })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('reserves a listed room unless the professor switches it off', async () => {
+    await selectSection()
+    fireEvent.change(getClassMeeting(), { target: { value: '1' } })
+    await pickCatalogRoom()
+    const toggle = (await screen.findByRole('checkbox', { name: 'Reserve this room' })) as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+    await waitFor(() => expect(apiMock.createSession).toHaveBeenCalledTimes(1))
+    expect(apiMock.createSession.mock.calls[0][0]).toMatchObject({ reserveRoom: false })
+  })
+
+  it('saves the meeting link of an online class and names its platform', async () => {
+    await selectSection()
+    fireEvent.click(screen.getByRole('radio', { name: 'Online' }))
+    fireEvent.change(screen.getByLabelText('Meeting link'), { target: { value: 'not a link' } })
+    expect(screen.getByRole('button', { name: 'Create Session' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Meeting link'), { target: { value: 'https://zoom.us/j/123' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+
+    await waitFor(() => expect(apiMock.createSession).toHaveBeenCalledTimes(1))
+    const payload = apiMock.createSession.mock.calls[0][0]
+    expect(payload).toMatchObject({ meetingLink: 'https://zoom.us/j/123', onlinePlatform: 'Zoom' })
+    expect(payload).not.toHaveProperty('reserveRoom')
+  })
+
+  it('shows the reservation from a raced 409 room_conflict error', async () => {
     const conflict = {
       roomId: 'room-1',
       roomCode: 'CCIS Lab 3',
@@ -325,23 +344,17 @@ describe('faculty create-session slot selector', () => {
       live: false,
       sectionId: 'sec-other',
     }
-    const error = new apiModule.ApiHttpError(
-      'CCIS Lab 3 is already occupied at that time.',
-      409,
-      'room_conflict',
-    )
+    const error = new apiModule.ApiHttpError('CCIS Lab 3 is reserved.', 409, 'room_conflict')
     error.conflicts = [conflict]
     apiMock.createSession.mockRejectedValueOnce(error)
 
     await selectSection()
     fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
 
-    const confirmation = await screen.findByRole('alertdialog')
-    expect(confirmation.textContent).toContain('Discrete Structures')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Use anyway' }))
-    await waitFor(() => expect(apiMock.createSession).toHaveBeenCalledTimes(2))
-    expect(apiMock.createSession.mock.calls[1][0]).toMatchObject({ allowRoomOverlap: true })
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('Discrete Structures')
+    fireEvent.click(screen.getByRole('button', { name: 'Pick another room or time' }))
+    expect(apiMock.createSession).toHaveBeenCalledTimes(1)
+    expect(routerMock.push).not.toHaveBeenCalled()
   })
 
   it('bulk-creates one series per slot with each row’s own edited times', async () => {
@@ -375,7 +388,7 @@ describe('faculty create-session slot selector', () => {
     expect(routerMock.push).toHaveBeenCalledWith('/faculty/sessions')
   })
 
-  it('preflights bulk availability before submit and gates on conflicts', async () => {
+  it('checks a whole series for reservations before creating it', async () => {
     apiMock.checkRoomAvailability.mockResolvedValue([
       {
         date: '2099-11-04',
@@ -386,7 +399,8 @@ describe('faculty create-session slot selector', () => {
             roomId: 'room-1',
             code: 'CCIS Lab 3',
             status: 'occupied',
-            occupants: [occupant],
+            blocked: true,
+            occupants: [{ ...occupant, reserved: true, blocking: true }],
           },
         ],
       },
@@ -409,9 +423,8 @@ describe('faculty create-session slot selector', () => {
     expect(windows.every((window: { date: string }) => window.date >= '2099-11-01' && window.date <= '2099-11-30')).toBe(true)
     expect(apiMock.createBulkSessions).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use anyway' }))
-    await waitFor(() => expect(apiMock.createBulkSessions).toHaveBeenCalledTimes(1))
-    expect(apiMock.createBulkSessions.mock.calls[0][0]).toMatchObject({ allowRoomOverlap: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Pick another room or time' }))
+    expect(apiMock.createBulkSessions).not.toHaveBeenCalled()
   })
 
   it('only sends checked bulk rows and recounts per selected slot', async () => {

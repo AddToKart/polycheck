@@ -209,9 +209,13 @@ describe('Create Section subject picker', () => {
     renderPage()
 
     await screen.findByText('Data Structures')
-    fireEvent.change(screen.getByLabelText('Search the subject catalog'), { target: { value: 'data str' } })
-
-    await waitFor(() => expect(apiMock.getSubjectCatalog).toHaveBeenLastCalledWith('data str'))
+    const search = screen.getByLabelText('Search the subject catalog')
+    fireEvent.change(search, { target: { value: 'data str' } })
+    expect(screen.getByText('Data Structures')).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: 'no such subject' } })
+    expect(screen.getByText('No subject matches that search.')).toBeInTheDocument()
+    // The catalog is loaded once and searched on the page.
+    expect(apiMock.getSubjectCatalog).toHaveBeenCalledTimes(1)
   })
 })
 

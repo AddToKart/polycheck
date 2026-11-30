@@ -104,9 +104,21 @@ export class SectionsService {
 
   async create(dto: CreateSectionDto, user: RequestUser) {
     if (user.role !== 'teacher') throw new ForbiddenException('Only teachers can create sections')
-    // Verify subject exists
-    const subject = await this.prisma.subject.findUnique({ where: { id: dto.subjectId } })
+    // Verify the subject exists and this professor may use it
+    const subject = await this.prisma.subject.findUnique({
+      where: { id: dto.subjectId },
+      select: {
+        approvedAt: true,
+        createdById: true,
+        sections: { where: { teacherId: user.id }, select: { id: true }, take: 1 },
+      },
+    })
     if (!subject) throw new BadRequestException('Subject not found')
+    if (!subject.approvedAt && subject.createdById !== user.id && !subject.sections.length) {
+      throw new ForbiddenException(
+        'This subject is waiting for the administrator’s approval. Until then only the professor who added it can use it.',
+      )
+    }
 
     const { schedule, subjectId, section, course, semester } = dto
     this.assertScheduleRanges(schedule)

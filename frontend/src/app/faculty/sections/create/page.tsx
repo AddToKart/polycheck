@@ -10,6 +10,7 @@ import { ErrorDisplay } from '@/lib/hooks'
 import { CAMPUS_COURSES, campusCourseName } from '@polycheck/shared'
 import type { User, Subject } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { SubjectCatalogBrowser, useSubjectCatalog } from '@/components/subjects/SubjectCatalogBrowser'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,8 +30,6 @@ const CUSTOM_COURSE_OPTION = '__custom__'
 const SELECT_CLASS =
   'flex h-10 w-full rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/30 focus-visible:border-maroon'
 
-const PICKER_DEBOUNCE_MS = 300
-
 function getCurrentAY() {
   const now = new Date()
   const y = now.getFullYear()
@@ -48,35 +47,7 @@ interface ScheduleEntry {
 
 /** Searchable subject catalog for teachers who arrived without a deep link. */
 function SubjectPicker({ onPick }: { onPick: (subject: Subject) => void }) {
-  const [query, setQuery] = useState('')
-  const [committed, setCommitted] = useState('')
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setCommitted(query), PICKER_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [query])
-
-  useEffect(() => {
-    let active = true
-    setState('loading')
-    api
-      .getSubjectCatalog(committed || undefined)
-      .then((list) => {
-        if (active) {
-          setSubjects(list)
-          setState('ready')
-        }
-      })
-      .catch(() => {
-        if (active) setState('error')
-      })
-    return () => {
-      active = false
-    }
-  }, [committed, retry])
+  const catalog = useSubjectCatalog()
 
   return (
     <Card>
@@ -91,56 +62,27 @@ function SubjectPicker({ onPick }: { onPick: (subject: Subject) => void }) {
           Subjects come from the institution catalog. Not in the list?{' '}
           <Link href="/faculty/subjects/create" className="font-bold text-maroon underline-offset-2 hover:underline dark:text-golden">
             Create it
-          </Link>{' '}
-          — the super admin will review.
+          </Link>
+          . You can use it right away.
         </p>
-        <Input
-          id="subject-picker-search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by name or code"
-          className="rounded-none"
-          aria-label="Search the subject catalog"
+        <SubjectCatalogBrowser
+          idPrefix="subject-picker"
+          subjects={catalog.subjects}
+          state={catalog.state}
+          onRetry={catalog.retry}
+          renderAction={(subject) => (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11 rounded-none sm:min-h-9"
+              aria-label={`Use this subject: ${subject.code} ${subject.name}`}
+              onClick={() => onPick(subject)}
+            >
+              Use this subject
+            </Button>
+          )}
         />
-        {state === 'loading' ? (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-            Searching the catalog…
-          </p>
-        ) : state === 'error' ? (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-            The catalog could not be loaded.{' '}
-            <button type="button" className="font-bold underline" onClick={() => setRetry((key) => key + 1)}>
-              Try again
-            </button>
-          </p>
-        ) : subjects.length === 0 ? (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-            {committed ? 'No subject matches that search.' : 'The catalog is empty.'}
-          </p>
-        ) : (
-          <ul className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-700">
-            {subjects.map((subject) => (
-              <li key={subject.id}>
-                <button
-                  type="button"
-                  onClick={() => onPick(subject)}
-                  className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
-                >
-                  <span className="min-w-0 flex-1 basis-48">
-                    <span className="block truncate text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                      {subject.name}
-                    </span>
-                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{subject.code}</span>
-                  </span>
-                  <span className="text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden">
-                    Use this subject
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </CardContent>
     </Card>
   )

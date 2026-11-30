@@ -1,8 +1,27 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common'
+import { campusDateAndTime, type RoomBooking, type RoomStatusEntry } from '@polycheck/shared'
 import { Prisma, Room as RoomModel } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { catalogText, NOT_STARTED_SESSION } from '../common/catalog'
+import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
+import {
+  BOOKING_SELECT,
+  holdsRoom,
+  lockRoom,
+  presentBooking,
+  roomStatusAt,
+  sectionLabelOf,
+  timesOverlap,
+  type BookingRow,
+} from './room-bookings'
 import type { CreateRoomDto, RoomAvailabilityBatchDto, RoomAvailabilityQueryDto, UpdateRoomDto } from './dto/room.dto'
 
 /** Candidate room for an occupancy check, resolved against the catalog. */
@@ -24,7 +43,9 @@ export interface RoomConflict {
   sectionId: string
 }
 
-type PrismaClientLike = Pick<PrismaService, 'room' | 'session' | 'auditLog'>
+type PrismaClientLike = Pick<PrismaService, 'room' | 'session'>
+/** A transaction: the room lock only lasts as long as one. */
+type RoomTransaction = PrismaClientLike & Pick<Prisma.TransactionClient, '$executeRaw'>
 
 /**
  * Institution room catalog (plan/subject-catalog-rooms-plan.md).
@@ -66,6 +87,39 @@ export class RoomsService {
 
   async availabilityBatch(_user: RequestUser, dto: RoomAvailabilityBatchDto) {
     return this.availabilityForWindows(dto.windows, dto.roomId, dto.excludeSectionId)
+  }
+
+  /** What every room is doing right now, for the room list. */
+  async statuses(user: RequestUser, now: Date = new Date()): Promise<RoomStatusEntry[]> {
+    const rooms = await this.prisma.room.findMany({
+      where: user.role === 'super_admin' ? {} : { isActive: true },
+      orderBy: { code: 'asc' },
+      select: { id: true, code: true, isActive: true },
+    })
+    const { date, time } = campusDateAndTime(now)
+    const rows = await this.inPersonClasses(this.prisma, rooms, [date])
+    return rooms.map((room) => {
+      if (!room.isActive) return { roomId: room.id, status: 'inactive' as const, current: null, next: null }
+      return {
+        roomId: room.id,
+        ...roomStatusAt(
+          rows.filter((row) => usesRoom(row, room)),
+          time,
+        ),
+      }
+    })
+  }
+
+  /** Every class listed in a room on one day, in time order. */
+  async schedule(roomId: string, date: string): Promise<RoomBooking[]> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new BadRequestException('Choose a date')
+    const room = await this.prisma.room.findUnique({ where: { id: roomId }, select: { id: true, code: true } })
+    if (!room) throw new NotFoundException('Room not found')
+    const rows = await this.inPersonClasses(this.prisma, [room], [date])
+    return rows
+      .filter((row) => usesRoom(row, room))
+      .sort((left, right) => left.startTime.localeCompare(right.startTime))
+      .map(presentBooking)
   }
 
   async create(dto: CreateRoomDto, user: RequestUser) {
@@ -157,13 +211,12 @@ export class RoomsService {
   }
 
   /**
-   * Occupancy gate for session writes (D-B). Throws `409 room_conflict` with
-   * the occupying classes unless the caller explicitly acknowledges the
-   * overlap (`allowRoomOverlap`, audited). Returns the resolved room so the
-   * caller can persist `roomId` + the canonical `room` snapshot.
+   * The check every class passes before it is saved in a room: nobody may book over another section's
+   * reservation. It locks the room first, so two professors saving at the same moment cannot both pass.
+   * Call it inside the transaction that writes the class. Returns the catalog room to save, if any.
    */
   async assertAvailable(
-    client: PrismaClientLike,
+    tx: RoomTransaction,
     candidate: {
       roomId?: string | null
       room?: string | null
@@ -174,51 +227,35 @@ export class RoomsService {
       excludeSessionId?: string
       mode: string
     },
-    allowRoomOverlap: boolean,
-    actor: RequestUser,
   ): Promise<ResolvedRoom | null> {
-    const resolved = await this.resolve(client, candidate.roomId, candidate.room)
+    const resolved = await this.resolve(tx, candidate.roomId, candidate.room)
     if (!resolved || candidate.mode === 'online') return resolved
-    const conflicts = await this.conflictsFor(client, resolved, candidate)
-    if (conflicts.length === 0) return resolved
-    if (!ROOM_CONFLICT_ENFORCEMENT) return resolved
-    if (!allowRoomOverlap) {
-      throw new ConflictException({
-        message: `${resolved.code} is already occupied at that time. Use another room, free the slot, or confirm the overlap.`,
-        code: 'room_conflict',
-        conflicts,
-      })
-    }
-    // Acknowledged overlap: audited, fail-open like every audit write.
-    try {
-      await client.auditLog.create({
-        data: {
-          actorId: actor.id,
-          actorRole: actor.role,
-          action: 'session.room_overlap_acknowledged',
-          entityType: 'session',
-          entityId: candidate.excludeSessionId ?? candidate.sectionId,
-          metadata: {
-            roomCode: resolved.code,
-            date: candidate.date,
-            startTime: candidate.startTime,
-            endTime: candidate.endTime,
-            conflicts: conflicts.map((conflict) => conflict.sectionId),
-          },
-        },
-      })
-    } catch (error) {
-      this.logger.error(
-        `Could not write the room-overlap audit entry for ${candidate.sectionId}: ${errorText(error)}`,
-      )
-    }
+    await lockRoom(tx, resolved.id)
+    const conflicts = await this.conflictsFor(tx, resolved, candidate)
+    if (conflicts.length > 0 && ROOM_CONFLICT_ENFORCEMENT) throw reservedError(resolved, conflicts)
     return resolved
   }
 
+  /** `assertAvailable` for many classes in one room, also counting clashes between the new rows. */
+  async assertAllAvailable(
+    tx: RoomTransaction,
+    room: ResolvedRoom,
+    rows: ReadonlyArray<{ date: string; startTime: string; endTime: string }>,
+    sectionId: string,
+  ): Promise<void> {
+    await lockRoom(tx, room.id)
+    const conflicts = await this.bulkConflicts(tx, room, rows, sectionId)
+    if (conflicts.length === 0 || !ROOM_CONFLICT_ENFORCEMENT) return
+    throw new ConflictException({
+      message: `${room.code} is not free for ${conflicts.length} of these class meetings. Pick another room or time.`,
+      code: 'room_conflict',
+      conflicts: conflicts.slice(0, 20),
+    })
+  }
+
   /**
-   * Bulk counterpart of `conflictsFor`: one DB read per distinct date, then
-   * in-memory window math over every generated row, plus overlaps between the
-   * request's own rows in the same room.
+   * Bulk counterpart of `conflictsFor`: one DB read for all dates, then in-memory window math over every
+   * generated row, plus overlaps between the request's own rows in the same room.
    */
   async bulkConflicts(
     client: PrismaClientLike,
@@ -228,242 +265,145 @@ export class RoomsService {
   ): Promise<RoomConflict[]> {
     const dates = [...new Set(rows.map((row) => row.date))].sort()
     if (dates.length === 0) return []
-    const sessions = await client.session.findMany({
-      where: {
-        date: { in: dates },
-        mode: 'in_person',
-        endedAt: null,
-        sectionId: { not: sectionId },
-        OR: [
-          { roomId: room.id },
-          { roomId: null, room: { equals: room.code, mode: 'insensitive' } },
-        ],
-      },
-      select: {
-        id: true,
-        date: true,
-        startTime: true,
-        endTime: true,
-        isActive: true,
-        sectionId: true,
-        section: {
-          select: {
-            section: true,
-            course: true,
-            teacher: { select: { fullName: true } },
-            subject: { select: { name: true } },
-          },
-        },
-      },
-    })
+    const held = await this.reservations(client, room.id, dates, sectionId)
     const conflicts: RoomConflict[] = []
     for (const row of rows) {
-      for (const session of sessions) {
-        if (
-          session.date === row.date &&
-          session.startTime < row.endTime &&
-          row.startTime < session.endTime
-        ) {
-          conflicts.push({
-            roomId: room.id,
-            roomCode: room.code,
-            date: row.date,
-            startTime: row.startTime,
-            endTime: row.endTime,
-            subjectName: session.section.subject.name,
-            sectionLabel: formatSectionLabel(session.section),
-            teacherName: session.section.teacher.fullName,
-            live: session.isActive,
-            sectionId: session.sectionId,
-          })
-        }
+      for (const other of held) {
+        if (other.date !== row.date || !timesOverlap(other, row)) continue
+        // The reservation's own hours: the dialog lists who has the room and when.
+        conflicts.push(toConflict(room, other))
       }
-      // Overlaps between the request's own generated rows (two slots on the
-      // same date can share a room and collide).
+      // Two meeting times on the same date can collide with each other.
       for (const other of rows) {
-        if (other === row) continue
-        if (
-          other.date === row.date &&
-          other.startTime < row.endTime &&
-          row.startTime < other.endTime
-        ) {
-          conflicts.push({
-            roomId: room.id,
-            roomCode: room.code,
-            date: row.date,
-            startTime: row.startTime,
-            endTime: row.endTime,
-            subjectName: '',
-            sectionLabel: 'This bulk request',
-            teacherName: '',
-            live: false,
-            sectionId,
-          })
-        }
+        if (other === row || other.date !== row.date || !timesOverlap(other, row)) continue
+        conflicts.push({
+          roomId: room.id,
+          roomCode: room.code,
+          date: row.date,
+          startTime: row.startTime,
+          endTime: row.endTime,
+          subjectName: '',
+          sectionLabel: 'This bulk request',
+          teacherName: '',
+          live: false,
+          sectionId,
+        })
       }
     }
     return conflicts
   }
 
-  /** Best-effort audit row for an explicitly acknowledged room overlap. */
-  async auditOverlapAcknowledgement(
-    user: RequestUser,
-    room: ResolvedRoom,
-    sectionId: string,
-    conflictCount: number,
-  ): Promise<void> {
-    try {
-      await this.prisma.auditLog.create({
-        data: {
-          actorId: user.id,
-          actorRole: user.role,
-          action: 'session.room_overlap_acknowledged',
-          entityType: 'section',
-          entityId: sectionId,
-          metadata: { roomCode: room.code, conflictCount },
-        },
-      })
-    } catch (error) {
-      this.logger.error(
-        `Could not write the room-overlap audit entry for ${sectionId}: ${errorText(error)}`,
-      )
-    }
-  }
-
-  /** Occupancy conflicts for one resolved room and window (no exceptions). */
+  /** Other sections' reservations that overlap one time (no exceptions thrown). */
   async conflictsFor(
     client: PrismaClientLike,
     room: ResolvedRoom,
     candidate: { date: string; startTime: string; endTime: string; sectionId: string; excludeSessionId?: string },
   ): Promise<RoomConflict[]> {
-    const sessions = await client.session.findMany({
+    const held = await this.reservations(
+      client,
+      room.id,
+      [candidate.date],
+      candidate.sectionId,
+      candidate.excludeSessionId,
+    )
+    return held.filter((other) => timesOverlap(other, candidate)).map((other) => toConflict(room, other))
+  }
+
+  /** The reserved classes of one room on the given dates, leaving out the caller's own section. */
+  private async reservations(
+    client: PrismaClientLike,
+    roomId: string,
+    dates: string[],
+    sectionId: string,
+    excludeSessionId?: string,
+  ): Promise<BookingRow[]> {
+    const rows = await client.session.findMany({
       where: {
-        date: candidate.date,
+        roomId,
+        roomReserved: true,
+        roomReleasedAt: null,
         mode: 'in_person',
-        endedAt: null,
-        sectionId: { not: candidate.sectionId },
-        ...(candidate.excludeSessionId ? { id: { not: candidate.excludeSessionId } } : {}),
+        date: { in: dates },
+        sectionId: { not: sectionId },
+        ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+        section: IN_ACTIVE_SUBJECT,
+      },
+      select: BOOKING_SELECT,
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    })
+    return rows
+  }
+
+  /** Face-to-face classes listed in any of these rooms, by catalog link or by the same typed name. */
+  private inPersonClasses(
+    client: PrismaClientLike,
+    rooms: ReadonlyArray<{ id: string; code: string }>,
+    dates: string[],
+    excludeSectionId?: string,
+  ): Promise<BookingRow[]> {
+    if (rooms.length === 0 || dates.length === 0) return Promise.resolve([])
+    return client.session.findMany({
+      where: {
+        date: { in: dates },
+        mode: 'in_person',
+        ...(excludeSectionId ? { sectionId: { not: excludeSectionId } } : {}),
+        section: IN_ACTIVE_SUBJECT,
         OR: [
-          { roomId: room.id },
-          { roomId: null, room: { equals: room.code, mode: 'insensitive' } },
+          { roomId: { in: rooms.map((room) => room.id) } },
+          { roomId: null, room: { in: rooms.map((room) => room.code), mode: 'insensitive' } },
         ],
       },
-      select: {
-        id: true,
-        startTime: true,
-        endTime: true,
-        isActive: true,
-        sectionId: true,
-        section: {
-          select: {
-            section: true,
-            course: true,
-            teacher: { select: { fullName: true } },
-            subject: { select: { name: true } },
-          },
-        },
-      },
+      select: BOOKING_SELECT,
     })
-    return sessions
-      .filter((session) => session.startTime < candidate.endTime && candidate.startTime < session.endTime)
-      .map((session) => ({
-        roomId: room.id,
-        roomCode: room.code,
-        date: candidate.date,
-        startTime: session.startTime,
-        endTime: session.endTime,
-        subjectName: session.section.subject.name,
-        sectionLabel: formatSectionLabel(session.section),
-        teacherName: session.section.teacher.fullName,
-        live: session.isActive,
-        sectionId: session.sectionId,
-      }))
-      .sort((left, right) => left.startTime.localeCompare(right.startTime))
   }
 
   /**
-   * Availability for every active room across the requested windows. One DB
-   * read per distinct date, then in-memory window math.
+   * Availability for every active room across the requested windows. `occupied` means another class is
+   * listed then; `blocked` means one of them reserved the room, so it cannot be booked.
    */
   private async availabilityForWindows(
     windows: Array<{ date: string; startTime: string; endTime: string }>,
     roomId: string | undefined,
     excludeSectionId: string | undefined,
   ) {
-    const times = windows.map((window) => {
-      if (window.endTime <= window.startTime) {
-        throw new BadRequestException('End time must be after start time')
-      }
-      return window
-    })
+    for (const window of windows) {
+      if (window.endTime <= window.startTime) throw new BadRequestException('End time must be after start time')
+    }
     return this.prisma.$transaction(async (client) => {
       const rooms = roomId
         ? await client.room.findMany({ where: { id: roomId, isActive: true } })
         : await client.room.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } })
       if (roomId && rooms.length === 0) throw new NotFoundException('Room not found')
-      const resolvedRooms = rooms.map((room) => ({ id: room.id, code: room.code, name: room.name ?? undefined }))
-      const dates = [...new Set(times.map((window) => window.date))].sort()
-      const sessionRows = dates.length
-        ? await client.session.findMany({
-            where: {
-              date: { in: dates },
-              mode: 'in_person',
-              endedAt: null,
-              ...(excludeSectionId ? { sectionId: { not: excludeSectionId } } : {}),
-              OR: [
-                { roomId: { in: resolvedRooms.map((room) => room.id) } },
-                { roomId: null, room: { in: resolvedRooms.map((room) => room.code), mode: 'insensitive' } },
-              ],
-            },
-            select: {
-              roomId: true,
-              room: true,
-              date: true,
-              startTime: true,
-              endTime: true,
-              isActive: true,
-              sectionId: true,
-              section: {
-                select: {
-                  section: true,
-                  course: true,
-                  teacher: { select: { fullName: true } },
-                  subject: { select: { name: true } },
-                },
-              },
-            },
-          })
-        : []
-      return times.map((window) => ({
+      const dates = [...new Set(windows.map((window) => window.date))].sort()
+      const classes = await this.inPersonClasses(client, rooms, dates, excludeSectionId)
+      return windows.map((window) => ({
         date: window.date,
         startTime: window.startTime,
         endTime: window.endTime,
-        rooms: resolvedRooms.map((room) => {
-          const occupants = sessionRows
+        rooms: rooms.map((room) => {
+          const occupants = classes
             .filter(
-              (session) =>
-                session.date === window.date &&
-                (session.roomId
-                  ? session.roomId === room.id
-                  : (session.room ?? '').trim().toLowerCase() === room.code.toLowerCase()) &&
-                session.startTime < window.endTime &&
-                window.startTime < session.endTime,
+              (row) =>
+                !row.roomReleasedAt && row.date === window.date && usesRoom(row, room) && timesOverlap(row, window),
             )
-            .map((session) => ({
-              startTime: session.startTime,
-              endTime: session.endTime,
-              subjectName: session.section.subject.name,
-              sectionLabel: formatSectionLabel(session.section),
-              teacherName: session.section.teacher.fullName,
-              live: session.isActive,
-              sectionId: session.sectionId,
-            }))
             .sort((left, right) => left.startTime.localeCompare(right.startTime))
+            .map((row) => ({
+              startTime: row.startTime,
+              endTime: row.endTime,
+              subjectName: row.section.subject.name,
+              sectionLabel: sectionLabelOf(row.section),
+              teacherName: row.section.teacher.fullName,
+              live: Boolean(row.isActive),
+              sectionId: row.sectionId,
+              reserved: holdsRoom(row),
+              blocking: holdsRoom(row) && row.roomId === room.id,
+            }))
           return {
             roomId: room.id,
             code: room.code,
             ...(room.name ? { name: room.name } : {}),
             status: occupants.length > 0 ? ('occupied' as const) : ('available' as const),
+            blocked: occupants.some((occupant) => occupant.blocking),
             ...(occupants.length > 0 ? { occupants } : {}),
           }
         }),
@@ -485,10 +425,7 @@ export class RoomsService {
     }
   }
 
-  private present(
-    room: RoomModel,
-    sectionCount?: number,
-  ) {
+  private present(room: RoomModel, sectionCount?: number) {
     return {
       id: room.id,
       code: room.code,
@@ -513,10 +450,34 @@ export class RoomsService {
   }
 }
 
-function formatSectionLabel(section: { section: string; course: string | null }): string {
-  // Mirrors `formatSectionHeading` from @polycheck/shared without the import
-  // cycle risk; degrade to the bare section label when no course is set.
-  return section.course ? `${section.course} ${section.section}` : section.section
+/** A catalog-linked class belongs to its linked room; a typed one matches a room of the same name. */
+function usesRoom(row: { roomId: string | null; room: string | null }, room: { id: string; code: string }): boolean {
+  return row.roomId ? row.roomId === room.id : (row.room ?? '').trim().toLowerCase() === room.code.toLowerCase()
+}
+
+function toConflict(room: ResolvedRoom, row: BookingRow): RoomConflict {
+  return {
+    roomId: room.id,
+    roomCode: room.code,
+    date: row.date,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    subjectName: row.section.subject.name,
+    sectionLabel: sectionLabelOf(row.section),
+    teacherName: row.section.teacher.fullName,
+    live: Boolean(row.isActive),
+    sectionId: row.sectionId,
+  }
+}
+
+/** Older apps show only this message, so it names who has the room and when. */
+function reservedError(room: ResolvedRoom, conflicts: RoomConflict[]): ConflictException {
+  const [first] = conflicts as [RoomConflict, ...RoomConflict[]]
+  return new ConflictException({
+    message: `${room.code} is reserved by ${first.teacherName} (${first.subjectName}) from ${first.startTime} to ${first.endTime}. Pick another room or time.`,
+    code: 'room_conflict',
+    conflicts,
+  })
 }
 
 function errorText(error: unknown): string {
@@ -530,8 +491,3 @@ const ROOM_CONFLICT_ENFORCEMENT = (() => {
   if (raw === undefined || raw === '') return true
   return raw.toLowerCase() !== 'false'
 })()
-
-/** Exposed for the sessions service' bulk gate. */
-export function ROOM_CONFLICT_ENFORCEMENT_ACTIVE(): boolean {
-  return ROOM_CONFLICT_ENFORCEMENT
-}

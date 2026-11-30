@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { decodePinHashRecord, formatCampusDate, sessionTimeIssue } from '@polycheck/shared'
+import { decodePinHashRecord, formatCampusDate, isClassTimeOver, sessionTimeIssue } from '@polycheck/shared'
 import type { RescheduleSessionDto } from './dto/reschedule-session.dto'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
@@ -26,7 +26,9 @@ import { sessionDurationMinutes } from '../common/utils/session-time'
 import { adminSessionWhere, assertSectionInAdminScope } from '../common/admin-scope'
 import { lockStudentSection } from '../common/student-section-lock'
 import { NotificationsService } from '../notifications/notifications.service'
-import { RoomsService, ROOM_CONFLICT_ENFORCEMENT_ACTIVE } from '../rooms/rooms.service'
+import { RoomsService } from '../rooms/rooms.service'
+import { holdsRoom } from '../rooms/room-bookings'
+import { meetingForNewClass } from '../common/meeting'
 import { resolveSessionAttendance } from '../attendance/resolution'
 import { presidentSigningKey } from '../attendance/session-signing-key'
 import { presidentSessionKeyPair } from './president-signer'
@@ -41,6 +43,8 @@ const DEFAULT_ONLINE_START_GRACE_MINUTES = 10
 const DEFAULT_ONLINE_END_VALIDITY_SECONDS = 90
 const ONLINE_AUTO_END_BUFFER_MINUTES = 15
 const ABSENT_NOTIFICATION_BATCH_SIZE = 10
+// A year of weekly classes is saved in one transaction, so the room check and the inserts cannot be split.
+const BULK_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 60_000 }
 // Cache-hygiene lease only. Scan authorization always re-reads PostgreSQL, so
 // lease expiry cannot make a stale cached key or session state authoritative.
 const KEY_ROTATION_LOCK_TTL_SECONDS = 10
@@ -71,6 +75,11 @@ export interface ActivationHooks {
   beforeClaim?: (tx: Prisma.TransactionClient) => Promise<void>
   /** Runs after the roster rows exist, before the transaction commits. */
   afterSeed?: (tx: Prisma.TransactionClient) => Promise<void>
+}
+
+/** A face-to-face class in a catalog room reserves it unless the professor switched that off. */
+function reservesRoom(mode: string, room: { id: string } | null, wanted: boolean | undefined): boolean {
+  return mode !== 'online' && room !== null && (wanted ?? true)
 }
 
 @Injectable()
@@ -135,10 +144,15 @@ export class SessionsService {
       startGraceMinutes,
       endQrValiditySeconds,
       mode: _mode,
-      // A confirmation for the room check below, not a column: saved as one, "Use anyway" failed every time.
+      // Sent by older apps. It is not a column (saved as one, the class failed to save) and no longer
+      // overrides anything.
       allowRoomOverlap: _allowRoomOverlap,
+      reserveRoom,
+      onlinePlatform,
+      meetingLink,
       ...data
     } = dto
+    const meeting = meetingForNewClass(mode, { onlinePlatform, meetingLink })
     const onlineDefaults = this.onlineTimingColumns(mode, {
       startQrValiditySeconds,
       startGraceMinutes,
@@ -155,28 +169,25 @@ export class SessionsService {
     const { session, teacherId } = await this.prisma.$transaction(async (tx) => {
       if (user.role === 'student') await lockStudentSection(tx, user.id, dto.sectionId)
       const authorized = await this.authorizeCreator(dto.sectionId, user, tx)
-      // Room catalog link + occupied-room gate (D-B). Online sessions never
-      // consult the room; an unacknowledged overlap throws 409 room_conflict.
-      const resolvedRoom = await this.rooms.assertAvailable(
-        tx,
-        {
-          roomId: dto.roomId,
-          room: dto.room,
-          date: dto.date,
-          startTime: dto.startTime,
-          endTime: dto.endTime,
-          sectionId: dto.sectionId,
-          mode,
-        },
-        dto.allowRoomOverlap === true,
-        user,
-      )
+      // Room catalog link, and nobody may book over another section's reservation. The room stays
+      // locked until this class is saved. Online sessions never consult the room.
+      const resolvedRoom = await this.rooms.assertAvailable(tx, {
+        roomId: dto.roomId,
+        room: dto.room,
+        date: dto.date,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        sectionId: dto.sectionId,
+        mode,
+      })
       let created = await this.createSessionOrThrowConflict(tx, {
         ...data,
         mode,
         subjectName: authorized.subjectName,
         teacherId: authorized.teacherId,
         ...(resolvedRoom ? { roomId: resolvedRoom.id, room: resolvedRoom.code } : { roomId: null }),
+        roomReserved: reservesRoom(mode, resolvedRoom, reserveRoom),
+        ...meeting,
         // Timing defaults — the authoritative values are set at QR generation time
         qrValidityMinutes: qrValidityMinutes ?? 15,
         gracePeriodMinutes: gracePeriodMinutes ?? 15,
@@ -212,6 +223,7 @@ export class SessionsService {
     const mode: SessionMode = dto.mode ?? 'in_person'
     this.assertModeShape(mode, dto.geofence)
     this.assertOnlineTimingDefaults(dto)
+    const meeting = meetingForNewClass(mode, dto)
     const bulkWindows = this.resolveBulkWindows(dto)
     const section = await this.assertTeacherOwnsSection(dto.sectionId, user.id)
     const start = this.assertDate(dto.startDate, 'startDate')
@@ -237,24 +249,6 @@ export class SessionsService {
       throw new ConflictException(`Sessions already exist on ${conflictDates}${suffix}`)
     }
 
-    // Occupied-room gate across every generated occurrence (D-B). One DB read
-    // per room; the per-window math is in-memory. Batch-internal overlaps
-    // between the request's own slots count too.
-    const resolvedRoom = await this.rooms.resolve(this.prisma, dto.roomId, dto.room)
-    if (resolvedRoom && mode !== 'online') {
-      const conflicts = await this.rooms.bulkConflicts(this.prisma, resolvedRoom, rows, dto.sectionId)
-      if (conflicts.length > 0 && ROOM_CONFLICT_ENFORCEMENT_ACTIVE() && dto.allowRoomOverlap !== true) {
-        throw new ConflictException({
-          message: `${resolvedRoom.code} is already occupied for ${conflicts.length} of the generated class meetings. Confirm the overlap or pick another room.`,
-          code: 'room_conflict',
-          conflicts: conflicts.slice(0, 20),
-        })
-      }
-      if (conflicts.length > 0) {
-        await this.rooms.auditOverlapAcknowledgement(user, resolvedRoom, dto.sectionId, conflicts.length)
-      }
-    }
-
     const onlineDefaults = this.onlineTimingColumns(mode, {
       startQrValiditySeconds: dto.startQrValiditySeconds,
       startGraceMinutes: dto.startGraceMinutes,
@@ -262,29 +256,43 @@ export class SessionsService {
     })
     let sessions: Session[]
     try {
-      sessions = await this.prisma.$transaction(
-        rows.map((row) =>
-          this.prisma.session.create({
-            data: {
-              sectionId: dto.sectionId,
-              subjectName: section.subject.name,
-              mode,
-              date: row.date,
-              startTime: row.startTime,
-              endTime: row.endTime,
-              ...(resolvedRoom ? { roomId: resolvedRoom.id, room: resolvedRoom.code } : { roomId: null, room: dto.room }),
-              // Timing defaults — the authoritative values are set at QR generation time
-              qrValidityMinutes: dto.qrValidityMinutes ?? 15,
-              gracePeriodMinutes: dto.gracePeriodMinutes ?? 15,
-              ...onlineDefaults,
-              teacherId: user.id,
-              geofenceLatitude: dto.geofence?.latitude ?? null,
-              geofenceLongitude: dto.geofence?.longitude ?? null,
-              geofenceRadiusMeters: dto.geofence?.radiusMeters ?? null,
-            },
-          }),
-        ),
-      )
+      sessions = await this.prisma.$transaction(async (tx) => {
+        const resolvedRoom = await this.rooms.resolve(tx, dto.roomId, dto.room)
+        // Every meeting is checked before any is saved: other sections' reservations, and the request's
+        // own meeting times against each other.
+        if (resolvedRoom && mode !== 'online') {
+          await this.rooms.assertAllAvailable(tx, resolvedRoom, rows, dto.sectionId)
+        }
+        const created: Session[] = []
+        for (const row of rows) {
+          created.push(
+            await tx.session.create({
+              data: {
+                sectionId: dto.sectionId,
+                subjectName: section.subject.name,
+                mode,
+                date: row.date,
+                startTime: row.startTime,
+                endTime: row.endTime,
+                ...(resolvedRoom
+                  ? { roomId: resolvedRoom.id, room: resolvedRoom.code }
+                  : { roomId: null, room: dto.room }),
+                roomReserved: reservesRoom(mode, resolvedRoom, dto.reserveRoom),
+                ...meeting,
+                // Timing defaults — the authoritative values are set at QR generation time
+                qrValidityMinutes: dto.qrValidityMinutes ?? 15,
+                gracePeriodMinutes: dto.gracePeriodMinutes ?? 15,
+                ...onlineDefaults,
+                teacherId: user.id,
+                geofenceLatitude: dto.geofence?.latitude ?? null,
+                geofenceLongitude: dto.geofence?.longitude ?? null,
+                geofenceRadiusMeters: dto.geofence?.radiusMeters ?? null,
+              },
+            }),
+          )
+        }
+        return created
+      }, BULK_TRANSACTION_OPTIONS)
     } catch (error) {
       if (this.isUniqueConflict(error)) {
         throw new ConflictException('One or more sessions already exist for the selected date and time')
@@ -385,62 +393,65 @@ export class SessionsService {
     }
 
     const requestedRoom = dto.room === undefined ? current.room : dto.room.trim() || null
-    // Occupied-room gate for the moved window (D-B); the row being moved never
-    // conflicts with itself. Online sessions never consult the room.
-    const resolvedRoom = await this.rooms.assertAvailable(
-      this.prisma,
-      {
-        roomId: dto.roomId,
-        room: requestedRoom,
-        date: dto.date,
-        startTime: dto.startTime,
-        endTime: dto.endTime,
-        sectionId: current.sectionId,
-        excludeSessionId: id,
-        mode: current.mode,
-      },
-      dto.allowRoomOverlap === true,
-      user,
-    )
-    const room = resolvedRoom ? resolvedRoom.code : requestedRoom
-    const moved = dto.date !== current.date || dto.startTime !== current.startTime || dto.endTime !== current.endTime
-    if (!moved && room === current.room) {
-      throw new BadRequestException('Change the date, time or room first')
-    }
-    // A new date cannot be in the past. Fixing the room of an older, unused class stays possible.
-    if (moved && dto.date < formatCampusDate()) {
-      throw new BadRequestException('A class cannot be moved to a past date')
-    }
-
-    const [originalStart, originalEnd] = current.originalScheduleTime?.split(' - ') ?? [
-      current.startTime,
-      current.endTime,
-    ]
-    const originalDate = current.rescheduledFromDate ?? current.date
-    const originalRoom = current.rescheduledFromDate ? current.originalRoom : current.room
-    const backToOriginal =
-      dto.date === originalDate &&
-      dto.startTime === originalStart &&
-      dto.endTime === originalEnd &&
-      (room ?? '') === (originalRoom ?? '')
-
     try {
-      // The same conditions again in the write, so a class started a moment ago is not moved.
-      const updated = await this.prisma.session.updateMany({
-        where: { id, isActive: false, endedAt: null, qrToken: null, startQrToken: null, endQrToken: null },
-        data: {
+      await this.prisma.$transaction(async (tx) => {
+        // The moved time must not cover another section's reservation; the class never clashes with itself.
+        const resolvedRoom = await this.rooms.assertAvailable(tx, {
+          roomId: dto.roomId,
+          room: requestedRoom,
           date: dto.date,
           startTime: dto.startTime,
           endTime: dto.endTime,
-          room,
-          roomId: resolvedRoom?.id ?? null,
-          isRescheduled: !backToOriginal,
-          rescheduledFromDate: backToOriginal ? null : originalDate,
-          originalScheduleTime: backToOriginal ? null : `${originalStart} - ${originalEnd}`,
-          originalRoom: backToOriginal ? null : originalRoom,
-        },
+          sectionId: current.sectionId,
+          excludeSessionId: id,
+          mode: current.mode,
+        })
+        const room = resolvedRoom ? resolvedRoom.code : requestedRoom
+        const moved =
+          dto.date !== current.date || dto.startTime !== current.startTime || dto.endTime !== current.endTime
+        if (!moved && room === current.room) {
+          throw new BadRequestException('Change the date, time or room first')
+        }
+        // A new date cannot be in the past. Fixing the room of an older, unused class stays possible.
+        if (moved && dto.date < formatCampusDate()) {
+          throw new BadRequestException('A class cannot be moved to a past date')
+        }
+
+        const [originalStart, originalEnd] = current.originalScheduleTime?.split(' - ') ?? [
+          current.startTime,
+          current.endTime,
+        ]
+        const originalDate = current.rescheduledFromDate ?? current.date
+        const originalRoom = current.rescheduledFromDate ? current.originalRoom : current.room
+        const backToOriginal =
+          dto.date === originalDate &&
+          dto.startTime === originalStart &&
+          dto.endTime === originalEnd &&
+          (room ?? '') === (originalRoom ?? '')
+
+        // Without a new choice, a class keeps the one it made. One that had no catalog room made none.
+        const wanted = dto.reserveRoom ?? (current.roomId ? current.roomReserved : undefined)
+        // The same conditions again in the write, so a class started a moment ago is not moved.
+        const updated = await tx.session.updateMany({
+          where: { id, isActive: false, endedAt: null, qrToken: null, startQrToken: null, endQrToken: null },
+          data: {
+            date: dto.date,
+            startTime: dto.startTime,
+            endTime: dto.endTime,
+            room,
+            roomId: resolvedRoom?.id ?? null,
+            roomReserved: reservesRoom(current.mode, resolvedRoom, wanted),
+            // A new time or room is a new booking.
+            roomReleasedAt: null,
+            roomReleasedById: null,
+            isRescheduled: !backToOriginal,
+            rescheduledFromDate: backToOriginal ? null : originalDate,
+            originalScheduleTime: backToOriginal ? null : `${originalStart} - ${originalEnd}`,
+            originalRoom: backToOriginal ? null : originalRoom,
+          },
+        })
+        if (updated.count !== 1) throw new ConflictException('This class has just started and can no longer be moved')
       })
-      if (updated.count !== 1) throw new ConflictException('This class has just started and can no longer be moved')
     } catch (error) {
       if (this.isUniqueConflict(error)) {
         throw new ConflictException('This section already has a session on that date and time')
@@ -450,6 +461,92 @@ export class SessionsService {
     const saved = await this.prisma.session.findUniqueOrThrow({ where: { id } })
     this.realtime.emitSessionState(saved, 'rescheduled')
     return this.present(saved, await this.teacherPublicKey(saved.teacherId), true)
+  }
+
+  /**
+   * Reserves a class's room again, or lets it go: the professor releasing it (the class is over early, or
+   * the booking is not needed), or an institution administrator cancelling a wrong or unused reservation.
+   */
+  async setRoomReservation(id: string, reserved: boolean, user: RequestUser, now: Date = new Date()) {
+    const session = await this.prisma.session.findUnique({ where: { id } })
+    if (!session) throw new NotFoundException('Session not found')
+    const owner = user.role === 'teacher' && session.teacherId === user.id
+    const admin = user.role === 'super_admin' && user.scope === 'institution'
+    if (!owner && !admin) throw new ForbiddenException('Only the class’s professor can manage its room')
+    if (admin && reserved) throw new ForbiddenException('An administrator can only cancel a reservation')
+    if (session.mode !== 'in_person' || !session.roomId) {
+      throw new BadRequestException('This class has no room from the room list')
+    }
+    if (isClassTimeOver(session, now)) {
+      throw new BadRequestException('This class time is over, so its room is already free')
+    }
+    const publicKey = await this.teacherPublicKey(session.teacherId)
+
+    if (reserved) {
+      const saved = await this.prisma.$transaction(async (tx) => {
+        await this.rooms.assertAvailable(tx, {
+          roomId: session.roomId,
+          date: session.date,
+          startTime: session.startTime,
+          endTime: session.endTime,
+          sectionId: session.sectionId,
+          excludeSessionId: id,
+          mode: session.mode,
+        })
+        return tx.session.update({
+          where: { id },
+          data: { roomReserved: true, roomReleasedAt: null, roomReleasedById: null },
+        })
+      })
+      this.realtime.emitSessionState(saved, 'updated')
+      return this.present(saved, publicKey, owner)
+    }
+
+    if (admin && !holdsRoom(session)) {
+      throw new ConflictException('This class has no active reservation to cancel')
+    }
+    if (session.roomReleasedAt) return this.present(session, publicKey, owner)
+    await this.prisma.session.updateMany({
+      where: { id, roomReleasedAt: null },
+      data: {
+        roomReleasedAt: now,
+        roomReleasedById: user.id,
+        // Cancelled by the administrator: moving the class later must not quietly reserve a room again.
+        ...(admin ? { roomReserved: false } : {}),
+      },
+    })
+    const saved = await this.prisma.session.findUniqueOrThrow({ where: { id } })
+    this.realtime.emitSessionState(saved, 'updated')
+    if (admin) await this.reportCancelledReservation(saved, user)
+    return this.present(saved, publicKey, owner)
+  }
+
+  /** Both fail open: the room is already free, and a missing note must not undo that. */
+  private async reportCancelledReservation(session: Session, admin: RequestUser) {
+    const when = `${session.date}, ${session.startTime}–${session.endTime}`
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          actorRole: admin.role,
+          action: 'admin.room.reservation_cancelled',
+          entityType: 'session',
+          entityId: session.id,
+          metadata: { room: session.room, date: session.date, startTime: session.startTime, endTime: session.endTime },
+        },
+      })
+      await this.notifications?.notify(session.teacherId, {
+        type: 'room_reservation_cancelled',
+        title: 'Room reservation cancelled',
+        body: `An administrator cancelled your reservation of ${session.room ?? 'a room'} for ${session.subjectName} on ${when}. Move the class or pick another room if you still need one.`,
+        link: `/faculty/sessions/${session.id}`,
+      })
+    } catch (error) {
+      Logger.error(
+        `Could not record the cancelled reservation of ${session.id}: ${error instanceof Error ? error.message : 'unknown'}`,
+        'SessionsService',
+      )
+    }
   }
 
   async activate(id: string, dto: ActivateSessionDto, user: RequestUser) {
@@ -1336,8 +1433,10 @@ export class SessionsService {
       hostPublicKey,
       hostStartedAt,
       // What the professor writes for monitoring forms is read through its own professor-only route.
-      onlinePlatform: _onlinePlatform,
-      meetingLink: _meetingLink,
+      // The meeting is the exception: everyone who can open an online class needs its link to join.
+      onlinePlatform,
+      meetingLink,
+      roomReleasedById: _roomReleasedById,
       activities: _activities,
       teachingStrategy: _teachingStrategy,
       ...safeSession
@@ -1355,6 +1454,8 @@ export class SessionsService {
       ...(hostStudentId ? { hostStudentId } : {}),
       ...(hostPublicKey ? { hostPublicKey } : {}),
       ...(hostStartedAt ? { hostStartedAt } : {}),
+      ...(session.mode === 'online' && onlinePlatform ? { onlinePlatform } : {}),
+      ...(session.mode === 'online' && meetingLink ? { meetingLink } : {}),
       ...(geofenceLatitude !== null && geofenceLongitude !== null && geofenceRadiusMeters !== null
         ? {
             geofence: {

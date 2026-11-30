@@ -81,6 +81,10 @@ class RoomAvailabilityInfo {
       kind == RoomAvailabilityStateKind.ready &&
       result?.status == RoomAvailabilityStatus.occupied;
 
+  /// Another professor reserved part of this time.
+  bool get isBlocked =>
+      kind == RoomAvailabilityStateKind.ready && (result?.blocked ?? false);
+
   @override
   bool operator ==(Object other) =>
       other is RoomAvailabilityInfo &&
@@ -98,9 +102,9 @@ class RoomAvailabilityInfo {
 /// A sheet picker fed by `GET /rooms` plus an "Other — specify manually"
 /// free-text fallback (mirroring the course picker). When a full candidate
 /// window is supplied it fetches live availability for the resolved room and
-/// renders the D-C status chip: **AVAILABLE** (gold outline) or **OCCUPIED**
-/// (maroon fill, white text) with up to two occupant lines and a `+N more`
-/// tail. A failure degrades to "status unknown" and never blocks the form —
+/// renders the D-C status chip: **AVAILABLE**, **RESERVED** (maroon fill) or
+/// **ALSO USED** by an unreserved class, with up to two occupant lines and a
+/// `+N more` tail. A failure degrades to "status unknown" and never blocks the form —
 /// the server re-checks occupancy authoritatively on save.
 class RoomPickerField extends ConsumerStatefulWidget {
   const RoomPickerField({
@@ -137,8 +141,8 @@ class RoomPickerField extends ConsumerStatefulWidget {
   final String? hint;
   final int maxLength;
 
-  /// Reports the resolved room + live occupancy so callers can gate submit
-  /// (the D-B confirm). Fired whenever the resolved room or availability
+  /// Reports the resolved room + live occupancy so callers can stop a booking
+  /// over a reservation and offer to reserve a listed room. Fired whenever the resolved room or availability
   /// changes, including the initial resolve before any fetch.
   final ValueChanged<RoomAvailabilityInfo>? onAvailabilityChange;
 
@@ -613,7 +617,12 @@ class RoomAvailabilityChip extends StatelessWidget {
             ),
           );
         }
-        final occupants = [...result.occupants];
+        final blocked = result.blocked;
+        final occupants = [
+          for (final occupant in result.occupants)
+            if (!blocked || occupant.blocking) occupant,
+        ];
+        final textColor = blocked ? Colors.white : tokens.onSurface;
         // Strongest evidence first: a live class outranks a future booking,
         // then chronological (web parity).
         occupants.sort((left, right) {
@@ -622,18 +631,26 @@ class RoomAvailabilityChip extends StatelessWidget {
         });
         final shown = occupants.take(maxOccupants).toList(growable: false);
         final moreCount = occupants.length - shown.length;
+        final lineStyle = Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: textColor, height: 1.35);
         return Container(
           key: const ValueKey('room-availability-occupied'),
           margin: const EdgeInsets.only(top: 6),
           padding: const EdgeInsets.all(8),
-          color: tokens.maroon,
+          decoration: BoxDecoration(
+            color: blocked ? tokens.maroon : null,
+            border: Border.all(color: blocked ? tokens.maroon : tokens.gold),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'OCCUPIED',
+                blocked
+                    ? 'RESERVED AT THIS TIME'
+                    : 'ALSO USED BY ANOTHER CLASS, NOT RESERVED',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.white,
+                  color: textColor,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.8,
                 ),
@@ -643,19 +660,20 @@ class RoomAvailabilityChip extends StatelessWidget {
                 Text(
                   '${roomOccupantLine(occupant)}'
                   '${occupant.live && date == formatCampusDate() ? ' · LIVE NOW' : ''}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.white,
-                    height: 1.35,
-                  ),
+                  style: lineStyle,
                 ),
               if (moreCount > 0)
                 Text(
                   '+$moreCount more booking${moreCount == 1 ? '' : 's'}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.white,
-                    height: 1.35,
-                  ),
+                  style: lineStyle,
                 ),
+              const SizedBox(height: 4),
+              Text(
+                blocked
+                    ? 'Pick another room or time.'
+                    : 'You can still book it.',
+                style: lineStyle,
+              ),
             ],
           ),
         );

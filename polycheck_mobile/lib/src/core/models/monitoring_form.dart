@@ -57,6 +57,7 @@ class ClassDetails {
     this.meetingLink,
     this.activities,
     this.teachingStrategy,
+    this.heldOnline = false,
   });
 
   factory ClassDetails.fromJson(Map<String, dynamic> json) => ClassDetails(
@@ -64,12 +65,16 @@ class ClassDetails {
     meetingLink: _text(json['meetingLink']),
     activities: _text(json['activities']),
     teachingStrategy: _text(json['teachingStrategy']),
+    heldOnline: json['heldOnline'] == true,
   );
 
   final String? onlinePlatform;
   final String? meetingLink;
   final String? activities;
   final String? teachingStrategy;
+
+  /// A face-to-face record the professor says was held online.
+  final bool heldOnline;
 }
 
 class ClassDetailsView {
@@ -80,6 +85,7 @@ class ClassDetailsView {
     required this.defaultPlatform,
     required this.defaultLink,
     required this.canEdit,
+    this.canMarkHeldOnline = false,
   });
 
   factory ClassDetailsView.fromJson(Map<String, dynamic> json) {
@@ -91,6 +97,7 @@ class ClassDetailsView {
       defaultPlatform: _text(defaults['onlinePlatform']),
       defaultLink: _text(defaults['meetingLink']),
       canEdit: json['canEdit'] == true,
+      canMarkHeldOnline: json['canMarkHeldOnline'] == true,
     );
   }
 
@@ -102,6 +109,9 @@ class ClassDetailsView {
   final String? defaultPlatform;
   final String? defaultLink;
   final bool canEdit;
+
+  /// No student checked in, so the class may be marked as held online.
+  final bool canMarkHeldOnline;
 }
 
 class MonitoringAttendance {
@@ -167,6 +177,7 @@ class MonitoringClass {
     required this.meetingLink,
     required this.attendance,
     required this.warnings,
+    this.room,
   });
 
   factory MonitoringClass.fromJson(Map<String, dynamic> json) =>
@@ -175,7 +186,12 @@ class MonitoringClass {
         date: json['date'] as String,
         startTime: json['startTime'] as String,
         endTime: json['endTime'] as String,
-        online: json['mode'] == 'online',
+        // How it was delivered, as the form prints it; older servers send only
+        // the mode.
+        online: json['online'] is bool
+            ? json['online'] as bool
+            : json['mode'] == 'online',
+        room: _text(json['room']),
         platform: _text(json['platform']),
         meetingLink: _text(json['meetingLink']),
         attendance: MonitoringAttendance.fromJson(_map(json['attendance'])),
@@ -190,6 +206,7 @@ class MonitoringClass {
   final String startTime;
   final String endTime;
   final bool online;
+  final String? room;
   final String? platform;
   final String? meetingLink;
   final MonitoringAttendance attendance;

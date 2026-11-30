@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { MONITORING_FORM_LIMITS, isWebLink, type ClassDetailsView } from '@polycheck/shared'
+import { MONITORING_FORM_LIMITS, type ClassDetailsView } from '@polycheck/shared'
 import { api } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { EMPTY_MEETING, MeetingFields, meetingLinkIssue, type MeetingValue } from '@/components/sessions/MeetingFields'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
@@ -26,8 +26,8 @@ export function ClassDetailsDialog({
   onSaved?: (view: ClassDetailsView) => void
 }) {
   const [view, setView] = useState<ClassDetailsView | null>(null)
-  const [platform, setPlatform] = useState('')
-  const [link, setLink] = useState('')
+  const [meeting, setMeeting] = useState<MeetingValue>(EMPTY_MEETING)
+  const [heldOnline, setHeldOnline] = useState(false)
   const [activities, setActivities] = useState('')
   const [strategy, setStrategy] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
@@ -40,8 +40,11 @@ export function ClassDetailsDialog({
       .then((loaded) => {
         if (!active) return
         setView(loaded)
-        setPlatform(loaded.details.onlinePlatform ?? '')
-        setLink(loaded.details.meetingLink ?? '')
+        setMeeting({
+          meetingLink: loaded.details.meetingLink ?? '',
+          onlinePlatform: loaded.details.onlinePlatform ?? '',
+        })
+        setHeldOnline(Boolean(loaded.details.heldOnline))
         setActivities(loaded.details.activities ?? '')
         setStrategy(loaded.details.teachingStrategy ?? '')
       })
@@ -53,8 +56,12 @@ export function ClassDetailsDialog({
     }
   }, [sessionId])
 
-  const online = view?.mode === 'online'
-  const linkProblem = link.trim() && !isWebLink(link.trim()) ? 'Paste the whole link, starting with https://' : null
+  const onlineClass = view?.mode === 'online'
+  // A face-to-face record may be relabelled only when no student checked in, or when it already was.
+  const canMarkHeldOnline = !onlineClass && Boolean(view?.canMarkHeldOnline || view?.details.heldOnline)
+  const online = onlineClass || heldOnline
+  const linkProblem = online ? meetingLinkIssue(meeting.meetingLink) : null
+  const usualLink = onlineClass ? view?.sectionDefaults.meetingLink : null
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -63,8 +70,9 @@ export function ClassDetailsDialog({
     setFailure(null)
     try {
       const saved = await api.saveClassDetails(sessionId, {
-        onlinePlatform: platform,
-        meetingLink: link,
+        // A face-to-face class has no meeting to send.
+        ...(online ? { onlinePlatform: meeting.onlinePlatform, meetingLink: meeting.meetingLink } : {}),
+        ...(canMarkHeldOnline ? { heldOnline } : {}),
         activities,
         teachingStrategy: strategy,
       })
@@ -91,34 +99,47 @@ export function ClassDetailsDialog({
         ) : null}
         {view ? (
           <form onSubmit={save} className="mt-4 space-y-4" noValidate>
-            <div className="space-y-1">
-              <Label htmlFor="class-platform">Online platform</Label>
-              <Input
-                id="class-platform"
-                value={platform}
-                maxLength={MONITORING_FORM_LIMITS.platform}
-                placeholder={(online && view.sectionDefaults.onlinePlatform) || 'e.g. Microsoft Teams'}
-                onChange={(event) => setPlatform(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="class-link">Meeting link</Label>
-              <Input
-                id="class-link"
-                type="url"
-                inputMode="url"
-                value={link}
-                maxLength={MONITORING_FORM_LIMITS.meetingLink}
-                placeholder={(online && view.sectionDefaults.meetingLink) || 'https://…'}
-                aria-invalid={Boolean(linkProblem)}
-                onChange={(event) => setLink(event.target.value)}
-              />
-              {linkProblem ? <p className="text-xs text-red-600 dark:text-red-400">{linkProblem}</p> : null}
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {online
-                  ? 'Leave both empty to use this section’s usual meeting.'
-                  : 'This class was face to face. Fill these only if it was actually held online; empty prints as N/A.'}
+            <div className="space-y-3 border border-zinc-200 p-3 dark:border-zinc-700">
+              <p className="text-xs font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+                {online ? 'Online class' : 'Face to face class'}
               </p>
+              {canMarkHeldOnline ? (
+                <label htmlFor="class-held-online" className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+                  <input
+                    id="class-held-online"
+                    type="checkbox"
+                    checked={heldOnline}
+                    disabled={!view.canEdit}
+                    onChange={(event) => setHeldOnline(event.target.checked)}
+                    className="accent-maroon mt-0.5 h-4 w-4 shrink-0"
+                  />
+                  <span>
+                    <span className="font-semibold">Held online</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                      Turn on if this class was recorded as face to face but really met online, for example an
+                      imported class.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+              {online ? (
+                <MeetingFields
+                  idPrefix="class-meeting"
+                  value={meeting}
+                  onChange={setMeeting}
+                  hint={
+                    usualLink
+                      ? `Left empty, the form uses this section’s saved link: ${usualLink}`
+                      : onlineClass
+                        ? 'Enrolled students get a Join class button for this link.'
+                        : undefined
+                  }
+                />
+              ) : (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Platform and meeting link print as N/A.
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="class-activities">Activities</Label>

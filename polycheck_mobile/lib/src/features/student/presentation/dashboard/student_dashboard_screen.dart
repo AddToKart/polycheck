@@ -9,6 +9,7 @@ import '../../data/student_models.dart';
 import '../../data/student_providers.dart';
 import '../../data/student_standing.dart';
 import '../../student_paths.dart';
+import '../common/join_class_button.dart';
 import '../common/student_app_bar_actions.dart';
 import '../enrollment/enrollment_code_dialog.dart';
 import '../id_card/student_id_card_screen.dart';
@@ -190,6 +191,11 @@ class StudentDashboardScreen extends ConsumerWidget {
                   onTap: () =>
                       context.push(StudentPaths.subject(item.section.id)),
                 ),
+                if (item.session case final session?)
+                  JoinClassButton(
+                    session: session,
+                    padding: const EdgeInsets.only(top: 6),
+                  ),
                 const SizedBox(height: 10),
               ],
             const SizedBox(height: 18),

@@ -1,5 +1,5 @@
 import { test, expect, type Browser } from '@playwright/test'
-import { apiLoginFaculty, apiLogout, assertNoErrors, loginFaculty, trackErrors, installSessionCleanup } from './helpers'
+import { API_BASE, apiLoginFaculty, apiLogout, assertNoErrors, loginFaculty, trackErrors, installSessionCleanup } from './helpers'
 
 installSessionCleanup()
 
@@ -23,106 +23,97 @@ async function facultyApi(browser: Browser, email = 'jmdelacruz@example.edu.ph')
 }
 
 test.describe('Subject catalog + room availability', () => {
-  test('occupied rooms gate session creation until the overlap is acknowledged (D-B/D-C)', async ({ browser }) => {
+  test('a reserved time cannot be booked until it is released', async ({ browser }) => {
     const teacher = await facultyApi(browser)
+    const other = await facultyApi(browser, FACULTY_B_EMAIL)
     const admin = await facultyApi(browser, ADMIN_EMAIL)
     try {
-      const created = await admin.request.post('/rooms', { data: { code: ROOM_CODE, name: 'E2E Availability Room' } })
+      const created = await admin.request.post(`${API_BASE}/rooms`, { data: { code: ROOM_CODE, name: 'E2E Availability Room' } })
       // Idempotent across reruns: 201 on first, 409 when the code already exists.
       expect([201, 409]).toContain(created.status())
-      const roomId = created.status() === 409
-        ? ((await admin.request.get('/rooms').then((r) => r.json())) as Array<{ code: string; id: string }>).find(
-            (room) => room.code === ROOM_CODE,
-          )!.id
-        : (await created.json()).id
 
-      // First class books the room (rerun tolerance: the slot may already exist).
-      const first = await teacher.request.post('/sessions', {
-        data: {
-          sectionId: 'sec-001',
-          subjectName: 'Software Engineering',
-          date: FUTURE_DATE,
-          startTime: '09:00',
-          endTime: '10:30',
-          room: ROOM_CODE,
-          mode: 'in_person',
-          geofence: GEOFENCE,
-        },
-      })
-      expect([201, 409]).toContain(first.status())
+      // A date of its own for this run, so an earlier run's reservation cannot be in the way.
+      const date = new Date(Date.parse(`${FUTURE_DATE}T00:00:00Z`) + (Date.now() % 3000) * 86_400_000)
+        .toISOString()
+        .slice(0, 10)
+      const book = (
+        context: typeof teacher,
+        sectionId: string,
+        startTime: string,
+        endTime: string,
+        extra: Record<string, unknown> = {},
+      ) =>
+        context.request.post(`${API_BASE}/sessions`, {
+          data: {
+            sectionId,
+            subjectName: 'E2E room check',
+            date,
+            startTime,
+            endTime,
+            room: ROOM_CODE,
+            mode: 'in_person',
+            geofence: GEOFENCE,
+            ...extra,
+          },
+        })
 
-      // Availability reports the room occupied with D-C occupant details.
-      const availability = await admin.request.get(
-        `/rooms/availability?date=${FUTURE_DATE}&startTime=10:00&endTime=11:00`,
-      )
+      const first = await book(teacher, 'sec-001', '09:00', '10:30')
+      expect(first.status()).toBe(201)
+      const reservation = await first.json()
+      expect(reservation).toMatchObject({ room: ROOM_CODE, roomReserved: true })
+
+      // Availability reports the reservation with the occupant details.
+      const availability = await admin.request.get(`${API_BASE}/rooms/availability?date=${date}&startTime=10:00&endTime=11:00`)
       expect(availability.ok()).toBeTruthy()
       const rooms = (await availability.json()) as Array<{
         code: string
-        status: string
-        occupants?: Array<{ subjectName: string; sectionLabel: string; teacherName: string; startTime: string; endTime: string }>
+        blocked: boolean
+        occupants?: Array<Record<string, unknown>>
       }>
-      const occupied = rooms.find((room) => room.code === ROOM_CODE)
-      if (first.status() === 201) {
-        expect(occupied?.status).toBe('occupied')
-        expect(occupied?.occupants?.[0]).toMatchObject({
-          subjectName: 'Software Engineering',
-          sectionLabel: expect.stringContaining('BSIT'),
-          teacherName: expect.stringContaining('Dela Cruz'),
-          startTime: '09:00',
-          endTime: '10:30',
-        })
-      }
-
-      // An overlapping class is rejected with the typed conflict…
-      const second = await teacher.request.post('/sessions', {
-        data: {
-          sectionId: 'sec-001',
-          subjectName: 'Software Engineering',
-          date: FUTURE_DATE,
-          startTime: '10:00',
-          endTime: '11:00',
-          room: ROOM_CODE,
-          mode: 'in_person',
-          geofence: GEOFENCE,
-        },
+      const booked = rooms.find((room) => room.code === ROOM_CODE)
+      expect(booked?.blocked).toBe(true)
+      expect(booked?.occupants?.[0]).toMatchObject({
+        teacherName: expect.stringContaining('Dela Cruz'),
+        startTime: '09:00',
+        endTime: '10:30',
+        blocking: true,
       })
-      expect(second.status()).toBe(409)
-      const conflict = await second.json()
+
+      // Another professor is refused, even with the old "Use anyway" flag.
+      const refused = await book(other, 'sec-004', '10:00', '11:00', { allowRoomOverlap: true })
+      expect(refused.status()).toBe(409)
+      const conflict = await refused.json()
       expect(conflict.code).toBe('room_conflict')
-      expect(conflict.conflicts[0]).toMatchObject({ roomCode: ROOM_CODE, sectionLabel: expect.any(String) })
+      expect(conflict.conflicts[0]).toMatchObject({ roomCode: ROOM_CODE, startTime: '09:00' })
 
-      // …and passes once the overlap is explicitly acknowledged.
-      const acknowledged = await teacher.request.post('/sessions', {
-        data: {
-          sectionId: 'sec-001',
-          subjectName: 'Software Engineering',
-          date: FUTURE_DATE,
-          startTime: '10:00',
-          endTime: '11:00',
-          room: ROOM_CODE,
-          mode: 'in_person',
-          geofence: GEOFENCE,
-          allowRoomOverlap: true,
-        },
+      // A class starting as the reserved one ends is fine.
+      expect((await book(other, 'sec-004', '10:30', '12:00')).status()).toBe(201)
+
+      // Releasing the room frees the time.
+      const released = await teacher.request.patch(`${API_BASE}/sessions/${reservation.id}/room-reservation`, {
+        data: { reserved: false },
       })
-      expect([201, 409]).toContain(acknowledged.status()) // 409 only on reruns (same slot already exists)
-      if (acknowledged.status() === 201) {
-        const body = await acknowledged.json()
-        expect(body.room).toBe(ROOM_CODE)
-        expect(body.roomId).toBe(roomId)
-      }
+      expect(released.ok()).toBeTruthy()
+      expect((await released.json()).roomReleasedAt).toBeTruthy()
+      expect((await book(other, 'sec-005', '09:00', '10:00')).status()).toBe(201)
+
+      // …and the first professor cannot take it back over the new reservation.
+      const again = await teacher.request.patch(`${API_BASE}/sessions/${reservation.id}/room-reservation`, {
+        data: { reserved: true },
+      })
+      expect(again.status()).toBe(409)
     } finally {
-      await apiLogout(teacher.request).catch(() => undefined)
-      await apiLogout(admin.request).catch(() => undefined)
-      await teacher.close()
-      await admin.close()
+      for (const context of [teacher, other, admin]) {
+        await apiLogout(context.request).catch(() => undefined)
+        await context.close()
+      }
     }
   })
 
   test('the same subject serves two teachers with isolated sections', async ({ browser }) => {
     const teacherB = await facultyApi(browser, FACULTY_B_EMAIL)
     try {
-      const catalog = await teacherB.request.get('/subjects/catalog')
+      const catalog = await teacherB.request.get(`${API_BASE}/subjects/catalog`)
       expect(catalog.ok()).toBeTruthy()
       const catalogSubjects = (await catalog.json()) as Array<{ id: string; code: string }>
       expect(catalogSubjects.map((subject) => subject.id)).toContain('subj-001')
@@ -130,7 +121,7 @@ test.describe('Subject catalog + room availability', () => {
       expect(catalogSubjects.find((subject) => subject.id === 'subj-001')).not.toHaveProperty('sections')
 
       const uniqueLabel = `E2E-ISO-${Date.now() % 100000}`
-      const created = await teacherB.request.post('/sections', {
+      const created = await teacherB.request.post(`${API_BASE}/sections`, {
         data: {
           subjectId: 'subj-001',
           section: uniqueLabel,
@@ -144,12 +135,12 @@ test.describe('Subject catalog + room availability', () => {
       const section = await created.json()
 
       // Teacher B sees the subject (adopted via their section)…
-      const mine = await teacherB.request.get('/subjects')
+      const mine = await teacherB.request.get(`${API_BASE}/subjects`)
       const mineBody = (await mine.json()) as Array<{ id: string }>
       expect(mineBody.map((subject) => subject.id)).toContain('subj-001')
 
       // …and only their own sections inside it.
-      const detail = await teacherB.request.get('/subjects/subj-001')
+      const detail = await teacherB.request.get(`${API_BASE}/subjects/subj-001`)
       expect(detail.ok()).toBeTruthy()
       const detailBody = await detail.json()
       const ownLabels = detailBody.sections.map((s: { section: string }) => s.section)
@@ -159,7 +150,7 @@ test.describe('Subject catalog + room availability', () => {
       // Teacher A's view of the same subject never contains teacher B's section.
       const teacherA = await facultyApi(browser)
       try {
-        const theirs = await teacherA.request.get('/subjects/subj-001')
+        const theirs = await teacherA.request.get(`${API_BASE}/subjects/subj-001`)
         const theirsBody = await theirs.json()
         const labels = theirsBody.sections.map((s: { section: string }) => s.section)
         expect(labels).toContain('A')
@@ -170,7 +161,7 @@ test.describe('Subject catalog + room availability', () => {
       }
 
       // Cleanup the adopted section (no session history → deletable).
-      const removed = await teacherB.request.delete(`/sections/${section.id}`)
+      const removed = await teacherB.request.delete(`${API_BASE}/sections/${section.id}`)
       expect([200, 204]).toContain(removed.status())
     } finally {
       await apiLogout(teacherB.request).catch(() => undefined)

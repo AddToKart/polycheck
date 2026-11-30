@@ -246,6 +246,10 @@ model Subject {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Null while a professor-created subject waits for an administrator; only its creator can use it then.
+  approvedAt   DateTime?
+  approvedById String?
+
   archivedAt       DateTime?
   archivedById     String?
   // When the archived subject's evidence was erased (90 days after archiving).
@@ -362,6 +366,13 @@ model Session {
   // link for the room-availability/occupancy checks.
   roomId                 String?
   roomRef                Room?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  // The class holds its catalog room for its scheduled time, so nobody else can book over it until it is
+  // released or an administrator cancels it. Closing attendance does not release it.
+  roomReserved           Boolean     @default(false)
+  roomReleasedAt         DateTime?
+  roomReleasedById       String?
+  // A class recorded as face to face that was really held online. Changes only what the forms print.
+  heldOnline             Boolean     @default(false)
   mode                   SessionMode @default(in_person)
   // What the professor wrote for the class monitoring form. Not attendance data.
   onlinePlatform         String?

@@ -17,6 +17,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator'
+import { MONITORING_FORM_LIMITS } from '@polycheck/shared'
 
 class GeofenceDto {
   @Type(() => Number) @IsNumber() @Min(-90) @Max(90) latitude!: number
@@ -37,7 +38,11 @@ export class CreateSessionDto {
   @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) endTime!: string
   @IsOptional() @IsString() @MaxLength(100) room?: string
   @IsOptional() @IsString() roomId?: string
+  // Sent by older apps; reservations cannot be overridden, so it is accepted and ignored.
   @IsOptional() @IsBoolean() allowRoomOverlap?: boolean
+  @IsOptional() @IsBoolean() reserveRoom?: boolean
+  @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.platform) onlinePlatform?: string
+  @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.meetingLink) meetingLink?: string
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) qrValidityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) startQrValiditySeconds?: number
@@ -108,6 +113,9 @@ export class CreateBulkSessionsDto {
   @IsOptional() @IsString() @MaxLength(100) room?: string
   @IsOptional() @IsString() roomId?: string
   @IsOptional() @IsBoolean() allowRoomOverlap?: boolean
+  @IsOptional() @IsBoolean() reserveRoom?: boolean
+  @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.platform) onlinePlatform?: string
+  @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.meetingLink) meetingLink?: string
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) qrValidityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) startQrValiditySeconds?: number

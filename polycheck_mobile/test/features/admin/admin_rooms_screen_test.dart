@@ -16,6 +16,17 @@ class _FakeRoomsApi extends RoomsApi {
   final List<(String id, UpdateRoomInput input)> updated =
       <(String id, UpdateRoomInput input)>[];
   final List<String> deleted = <String>[];
+  List<RoomStatusEntry> statuses = const <RoomStatusEntry>[
+    RoomStatusEntry(roomId: 'rm-1', status: RoomLiveStatus.available),
+  ];
+  List<RoomBooking> bookings = const <RoomBooking>[];
+
+  @override
+  Future<List<RoomStatusEntry>> getRoomStatuses() async => statuses;
+
+  @override
+  Future<List<RoomBooking>> getRoomSchedule(String roomId, String date) async =>
+      bookings;
 
   @override
   Future<List<PolyRoom>> getRooms({
@@ -57,7 +68,52 @@ class _FakeRoomsApi extends RoomsApi {
   }
 }
 
-Future<void> _pumpRooms(WidgetTester tester, _FakeRoomsApi api) async {
+class _ManyRoomsApi extends _FakeRoomsApi {
+  @override
+  Future<List<PolyRoom>> getRooms({bool includeInactive = false}) async =>
+      <PolyRoom>[
+        for (final code in <String>[
+          '103',
+          '2',
+          '9',
+          '10',
+          '11',
+          '12',
+          '13',
+          '14',
+          '15',
+          '16',
+          '1',
+        ])
+          PolyRoom(id: 'rm-$code', code: code),
+      ];
+}
+
+class _FakeSessionsApi extends SessionsApi {
+  _FakeSessionsApi() : super(Dio());
+
+  final List<(String, bool)> changes = <(String, bool)>[];
+
+  @override
+  Future<Session> setRoomReservation(
+    String sessionId, {
+    required bool reserved,
+  }) async {
+    changes.add((sessionId, reserved));
+    return Session(
+      id: sessionId,
+      sectionId: 'sec-1',
+      date: '2099-03-02',
+      teacherId: 'teacher-1',
+    );
+  }
+}
+
+Future<void> _pumpRooms(
+  WidgetTester tester,
+  _FakeRoomsApi api, {
+  _FakeSessionsApi? sessions,
+}) async {
   tester.view.physicalSize = const Size(1080, 3000);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -68,6 +124,7 @@ Future<void> _pumpRooms(WidgetTester tester, _FakeRoomsApi api) async {
       overrides: <Override>[
         sessionProvider.overrideWith(() => FakeSessionController(testAdmin)),
         roomsApiProvider.overrideWithValue(api),
+        sessionsApiProvider.overrideWithValue(sessions ?? _FakeSessionsApi()),
       ],
       child: MaterialApp(
         theme: BrandTheme.light,
@@ -79,7 +136,7 @@ Future<void> _pumpRooms(WidgetTester tester, _FakeRoomsApi api) async {
 }
 
 void main() {
-  testWidgets('lists rooms with active/inactive chips and section counts', (
+  testWidgets('lists rooms with their status and section counts', (
     tester,
   ) async {
     await _pumpRooms(tester, _FakeRoomsApi());
@@ -89,9 +146,76 @@ void main() {
       find.text('Main Building · Capacity 40 · 2 section(s)'),
       findsOneWidget,
     );
-    expect(find.text('Active'), findsOneWidget);
-    expect(find.text('Inactive'), findsOneWidget);
+    expect(find.text('AVAILABLE'), findsOneWidget);
+    expect(find.text('INACTIVE'), findsOneWidget);
     expect(find.text('Old Room'), findsOneWidget);
+    expect(find.text('Next booking: none today'), findsOneWidget);
+  });
+
+  const booking = RoomBooking(
+    sessionId: 'sess-1',
+    date: '2099-03-02',
+    startTime: '09:00',
+    endTime: '12:00',
+    subjectName: 'Software Engineering',
+    sectionLabel: 'BSIT 3-1',
+    teacherName: 'Prof. Reyes',
+    reserved: true,
+    started: false,
+    live: false,
+    released: false,
+  );
+
+  testWidgets('filters by what each room is doing now', (tester) async {
+    final api = _FakeRoomsApi()
+      ..statuses = const <RoomStatusEntry>[
+        RoomStatusEntry(
+          roomId: 'rm-1',
+          status: RoomLiveStatus.reserved,
+          current: booking,
+        ),
+      ];
+    await _pumpRooms(tester, api);
+
+    expect(find.text('09:00 AM – 12:00 PM, not started'), findsOneWidget);
+    expect(
+      find.text('Prof. Reyes · Software Engineering · BSIT 3-1'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Reserved (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Old Room'), findsNothing);
+    await tester.tap(find.text('Inactive (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Old Room'), findsOneWidget);
+  });
+
+  testWidgets('cancels a reservation only after confirming', (tester) async {
+    final api = _FakeRoomsApi()..bookings = const <RoomBooking>[booking];
+    final sessions = _FakeSessionsApi();
+    await _pumpRooms(tester, api, sessions: sessions);
+
+    await tester.tap(find.byKey(const ValueKey('admin-room-schedule-rm-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('room-cancel-sess-1')));
+    await tester.pumpAndSettle();
+    expect(sessions.changes, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('room-cancel-confirm-sess-1')));
+    await tester.pumpAndSettle();
+
+    expect(sessions.changes, <(String, bool)>[('sess-1', false)]);
+  });
+
+  testWidgets('shows ten rooms a page, numbers in order', (tester) async {
+    await _pumpRooms(tester, _ManyRoomsApi());
+
+    expect(find.text('Page 1 of 2'), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('103'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('pager-next')));
+    await tester.tap(find.byKey(const ValueKey('pager-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('103'), findsOneWidget);
   });
 
   testWidgets('search filters by code, name, and building', (tester) async {

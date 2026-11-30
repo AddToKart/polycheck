@@ -4,39 +4,27 @@ import type { RoomOverlapConflict } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
-interface RoomOverlapConfirmProps {
+interface RoomTakenDialogProps {
   roomCode: string
-  /** Occupied occurrences from the preflight chip, the bulk check, or a 409 body. */
+  /** The reservations in the way: from the availability check or the server's refusal. */
   conflicts: RoomOverlapConflict[]
-  /** Submitting in progress while the acknowledged request re-runs. */
-  busy?: boolean
-  /** Close without overlapping — "Pick another room". */
   onClose: () => void
-  /** Resubmit with `allowRoomOverlap: true`. */
-  onConfirm: () => void
 }
 
-/**
- * D-B gate: an occupied room is never silently overlapped. The teacher sees
- * exactly which class occupies the room (subject · section · teacher · time)
- * and must press "Use anyway", which is audited server-side.
- */
-export function RoomOverlapConfirm({ roomCode, conflicts, busy, onClose, onConfirm }: RoomOverlapConfirmProps) {
-  const booked = conflicts.filter((conflict) => conflict.subjectName || conflict.teacherName)
-
+/** Shows who has the room and when. A reservation cannot be booked over, so the only way on is to change. */
+export function RoomTakenDialog({ roomCode, conflicts, onClose }: RoomTakenDialogProps) {
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-md rounded-none" role="alertdialog">
         <DialogHeader>
-          <DialogTitle>{roomCode} is already booked</DialogTitle>
+          <DialogTitle>{roomCode} is reserved</DialogTitle>
           <DialogDescription>
-            {booked.length > 0
-              ? 'Another class occupies this room at the times below. You can pick a different room, or teach here anyway — the overlap is recorded under your name.'
-              : 'This room looks occupied for the chosen times, but the details are unavailable. You can pick a different room, or teach here anyway — the overlap is recorded under your name.'}
+            Another class has this room at the times below, so it cannot be booked. Pick another room or another
+            time. If a reservation looks wrong, ask an administrator to cancel it.
           </DialogDescription>
         </DialogHeader>
 
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-4 max-h-64 space-y-2 overflow-y-auto">
           {conflicts.map((conflict, index) => (
             <li
               key={`${conflict.date}-${conflict.startTime}-${conflict.sectionId}-${index}`}
@@ -59,12 +47,9 @@ export function RoomOverlapConfirm({ roomCode, conflicts, busy, onClose, onConfi
           ))}
         </ul>
 
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" className="rounded-none" disabled={busy} onClick={onClose}>
-            Pick another room
-          </Button>
-          <Button type="button" className="rounded-none" disabled={busy} onClick={onConfirm}>
-            {busy ? 'Saving…' : 'Use anyway'}
+        <div className="mt-5 flex justify-end">
+          <Button type="button" className="rounded-none" onClick={onClose}>
+            Pick another room or time
           </Button>
         </div>
       </DialogContent>

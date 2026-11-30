@@ -6,6 +6,8 @@ import type {
   RoomAvailabilityResult,
   RoomAvailabilityWindow,
   RoomAvailabilityWindowResult,
+  RoomBooking,
+  RoomStatusEntry,
   UpdateRoomInput,
 } from "./room";
 import type {
@@ -241,8 +243,13 @@ export interface CreateSessionInput {
   endQrValiditySeconds?: number;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
   teacherId: string;
-  /** Explicitly acknowledge an occupied-room overlap (audited; required to pass the 409). */
+  /** @deprecated Reservations cannot be overridden; the server ignores this. */
   allowRoomOverlap?: boolean;
+  /** Face-to-face classes with a catalog room reserve it unless this is false. */
+  reserveRoom?: boolean;
+  /** Online classes only. */
+  onlinePlatform?: string;
+  meetingLink?: string;
   isRescheduled?: boolean;
   rescheduledFromDate?: string;
   originalScheduleTime?: string;
@@ -361,8 +368,13 @@ export interface BulkSessionInput {
   endQrValiditySeconds?: number;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
   teacherId: string;
-  /** Explicitly acknowledge occupied-room overlaps (audited; required to pass the 409). */
+  /** @deprecated Reservations cannot be overridden; the server ignores this. */
   allowRoomOverlap?: boolean;
+  /** Every class created reserves the catalog room unless this is false. */
+  reserveRoom?: boolean;
+  /** Online classes only; the same meeting is used for every class created. */
+  onlinePlatform?: string;
+  meetingLink?: string;
 }
 
 export interface CalendarEvent {
@@ -524,6 +536,8 @@ export interface ApiClient {
   createSubject(data: CreateSubjectInput): Promise<Subject>;
   /** Active subjects without sections — the catalog teachers pick from. */
   getSubjectCatalog(q?: string): Promise<Subject[]>;
+  /** Institution super admin: lets every professor use a subject a professor created. */
+  approveSubject(id: string): Promise<Subject>;
   updateSubject(id: string, data: UpdateSubjectInput): Promise<Subject>;
 
   // ── Room catalog + availability ──
@@ -535,6 +549,11 @@ export interface ApiClient {
     windows: RoomAvailabilityWindow[],
     roomId?: string,
   ): Promise<RoomAvailabilityWindowResult[]>;
+  /** What every room is doing right now. Administrators also see inactive rooms. */
+  getRoomStatuses(): Promise<RoomStatusEntry[]>;
+  getRoomSchedule(roomId: string, date: string): Promise<RoomBooking[]>;
+  /** Reserve or release a class's room. Administrators may only cancel (`false`). */
+  setRoomReservation(sessionId: string, reserved: boolean): Promise<Session>;
   createRoom(data: CreateRoomInput): Promise<Room>;
   updateRoom(id: string, data: UpdateRoomInput): Promise<Room>;
   deleteRoom(id: string): Promise<void>;
@@ -859,6 +878,8 @@ export interface RescheduleSessionInput {
   room?: string;
   /** Catalog room link; the server writes `room` from it. */
   roomId?: string;
-  /** Explicitly acknowledge an occupied-room overlap (audited; required to pass the 409). */
+  /** @deprecated Reservations cannot be overridden; the server ignores this. */
   allowRoomOverlap?: boolean;
+  /** Left out, the class keeps its current choice. */
+  reserveRoom?: boolean;
 }

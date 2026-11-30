@@ -125,7 +125,9 @@ describe('SectionsService', () => {
 
     function prismaForCreate(created: unknown) {
       return {
-        subject: { findUnique: jest.fn().mockResolvedValue({ id: 'subject-1' }) },
+        subject: {
+          findUnique: jest.fn().mockResolvedValue({ approvedAt: new Date(), createdById: null, sections: [] }),
+        },
         section: { create: jest.fn().mockResolvedValue(created) },
       }
     }
@@ -157,6 +159,20 @@ describe('SectionsService', () => {
       const data = prisma.section.create.mock.calls[0][0].data as Record<string, unknown>
       expect(data.course).toBeNull()
       expect(result.course).toBeUndefined()
+    })
+
+    it.each([
+      ['another professor’s waiting subject', { approvedAt: null, createdById: 'teacher-2', sections: [] }, false],
+      ['their own waiting subject', { approvedAt: null, createdById: 'teacher-1', sections: [] }, true],
+      ['a waiting subject they already teach', { approvedAt: null, createdById: null, sections: [{ id: 's' }] }, true],
+    ])('a professor and %s', async (_label, subject, allowed) => {
+      const prisma = prismaForCreate({ ...section, course: 'BSIT' })
+      prisma.subject.findUnique.mockResolvedValue(subject)
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
+      const attempt = service.create(createDto, { id: 'teacher-1', role: 'teacher' })
+      if (allowed) await expect(attempt).resolves.toBeDefined()
+      else await expect(attempt).rejects.toThrow(/waiting for the administrator/)
+      expect(prisma.section.create).toHaveBeenCalledTimes(allowed ? 1 : 0)
     })
 
     it('updates and returns the trimmed course code', async () => {

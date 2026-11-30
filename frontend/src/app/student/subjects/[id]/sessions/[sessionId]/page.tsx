@@ -13,6 +13,7 @@ import { SESSION_STATUS_LABELS, deriveSessionStatus } from '@/lib/session-status
 import type { Student, Session, Section, ProofOfClass } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { HostSessionPanel } from '@/components/president/HostSessionPanel'
+import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -117,6 +118,7 @@ export default function StudentSessionDetailPage() {
             {' · '}{session.startTime} - {session.endTime}
             {session.room ? ` · ${session.room}` : ''}
           </p>
+          <JoinClassButton session={session} className="mb-6" />
 
           {/* Session Info */}
           <Card className="rounded-none border-zinc-300 dark:border-zinc-800 shadow-none mb-6">

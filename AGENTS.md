@@ -115,7 +115,7 @@ Primary interface is the mobile app, with a web dashboard for schedule and subje
 
 ### Subject and Schedule Management
 - The institution super admin owns the **subject catalog ("data bank")**: subjects + codes are created/curated centrally; teachers browse it (`GET /subjects/catalog`, no section data attached) and adopt a subject by creating their own section under it. Two teachers on the same subject never see each other's sections (every surface filters by `teacherId`). Teachers can still create a subject missing from the catalog — it is flagged for admin review (audit `subject.created_by_teacher` + `subject_flagged` notification).
-- Rooms come from the super-admin **room catalog**: when a teacher picks a room (section default room, per-meeting room, session create, bulk, reschedule) the picker shows **Available** or **Occupied** (`subject · section · teacher · HH:mm–HH:mm`). Submitting an overlap requires an explicit "Use anyway" confirmation (`allowRoomOverlap: true`, audited); otherwise the server answers `409 room_conflict` (`ROOM_CONFLICT_ENFORCEMENT=false` downgrades to warning-only). Occupancy = same date, `mode='in_person'`, not ended, window intersect, section excluded from itself; legacy free-text rooms match by case-insensitive code.
+- Rooms come from the super-admin **room catalog**: pickers show **Reserved at this time** (cannot be booked), **Also used, not reserved** or **Available**. Face-to-face classes reserve a catalog room by default; a reservation cannot be overridden and lasts the scheduled time unless the professor releases it or an institution admin cancels it. Overlaps get `409 room_conflict` (`ROOM_CONFLICT_ENFORCEMENT=false` turns refusals off).
 - Teachers create sections with subject (from the catalog), section, course, room, schedule (days/time), semester
 - Enrollment via teacher-manual or per-subject enrollment code
 - Codes: 6–8 alphanumeric chars, teacher-set expiry (typically first 2 weeks), can be regenerated if leaked
@@ -796,6 +796,14 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - Typed fields: `Session.onlinePlatform/meetingLink/activities/teachingStrategy`, section default platform and link (used by online classes only), `User.printedName`, settings `form_academic_head_name` and `form_campus_director_name`. Migration `20261130120000_monitoring_forms`. Session replies strip the four class fields.
   - Professors edit their own; super admins download only. Web `/faculty/sections/[id]/monitoring-form`; Flutter `monitoring_form_screen.dart`. Photos are only those taken during class (the proof window is unchanged).
 - **Catalog and room fixes (2026-11-30):** "Use anyway" on a busy room always failed with a 500 (`allowRoomOverlap` was saved as a column; mocked tests could not see it, so check saved keys against `Prisma.SessionScalarFieldEnum`). Subject codes are now unique ignoring capitals and extra spaces; editing has the same limits as creating; a teacher cannot edit a subject other professors teach (`409 subject_shared`). Renaming a subject or room updates classes not yet started (`common/catalog.ts`). A room's name, building and capacity can be erased on both clients.
+
+- **Room reservations, online meetings, subject picker (2026-11-30, `plan/room-reservations-meetings-subjects-plan.md`):**
+  - **A reservation holds its time even after attendance closes** (`Session.roomReserved` without `roomReleasedAt`); the old `endedAt: null` filter made a room look free mid-class. Rules live in `backend/src/rooms/room-bookings.ts`; status is `occupied | reserved | available | inactive`. **Never decide room availability from `endedAt` or `isActive`.**
+  - Every booking write checks inside a transaction that first locks the room (`RoomsService.assertAvailable` / `assertAllAvailable`). A new route that books a room must do the same.
+  - **No override.** `allowRoomOverlap` is accepted and ignored (APK 1.1.9 sends it). This replaces the "Use anyway" notes above. Release: `PATCH /sessions/:id/room-reservation`; an institution admin can only cancel.
+  - Meeting link/platform: set at creation or in Class details at any time; replies carry them **only for online classes**. Face to face prints N/A; `heldOnline` relabels an unscanned face-to-face record. The section "usual meeting" fields were removed from both clients.
+  - **Professor-created subjects wait for approval** (`Subject.approvedAt`); only the creator sees or uses them until `POST /subjects/:id/approve`. Use `subjectsUsableBy` for any teacher-facing subject query. This replaces "never blocked" above. Existing subjects were backfilled as approved.
+  - Migration `20261130180000_room_reservations_subject_approval` must run before the new server serves traffic.
 
 ### Blocked
 - (none)

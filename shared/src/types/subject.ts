@@ -5,6 +5,13 @@ export interface Subject {
   description?: string
   createdAt: string
   updatedAt: string
+  /**
+   * When the subject was shared with every professor. `null` while a professor-created subject waits for an
+   * administrator; until then only its creator can use it. Absent from older servers.
+   */
+  approvedAt?: string | null
+  /** Catalog replies only: the professor created it or already teaches it. */
+  mine?: boolean
   /** Set while the subject is archived (hidden at the end of a semester). */
   archivedAt?: string | null
   /** When an archived subject's evidence was erased. */

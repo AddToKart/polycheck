@@ -13,6 +13,8 @@ export type NotificationType =
   | 'system_report_resolved'
   | 'at_risk_referral'
   | 'subject_flagged'
+  | 'subject_approved'
+  | 'room_reservation_cancelled'
 
 export interface AppNotification {
   id: string

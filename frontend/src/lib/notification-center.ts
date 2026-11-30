@@ -119,6 +119,8 @@ const FALLBACK_LINKS: Partial<Record<NotificationType, string>> = {
   system_report_resolved: '/profile',
   at_risk_referral: '/faculty/at-risk',
   subject_flagged: '/faculty/subjects',
+  subject_approved: '/faculty/subjects',
+  room_reservation_cancelled: '/faculty/sessions',
 }
 
 /** Student outcomes land on the attendance history, not the dashboard summary. */
@@ -158,6 +160,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   system_report_resolved: 'Reports',
   at_risk_referral: 'At-risk',
   // Category chip next to the timestamp; the row already shows the backend's
-  // "New subject awaiting review" title verbatim, so the chip stays short.
+  // "New subject awaiting approval" title verbatim, so the chip stays short.
   subject_flagged: 'Subjects',
+  subject_approved: 'Subjects',
+  room_reservation_cancelled: 'Rooms',
 }

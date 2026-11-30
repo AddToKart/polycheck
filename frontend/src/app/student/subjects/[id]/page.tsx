@@ -13,6 +13,7 @@ import { formatSectionHeading } from '@polycheck/shared/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Sidebar } from '@/components/layout/sidebar'
+import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { SESSION_STATUS_LABELS, deriveSessionStatus } from '@/lib/session-status'
 
 export default function StudentSubjectDetailPage() {
@@ -235,8 +236,8 @@ export default function StudentSubjectDetailPage() {
               ) : (
                 <div className="space-y-2">
                   {[...sessions].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((session) => (
+                    <div key={session.id}>
                     <Link
-                      key={session.id}
                       href={`/student/subjects/${id}/sessions/${session.id}`}
                       className="block bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors p-4"
                     >
@@ -263,6 +264,8 @@ export default function StudentSubjectDetailPage() {
                         </div>
                       </div>
                     </Link>
+                    <JoinClassButton session={session} className="w-full sm:w-auto" />
+                    </div>
                   ))}
                 </div>
               )}

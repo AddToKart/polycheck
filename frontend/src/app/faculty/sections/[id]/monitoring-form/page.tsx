@@ -7,7 +7,6 @@ import { AlertTriangle, ArrowLeft, ClipboardList, FileDown, Loader2, Pencil } fr
 import {
   MONITORING_FORM_LIMITS,
   formatCampusDate,
-  isWebLink,
   monitoringMonthLabel,
   type MonitoringFormClass,
   type MonitoringFormPreview,
@@ -45,8 +44,6 @@ export default function MonitoringFormPage() {
   const [downloading, setDownloading] = useState(false)
   const [editing, setEditing] = useState<MonitoringFormClass | null>(null)
   const [printedName, setPrintedName] = useState('')
-  const [platform, setPlatform] = useState('')
-  const [link, setLink] = useState('')
   const [saving, setSaving] = useState(false)
   // A slower answer for a month chosen earlier must not replace the newer one.
   const request = useRef(0)
@@ -75,8 +72,6 @@ export default function MonitoringFormPage() {
         if (!filled.current) {
           filled.current = true
           setPrintedName(loaded.printedName ?? '')
-          setPlatform(loaded.onlinePlatform ?? '')
-          setLink(loaded.meetingLink ?? '')
         }
       } catch (error) {
         if (mine === request.current) {
@@ -102,30 +97,36 @@ export default function MonitoringFormPage() {
   if (!user) return null
 
   const canEdit = preview?.canEdit ?? false
-  const changed =
-    preview !== null &&
-    (printedName.trim() !== (preview.printedName ?? '') ||
-      platform.trim() !== (preview.onlinePlatform ?? '') ||
-      link.trim() !== (preview.meetingLink ?? ''))
-  const linkProblem = link.trim() && !isWebLink(link.trim()) ? 'Paste the whole link, starting with https://' : null
+  const changed = preview !== null && printedName.trim() !== (preview.printedName ?? '')
   const needsAttention = preview?.classes.filter((item) => item.warnings.length > 0).length ?? 0
-  const hasOnline = preview?.classes.some((item) => item.mode === 'online') ?? false
+  // Saved by older versions for the whole section; online classes without their own meeting still use it.
+  const savedMeeting = [preview?.onlinePlatform, preview?.meetingLink].filter(Boolean).join(' · ')
 
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!canEdit || saving || linkProblem || !changed) return
+    if (!canEdit || saving || !changed) return
     setSaving(true)
     try {
-      await api.saveMonitoringFormSettings(sectionId, {
-        printedName,
-        onlinePlatform: platform,
-        meetingLink: link,
-      })
-      addNotification('success', 'Saved', 'Your forms will use these details.')
+      await api.saveMonitoringFormSettings(sectionId, { printedName })
+      addNotification('success', 'Saved', 'Your forms will use this name.')
       filled.current = false
       await load(month)
     } catch (error) {
       addNotification('error', 'Could not save', describeMutationError(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const removeSavedMeeting = async () => {
+    if (!canEdit || saving) return
+    setSaving(true)
+    try {
+      await api.saveMonitoringFormSettings(sectionId, { onlinePlatform: null, meetingLink: null })
+      addNotification('success', 'Removed', 'Each online class now prints only its own meeting.')
+      await load(month)
+    } catch (error) {
+      addNotification('error', 'Could not remove it', describeMutationError(error))
     } finally {
       setSaving(false)
     }
@@ -212,13 +213,13 @@ export default function MonitoringFormPage() {
 
               <Card className={CARD_CLASSES}>
                 <CardHeader>
-                  <CardTitle className="text-base text-zinc-800 dark:text-zinc-100">Names and online meeting</CardTitle>
+                  <CardTitle className="text-base text-zinc-800 dark:text-zinc-100">Names on the form</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {canEdit ? (
-                    <form onSubmit={saveSettings} className="grid gap-4 sm:grid-cols-2" noValidate>
-                      <div className="space-y-1 sm:col-span-2">
-                        <Label htmlFor="form-name">Your name as printed</Label>
+                    <form onSubmit={saveSettings} className="space-y-1" noValidate>
+                      <Label htmlFor="form-name">Your name as printed</Label>
+                      <div className="flex flex-col gap-2 sm:flex-row">
                         <Input
                           id="form-name"
                           value={printedName}
@@ -226,48 +227,16 @@ export default function MonitoringFormPage() {
                           placeholder="e.g. Prof. Juan A. Dela Cruz, CPA"
                           onChange={(event) => setPrintedName(event.target.value)}
                         />
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                          Used on all your sections. Left empty, your account name is printed.
-                        </p>
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="form-platform">Usual online platform</Label>
-                        <Input
-                          id="form-platform"
-                          value={platform}
-                          maxLength={MONITORING_FORM_LIMITS.platform}
-                          placeholder="e.g. Microsoft Teams"
-                          onChange={(event) => setPlatform(event.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="form-link">Usual meeting link</Label>
-                        <Input
-                          id="form-link"
-                          type="url"
-                          inputMode="url"
-                          value={link}
-                          maxLength={MONITORING_FORM_LIMITS.meetingLink}
-                          placeholder="https://…"
-                          aria-invalid={Boolean(linkProblem)}
-                          onChange={(event) => setLink(event.target.value)}
-                        />
-                        {linkProblem ? <p className="text-xs text-red-600 dark:text-red-400">{linkProblem}</p> : null}
-                      </div>
-                      <p className="text-xs text-zinc-500 sm:col-span-2 dark:text-zinc-400">
-                        The usual meeting fills in every online class of this section that has none of its own.
-                      </p>
-                      <div className="sm:col-span-2">
-                        <Button type="submit" size="sm" disabled={saving || !changed || Boolean(linkProblem)}>
+                        <Button type="submit" className="shrink-0" disabled={saving || !changed}>
                           {saving ? 'Saving…' : 'Save'}
                         </Button>
                       </div>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Used on all your sections. Left empty, your account name is printed.
+                      </p>
                     </form>
                   ) : (
-                    <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                      Faculty: {preview.facultyName}
-                      {hasOnline ? ` · Usual platform: ${preview.onlinePlatform ?? 'not set'}` : ''}
-                    </p>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-300">Faculty: {preview.facultyName}</p>
                   )}
                   <div className="mt-4 border-t border-zinc-200 pt-3 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">
                     <p>Reviewed by: {preview.academicHeadName ?? 'blank line to write on'} (Head of Academic Programs)</p>
@@ -297,6 +266,22 @@ export default function MonitoringFormPage() {
                       leaves {preview.notHeld === 1 ? 'it' : 'them'} out.
                     </p>
                   ) : null}
+                  <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+                    Online or face to face comes from each class. Paste an online class’s meeting link in its Class
+                    details; face-to-face classes print N/A.
+                  </p>
+                  {savedMeeting ? (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">
+                      <p className="min-w-0 break-all">
+                        Online classes without their own meeting use this section’s saved one: {savedMeeting}
+                      </p>
+                      {canEdit ? (
+                        <Button variant="outline" size="sm" disabled={saving} onClick={() => void removeSavedMeeting()}>
+                          Remove
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {preview.classes.length === 0 ? (
                     <p className="py-6 text-center text-sm text-zinc-500">No classes were held this month.</p>
                   ) : (
@@ -309,9 +294,18 @@ export default function MonitoringFormPage() {
                                 {classTimeLabel(item)}
                               </p>
                               <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-300">{attendanceLine(item)}</p>
-                              <p className="mt-0.5 break-all text-xs text-zinc-500 dark:text-zinc-400">
-                                {item.platform ?? (item.mode === 'online' ? 'Online' : 'Face to face')}
-                                {item.meetingLink ? ` · ${item.meetingLink}` : ''}
+                              <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                <span className="border border-maroon/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-maroon dark:border-golden/40 dark:text-golden">
+                                  {(item.online ?? item.mode === 'online') ? 'Online delivery' : 'Face to face'}
+                                </span>
+                                {(item.online ?? item.mode === 'online') ? (
+                                  <span className="min-w-0 break-all">
+                                    {item.platform ?? 'No platform yet'}
+                                    {item.meetingLink ? ` · ${item.meetingLink}` : ' · no link yet'}
+                                  </span>
+                                ) : (
+                                  <span>{item.room ?? ''}</span>
+                                )}
                               </p>
                             </div>
                             <div className="flex flex-wrap gap-2">
@@ -370,7 +364,7 @@ export default function MonitoringFormPage() {
                   ) : null}
                   {changed ? (
                     <p className="text-sm text-amber-700 dark:text-amber-400">
-                      Save your names and meeting details first, or the download uses the old ones.
+                      Save your name first, or the download uses the old one.
                     </p>
                   ) : null}
                   <Button

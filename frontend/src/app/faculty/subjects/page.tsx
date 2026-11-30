@@ -15,12 +15,13 @@ import { PaginationBar } from '@/components/ui/pagination-bar'
 import { FilterBar, FilterChipGroup, FilterField, FilterSelect } from '@/components/FilterBar'
 import { Input } from '@/components/ui/input'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
+import { ApproveSubjectButton } from '@/components/subjects/ApproveSubjectButton'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { matchesQuery } from '@/lib/list-search'
 import { archiveEvidencePurgeAt, courseShortLabel } from '@polycheck/shared'
 
 const FILTER_SCHEMA = {
-  view: { defaultValue: '', allowed: ['archived'] },
+  view: { defaultValue: '', allowed: ['waiting', 'archived'] },
   q: { defaultValue: '' },
   course: { defaultValue: '' },
   sort: { defaultValue: '', allowed: ['name', 'newest'] },
@@ -90,7 +91,9 @@ function SubjectsContent() {
     setPage(1)
   }, [view, q, course, sort])
 
-  const listed = showArchived ? archivedSubjects : subjects
+  // Added by a professor and not yet shared with everyone.
+  const waitingSubjects = useMemo(() => subjects.filter((subject) => subject.approvedAt === null), [subjects])
+  const listed = showArchived ? archivedSubjects : view === 'waiting' ? waitingSubjects : subjects
   const visible = useMemo(() => {
     const matched = listed.filter(
       (subject) =>
@@ -156,7 +159,7 @@ function SubjectsContent() {
                 <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-12 px-6">
                   <Link href="/faculty/subjects/create">
                     <Plus className="w-4 h-4 mr-2" />
-                    Initialize Subject
+                    Add subject
                   </Link>
                 </Button>
               )}
@@ -175,6 +178,7 @@ function SubjectsContent() {
               onChange={(value) => filters.setFilter('view', value)}
               options={[
                 { value: '', label: `Current (${subjects.length})` },
+                { value: 'waiting', label: `Waiting for approval (${waitingSubjects.length})` },
                 { value: 'archived', label: `Archived (${archivedSubjects.length})` },
               ]}
             />
@@ -254,8 +258,28 @@ function SubjectsContent() {
                     )}
                     {teacherCreated && creator && (
                       <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
-                        Created by {creator.fullName} — review
+                        Added by {creator.fullName}
                       </p>
+                    )}
+                    {!subject.archivedAt && subject.approvedAt === null && (
+                      <div className="mb-3 space-y-2">
+                        <p className="inline-block bg-golden px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-maroon-dark">
+                          Waiting for approval
+                        </p>
+                        {isSuper ? (
+                          <div>
+                            <ApproveSubjectButton
+                              subject={subject}
+                              onApproved={() => setReloadKey((key) => key + 1)}
+                              className="rounded-none"
+                            />
+                          </div>
+                        ) : (
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                            You can use it now. Other professors see it once the administrator approves it.
+                          </p>
+                        )}
+                      </div>
                     )}
                     {courses.length > 0 && (
                       <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
@@ -283,6 +307,12 @@ function SubjectsContent() {
               </div>
             )})}
 
+            {view === 'waiting' && waitingSubjects.length === 0 && (
+              <p className="col-span-full border border-dashed border-zinc-300 p-12 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                No subject is waiting for approval.
+              </p>
+            )}
+
             {listed.length > 0 && visible.length === 0 && (
               <p className="col-span-full border border-dashed border-zinc-300 p-12 text-center text-sm text-zinc-500 dark:border-zinc-700">
                 No subject matches these filters.
@@ -295,10 +325,10 @@ function SubjectsContent() {
               </p>
             )}
 
-            {!showArchived && subjects.length === 0 && (
+            {!showArchived && view !== 'waiting' && subjects.length === 0 && (
               <div className="col-span-full border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50/50 dark:bg-zinc-900/20">
                 <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO RECORDS FOUND</p>
-                {!isSuper && <p className="text-xs uppercase tracking-widest text-zinc-500">Initialize a subject to begin monitoring attendance.</p>}
+                {!isSuper && <p className="text-xs uppercase tracking-widest text-zinc-500">Add a subject to begin monitoring attendance.</p>}
               </div>
             )}
           </div>

@@ -90,6 +90,7 @@ void main() {
       roomId: 'rm-1',
       code: 'CCIS Lab 3',
       status: RoomAvailabilityStatus.occupied,
+      blocked: true,
       occupants: [
         RoomOccupant(
           startTime: '09:00',
@@ -99,11 +100,20 @@ void main() {
           teacherName: 'Prof. Cruz',
           live: true,
           sectionId: 'sec-other',
+          reserved: true,
+          blocking: true,
+        ),
+        // Listed in the room without reserving it: never in the way.
+        RoomOccupant(
+          startTime: '09:00',
+          endTime: '10:30',
+          subjectName: 'Unreserved class',
+          sectionId: 'sec-open',
         ),
       ],
     );
 
-    test('flattens only the checked room and only occupied entries', () {
+    test('flattens only the checked room and only reservations', () {
       final conflicts = conflictsFromWindowResults(
         [
           RoomAvailabilityWindowResult(
@@ -149,6 +159,8 @@ void main() {
 
       expect(conflicts, hasLength(1));
       expect(conflicts.single.date, '2026-12-07');
+      // The reservation's hours (09:00), not the window asked for (08:00).
+      expect(conflicts.single.startTime, '09:00');
       expect(conflicts.single.roomCode, 'CCIS Lab 3');
       expect(conflicts.single.subjectName, 'Software Engineering');
       expect(conflicts.single.live, isTrue);
@@ -190,15 +202,16 @@ void main() {
             teacherName: 'Prof. Cruz',
             live: false,
             sectionId: 'sec-other',
+            blocking: true,
           ),
         ],
         roomId: 'rm-1',
         roomCode: 'CCIS Lab 3',
         date: '2026-12-01',
-        startTime: '09:00',
-        endTime: '10:30',
       );
       expect(conflicts, hasLength(1));
+      expect(conflicts.single.startTime, '09:00');
+      expect(conflicts.single.endTime, '10:30');
       expect(conflicts.single.roomId, 'rm-1');
       expect(conflicts.single.sectionLabel, 'BSIT 3-B');
       expect(conflicts.single.teacherName, 'Prof. Cruz');

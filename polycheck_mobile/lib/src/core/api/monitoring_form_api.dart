@@ -28,31 +28,34 @@ class MonitoringFormApi extends ApiBase {
     ),
   );
 
-  /// Saves the professor's printed name and the section's usual online meeting.
-  /// An empty value clears a field.
-  Future<void> saveSettings(
-    String sectionId, {
-    required String printedName,
-    required String onlinePlatform,
-    required String meetingLink,
-  }) => _patch(_section(sectionId), <String, dynamic>{
-    'printedName': printedName,
-    'onlinePlatform': onlinePlatform,
-    'meetingLink': meetingLink,
-  });
+  /// Saves the professor's printed name; an empty one clears it. Fields left out
+  /// are not changed.
+  Future<void> saveSettings(String sectionId, {required String printedName}) =>
+      _patch(_section(sectionId), <String, dynamic>{
+        'printedName': printedName,
+      });
+
+  /// Removes the section-wide meeting that older versions could save.
+  Future<void> removeSectionMeeting(String sectionId) => _patch(
+    _section(sectionId),
+    <String, dynamic>{'onlinePlatform': '', 'meetingLink': ''},
+  );
 
   Future<ClassDetailsView> classDetails(String sessionId) async =>
       ClassDetailsView.fromJson(asMap(await getJson(_session(sessionId))));
 
+  /// A face-to-face class has no meeting, so its meeting fields are left out.
   Future<void> saveClassDetails(
     String sessionId, {
-    required String onlinePlatform,
-    required String meetingLink,
+    String? onlinePlatform,
+    String? meetingLink,
+    bool? heldOnline,
     required String activities,
     required String teachingStrategy,
   }) => _patch(_session(sessionId), <String, dynamic>{
-    'onlinePlatform': onlinePlatform,
-    'meetingLink': meetingLink,
+    'onlinePlatform': ?onlinePlatform,
+    'meetingLink': ?meetingLink,
+    'heldOnline': ?heldOnline,
     'activities': activities,
     'teachingStrategy': teachingStrategy,
   });

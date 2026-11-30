@@ -61,6 +61,9 @@ abstract class ScheduleDay with _$ScheduleDay {
       _$ScheduleDayFromJson(json);
 }
 
+Object? _readAwaitingApproval(Map<dynamic, dynamic> json, String key) =>
+    json.containsKey('approvedAt') ? json['approvedAt'] == null : json[key];
+
 /// Audit creator of a subject row (`shared/src/types/subject.ts` W4 payload).
 ///
 /// Only super-admin subject lists carry `createdBy`; teachers and students
@@ -95,8 +98,18 @@ abstract class Subject with _$Subject {
     String? evidencePurgedAt,
 
     /// Present on super-admin rows: the account that created the subject.
-    /// A teacher-created subject (D-A) is flagged for catalog review.
     SubjectCreatedBy? createdBy,
+
+    /// A professor's subject that the administrator has not approved yet; only
+    /// its creator can use it until then.
+    // The server sends `approvedAt: null` for these. An older server sends no
+    // such key at all, which must not read as "waiting".
+    @JsonKey(readValue: _readAwaitingApproval)
+    @Default(false)
+    bool awaitingApproval,
+
+    /// Catalog replies only: the professor added it or already teaches it.
+    @Default(false) bool mine,
   }) = _Subject;
 
   factory Subject.fromJson(Map<String, dynamic> json) =>

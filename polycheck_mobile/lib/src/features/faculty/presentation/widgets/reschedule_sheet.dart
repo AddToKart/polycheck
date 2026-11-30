@@ -3,16 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
 import '../../data/session_wizard.dart';
-import 'room_overlap_confirm.dart';
+import 'reserve_room_tile.dart';
 import 'room_picker.dart';
+import 'room_taken_dialog.dart';
 
 /// Moves a class that has not started to another date, time or room. Returns the
 /// saved session, or null when cancelled.
 ///
 /// The room field is the catalog picker (W6) with a live availability chip for
-/// the candidate window; an occupied room opens the D-B confirm before saving,
-/// and a raced 409 `room_conflict` opens the same dialog before resubmitting
-/// with `allowRoomOverlap: true`.
+/// the candidate window; a time another professor reserved cannot be saved, and
+/// the dialog says who has it. Online classes use no room.
 Future<Session?> showRescheduleSheet(
   BuildContext context, {
   required Session session,
@@ -50,6 +50,15 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
   RoomAvailabilityInfo _roomAvailability = const RoomAvailabilityInfo.idle();
   bool _saving = false;
   String? _failure;
+
+  // A class that had no listed room made no choice yet, so it starts on.
+  late bool _reserveRoom =
+      widget.session.roomId == null || widget.session.roomReserved;
+
+  bool get _inPerson => widget.session.mode != SessionMode.online;
+
+  bool get _catalogRoom =>
+      _roomValue.roomId != null || _roomAvailability.room != null;
 
   @override
   void initState() {
@@ -103,24 +112,25 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
     _edited();
   }
 
-  /// D-B gate: an occupied room is never silently overlapped.
-  Future<void> _save({bool allowOverlap = false}) async {
-    if (_saving || !_changed || _problem != null) return;
-    if (!allowOverlap && _roomAvailability.isOccupied) {
-      final confirmed = await showRoomOverlapConfirm(
+  Future<void> _showTaken(List<RoomOverlapConflict> conflicts) =>
+      showRoomTakenDialog(
         context,
         roomCode: _roomAvailability.room?.code ?? _roomValue.room,
-        conflicts: occupantConflicts(
+        conflicts: conflicts,
+      );
+
+  Future<void> _save() async {
+    if (_saving || !_changed || _problem != null) return;
+    // A time another professor reserved is shown before the request goes out.
+    if (_inPerson && _roomAvailability.isBlocked) {
+      await _showTaken(
+        occupantConflicts(
           occupants: _roomAvailability.result?.occupants ?? const [],
           roomId: _roomAvailability.room?.id ?? '',
           roomCode: _roomAvailability.room?.code ?? _roomValue.room,
           date: _date.text,
-          startTime: _start.text.trim(),
-          endTime: _end.text.trim(),
         ),
       );
-      if (!confirmed || !mounted) return;
-      await _save(allowOverlap: true);
       return;
     }
     setState(() {
@@ -137,29 +147,18 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
             endTime: _end.text.trim(),
             room: _roomValue.room.trim(),
             roomId: _roomValue.roomId,
-            allowRoomOverlap: allowOverlap ? true : null,
+            reserveRoom: _inPerson && _catalogRoom ? _reserveRoom : null,
           );
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiRequestError catch (error) {
-      if (error.isRoomConflict && !allowOverlap && mounted) {
-        // The request is finished; release the busy state so the acknowledged
-        // resubmit can re-enter through the `_saving` guard.
-        setState(() => _saving = false);
-        final confirmed = await showRoomOverlapConfirm(
-          context,
-          roomCode: _roomAvailability.room?.code ?? _roomValue.room,
-          conflicts: error.conflicts ?? const <RoomOverlapConflict>[],
-        );
-        if (!confirmed || !mounted) return;
-        await _save(allowOverlap: true);
-        return;
-      }
-      if (mounted) {
-        setState(() {
-          _saving = false;
-          _failure = error.message;
-        });
-      }
+      if (!mounted) return;
+      final conflicts = error.conflicts ?? const <RoomOverlapConflict>[];
+      final taken = error.isRoomConflict && conflicts.isNotEmpty;
+      setState(() {
+        _saving = false;
+        _failure = taken ? null : error.message;
+      });
+      if (taken) await _showTaken(conflicts);
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -217,22 +216,30 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        RoomPickerField(
-          key: const ValueKey('reschedule-room'),
-          label: 'Room',
-          value: _roomValue,
-          onChanged: (value) => setState(() {
-            _roomValue = value;
-            _failure = null;
-          }),
-          onAvailabilityChange: (info) =>
-              setState(() => _roomAvailability = info),
-          date: _date.text,
-          startTime: _start.text,
-          endTime: _end.text,
-          excludeSectionId: widget.session.sectionId,
-        ),
+        if (_inPerson) ...[
+          const SizedBox(height: 10),
+          RoomPickerField(
+            key: const ValueKey('reschedule-room'),
+            label: 'Room',
+            value: _roomValue,
+            onChanged: (value) => setState(() {
+              _roomValue = value;
+              _failure = null;
+            }),
+            onAvailabilityChange: (info) =>
+                setState(() => _roomAvailability = info),
+            date: _date.text,
+            startTime: _start.text,
+            endTime: _end.text,
+            excludeSectionId: widget.session.sectionId,
+          ),
+          const SizedBox(height: 10),
+          ReserveRoomTile(
+            value: _reserveRoom,
+            catalogRoom: _catalogRoom,
+            onChanged: (value) => setState(() => _reserveRoom = value),
+          ),
+        ],
         const SizedBox(height: 14),
         FormProblems(problems: [?(_failure ?? problem)]),
         CampusButton(

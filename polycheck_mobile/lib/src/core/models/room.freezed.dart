@@ -303,7 +303,9 @@ as String,
 /// @nodoc
 mixin _$RoomOccupant {
 
- String get startTime; String get endTime; String get subjectName; String get sectionLabel; String get teacherName; bool get live; String get sectionId;
+ String get startTime; String get endTime; String get subjectName; String get sectionLabel; String get teacherName; bool get live; String get sectionId;/// The class reserved the room.
+ bool get reserved;/// Another professor's reservation: this time cannot be booked.
+ bool get blocking;
 /// Create a copy of RoomOccupant
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -316,16 +318,16 @@ $RoomOccupantCopyWith<RoomOccupant> get copyWith => _$RoomOccupantCopyWithImpl<R
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RoomOccupant&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.sectionLabel, sectionLabel) || other.sectionLabel == sectionLabel)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.live, live) || other.live == live)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RoomOccupant&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.sectionLabel, sectionLabel) || other.sectionLabel == sectionLabel)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.live, live) || other.live == live)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.reserved, reserved) || other.reserved == reserved)&&(identical(other.blocking, blocking) || other.blocking == blocking));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,startTime,endTime,subjectName,sectionLabel,teacherName,live,sectionId);
+int get hashCode => Object.hash(runtimeType,startTime,endTime,subjectName,sectionLabel,teacherName,live,sectionId,reserved,blocking);
 
 @override
 String toString() {
-  return 'RoomOccupant(startTime: $startTime, endTime: $endTime, subjectName: $subjectName, sectionLabel: $sectionLabel, teacherName: $teacherName, live: $live, sectionId: $sectionId)';
+  return 'RoomOccupant(startTime: $startTime, endTime: $endTime, subjectName: $subjectName, sectionLabel: $sectionLabel, teacherName: $teacherName, live: $live, sectionId: $sectionId, reserved: $reserved, blocking: $blocking)';
 }
 
 
@@ -336,7 +338,7 @@ abstract mixin class $RoomOccupantCopyWith<$Res>  {
   factory $RoomOccupantCopyWith(RoomOccupant value, $Res Function(RoomOccupant) _then) = _$RoomOccupantCopyWithImpl;
 @useResult
 $Res call({
- String startTime, String endTime, String subjectName, String sectionLabel, String teacherName, bool live, String sectionId
+ String startTime, String endTime, String subjectName, String sectionLabel, String teacherName, bool live, String sectionId, bool reserved, bool blocking
 });
 
 
@@ -353,7 +355,7 @@ class _$RoomOccupantCopyWithImpl<$Res>
 
 /// Create a copy of RoomOccupant
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? startTime = null,Object? endTime = null,Object? subjectName = null,Object? sectionLabel = null,Object? teacherName = null,Object? live = null,Object? sectionId = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? startTime = null,Object? endTime = null,Object? subjectName = null,Object? sectionLabel = null,Object? teacherName = null,Object? live = null,Object? sectionId = null,Object? reserved = null,Object? blocking = null,}) {
   return _then(RoomOccupant(
 startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
@@ -362,7 +364,9 @@ as String,sectionLabel: null == sectionLabel ? _self.sectionLabel : sectionLabel
 as String,teacherName: null == teacherName ? _self.teacherName : teacherName // ignore: cast_nullable_to_non_nullable
 as String,live: null == live ? _self.live : live // ignore: cast_nullable_to_non_nullable
 as bool,sectionId: null == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,reserved: null == reserved ? _self.reserved : reserved // ignore: cast_nullable_to_non_nullable
+as bool,blocking: null == blocking ? _self.blocking : blocking // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -447,10 +451,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String startTime,  String endTime,  String subjectName,  String sectionLabel,  String teacherName,  bool live,  String sectionId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String startTime,  String endTime,  String subjectName,  String sectionLabel,  String teacherName,  bool live,  String sectionId,  bool reserved,  bool blocking)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RoomOccupant() when $default != null:
-return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLabel,_that.teacherName,_that.live,_that.sectionId);case _:
+return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLabel,_that.teacherName,_that.live,_that.sectionId,_that.reserved,_that.blocking);case _:
   return orElse();
 
 }
@@ -468,10 +472,10 @@ return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLab
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String startTime,  String endTime,  String subjectName,  String sectionLabel,  String teacherName,  bool live,  String sectionId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String startTime,  String endTime,  String subjectName,  String sectionLabel,  String teacherName,  bool live,  String sectionId,  bool reserved,  bool blocking)  $default,) {final _that = this;
 switch (_that) {
 case _RoomOccupant():
-return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLabel,_that.teacherName,_that.live,_that.sectionId);case _:
+return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLabel,_that.teacherName,_that.live,_that.sectionId,_that.reserved,_that.blocking);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -488,10 +492,10 @@ return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLab
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String startTime,  String endTime,  String subjectName,  String sectionLabel,  String teacherName,  bool live,  String sectionId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String startTime,  String endTime,  String subjectName,  String sectionLabel,  String teacherName,  bool live,  String sectionId,  bool reserved,  bool blocking)?  $default,) {final _that = this;
 switch (_that) {
 case _RoomOccupant() when $default != null:
-return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLabel,_that.teacherName,_that.live,_that.sectionId);case _:
+return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLabel,_that.teacherName,_that.live,_that.sectionId,_that.reserved,_that.blocking);case _:
   return null;
 
 }
@@ -503,7 +507,7 @@ return $default(_that.startTime,_that.endTime,_that.subjectName,_that.sectionLab
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true)
 class _RoomOccupant implements RoomOccupant {
-  const _RoomOccupant({required this.startTime, required this.endTime, this.subjectName = '', this.sectionLabel = '', this.teacherName = '', this.live = false, this.sectionId = ''});
+  const _RoomOccupant({required this.startTime, required this.endTime, this.subjectName = '', this.sectionLabel = '', this.teacherName = '', this.live = false, this.sectionId = '', this.reserved = false, this.blocking = false});
   factory _RoomOccupant.fromJson(Map<String, dynamic> json) => _$RoomOccupantFromJson(json);
 
 @override final  String startTime;
@@ -513,6 +517,10 @@ class _RoomOccupant implements RoomOccupant {
 @override@JsonKey() final  String teacherName;
 @override@JsonKey() final  bool live;
 @override@JsonKey() final  String sectionId;
+/// The class reserved the room.
+@override@JsonKey() final  bool reserved;
+/// Another professor's reservation: this time cannot be booked.
+@override@JsonKey() final  bool blocking;
 
 /// Create a copy of RoomOccupant
 /// with the given fields replaced by the non-null parameter values.
@@ -527,16 +535,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RoomOccupant&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.sectionLabel, sectionLabel) || other.sectionLabel == sectionLabel)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.live, live) || other.live == live)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RoomOccupant&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.subjectName, subjectName) || other.subjectName == subjectName)&&(identical(other.sectionLabel, sectionLabel) || other.sectionLabel == sectionLabel)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.live, live) || other.live == live)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.reserved, reserved) || other.reserved == reserved)&&(identical(other.blocking, blocking) || other.blocking == blocking));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,startTime,endTime,subjectName,sectionLabel,teacherName,live,sectionId);
+int get hashCode => Object.hash(runtimeType,startTime,endTime,subjectName,sectionLabel,teacherName,live,sectionId,reserved,blocking);
 
 @override
 String toString() {
-  return 'RoomOccupant(startTime: $startTime, endTime: $endTime, subjectName: $subjectName, sectionLabel: $sectionLabel, teacherName: $teacherName, live: $live, sectionId: $sectionId)';
+  return 'RoomOccupant(startTime: $startTime, endTime: $endTime, subjectName: $subjectName, sectionLabel: $sectionLabel, teacherName: $teacherName, live: $live, sectionId: $sectionId, reserved: $reserved, blocking: $blocking)';
 }
 
 
@@ -547,7 +555,7 @@ abstract mixin class _$RoomOccupantCopyWith<$Res> implements $RoomOccupantCopyWi
   factory _$RoomOccupantCopyWith(_RoomOccupant value, $Res Function(_RoomOccupant) _then) = __$RoomOccupantCopyWithImpl;
 @override @useResult
 $Res call({
- String startTime, String endTime, String subjectName, String sectionLabel, String teacherName, bool live, String sectionId
+ String startTime, String endTime, String subjectName, String sectionLabel, String teacherName, bool live, String sectionId, bool reserved, bool blocking
 });
 
 
@@ -564,7 +572,7 @@ class __$RoomOccupantCopyWithImpl<$Res>
 
 /// Create a copy of RoomOccupant
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? startTime = null,Object? endTime = null,Object? subjectName = null,Object? sectionLabel = null,Object? teacherName = null,Object? live = null,Object? sectionId = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? startTime = null,Object? endTime = null,Object? subjectName = null,Object? sectionLabel = null,Object? teacherName = null,Object? live = null,Object? sectionId = null,Object? reserved = null,Object? blocking = null,}) {
   return _then(_RoomOccupant(
 startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
@@ -573,7 +581,9 @@ as String,sectionLabel: null == sectionLabel ? _self.sectionLabel : sectionLabel
 as String,teacherName: null == teacherName ? _self.teacherName : teacherName // ignore: cast_nullable_to_non_nullable
 as String,live: null == live ? _self.live : live // ignore: cast_nullable_to_non_nullable
 as bool,sectionId: null == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,reserved: null == reserved ? _self.reserved : reserved // ignore: cast_nullable_to_non_nullable
+as bool,blocking: null == blocking ? _self.blocking : blocking // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -584,7 +594,8 @@ as String,
 /// @nodoc
 mixin _$RoomAvailabilityResult {
 
- String get roomId; String get code; String? get name; RoomAvailabilityStatus get status; List<RoomOccupant> get occupants;
+ String get roomId; String get code; String? get name; RoomAvailabilityStatus get status;/// Another professor reserved part of this time.
+ bool get blocked; List<RoomOccupant> get occupants;
 /// Create a copy of RoomAvailabilityResult
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -597,16 +608,16 @@ $RoomAvailabilityResultCopyWith<RoomAvailabilityResult> get copyWith => _$RoomAv
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RoomAvailabilityResult&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.code, code) || other.code == code)&&(identical(other.name, name) || other.name == name)&&(identical(other.status, status) || other.status == status)&&const DeepCollectionEquality().equals(other.occupants, occupants));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RoomAvailabilityResult&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.code, code) || other.code == code)&&(identical(other.name, name) || other.name == name)&&(identical(other.status, status) || other.status == status)&&(identical(other.blocked, blocked) || other.blocked == blocked)&&const DeepCollectionEquality().equals(other.occupants, occupants));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,roomId,code,name,status,const DeepCollectionEquality().hash(occupants));
+int get hashCode => Object.hash(runtimeType,roomId,code,name,status,blocked,const DeepCollectionEquality().hash(occupants));
 
 @override
 String toString() {
-  return 'RoomAvailabilityResult(roomId: $roomId, code: $code, name: $name, status: $status, occupants: $occupants)';
+  return 'RoomAvailabilityResult(roomId: $roomId, code: $code, name: $name, status: $status, blocked: $blocked, occupants: $occupants)';
 }
 
 
@@ -617,7 +628,7 @@ abstract mixin class $RoomAvailabilityResultCopyWith<$Res>  {
   factory $RoomAvailabilityResultCopyWith(RoomAvailabilityResult value, $Res Function(RoomAvailabilityResult) _then) = _$RoomAvailabilityResultCopyWithImpl;
 @useResult
 $Res call({
- String roomId, String code, String? name, RoomAvailabilityStatus status, List<RoomOccupant> occupants
+ String roomId, String code, String? name, RoomAvailabilityStatus status, bool blocked, List<RoomOccupant> occupants
 });
 
 
@@ -634,13 +645,14 @@ class _$RoomAvailabilityResultCopyWithImpl<$Res>
 
 /// Create a copy of RoomAvailabilityResult
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? roomId = null,Object? code = null,Object? name = freezed,Object? status = null,Object? occupants = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? roomId = null,Object? code = null,Object? name = freezed,Object? status = null,Object? blocked = null,Object? occupants = null,}) {
   return _then(RoomAvailabilityResult(
 roomId: null == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
-as RoomAvailabilityStatus,occupants: null == occupants ? _self.occupants : occupants // ignore: cast_nullable_to_non_nullable
+as RoomAvailabilityStatus,blocked: null == blocked ? _self.blocked : blocked // ignore: cast_nullable_to_non_nullable
+as bool,occupants: null == occupants ? _self.occupants : occupants // ignore: cast_nullable_to_non_nullable
 as List<RoomOccupant>,
   ));
 }
@@ -726,10 +738,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String roomId,  String code,  String? name,  RoomAvailabilityStatus status,  List<RoomOccupant> occupants)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String roomId,  String code,  String? name,  RoomAvailabilityStatus status,  bool blocked,  List<RoomOccupant> occupants)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RoomAvailabilityResult() when $default != null:
-return $default(_that.roomId,_that.code,_that.name,_that.status,_that.occupants);case _:
+return $default(_that.roomId,_that.code,_that.name,_that.status,_that.blocked,_that.occupants);case _:
   return orElse();
 
 }
@@ -747,10 +759,10 @@ return $default(_that.roomId,_that.code,_that.name,_that.status,_that.occupants)
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String roomId,  String code,  String? name,  RoomAvailabilityStatus status,  List<RoomOccupant> occupants)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String roomId,  String code,  String? name,  RoomAvailabilityStatus status,  bool blocked,  List<RoomOccupant> occupants)  $default,) {final _that = this;
 switch (_that) {
 case _RoomAvailabilityResult():
-return $default(_that.roomId,_that.code,_that.name,_that.status,_that.occupants);case _:
+return $default(_that.roomId,_that.code,_that.name,_that.status,_that.blocked,_that.occupants);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -767,10 +779,10 @@ return $default(_that.roomId,_that.code,_that.name,_that.status,_that.occupants)
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String roomId,  String code,  String? name,  RoomAvailabilityStatus status,  List<RoomOccupant> occupants)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String roomId,  String code,  String? name,  RoomAvailabilityStatus status,  bool blocked,  List<RoomOccupant> occupants)?  $default,) {final _that = this;
 switch (_that) {
 case _RoomAvailabilityResult() when $default != null:
-return $default(_that.roomId,_that.code,_that.name,_that.status,_that.occupants);case _:
+return $default(_that.roomId,_that.code,_that.name,_that.status,_that.blocked,_that.occupants);case _:
   return null;
 
 }
@@ -782,13 +794,15 @@ return $default(_that.roomId,_that.code,_that.name,_that.status,_that.occupants)
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [RoomAvailabilityStatusConverter()])
 class _RoomAvailabilityResult implements RoomAvailabilityResult {
-  const _RoomAvailabilityResult({required this.roomId, required this.code, this.name, required this.status,  List<RoomOccupant> occupants = const <RoomOccupant>[]}): _occupants = occupants;
+  const _RoomAvailabilityResult({required this.roomId, required this.code, this.name, required this.status, this.blocked = false,  List<RoomOccupant> occupants = const <RoomOccupant>[]}): _occupants = occupants;
   factory _RoomAvailabilityResult.fromJson(Map<String, dynamic> json) => _$RoomAvailabilityResultFromJson(json);
 
 @override final  String roomId;
 @override final  String code;
 @override final  String? name;
 @override final  RoomAvailabilityStatus status;
+/// Another professor reserved part of this time.
+@override@JsonKey() final  bool blocked;
  final  List<RoomOccupant> _occupants;
 @override@JsonKey() List<RoomOccupant> get occupants {
   if (_occupants is EqualUnmodifiableListView) return _occupants;
@@ -810,16 +824,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RoomAvailabilityResult&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.code, code) || other.code == code)&&(identical(other.name, name) || other.name == name)&&(identical(other.status, status) || other.status == status)&&const DeepCollectionEquality().equals(other._occupants, _occupants));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RoomAvailabilityResult&&(identical(other.roomId, roomId) || other.roomId == roomId)&&(identical(other.code, code) || other.code == code)&&(identical(other.name, name) || other.name == name)&&(identical(other.status, status) || other.status == status)&&(identical(other.blocked, blocked) || other.blocked == blocked)&&const DeepCollectionEquality().equals(other._occupants, _occupants));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,roomId,code,name,status,const DeepCollectionEquality().hash(_occupants));
+int get hashCode => Object.hash(runtimeType,roomId,code,name,status,blocked,const DeepCollectionEquality().hash(_occupants));
 
 @override
 String toString() {
-  return 'RoomAvailabilityResult(roomId: $roomId, code: $code, name: $name, status: $status, occupants: $occupants)';
+  return 'RoomAvailabilityResult(roomId: $roomId, code: $code, name: $name, status: $status, blocked: $blocked, occupants: $occupants)';
 }
 
 
@@ -830,7 +844,7 @@ abstract mixin class _$RoomAvailabilityResultCopyWith<$Res> implements $RoomAvai
   factory _$RoomAvailabilityResultCopyWith(_RoomAvailabilityResult value, $Res Function(_RoomAvailabilityResult) _then) = __$RoomAvailabilityResultCopyWithImpl;
 @override @useResult
 $Res call({
- String roomId, String code, String? name, RoomAvailabilityStatus status, List<RoomOccupant> occupants
+ String roomId, String code, String? name, RoomAvailabilityStatus status, bool blocked, List<RoomOccupant> occupants
 });
 
 
@@ -847,13 +861,14 @@ class __$RoomAvailabilityResultCopyWithImpl<$Res>
 
 /// Create a copy of RoomAvailabilityResult
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? roomId = null,Object? code = null,Object? name = freezed,Object? status = null,Object? occupants = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? roomId = null,Object? code = null,Object? name = freezed,Object? status = null,Object? blocked = null,Object? occupants = null,}) {
   return _then(_RoomAvailabilityResult(
 roomId: null == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
-as RoomAvailabilityStatus,occupants: null == occupants ? _self._occupants : occupants // ignore: cast_nullable_to_non_nullable
+as RoomAvailabilityStatus,blocked: null == blocked ? _self.blocked : blocked // ignore: cast_nullable_to_non_nullable
+as bool,occupants: null == occupants ? _self._occupants : occupants // ignore: cast_nullable_to_non_nullable
 as List<RoomOccupant>,
   ));
 }

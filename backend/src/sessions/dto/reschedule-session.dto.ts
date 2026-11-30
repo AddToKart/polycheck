@@ -8,4 +8,5 @@ export class RescheduleSessionDto {
   @IsOptional() @IsString() @MaxLength(SESSION_ROOM_MAX_LENGTH) room?: string
   @IsOptional() @IsString() roomId?: string
   @IsOptional() @IsBoolean() allowRoomOverlap?: boolean
+  @IsOptional() @IsBoolean() reserveRoom?: boolean
 }

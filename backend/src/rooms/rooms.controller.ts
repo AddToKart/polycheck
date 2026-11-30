@@ -2,12 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post
 import { RoomsService } from './rooms.service'
 import { Roles } from '../common/decorators/roles.decorator'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
-import {
-  CreateRoomDto,
-  RoomAvailabilityBatchDto,
-  RoomAvailabilityQueryDto,
-  UpdateRoomDto,
-} from './dto/room.dto'
+import { CreateRoomDto, RoomAvailabilityBatchDto, RoomAvailabilityQueryDto, UpdateRoomDto } from './dto/room.dto'
 
 @Controller('rooms')
 export class RoomsController {
@@ -17,6 +12,18 @@ export class RoomsController {
   @Roles('teacher', 'super_admin')
   list(@Request() req: AuthenticatedRequest, @Query('includeInactive') includeInactive?: string) {
     return this.rooms.list(req.user, includeInactive === '1' || includeInactive === 'true')
+  }
+
+  @Get('status')
+  @Roles('teacher', 'super_admin')
+  statuses(@Request() req: AuthenticatedRequest) {
+    return this.rooms.statuses(req.user)
+  }
+
+  @Get(':id/schedule')
+  @Roles('teacher', 'super_admin')
+  schedule(@Param('id') id: string, @Query('date') date: string) {
+    return this.rooms.schedule(id, date ?? '')
   }
 
   @Get('availability')

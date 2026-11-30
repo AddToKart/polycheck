@@ -17,6 +17,7 @@ import '../../../core/widgets/campus_empty_state.dart';
 import '../../../core/widgets/campus_text_field.dart';
 import '../../../core/widgets/campus_toast.dart';
 import '../../../core/widgets/form_feedback.dart';
+import '../../../core/widgets/list_controls.dart';
 import '../domain/admin_access.dart';
 import 'widgets/admin_common.dart';
 
@@ -71,10 +72,13 @@ Future<Section?> showAdminSubjectSectionsSheet(
 
 /// Institution subject catalog ("data bank") — W6 admin console surface.
 ///
-/// Super admins create, edit, archive and restore subjects; teacher-created
-/// subjects (D-A) carry a "review" tag so the catalog stays curated. Rows come
-/// from `GET /subjects` (super-admin rows include `createdBy`); the archived
-/// tab reads `GET /subjects?archived=true` and tolerates an older server.
+/// Super admins create, edit, approve, archive and restore subjects. A
+/// professor's new subject waits for approval before others can use it. Rows
+/// come from `GET /subjects` (super-admin rows include `createdBy`); the
+/// archived tab reads `GET /subjects?archived=true` and tolerates an older
+/// server.
+enum _CatalogView { current, waiting, archived }
+
 class AdminSubjectsScreen extends ConsumerStatefulWidget {
   const AdminSubjectsScreen({super.key});
 
@@ -87,7 +91,8 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
   final TextEditingController _search = TextEditingController();
   List<Subject> _subjects = const <Subject>[];
   List<Subject> _archived = const <Subject>[];
-  bool _showArchived = false;
+  _CatalogView _view = _CatalogView.current;
+  int _page = 1;
   bool _loading = true;
   String? _error;
   String? _busyId;
@@ -146,8 +151,53 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
     }
   }
 
+  bool get _showArchived => _view == _CatalogView.archived;
+
+  List<Subject> get _waiting => _subjects
+      .where((subject) => subject.awaitingApproval)
+      .toList(growable: false);
+
+  void _show(_CatalogView view) => setState(() {
+    _view = view;
+    _page = 1;
+  });
+
+  /// Shares a professor's subject with every professor.
+  Future<void> _approve(Subject subject) async {
+    if (_busyId != null) return;
+    final confirmed = await showAdminConfirm(
+      context,
+      title: 'Approve ${subject.code}?',
+      message:
+          'Every professor will see ${subject.name} in the catalog. To refuse '
+          'it, archive it instead.',
+      confirmLabel: 'Approve',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busyId = subject.id);
+    try {
+      await ref.read(subjectsApiProvider).approveSubject(subject.id);
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        '${subject.code} approved.',
+        tone: CampusToastTone.success,
+      );
+      await _load();
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
   List<Subject> get _listed {
-    final listed = _showArchived ? _archived : _subjects;
+    final listed = switch (_view) {
+      _CatalogView.current => _subjects,
+      _CatalogView.waiting => _waiting,
+      _CatalogView.archived => _archived,
+    };
     return listed
         .where(
           (subject) => matchesQuery(_search.text, [
@@ -250,6 +300,7 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final listed = _listed;
+    final page = ListPage<Subject>(listed, _page);
 
     return AdminScaffold(
       title: 'Subjects',
@@ -285,7 +336,7 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
                     label: 'Search',
                     hint: 'Subject name or code',
                     prefixIcon: Icons.search,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() => _page = 1),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -294,13 +345,18 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
                     children: [
                       AdminFilterChip(
                         label: 'Current (${_subjects.length})',
-                        selected: !_showArchived,
-                        onSelected: () => setState(() => _showArchived = false),
+                        selected: _view == _CatalogView.current,
+                        onSelected: () => _show(_CatalogView.current),
+                      ),
+                      AdminFilterChip(
+                        label: 'Waiting for approval (${_waiting.length})',
+                        selected: _view == _CatalogView.waiting,
+                        onSelected: () => _show(_CatalogView.waiting),
                       ),
                       AdminFilterChip(
                         label: 'Archived (${_archived.length})',
                         selected: _showArchived,
-                        onSelected: () => setState(() => _showArchived = true),
+                        onSelected: () => _show(_CatalogView.archived),
                       ),
                     ],
                   ),
@@ -310,30 +366,44 @@ class _AdminSubjectsScreenState extends ConsumerState<AdminSubjectsScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 32),
                       child: CampusEmptyState(
                         icon: Icons.menu_book_outlined,
-                        title: _showArchived
-                            ? 'Nothing is archived'
-                            : 'No subject matches',
-                        message: _showArchived
-                            ? 'Archived subjects appear here at the end of a '
-                                  'semester.'
-                            : 'Create the first catalog subject with the + '
-                                  'button.',
+                        title: switch (_view) {
+                          _CatalogView.archived => 'Nothing is archived',
+                          _CatalogView.waiting => 'Nothing is waiting',
+                          _CatalogView.current => 'No subject matches',
+                        },
+                        message: switch (_view) {
+                          _CatalogView.archived =>
+                            'Archived subjects appear here at the end of a '
+                                'semester.',
+                          _CatalogView.waiting =>
+                            'New subjects from professors appear here for '
+                                'approval.',
+                          _CatalogView.current =>
+                            'Create the first catalog subject with the + '
+                                'button.',
+                        },
                       ),
                     )
-                  else
-                    for (final subject in listed)
+                  else ...[
+                    for (final subject in page.items)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: _SubjectRow(
                           subject: subject,
                           archived: _showArchived,
                           busy: _busyId == subject.id,
+                          onApprove: () => _approve(subject),
                           onEdit: () => _openEdit(subject),
                           onArchive: () => _archive(subject),
                           onRestore: () => _restore(subject),
                           onSections: () => _openSections(subject),
                         ),
                       ),
+                    ListPager(
+                      page: page,
+                      onChanged: (value) => setState(() => _page = value),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -371,6 +441,7 @@ class _SubjectRow extends StatelessWidget {
     required this.subject,
     required this.archived,
     required this.busy,
+    required this.onApprove,
     required this.onEdit,
     required this.onArchive,
     required this.onRestore,
@@ -380,6 +451,7 @@ class _SubjectRow extends StatelessWidget {
   final Subject subject;
   final bool archived;
   final bool busy;
+  final VoidCallback onApprove;
   final VoidCallback onEdit;
   final VoidCallback onArchive;
   final VoidCallback onRestore;
@@ -391,6 +463,7 @@ class _SubjectRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final creator = subject.createdBy;
     final teacherCreated = creator != null && creator.fullName.isNotEmpty;
+    final waiting = !archived && subject.awaitingApproval;
 
     return CampusCard(
       semanticLabel:
@@ -434,30 +507,32 @@ class _SubjectRow extends StatelessWidget {
                         style: text.bodySmall?.copyWith(color: tokens.muted),
                       ),
                     ],
-                    if (teacherCreated) ...[
+                    if (teacherCreated || waiting) ...[
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          CampusBadge(
-                            label: 'Created by ${creator.fullName}',
-                            background: tokens.campus,
-                            foreground: tokens.onSurface,
-                            border: tokens.borderSubtle,
-                            icon: Icons.person_outline,
-                            dense: true,
-                          ),
-                          CampusBadge(
-                            label: 'Review',
-                            background: tokens.gold.withValues(alpha: 0.18),
-                            foreground: tokens.isDark
-                                ? tokens.gold
-                                : tokens.maroon,
-                            border: tokens.gold,
-                            icon: Icons.flag_outlined,
-                            dense: true,
-                          ),
+                          if (teacherCreated)
+                            CampusBadge(
+                              label: 'Added by ${creator.fullName}',
+                              background: tokens.campus,
+                              foreground: tokens.onSurface,
+                              border: tokens.borderSubtle,
+                              icon: Icons.person_outline,
+                              dense: true,
+                            ),
+                          if (waiting)
+                            CampusBadge(
+                              label: 'Waiting for approval',
+                              background: tokens.gold.withValues(alpha: 0.18),
+                              foreground: tokens.isDark
+                                  ? tokens.gold
+                                  : tokens.maroon,
+                              border: tokens.gold,
+                              icon: Icons.hourglass_empty,
+                              dense: true,
+                            ),
                         ],
                       ),
                     ],
@@ -467,7 +542,18 @@ class _SubjectRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
+          if (waiting) ...[
+            CampusButton(
+              key: ValueKey('admin-subject-approve-${subject.id}'),
+              label: 'Approve',
+              icon: Icons.check,
+              onPressed: busy ? null : onApprove,
+            ),
+            const SizedBox(height: 4),
+          ],
+          // Wraps on a narrow phone instead of running off the edge.
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (!archived) ...[
                 TextButton.icon(

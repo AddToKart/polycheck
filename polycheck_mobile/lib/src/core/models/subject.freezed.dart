@@ -562,8 +562,10 @@ mixin _$Subject {
  String get id; String get name; String get code; String? get description; String get createdAt; String get updatedAt;/// Set while the subject is archived (hidden at the end of a semester).
  String? get archivedAt;/// When an archived subject's evidence was erased.
  String? get evidencePurgedAt;/// Present on super-admin rows: the account that created the subject.
-/// A teacher-created subject (D-A) is flagged for catalog review.
- SubjectCreatedBy? get createdBy;
+ SubjectCreatedBy? get createdBy;/// A professor's subject that the administrator has not approved yet; only
+/// its creator can use it until then.
+@JsonKey(readValue: _readAwaitingApproval) bool get awaitingApproval;/// Catalog replies only: the professor added it or already teaches it.
+ bool get mine;
 /// Create a copy of Subject
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -576,16 +578,16 @@ $SubjectCopyWith<Subject> get copyWith => _$SubjectCopyWithImpl<Subject>(this as
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Subject&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.code, code) || other.code == code)&&(identical(other.description, description) || other.description == description)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.archivedAt, archivedAt) || other.archivedAt == archivedAt)&&(identical(other.evidencePurgedAt, evidencePurgedAt) || other.evidencePurgedAt == evidencePurgedAt)&&(identical(other.createdBy, createdBy) || other.createdBy == createdBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Subject&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.code, code) || other.code == code)&&(identical(other.description, description) || other.description == description)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.archivedAt, archivedAt) || other.archivedAt == archivedAt)&&(identical(other.evidencePurgedAt, evidencePurgedAt) || other.evidencePurgedAt == evidencePurgedAt)&&(identical(other.createdBy, createdBy) || other.createdBy == createdBy)&&(identical(other.awaitingApproval, awaitingApproval) || other.awaitingApproval == awaitingApproval)&&(identical(other.mine, mine) || other.mine == mine));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,code,description,createdAt,updatedAt,archivedAt,evidencePurgedAt,createdBy);
+int get hashCode => Object.hash(runtimeType,id,name,code,description,createdAt,updatedAt,archivedAt,evidencePurgedAt,createdBy,awaitingApproval,mine);
 
 @override
 String toString() {
-  return 'Subject(id: $id, name: $name, code: $code, description: $description, createdAt: $createdAt, updatedAt: $updatedAt, archivedAt: $archivedAt, evidencePurgedAt: $evidencePurgedAt, createdBy: $createdBy)';
+  return 'Subject(id: $id, name: $name, code: $code, description: $description, createdAt: $createdAt, updatedAt: $updatedAt, archivedAt: $archivedAt, evidencePurgedAt: $evidencePurgedAt, createdBy: $createdBy, awaitingApproval: $awaitingApproval, mine: $mine)';
 }
 
 
@@ -596,7 +598,7 @@ abstract mixin class $SubjectCopyWith<$Res>  {
   factory $SubjectCopyWith(Subject value, $Res Function(Subject) _then) = _$SubjectCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, String code, String? description, String createdAt, String updatedAt, String? archivedAt, String? evidencePurgedAt, SubjectCreatedBy? createdBy
+ String id, String name, String code, String? description, String createdAt, String updatedAt, String? archivedAt, String? evidencePurgedAt, SubjectCreatedBy? createdBy,@JsonKey(readValue: _readAwaitingApproval) bool awaitingApproval, bool mine
 });
 
 
@@ -613,7 +615,7 @@ class _$SubjectCopyWithImpl<$Res>
 
 /// Create a copy of Subject
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? code = null,Object? description = freezed,Object? createdAt = null,Object? updatedAt = null,Object? archivedAt = freezed,Object? evidencePurgedAt = freezed,Object? createdBy = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? code = null,Object? description = freezed,Object? createdAt = null,Object? updatedAt = null,Object? archivedAt = freezed,Object? evidencePurgedAt = freezed,Object? createdBy = freezed,Object? awaitingApproval = null,Object? mine = null,}) {
   return _then(Subject(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -624,7 +626,9 @@ as String,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: 
 as String,archivedAt: freezed == archivedAt ? _self.archivedAt : archivedAt // ignore: cast_nullable_to_non_nullable
 as String?,evidencePurgedAt: freezed == evidencePurgedAt ? _self.evidencePurgedAt : evidencePurgedAt // ignore: cast_nullable_to_non_nullable
 as String?,createdBy: freezed == createdBy ? _self.createdBy : createdBy // ignore: cast_nullable_to_non_nullable
-as SubjectCreatedBy?,
+as SubjectCreatedBy?,awaitingApproval: null == awaitingApproval ? _self.awaitingApproval : awaitingApproval // ignore: cast_nullable_to_non_nullable
+as bool,mine: null == mine ? _self.mine : mine // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 /// Create a copy of Subject
@@ -721,10 +725,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String code,  String? description,  String createdAt,  String updatedAt,  String? archivedAt,  String? evidencePurgedAt,  SubjectCreatedBy? createdBy)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String code,  String? description,  String createdAt,  String updatedAt,  String? archivedAt,  String? evidencePurgedAt,  SubjectCreatedBy? createdBy, @JsonKey(readValue: _readAwaitingApproval)  bool awaitingApproval,  bool mine)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Subject() when $default != null:
-return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt,_that.updatedAt,_that.archivedAt,_that.evidencePurgedAt,_that.createdBy);case _:
+return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt,_that.updatedAt,_that.archivedAt,_that.evidencePurgedAt,_that.createdBy,_that.awaitingApproval,_that.mine);case _:
   return orElse();
 
 }
@@ -742,10 +746,10 @@ return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String code,  String? description,  String createdAt,  String updatedAt,  String? archivedAt,  String? evidencePurgedAt,  SubjectCreatedBy? createdBy)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String code,  String? description,  String createdAt,  String updatedAt,  String? archivedAt,  String? evidencePurgedAt,  SubjectCreatedBy? createdBy, @JsonKey(readValue: _readAwaitingApproval)  bool awaitingApproval,  bool mine)  $default,) {final _that = this;
 switch (_that) {
 case _Subject():
-return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt,_that.updatedAt,_that.archivedAt,_that.evidencePurgedAt,_that.createdBy);case _:
+return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt,_that.updatedAt,_that.archivedAt,_that.evidencePurgedAt,_that.createdBy,_that.awaitingApproval,_that.mine);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -762,10 +766,10 @@ return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String code,  String? description,  String createdAt,  String updatedAt,  String? archivedAt,  String? evidencePurgedAt,  SubjectCreatedBy? createdBy)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String code,  String? description,  String createdAt,  String updatedAt,  String? archivedAt,  String? evidencePurgedAt,  SubjectCreatedBy? createdBy, @JsonKey(readValue: _readAwaitingApproval)  bool awaitingApproval,  bool mine)?  $default,) {final _that = this;
 switch (_that) {
 case _Subject() when $default != null:
-return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt,_that.updatedAt,_that.archivedAt,_that.evidencePurgedAt,_that.createdBy);case _:
+return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt,_that.updatedAt,_that.archivedAt,_that.evidencePurgedAt,_that.createdBy,_that.awaitingApproval,_that.mine);case _:
   return null;
 
 }
@@ -777,7 +781,7 @@ return $default(_that.id,_that.name,_that.code,_that.description,_that.createdAt
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true)
 class _Subject implements Subject {
-  const _Subject({required this.id, required this.name, required this.code, this.description, this.createdAt = '', this.updatedAt = '', this.archivedAt, this.evidencePurgedAt, this.createdBy});
+  const _Subject({required this.id, required this.name, required this.code, this.description, this.createdAt = '', this.updatedAt = '', this.archivedAt, this.evidencePurgedAt, this.createdBy, @JsonKey(readValue: _readAwaitingApproval) this.awaitingApproval = false, this.mine = false});
   factory _Subject.fromJson(Map<String, dynamic> json) => _$SubjectFromJson(json);
 
 @override final  String id;
@@ -791,8 +795,12 @@ class _Subject implements Subject {
 /// When an archived subject's evidence was erased.
 @override final  String? evidencePurgedAt;
 /// Present on super-admin rows: the account that created the subject.
-/// A teacher-created subject (D-A) is flagged for catalog review.
 @override final  SubjectCreatedBy? createdBy;
+/// A professor's subject that the administrator has not approved yet; only
+/// its creator can use it until then.
+@override@JsonKey(readValue: _readAwaitingApproval) final  bool awaitingApproval;
+/// Catalog replies only: the professor added it or already teaches it.
+@override@JsonKey() final  bool mine;
 
 /// Create a copy of Subject
 /// with the given fields replaced by the non-null parameter values.
@@ -807,16 +815,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Subject&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.code, code) || other.code == code)&&(identical(other.description, description) || other.description == description)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.archivedAt, archivedAt) || other.archivedAt == archivedAt)&&(identical(other.evidencePurgedAt, evidencePurgedAt) || other.evidencePurgedAt == evidencePurgedAt)&&(identical(other.createdBy, createdBy) || other.createdBy == createdBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Subject&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.code, code) || other.code == code)&&(identical(other.description, description) || other.description == description)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.archivedAt, archivedAt) || other.archivedAt == archivedAt)&&(identical(other.evidencePurgedAt, evidencePurgedAt) || other.evidencePurgedAt == evidencePurgedAt)&&(identical(other.createdBy, createdBy) || other.createdBy == createdBy)&&(identical(other.awaitingApproval, awaitingApproval) || other.awaitingApproval == awaitingApproval)&&(identical(other.mine, mine) || other.mine == mine));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,code,description,createdAt,updatedAt,archivedAt,evidencePurgedAt,createdBy);
+int get hashCode => Object.hash(runtimeType,id,name,code,description,createdAt,updatedAt,archivedAt,evidencePurgedAt,createdBy,awaitingApproval,mine);
 
 @override
 String toString() {
-  return 'Subject(id: $id, name: $name, code: $code, description: $description, createdAt: $createdAt, updatedAt: $updatedAt, archivedAt: $archivedAt, evidencePurgedAt: $evidencePurgedAt, createdBy: $createdBy)';
+  return 'Subject(id: $id, name: $name, code: $code, description: $description, createdAt: $createdAt, updatedAt: $updatedAt, archivedAt: $archivedAt, evidencePurgedAt: $evidencePurgedAt, createdBy: $createdBy, awaitingApproval: $awaitingApproval, mine: $mine)';
 }
 
 
@@ -827,7 +835,7 @@ abstract mixin class _$SubjectCopyWith<$Res> implements $SubjectCopyWith<$Res> {
   factory _$SubjectCopyWith(_Subject value, $Res Function(_Subject) _then) = __$SubjectCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, String code, String? description, String createdAt, String updatedAt, String? archivedAt, String? evidencePurgedAt, SubjectCreatedBy? createdBy
+ String id, String name, String code, String? description, String createdAt, String updatedAt, String? archivedAt, String? evidencePurgedAt, SubjectCreatedBy? createdBy,@JsonKey(readValue: _readAwaitingApproval) bool awaitingApproval, bool mine
 });
 
 
@@ -844,7 +852,7 @@ class __$SubjectCopyWithImpl<$Res>
 
 /// Create a copy of Subject
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? code = null,Object? description = freezed,Object? createdAt = null,Object? updatedAt = null,Object? archivedAt = freezed,Object? evidencePurgedAt = freezed,Object? createdBy = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? code = null,Object? description = freezed,Object? createdAt = null,Object? updatedAt = null,Object? archivedAt = freezed,Object? evidencePurgedAt = freezed,Object? createdBy = freezed,Object? awaitingApproval = null,Object? mine = null,}) {
   return _then(_Subject(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -855,7 +863,9 @@ as String,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: 
 as String,archivedAt: freezed == archivedAt ? _self.archivedAt : archivedAt // ignore: cast_nullable_to_non_nullable
 as String?,evidencePurgedAt: freezed == evidencePurgedAt ? _self.evidencePurgedAt : evidencePurgedAt // ignore: cast_nullable_to_non_nullable
 as String?,createdBy: freezed == createdBy ? _self.createdBy : createdBy // ignore: cast_nullable_to_non_nullable
-as SubjectCreatedBy?,
+as SubjectCreatedBy?,awaitingApproval: null == awaitingApproval ? _self.awaitingApproval : awaitingApproval // ignore: cast_nullable_to_non_nullable
+as bool,mine: null == mine ? _self.mine : mine // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

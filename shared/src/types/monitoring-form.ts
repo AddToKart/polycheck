@@ -36,6 +36,8 @@ export interface ClassDetails {
   meetingLink: string | null;
   activities: string | null;
   teachingStrategy: string | null;
+  /** For a class recorded as face to face that was really held online. */
+  heldOnline?: boolean;
 }
 
 /** A field left out is not changed; `null` or an empty value clears it. */
@@ -51,6 +53,8 @@ export interface ClassDetailsView {
   sectionDefaults: { onlinePlatform: string | null; meetingLink: string | null };
   /** Whether the class has been held, so a monitoring form can be made. */
   held: boolean;
+  /** No student checked in, so the professor may say this face-to-face record was really held online. */
+  canMarkHeldOnline?: boolean;
   canEdit: boolean;
 }
 
@@ -81,6 +85,8 @@ export interface MonitoringFormClass {
   startTime: string;
   endTime: string;
   mode: 'in_person' | 'online';
+  /** How the class was delivered, as the forms print it: an online class, or one marked as held online. */
+  online?: boolean;
   room: string | null;
   /** What the form prints. `null` prints as N/A. */
   platform: string | null;

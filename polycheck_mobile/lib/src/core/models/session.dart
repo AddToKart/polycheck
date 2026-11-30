@@ -142,6 +142,17 @@ abstract class Session with _$Session {
 
     /// Catalog room link; `room` stays the display snapshot.
     String? roomId,
+
+    /// The class holds its catalog room until it is released.
+    @Default(false) bool roomReserved,
+    String? roomReleasedAt,
+
+    /// Online classes only.
+    String? onlinePlatform,
+    String? meetingLink,
+
+    /// A face-to-face record that was really held online (forms only).
+    @Default(false) bool heldOnline,
     @Default(SessionMode.inPerson) SessionMode mode,
     @Default(15) int qrValidityMinutes,
     @Default(15) int gracePeriodMinutes,

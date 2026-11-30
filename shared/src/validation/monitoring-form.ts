@@ -39,6 +39,7 @@ export const ClassDetailsSchema = z.strictObject({
   meetingLink,
   activities: optionalText(MONITORING_FORM_LIMITS.activities, 'Activities'),
   teachingStrategy: optionalText(MONITORING_FORM_LIMITS.teachingStrategy, 'The teaching strategy'),
+  heldOnline: z.boolean().optional(),
 });
 
 export const MonitoringFormSettingsSchema = z.strictObject({

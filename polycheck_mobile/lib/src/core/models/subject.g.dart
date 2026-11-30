@@ -44,6 +44,9 @@ _Subject _$SubjectFromJson(Map<String, dynamic> json) => _Subject(
   createdBy: json['createdBy'] == null
       ? null
       : SubjectCreatedBy.fromJson(json['createdBy'] as Map<String, dynamic>),
+  awaitingApproval:
+      _readAwaitingApproval(json, 'awaitingApproval') as bool? ?? false,
+  mine: json['mine'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$SubjectToJson(_Subject instance) => <String, dynamic>{
@@ -56,6 +59,8 @@ Map<String, dynamic> _$SubjectToJson(_Subject instance) => <String, dynamic>{
   'archivedAt': instance.archivedAt,
   'evidencePurgedAt': instance.evidencePurgedAt,
   'createdBy': instance.createdBy?.toJson(),
+  'awaitingApproval': instance.awaitingApproval,
+  'mine': instance.mine,
 };
 
 _Section _$SectionFromJson(Map<String, dynamic> json) => _Section(

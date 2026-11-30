@@ -6,6 +6,7 @@ import 'package:polycheck_mobile/src/core/polycheck_core.dart';
 import '../../data/student_models.dart';
 import '../../data/student_providers.dart';
 import '../../student_paths.dart';
+import '../common/join_class_button.dart';
 
 class StudentSectionDetailScreen extends ConsumerStatefulWidget {
   const StudentSectionDetailScreen({super.key, required this.sectionId});
@@ -372,6 +373,10 @@ class _SectionBody extends ConsumerWidget {
               onTap: () => context.push(
                 StudentPaths.subjectSession(section.id, session.id),
               ),
+            ),
+            JoinClassButton(
+              session: session,
+              padding: const EdgeInsets.only(top: 6),
             ),
             const SizedBox(height: 10),
           ],

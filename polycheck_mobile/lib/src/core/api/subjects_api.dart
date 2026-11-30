@@ -68,6 +68,12 @@ class SubjectsApi extends ApiBase {
     return Subject.fromJson(asMap(data));
   }
 
+  /// Institution super admin: shares a professor's subject with everyone.
+  Future<Subject> approveSubject(String id) async {
+    final data = await postJson('/subjects/$id/approve');
+    return Subject.fromJson(asMap(data));
+  }
+
   Future<Subject> updateSubject(
     String id, {
     String? name,

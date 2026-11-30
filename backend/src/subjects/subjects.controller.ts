@@ -27,6 +27,14 @@ export class SubjectsController {
     return this.subjects.catalog(req.user, q)
   }
 
+  @Post(':id/approve')
+  @Roles('super_admin')
+  @BlocksArchivedSubject('subject', 'params.id')
+  @HttpCode(HttpStatus.OK)
+  approve(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+    return this.subjects.approve(id, req.user)
+  }
+
   @Get(':id/lifecycle')
   @Roles('teacher', 'super_admin')
   lifecycle(@Param('id') id: string, @Request() req: AuthenticatedRequest) {

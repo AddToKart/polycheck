@@ -50,13 +50,24 @@ Map<String, dynamic> _preview({bool canEdit = true, bool empty = false}) =>
     };
 
 class _Api extends MonitoringFormApi {
-  _Api({this.canEdit = true, this.empty = false}) : super(Dio());
+  _Api({
+    this.canEdit = true,
+    this.empty = false,
+    this.mode = 'online',
+    this.canMarkHeldOnline = false,
+    this.savedMeeting,
+  }) : super(Dio());
+
+  final String mode;
+  final bool canMarkHeldOnline;
+  final String? savedMeeting;
 
   final bool canEdit;
   final bool empty;
   final List<String?> asked = <String?>[];
-  final List<Map<String, String>> settings = <Map<String, String>>[];
-  final List<Map<String, String>> details = <Map<String, String>>[];
+  final List<String> settings = <String>[];
+  int removedMeetings = 0;
+  final List<Map<String, Object?>> details = <Map<String, Object?>>[];
 
   @override
   Future<MonitoringFormPreview> preview(
@@ -64,44 +75,48 @@ class _Api extends MonitoringFormApi {
     String? month,
   }) async {
     asked.add(month);
-    return MonitoringFormPreview.fromJson(
-      _preview(canEdit: canEdit, empty: empty),
-    );
+    return MonitoringFormPreview.fromJson(<String, dynamic>{
+      ..._preview(canEdit: canEdit, empty: empty),
+      'meetingLink': removedMeetings > 0 ? null : savedMeeting,
+    });
   }
 
   @override
   Future<void> saveSettings(
     String sectionId, {
     required String printedName,
-    required String onlinePlatform,
-    required String meetingLink,
-  }) async => settings.add(<String, String>{
-    'printedName': printedName,
-    'onlinePlatform': onlinePlatform,
-    'meetingLink': meetingLink,
-  });
+  }) async => settings.add(printedName);
+
+  @override
+  Future<void> removeSectionMeeting(String sectionId) async =>
+      removedMeetings += 1;
 
   @override
   Future<ClassDetailsView> classDetails(String sessionId) async =>
       ClassDetailsView.fromJson(<String, dynamic>{
         'sessionId': sessionId,
         'sectionId': 'sec-1',
-        'mode': 'online',
+        'mode': mode,
         'details': <String, dynamic>{},
-        'sectionDefaults': <String, dynamic>{'onlinePlatform': 'Zoom'},
+        'sectionDefaults': <String, dynamic>{},
         'held': true,
+        'canMarkHeldOnline': canMarkHeldOnline,
         'canEdit': true,
       });
 
   @override
   Future<void> saveClassDetails(
     String sessionId, {
-    required String onlinePlatform,
-    required String meetingLink,
+    String? onlinePlatform,
+    String? meetingLink,
+    bool? heldOnline,
     required String activities,
     required String teachingStrategy,
-  }) async => details.add(<String, String>{
+  }) async => details.add(<String, Object?>{
     'sessionId': sessionId,
+    'onlinePlatform': onlinePlatform,
+    'meetingLink': meetingLink,
+    'heldOnline': heldOnline,
     'activities': activities,
   });
 }
@@ -154,63 +169,116 @@ void main() {
     expect(button(tester, 'monitoring-save').onPressed, isNull);
   });
 
-  testWidgets('saves names and the meeting, refusing a script link', (
+  Finder field(String key) => find.descendant(
+    of: find.byKey(ValueKey<String>(key)),
+    matching: find.byType(TextField),
+  );
+
+  const save = ValueKey<String>('class-details-save');
+  Future<void> openDetails(WidgetTester tester) => tapOn(
+    tester,
+    find.byKey(const ValueKey<String>('monitoring-details-ses-1')),
+  );
+
+  testWidgets('saves only the printed name; no section meeting is typed', (
     tester,
   ) async {
     final api = _Api();
     await pump(tester, api);
-    Finder field(String key) => find.descendant(
-      of: find.byKey(ValueKey<String>(key)),
-      matching: find.byType(TextField),
+    expect(find.textContaining('Usual'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monitoring-remove-meeting')),
+      findsNothing,
     );
 
     await tester.enterText(field('monitoring-name'), 'Prof. Juan Dela Cruz');
-    await tester.enterText(field('monitoring-link'), 'javascript:alert(1)');
     await tester.pumpAndSettle();
-    expect(find.text('Paste the whole link, starting with https://'), findsOne);
-    expect(button(tester, 'monitoring-save').onPressed, isNull);
-
-    await tester.enterText(
-      field('monitoring-link'),
-      'https://teams.microsoft.com/l/x',
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Save your names'), findsOne);
+    expect(find.textContaining('Save your name'), findsOne);
     await tapOn(tester, find.byKey(const ValueKey<String>('monitoring-save')));
 
-    expect(api.settings.single, <String, String>{
-      'printedName': 'Prof. Juan Dela Cruz',
-      'onlinePlatform': '',
-      'meetingLink': 'https://teams.microsoft.com/l/x',
-    });
+    expect(api.settings, <String>['Prof. Juan Dela Cruz']);
     // The CampusToast timer must finish before the test ends.
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('saves one class’s details from its sheet', (tester) async {
+  testWidgets('removes a section meeting saved by an older version', (
+    tester,
+  ) async {
+    final api = _Api(savedMeeting: 'https://zoom.us/j/9');
+    await pump(tester, api);
+    expect(find.textContaining('saved one: https://zoom.us/j/9'), findsOne);
+
+    await tapOn(
+      tester,
+      find.byKey(const ValueKey<String>('monitoring-remove-meeting')),
+    );
+
+    expect(api.removedMeetings, 1);
+    expect(find.textContaining('saved one:'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('an online class names the platform from its link', (
+    tester,
+  ) async {
     final api = _Api();
     await pump(tester, api);
+    await openDetails(tester);
 
-    await tapOn(
-      tester,
-      find.byKey(const ValueKey<String>('monitoring-details-ses-1')),
+    await tester.enterText(field('meeting-link'), 'javascript:alert(1)');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paste the whole meeting link'), findsOne);
+    expect(button(tester, 'class-details-save').onPressed, isNull);
+
+    await tester.enterText(
+      field('meeting-link'),
+      'https://meet.google.com/abc-defg-hij',
     );
     await tester.enterText(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('class-details-activities')),
-        matching: find.byType(TextField),
-      ),
+      field('class-details-activities'),
       'Group reporting',
     );
-    await tapOn(
-      tester,
-      find.byKey(const ValueKey<String>('class-details-save')),
-    );
+    await tester.pumpAndSettle();
+    await tapOn(tester, find.byKey(save));
 
-    expect(api.details.single, <String, String>{
+    expect(api.details.single, <String, Object?>{
       'sessionId': 'ses-1',
+      'onlinePlatform': 'Google Meet',
+      'meetingLink': 'https://meet.google.com/abc-defg-hij',
+      'heldOnline': null,
       'activities': 'Group reporting',
     });
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a scanned face-to-face class sends no meeting', (tester) async {
+    final api = _Api(mode: 'in_person');
+    await pump(tester, api);
+    await openDetails(tester);
+
+    expect(find.byKey(const ValueKey<String>('meeting-link')), findsNothing);
+    expect(find.text('Held online'), findsNothing);
+    await tapOn(tester, find.byKey(save));
+
+    expect(api.details.single['meetingLink'], isNull);
+    expect(api.details.single['heldOnline'], isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('an unscanned class can be marked as held online', (
+    tester,
+  ) async {
+    final api = _Api(mode: 'in_person', canMarkHeldOnline: true);
+    await pump(tester, api);
+    await openDetails(tester);
+
+    await tapOn(tester, find.text('Held online'));
+    await tester.enterText(field('meeting-link'), 'https://zoom.us/j/7');
+    await tester.pumpAndSettle();
+    await tapOn(tester, find.byKey(save));
+
+    expect(api.details.single['heldOnline'], true);
+    expect(api.details.single['onlinePlatform'], 'Zoom');
     await tester.pump(const Duration(seconds: 6));
   });
 

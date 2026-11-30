@@ -1,23 +1,19 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  DoorOpen,
-  Loader2,
-  Pencil,
-  Plus,
-  Power,
-  Trash2,
-} from 'lucide-react'
+import { CalendarDays, DoorOpen, Loader2, Pencil, Plus, Power, Trash2 } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
-import type { CreateRoomInput, Room, UpdateRoomInput, User } from '@polycheck/shared'
+import type { CreateRoomInput, Room, RoomLiveStatus, RoomStatusEntry, UpdateRoomInput, User } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { PaginationBar } from '@/components/ui/pagination-bar'
+import { RoomScheduleDialog } from '@/components/rooms/RoomScheduleDialog'
+import { ROOM_STATUS_LABELS, ROOM_STATUS_STYLES, bookingWho, roomStatusDetail } from '@/lib/room-status'
+import { formatTime } from '@/lib/calendar-utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -46,18 +42,57 @@ function useDesktopLayout() {
   )
 }
 
+const STATUS_FILTERS: RoomLiveStatus[] = ['available', 'occupied', 'reserved', 'inactive']
+const PAGE_SIZE = 10
+/** Rooms change as classes start and end. */
+const STATUS_REFRESH_MS = 60_000
+
 const FILTER_SCHEMA = {
-  show: { defaultValue: '', allowed: ['active', 'inactive'] },
+  status: { defaultValue: '', allowed: ['available', 'occupied', 'reserved', 'inactive'] },
   q: { defaultValue: '' },
 } as const
 
-const createdLabel = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+/** Room 2 comes before Room 103. */
+const byCode = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+const roomDescription = (room: Room) =>
+  [
+    room.name && room.name !== room.code ? room.name : null,
+    room.building,
+    room.capacity === undefined || room.capacity === null ? null : `${room.capacity} seats`,
+    room.sectionCount ? `${room.sectionCount} section${room.sectionCount === 1 ? '' : 's'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+function StatusPill({ status }: { status: RoomLiveStatus | undefined }) {
+  if (!status) return <span className="text-zinc-400">—</span>
+  return (
+    <span
+      className={`inline-block whitespace-nowrap px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${ROOM_STATUS_STYLES[status]}`}
+    >
+      {ROOM_STATUS_LABELS[status]}
+    </span>
+  )
+}
+
+function StatusDetail({ entry }: { entry: RoomStatusEntry | undefined }) {
+  return (
+    <>
+      <span className="block">{roomStatusDetail(entry)}</span>
+      {entry?.current ? <span className="block text-xs text-zinc-500">{bookingWho(entry.current)}</span> : null}
+    </>
+  )
+}
+
+const nextLabel = (entry: RoomStatusEntry | undefined) =>
+  entry?.next ? `${formatTime(entry.next.startTime)} · ${entry.next.teacherName}` : 'None today'
 
 function RoomRowActions({
   room,
   busy,
   touchTarget = false,
+  onSchedule,
   onEdit,
   onToggleActive,
   onDelete,
@@ -65,33 +100,43 @@ function RoomRowActions({
   room: Room
   busy: boolean
   touchTarget?: boolean
+  onSchedule: (room: Room) => void
   onEdit: (room: Room) => void
   onToggleActive: (room: Room) => void
   onDelete: (room: Room) => void
 }) {
-  const touchClass = touchTarget ? 'min-h-11' : undefined
+  const touchClass = touchTarget ? 'min-h-11' : ''
+  const toggleLabel = room.isActive ? 'Deactivate' : 'Activate'
   return (
-    <div className={touchTarget ? 'flex flex-wrap gap-2' : 'flex flex-wrap justify-end gap-2'}>
+    <div className={touchTarget ? 'flex flex-wrap gap-2' : 'flex justify-end gap-1.5'}>
+      <Button variant="outline" size="sm" className={touchClass} onClick={() => onSchedule(room)}>
+        <CalendarDays className="h-3.5 w-3.5" /> Schedule
+      </Button>
       <Button variant="outline" size="sm" className={touchClass} onClick={() => onEdit(room)}>
         <Pencil className="h-3.5 w-3.5" /> Edit
       </Button>
+      {/* On the desktop table these two are icons, so the row stays on one line. */}
       <Button
         variant="outline"
         size="sm"
         className={touchClass}
         disabled={busy}
+        aria-label={toggleLabel}
+        title={toggleLabel}
         onClick={() => onToggleActive(room)}
       >
-        <Power className="h-3.5 w-3.5" /> {room.isActive ? 'Deactivate' : 'Activate'}
+        <Power className="h-3.5 w-3.5" aria-hidden="true" /> {touchTarget ? toggleLabel : null}
       </Button>
       <Button
         variant="outline"
         size="sm"
-        className={`${touchClass ?? ''} border-red-700 text-red-700 hover:bg-red-50 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950/40`}
+        className={`${touchClass} border-red-700 text-red-700 hover:bg-red-50 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950/40`}
         disabled={busy}
+        aria-label="Delete"
+        title="Delete"
         onClick={() => onDelete(room)}
       >
-        <Trash2 className="h-3.5 w-3.5" /> Delete
+        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {touchTarget ? 'Delete' : null}
       </Button>
     </div>
   )
@@ -100,9 +145,14 @@ function RoomRowActions({
 function RoomsContent() {
   const router = useRouter()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { show, q } = filters.values
+  const { status, q } = filters.values
   const [user, setUser] = useState<User | null>(null)
   const [rooms, setRooms] = useState<Room[]>([])
+  const [statuses, setStatuses] = useState<Map<string, RoomStatusEntry>>(new Map())
+  const [statusError, setStatusError] = useState<string | null>(null)
+  const [statusKey, setStatusKey] = useState(0)
+  const [scheduleRoom, setScheduleRoom] = useState<Room | null>(null)
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -157,15 +207,51 @@ function RoomsContent() {
     }
   }, [user, reloadKey])
 
+  useEffect(() => {
+    if (!user || user.role !== 'super_admin') return
+    let active = true
+    const loadStatuses = () => {
+      api
+        .getRoomStatuses()
+        .then((list) => {
+          if (!active) return
+          setStatuses(new Map(list.map((entry) => [entry.roomId, entry])))
+          setStatusError(null)
+        })
+        .catch((cause) => {
+          if (active) setStatusError(describeMutationError(cause, 'Unable to check what the rooms are doing now.'))
+        })
+    }
+    loadStatuses()
+    const timer = window.setInterval(loadStatuses, STATUS_REFRESH_MS)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [user, reloadKey, statusKey])
+
+  // An inactive room needs no status check to be shown as inactive.
+  const statusOf = useCallback(
+    (room: Room): RoomLiveStatus | undefined => (room.isActive ? statuses.get(room.id)?.status : 'inactive'),
+    [statuses],
+  )
+
   const visible = useMemo(
     () =>
-      rooms.filter((room) => {
-        if (show === 'active' && !room.isActive) return false
-        if (show === 'inactive' && room.isActive) return false
-        return matchesQuery(q, [room.code, room.name, room.building])
-      }),
-    [rooms, show, q],
+      rooms
+        .filter((room) => (!status || statusOf(room) === status) && matchesQuery(q, [room.code, room.name, room.building]))
+        .sort((left, right) => byCode.compare(left.code, right.code)),
+    [rooms, status, q, statusOf],
   )
+
+  // A new filter starts at the first page; a refresh keeps the current one.
+  useEffect(() => {
+    setPage(1)
+  }, [status, q])
+
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const shown = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   if (!user) return null
 
@@ -297,8 +383,8 @@ function RoomsContent() {
                 Rooms
               </h1>
               <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                The room catalog teachers pick from when scheduling classes. Occupied rooms are flagged in
-                the pickers; deleting is only possible while nothing references the room.
+                What every room is doing right now. A reserved time cannot be booked by another professor; open a
+                room’s schedule to cancel a wrong or unused reservation.
               </p>
             </div>
             <Button onClick={openCreate} className="w-full md:w-auto">
@@ -315,18 +401,20 @@ function RoomsContent() {
 
           <FilterBar
             className="mb-6"
-            onClear={() => filters.setFilters({ show: '', q: '' })}
-            activeCount={[show, q].filter(Boolean).length}
+            onClear={() => filters.setFilters({ status: '', q: '' })}
+            activeCount={[status, q].filter(Boolean).length}
             label="Room filters"
           >
             <FilterChipGroup
-              label="Show"
-              value={show}
-              onChange={(value) => filters.setFilter('show', value)}
+              label="Right now"
+              value={status}
+              onChange={(value) => filters.setFilter('status', value)}
               options={[
                 { value: '', label: `All (${rooms.length})` },
-                { value: 'active', label: `Active (${rooms.filter((room) => room.isActive).length})` },
-                { value: 'inactive', label: `Inactive (${rooms.filter((room) => !room.isActive).length})` },
+                ...STATUS_FILTERS.map((value) => ({
+                  value,
+                  label: `${ROOM_STATUS_LABELS[value]} (${rooms.filter((room) => statusOf(room) === value).length})`,
+                })),
               ]}
             />
             <FilterField id="room-search" label="Search" className="min-w-[12rem] flex-1">
@@ -340,6 +428,15 @@ function RoomsContent() {
               />
             </FilterField>
           </FilterBar>
+
+          {statusError ? (
+            <p role="status" className="mb-4 border border-zinc-300 px-4 py-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
+              {statusError}{' '}
+              <button type="button" className="font-bold underline" onClick={() => setStatusKey((key) => key + 1)}>
+                Try again
+              </button>
+            </p>
+          ) : null}
 
           {pageError ? (
             <p
@@ -367,39 +464,38 @@ function RoomsContent() {
                   <table className="w-full min-w-[900px] text-sm">
                     <thead>
                       <tr className="border-b border-zinc-200 bg-zinc-50 text-left dark:border-zinc-800 dark:bg-zinc-800/50">
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Code</th>
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Name</th>
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Building</th>
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Capacity</th>
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Status</th>
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Sections</th>
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Created</th>
-                        <th className="px-5 py-3 text-right font-medium text-zinc-500 dark:text-zinc-400">Actions</th>
+                        {['Room', 'Now', 'Details', 'Next booking'].map((heading) => (
+                          <th key={heading} className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">
+                            {heading}
+                          </th>
+                        ))}
+                        <th className="px-4 py-3 text-right font-medium text-zinc-500 dark:text-zinc-400">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {visible.map((room) => (
+                      {shown.map((room) => (
                         <tr
                           key={room.id}
                           className="border-b border-zinc-100 align-top hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                         >
-                          <td className="px-5 py-3 font-medium text-zinc-900 dark:text-zinc-100">{room.code}</td>
-                          <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{room.name ?? '—'}</td>
-                          <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{room.building ?? '—'}</td>
-                          <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">
-                            {room.capacity === undefined || room.capacity === null ? '—' : room.capacity}
+                          <td className="px-4 py-3">
+                            <span className="block font-medium text-zinc-900 dark:text-zinc-100">{room.code}</span>
+                            <span className="block text-xs text-zinc-500">{roomDescription(room)}</span>
                           </td>
-                          <td className="px-5 py-3">
-                            <Badge variant={room.isActive ? 'active' : 'inactive'}>
-                              {room.isActive ? 'Active' : 'Inactive'}
-                            </Badge>
+                          <td className="px-4 py-3">
+                            <StatusPill status={statusOf(room)} />
                           </td>
-                          <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{room.sectionCount ?? 0}</td>
-                          <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{createdLabel(room.createdAt)}</td>
-                          <td className="px-5 py-3 text-right">
+                          <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">
+                            {room.isActive ? <StatusDetail entry={statuses.get(room.id)} /> : 'Hidden from room pickers'}
+                          </td>
+                          <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">
+                            {room.isActive && statuses.has(room.id) ? nextLabel(statuses.get(room.id)) : '—'}
+                          </td>
+                          <td className="px-4 py-3">
                             <RoomRowActions
                               room={room}
                               busy={busyRoomId === room.id && (toggling || deleting)}
+                              onSchedule={setScheduleRoom}
                               onEdit={openEdit}
                               onToggleActive={toggleActive}
                               onDelete={removeRoom}
@@ -412,44 +508,26 @@ function RoomsContent() {
                 </div>
               ) : (
                 <div className="divide-y divide-zinc-100 md:hidden dark:divide-zinc-800">
-                  {visible.map((room) => (
+                  {shown.map((room) => (
                     <div key={room.id} className="space-y-3 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 flex-1 basis-40 break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                          {room.code}
-                        </p>
-                        <Badge variant={room.isActive ? 'active' : 'inactive'}>
-                          {room.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
+                        <div className="min-w-0 flex-1 basis-40">
+                          <p className="break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">{room.code}</p>
+                          <p className="break-words text-xs text-zinc-500">{roomDescription(room)}</p>
+                        </div>
+                        <StatusPill status={statusOf(room)} />
                       </div>
-                      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Name</dt>
-                          <dd className="mt-0.5 break-words text-zinc-600 dark:text-zinc-400">{room.name ?? '—'}</dd>
+                      {room.isActive && statuses.has(room.id) ? (
+                        <div className="break-words text-xs text-zinc-600 dark:text-zinc-300">
+                          <StatusDetail entry={statuses.get(room.id)} />
+                          <p className="mt-1 text-zinc-500">Next booking: {nextLabel(statuses.get(room.id))}</p>
                         </div>
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Building</dt>
-                          <dd className="mt-0.5 break-words text-zinc-600 dark:text-zinc-400">{room.building ?? '—'}</dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Capacity</dt>
-                          <dd className="mt-0.5 text-zinc-600 dark:text-zinc-400">
-                            {room.capacity === undefined || room.capacity === null ? '—' : room.capacity}
-                          </dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Sections</dt>
-                          <dd className="mt-0.5 text-zinc-600 dark:text-zinc-400">{room.sectionCount ?? 0}</dd>
-                        </div>
-                        <div className="col-span-2 min-w-0">
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Created</dt>
-                          <dd className="mt-0.5 text-zinc-600 dark:text-zinc-400">{createdLabel(room.createdAt)}</dd>
-                        </div>
-                      </dl>
+                      ) : null}
                       <RoomRowActions
                         room={room}
                         busy={busyRoomId === room.id && (toggling || deleting)}
                         touchTarget
+                        onSchedule={setScheduleRoom}
                         onEdit={openEdit}
                         onToggleActive={toggleActive}
                         onDelete={removeRoom}
@@ -458,10 +536,28 @@ function RoomsContent() {
                   ))}
                 </div>
               )}
+              {visible.length > PAGE_SIZE ? (
+                <PaginationBar
+                  page={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setPage}
+                  totalItems={visible.length}
+                  pageSize={PAGE_SIZE}
+                  itemName="rooms"
+                />
+              ) : null}
             </CardContent>
           </Card>
         </div>
       </main>
+
+      {scheduleRoom ? (
+        <RoomScheduleDialog
+          room={scheduleRoom}
+          onClose={() => setScheduleRoom(null)}
+          onChanged={() => setStatusKey((key) => key + 1)}
+        />
+      ) : null}
 
       <Dialog
         open={dialogOpen}

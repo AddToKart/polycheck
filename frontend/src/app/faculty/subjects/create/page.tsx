@@ -3,22 +3,33 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowRight, BookOpen, Search } from 'lucide-react'
+import { BookOpen, Plus } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import type { Subject, User } from '@polycheck/shared'
+import { SubjectCatalogBrowser, useSubjectCatalog } from '@/components/subjects/SubjectCatalogBrowser'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-const CATALOG_DEBOUNCE_MS = 300
+type Tab = 'catalog' | 'new'
+
+const TABS: ReadonlyArray<readonly [Tab, string]> = [
+  ['catalog', 'From catalog'],
+  ['new', 'Create new'],
+]
+
+/** Codes are compared the way the server compares them: ignoring capitals and extra spaces. */
+const comparableCode = (code: string) => code.trim().replace(/\s+/g, ' ').toLowerCase()
 
 function CreateSubjectContent() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
+  const isTeacher = user?.role === 'teacher'
 
+  const [tab, setTab] = useState<Tab>('catalog')
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [description, setDescription] = useState('')
@@ -26,13 +37,9 @@ function CreateSubjectContent() {
   const { run, isPending } = useRunMutation()
   const submitting = isPending('create')
 
-  // Catalog-first (W5/D-A): search the institution catalog before inventing a
-  // subject. Failures degrade to the manual form and never block it.
-  const [catalogInput, setCatalogInput] = useState('')
-  const [catalogQuery, setCatalogQuery] = useState('')
-  const [catalog, setCatalog] = useState<Subject[]>([])
-  const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [catalogRetry, setCatalogRetry] = useState(0)
+  // Catalog-first (W5/D-A): a professor looks there before inventing a subject. A catalog that does not
+  // load never blocks the form.
+  const catalog = useSubjectCatalog(isTeacher)
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -43,33 +50,20 @@ function CreateSubjectContent() {
     setUser(cu)
   }, [router])
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setCatalogQuery(catalogInput), CATALOG_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [catalogInput])
-
-  useEffect(() => {
-    let active = true
-    setCatalogState('loading')
-    api
-      .getSubjectCatalog(catalogQuery || undefined)
-      .then((list) => {
-        if (active) {
-          setCatalog(list)
-          setCatalogState('ready')
-        }
-      })
-      .catch(() => {
-        if (active) setCatalogState('error')
-      })
-    return () => {
-      active = false
-    }
-  }, [catalogQuery, catalogRetry])
-
   if (!user) return null
 
-  const isTeacher = user.role === 'teacher'
+  const typedCode = comparableCode(code)
+  const existing: Subject | undefined = typedCode
+    ? catalog.subjects.find((subject) => comparableCode(subject.code) === typedCode)
+    : undefined
+  const showForm = !isTeacher || tab === 'new'
+
+  // A search that found nothing starts the new subject: with digits it was probably the code.
+  const createFrom = (query: string) => {
+    if (/\d/.test(query)) setCode(query)
+    else setName(query)
+    setTab('new')
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -101,78 +95,72 @@ function CreateSubjectContent() {
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-3xl mx-auto">
-          <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white mb-8">
-            {isTeacher ? 'Create Subject' : 'New Subject'}
+        <div className="p-4 sm:p-8 max-w-4xl mx-auto">
+          <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white">
+            {isTeacher ? 'Add a subject' : 'New Subject'}
           </h1>
-
           {isTeacher ? (
-            <Card className="mb-6 border-l-4 border-l-golden">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-zinc-800 dark:text-zinc-100">
-                  <Search className="w-5 h-5 text-maroon dark:text-golden" />
-                  Already in the catalog?
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Subjects are managed by the institution. Pick one from the catalog to add your own
-                  section for it.
-                </p>
-                <Input
-                  id="catalog-search"
-                  type="search"
-                  value={catalogInput}
-                  onChange={(event) => setCatalogInput(event.target.value)}
-                  placeholder="Search by name or code"
-                  className="rounded-none"
-                  aria-label="Search the subject catalog"
-                />
-                {catalogState === 'loading' ? (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-                    Searching the catalog…
-                  </p>
-                ) : catalogState === 'error' ? (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-                    The catalog could not be loaded.{' '}
-                    <button
-                      type="button"
-                      className="font-bold underline"
-                      onClick={() => setCatalogRetry((key) => key + 1)}
+            <>
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+                Pick a subject from the catalog and add your section. Create one only if it is not there.
+              </p>
+              <div role="tablist" aria-label="How to add the subject" className="mt-6 mb-5 flex border-b border-zinc-200 dark:border-zinc-800">
+                {TABS.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    id={`subject-tab-${value}`}
+                    aria-selected={tab === value}
+                    aria-controls={`subject-panel-${value}`}
+                    onClick={() => setTab(value)}
+                    className={`-mb-px min-h-11 border-b-2 px-4 text-xs font-bold uppercase tracking-widest transition-colors ${
+                      tab === value
+                        ? 'border-maroon text-maroon dark:border-golden dark:text-golden'
+                        : 'border-transparent text-zinc-500 hover:text-maroon dark:hover:text-golden'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="mb-6" />
+          )}
+
+          {/* Kept mounted, so a search or half-typed form survives switching tabs. */}
+          {isTeacher ? (
+            <div id="subject-panel-catalog" role="tabpanel" aria-labelledby="subject-tab-catalog" hidden={tab !== 'catalog'}>
+              <SubjectCatalogBrowser
+                idPrefix="catalog"
+                subjects={catalog.subjects}
+                state={catalog.state}
+                onRetry={catalog.retry}
+                renderAction={(subject) => (
+                  <Button variant="outline" size="sm" asChild className="min-h-11 rounded-none sm:min-h-9">
+                    <Link
+                      href={`/faculty/sections/create?subjectId=${subject.id}`}
+                      aria-label={`Add section for ${subject.code} ${subject.name}`}
                     >
-                      Try again
-                    </button>
-                  </p>
-                ) : catalog.length === 0 ? (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-                    {catalogQuery
-                      ? 'No subject matches that search — create it below.'
-                      : 'The catalog is empty — create the first subject below.'}
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-700">
-                    {catalog.map((subject) => (
-                      <li key={subject.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                        <div className="min-w-0 flex-1 basis-48">
-                          <p className="truncate text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                            {subject.name}
-                          </p>
-                          <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{subject.code}</p>
-                        </div>
-                        <Button variant="outline" size="sm" asChild className="rounded-none">
-                          <Link href={`/faculty/sections/create?subjectId=${subject.id}`}>
-                            Use this subject — Add section
-                            <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                          </Link>
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add section
+                    </Link>
+                  </Button>
                 )}
-              </CardContent>
-            </Card>
+                renderNotFound={(query) => (
+                  <Button size="sm" className="rounded-none" onClick={() => createFrom(query)}>
+                    Create it as a new subject
+                  </Button>
+                )}
+              />
+            </div>
           ) : null}
 
+          <div
+            id="subject-panel-new"
+            hidden={!showForm}
+            {...(isTeacher ? { role: 'tabpanel', 'aria-labelledby': 'subject-tab-new' } : {})}
+          >
           <form onSubmit={handleSubmit} className="space-y-6">
             <Card>
               <CardHeader>
@@ -184,7 +172,7 @@ function CreateSubjectContent() {
               <CardContent className="space-y-5">
                 {isTeacher ? (
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Not in the list? Create it — the super admin will review.
+                    You can use it right away. Other professors see it after the administrator approves it.
                   </p>
                 ) : null}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -208,6 +196,16 @@ function CreateSubjectContent() {
                     />
                   </div>
                 </div>
+                {existing ? (
+                  <div role="status" className="flex flex-wrap items-center justify-between gap-2 border border-maroon/40 p-3 text-sm text-zinc-700 dark:border-golden/40 dark:text-zinc-200">
+                    <p className="min-w-0">
+                      <span className="font-bold">{existing.code}</span> is already in the catalog: {existing.name}
+                    </p>
+                    <Button variant="outline" size="sm" asChild className="rounded-none">
+                      <Link href={`/faculty/sections/create?subjectId=${existing.id}`}>Add a section instead</Link>
+                    </Button>
+                  </div>
+                ) : null}
 
                 <div className="space-y-2">
                   <Label htmlFor="description">Description (optional)</Label>
@@ -229,7 +227,7 @@ function CreateSubjectContent() {
             ) : null}
 
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" variant="default" disabled={submitting}>
+              <Button type="submit" variant="default" disabled={submitting || Boolean(existing)}>
                 {submitting ? 'Creating…' : 'Create Subject'}
               </Button>
               <Button variant="ghost" asChild>
@@ -237,6 +235,7 @@ function CreateSubjectContent() {
               </Button>
             </div>
           </form>
+          </div>
         </div>
       </main>
     </div>

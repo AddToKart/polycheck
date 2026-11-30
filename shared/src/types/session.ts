@@ -18,6 +18,15 @@ export interface Session {
   room?: string
   /** Catalog room link; `room` stays the display snapshot. */
   roomId?: string
+  /** The class holds its catalog room: no other professor can book over it. */
+  roomReserved?: boolean
+  /** Set when the room was released early or the reservation was cancelled. */
+  roomReleasedAt?: string | null
+  /** Online classes only (or a past class marked as held online). */
+  onlinePlatform?: string | null
+  meetingLink?: string | null
+  /** A class recorded as face to face that was really held online; changes only what the forms print. */
+  heldOnline?: boolean
   mode: SessionMode
   qrValidityMinutes: number
   gracePeriodMinutes: number

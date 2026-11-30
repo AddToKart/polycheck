@@ -28,6 +28,8 @@ enum NotificationType {
   systemReportResolved('system_report_resolved'),
   atRiskReferral('at_risk_referral'),
   subjectFlagged('subject_flagged'),
+  subjectApproved('subject_approved'),
+  roomReservationCancelled('room_reservation_cancelled'),
 
   /// Sentinel only — never a value the backend emits today.
   unknown('unknown');

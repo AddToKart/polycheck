@@ -6,6 +6,7 @@ import type { UpdateSubjectDto } from './dto/update-subject.dto'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { adminSectionWhere, adminSubjectWhere } from '../common/admin-scope'
 import { catalogText, NOT_STARTED_SESSION } from '../common/catalog'
+import { subjectsUsableBy } from '../common/subject-visibility'
 import { NotificationsService } from '../notifications/notifications.service'
 
 /** Institution-scope super admin predicate (same gate as institution settings). */
@@ -34,16 +35,15 @@ export class SubjectsService {
   }
 
   async findOne(id: string, user: RequestUser) {
-    // The catalog itself exposes id/name/code/description to every teacher,
-    // and the section include below is scoped to their own sections, so a
-    // teacher may open any active subject — the adopt flow depends on it
-    // (picking a predefined catalog subject used to 404 here). Students keep
-    // the enrollment scope; admins keep the department scope.
-    const scope =
+    // A teacher may open any catalog subject they can use, including one nobody
+    // has given them yet: adopting it starts here. The section include below
+    // is scoped to their own sections. Students keep the enrollment scope;
+    // admins keep the department scope.
+    const scope: Prisma.SubjectWhereInput | undefined =
       user.role === 'super_admin'
         ? adminSubjectWhere(user)
         : user.role === 'teacher'
-          ? undefined
+          ? subjectsUsableBy(user.id)
           : { sections: { some: { enrollments: { some: { studentId: user.id } } } } }
     const subject = await this.prisma.subject.findFirst({
       where: { id, ...(scope ?? {}) },
@@ -87,12 +87,14 @@ export class SubjectsService {
       const scoped = adminSubjectWhere(user)
       if (scoped) andClauses.push(scoped)
     }
+    // A subject waiting for approval is listed only for the professor who added it.
+    if (user.role === 'teacher') andClauses.push(subjectsUsableBy(user.id))
     if (term) {
       andClauses.push({
         OR: [{ name: { contains: term, mode: 'insensitive' } }, { code: { contains: term, mode: 'insensitive' } }],
       })
     }
-    return this.prisma.subject.findMany({
+    const subjects = await this.prisma.subject.findMany({
       where: {
         archivedAt: null,
         AND: andClauses,
@@ -105,8 +107,15 @@ export class SubjectsService {
         description: true,
         createdAt: true,
         updatedAt: true,
+        approvedAt: true,
+        createdById: true,
+        sections: { where: { teacherId: user.id }, select: { id: true }, take: 1 },
       },
     })
+    return subjects.map(({ createdById, sections, ...subject }) => ({
+      ...subject,
+      ...(user.role === 'teacher' ? { mine: createdById === user.id || Boolean(sections?.length) } : {}),
+    }))
   }
 
   async create(dto: CreateSubjectDto, user: RequestUser) {
@@ -115,10 +124,11 @@ export class SubjectsService {
     }
     const data = { ...dto, name: catalogText(dto.name), code: catalogText(dto.code) }
     await this.assertCodeFree(data.code)
+    // The administrator's subjects are shared at once. A professor's waits for approval; the professor can
+    // use it in the meantime.
+    const approval = user.role === 'super_admin' ? { approvedAt: new Date(), approvedById: user.id } : {}
     try {
-      const subject = await this.prisma.subject.create({ data: { ...data, createdById: user.id } })
-      // D-A: a subject a teacher created outside the catalog is flagged for
-      // the super admin's review (audit + notification), never blocked.
+      const subject = await this.prisma.subject.create({ data: { ...data, ...approval, createdById: user.id } })
       if (user.role === 'teacher') await this.flagForAdminReview(subject, user)
       return subject
     } catch (error) {
@@ -154,10 +164,54 @@ export class SubjectsService {
     for (const admin of admins) {
       await this.notifications?.notify(admin.id, {
         type: 'subject_flagged',
-        title: 'New subject awaiting review',
-        body: `${actor?.fullName ?? user.email ?? 'A teacher'} created subject ${subject.code} — ${subject.name}. Review it in the subject catalog.`,
+        title: 'New subject awaiting approval',
+        body: `${actor?.fullName ?? user.email ?? 'A teacher'} added ${subject.code} — ${subject.name}. Other professors can use it after you approve it in the subject catalog.`,
         link: '/faculty/subjects',
       })
+    }
+  }
+
+  /** Shares a professor's subject with every professor. To refuse one, archive or delete it. */
+  async approve(id: string, user: RequestUser) {
+    if (!isCatalogAdmin(user)) {
+      throw new ForbiddenException('Only the institution super admin can approve subjects')
+    }
+    const approved = await this.prisma.subject.updateMany({
+      where: { id, approvedAt: null, archivedAt: null },
+      data: { approvedAt: new Date(), approvedById: user.id },
+    })
+    const subject = await this.prisma.subject.findUnique({ where: { id } })
+    if (!subject) throw new NotFoundException('Subject not found')
+    if (approved.count === 1) await this.reportApproval(subject, user)
+    return subject
+  }
+
+  /** Both fail open: the subject is already shared, and a missing note must not undo that. */
+  private async reportApproval(
+    subject: { id: string; code: string; name: string; createdById: string | null },
+    admin: RequestUser,
+  ) {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: admin.id,
+          actorRole: admin.role,
+          action: 'admin.subject.approved',
+          entityType: 'subject',
+          entityId: subject.id,
+          metadata: { code: subject.code, name: subject.name },
+        },
+      })
+      if (subject.createdById && subject.createdById !== admin.id) {
+        await this.notifications?.notify(subject.createdById, {
+          type: 'subject_approved',
+          title: 'Subject approved',
+          body: `${subject.code} — ${subject.name} is now in the catalog for every professor.`,
+          link: '/faculty/subjects',
+        })
+      }
+    } catch (error) {
+      this.logger.error(`Could not record the approval of subject ${subject.id}: ${errorText(error)}`)
     }
   }
 
@@ -240,9 +294,12 @@ export class SubjectsService {
         code: { equals: code, mode: 'insensitive' },
         ...(excludeId ? { id: { not: excludeId } } : {}),
       },
-      select: { code: true, name: true },
+      select: { code: true, name: true, approvedAt: true },
     })
-    if (clash) throw new ConflictException(`A subject with this code already exists: ${clash.code} (${clash.name})`)
+    if (!clash) return
+    // A professor cannot see another's waiting subject, so the message says why they cannot find it.
+    const waiting = clash.approvedAt === null ? '. It is waiting for the administrator’s approval' : ''
+    throw new ConflictException(`A subject with this code already exists: ${clash.code} (${clash.name})${waiting}`)
   }
 
   private archiveScope(scope: Prisma.SubjectWhereInput | undefined, archived: boolean): Prisma.SubjectWhereInput {

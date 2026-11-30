@@ -1,9 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
+import '../../../../core/utils/natural_sort.dart';
 
 /// What the catalog sheet resolved to.
 ///
@@ -19,21 +18,18 @@ class SubjectCatalogPick {
   final bool createNew;
 }
 
-/// Catalog-first subject picker (W6, plan §4.5).
+/// Catalog-first subject picker (W6, plan §4.5). Mirrors the web "Add a
+/// subject" page.
 ///
-/// A searchable sheet over `GET /subjects/catalog` (active subjects without
-/// sections — the isolation-preserving browse list). Picking a subject hands
-/// it back to the caller; an explicit "Not in the catalog?" escape hatch keeps
-/// teacher self-service (D-A) reachable with the review copy attached.
-///
-/// The search is debounced server-side (300 ms) like the web catalog sheet;
-/// an empty query loads the whole catalog once and filters locally between
-/// keystrokes so the list never flickers.
+/// A sheet over `GET /subjects/catalog` (the isolation-preserving browse list):
+/// instant search by code or name, "All" or "My subjects", ten to a page.
+/// Picking a subject hands it back to the caller; creating a new one stays in
+/// view above the list.
 Future<SubjectCatalogPick?> showSubjectCatalogSheet(BuildContext context) {
   return showCampusBottomSheet<SubjectCatalogPick>(
     context,
-    title: 'Pick a subject from the catalog',
-    maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+    title: 'Add a subject',
+    maxHeight: MediaQuery.sizeOf(context).height * 0.85,
     child: const SubjectCatalogSheet(),
   );
 }
@@ -48,48 +44,45 @@ class SubjectCatalogSheet extends ConsumerStatefulWidget {
 
 class _SubjectCatalogSheetState extends ConsumerState<SubjectCatalogSheet> {
   final TextEditingController _search = TextEditingController();
-  Timer? _debounce;
   List<Subject> _catalog = const <Subject>[];
   bool _loading = true;
   String? _error;
-  int _requestId = 0;
+  bool _onlyMine = false;
+  int _page = 1;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load(''));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _load(String query) async {
-    final requestId = ++_requestId;
+  /// The whole catalog is loaded once; searching and paging then never wait.
+  Future<void> _load() async {
     setState(() {
-      _loading = _catalog.isEmpty;
+      _loading = true;
       _error = null;
     });
     try {
-      final subjects = await ref
-          .read(subjectsApiProvider)
-          .getSubjectCatalog(q: query.trim().isEmpty ? null : query.trim());
-      if (!mounted || requestId != _requestId) return;
+      final subjects = await ref.read(subjectsApiProvider).getSubjectCatalog();
+      if (!mounted) return;
       setState(() {
-        _catalog = subjects;
+        _catalog = [...subjects]..sort((a, b) => compareCodes(a.code, b.code));
         _loading = false;
       });
     } on ApiRequestError catch (error) {
-      if (!mounted || requestId != _requestId) return;
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _error = error.message;
       });
     } catch (error) {
-      if (!mounted || requestId != _requestId) return;
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _error = 'The catalog could not be loaded: $error';
@@ -97,27 +90,21 @@ class _SubjectCatalogSheetState extends ConsumerState<SubjectCatalogSheet> {
     }
   }
 
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted) return;
-      _load(value);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
-    final query = _search.text.trim().toLowerCase();
-    final listed = query.isEmpty
-        ? _catalog
-        : _catalog
-              .where(
-                (subject) =>
-                    subject.name.toLowerCase().contains(query) ||
-                    subject.code.toLowerCase().contains(query),
-              )
-              .toList(growable: false);
+    final text = Theme.of(context).textTheme;
+    final muted = text.bodySmall?.copyWith(color: tokens.muted);
+    final query = _search.text.trim();
+    final mine = _catalog.where((subject) => subject.mine).length;
+    final matched = _catalog
+        .where(
+          (subject) =>
+              (!_onlyMine || subject.mine) &&
+              matchesQuery(query, <String?>[subject.code, subject.name]),
+        )
+        .toList(growable: false);
+    final page = ListPage<Subject>(matched, _page);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -127,9 +114,42 @@ class _SubjectCatalogSheetState extends ConsumerState<SubjectCatalogSheet> {
           key: const ValueKey('subject-catalog-search'),
           controller: _search,
           label: 'Search',
-          hint: 'Subject name or code',
+          hint: 'Subject code or name',
           prefixIcon: Icons.search,
-          onChanged: _onSearchChanged,
+          onChanged: (_) => setState(() => _page = 1),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final (onlyMine, label) in <(bool, String)>[
+              (false, 'All (${_catalog.length})'),
+              (true, 'My subjects ($mine)'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: _onlyMine == onlyMine,
+                onSelected: (_) => setState(() {
+                  _onlyMine = onlyMine;
+                  _page = 1;
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        CampusButton(
+          key: const ValueKey('subject-catalog-create'),
+          label: 'Not in the catalog? Create a new subject',
+          icon: Icons.add,
+          variant: CampusButtonVariant.outline,
+          onPressed: () =>
+              Navigator.of(context).pop(const SubjectCatalogPick.createNew()),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'You can use it right away; others see it once an administrator '
+          'approves it.',
+          style: muted,
         ),
         const SizedBox(height: 8),
         if (_loading)
@@ -144,57 +164,96 @@ class _SubjectCatalogSheetState extends ConsumerState<SubjectCatalogSheet> {
             key: const ValueKey('subject-catalog-retry'),
             label: 'Try again',
             variant: CampusButtonVariant.outline,
-            onPressed: () => _load(_search.text),
+            onPressed: _load,
           ),
-        ] else if (listed.isEmpty)
+        ] else if (matched.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 18),
             child: Text(
-              query.isEmpty
-                  ? 'The catalog is empty. Create the first subject below.'
-                  : 'No catalog subject matches "${_search.text}". '
-                        'Create it below instead.',
+              query.isNotEmpty
+                  ? 'No catalog subject matches "$query".'
+                  : _onlyMine
+                  ? 'You have not added or taught any catalog subject yet.'
+                  : 'The catalog is empty. Create the first subject.',
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+              style: muted,
             ),
           )
-        else
-          for (final subject in listed)
-            ListTile(
-              key: ValueKey('subject-catalog-${subject.id}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(subject.name),
-              subtitle: Text(
-                subject.code,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.muted),
-              ),
-              trailing: const Icon(Icons.chevron_right, size: 18),
+        else ...[
+          for (final subject in page.items)
+            _SubjectRow(
+              subject: subject,
               onTap: () => Navigator.of(
                 context,
               ).pop(SubjectCatalogPick.subject(subject)),
             ),
-        const Divider(height: 20),
-        ListTile(
-          key: const ValueKey('subject-catalog-create'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.add, size: 18),
-          title: const Text('Not in the catalog? Create a new subject'),
-          subtitle: Text(
-            'The super admin reviews new subjects.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+          ListPager(
+            page: page,
+            onChanged: (next) => setState(() => _page = next),
           ),
-          onTap: () =>
-              Navigator.of(context).pop(const SubjectCatalogPick.createNew()),
-        ),
+        ],
       ],
+    );
+  }
+}
+
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({required this.subject, required this.onTap});
+
+  final Subject subject;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    final accent = tokens.isDark ? tokens.gold : tokens.maroon;
+    final tags = <String>[
+      if (subject.mine) 'Yours',
+      if (subject.awaitingApproval) 'Waiting for approval',
+    ];
+    return InkWell(
+      key: ValueKey('subject-catalog-${subject.id}'),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    subject.code,
+                    style: text.labelMedium?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(subject.name, style: text.bodyMedium),
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      tags.join(' · ').toUpperCase(),
+                      style: text.labelSmall?.copyWith(
+                        color: tokens.muted,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.add_circle_outline, size: 22, color: accent),
+          ],
+        ),
+      ),
     );
   }
 }

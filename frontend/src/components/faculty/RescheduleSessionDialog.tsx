@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { RoomSelect, type RoomAvailabilityInfo, type RoomValue } from '@/components/rooms/RoomSelect'
-import { RoomOverlapConfirm } from '@/components/rooms/RoomOverlapConfirm'
+import { RoomTakenDialog } from '@/components/rooms/RoomTakenDialog'
+import { ReserveRoomToggle } from '@/components/rooms/ReserveRoomToggle'
 
 interface RescheduleSessionDialogProps {
   session: Session
@@ -30,7 +31,9 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
     state: 'idle',
     availability: null,
   })
-  const [overlapConfirm, setOverlapConfirm] = useState<RoomOverlapConflict[] | null>(null)
+  const [takenBy, setTakenBy] = useState<RoomOverlapConflict[] | null>(null)
+  // A class that had no listed room made no choice yet, so it starts switched on.
+  const [reserveRoom, setReserveRoom] = useState(session.roomId ? session.roomReserved !== false : true)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const today = formatCampusDate()
@@ -44,13 +47,13 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
     showRoom &&
     (roomText !== (session.room ?? '').trim() || roomValue.roomId !== session.roomId)
   const changed = moved || roomChanged
+  const catalogRoom = showRoom && Boolean(roomValue.roomId || roomAvailability.room)
   const problem = !date
     ? 'Choose a date.'
     : (sessionTimeIssue(startTime, endTime) ??
       (moved && date < today ? 'A class cannot be moved to a past date.' : null))
 
-  const save = async (allowRoomOverlap?: boolean): Promise<boolean> => {
-    if (saving || problem || !changed) return false
+  const save = async () => {
     setSaving(true)
     setFailure(null)
     try {
@@ -59,57 +62,48 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
           date,
           startTime,
           endTime,
-          // The room string stays the display snapshot; the catalog link and
-          // the overlap acknowledgement are additive (W5).
+          // The room string stays the display snapshot; the catalog link is additive.
           ...(showRoom ? { room: roomText } : {}),
           ...(showRoom && roomValue.roomId ? { roomId: roomValue.roomId } : {}),
-          ...(allowRoomOverlap ? { allowRoomOverlap: true } : {}),
+          ...(catalogRoom ? { reserveRoom } : {}),
         }),
       )
-      return true
     } catch (cause) {
-      if (cause instanceof ApiHttpError && cause.code === 'room_conflict') {
-        setOverlapConfirm(cause.conflicts ?? [])
+      if (cause instanceof ApiHttpError && cause.code === 'room_conflict' && cause.conflicts?.length) {
+        setTakenBy(cause.conflicts)
       } else {
         setFailure(describeMutationError(cause, 'The class could not be moved.'))
       }
-      return false
     } finally {
       setSaving(false)
     }
   }
 
-  // D-B gate: an occupied room must be confirmed before the request goes out.
+  // A time another professor reserved is shown before the request goes out.
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
     if (saving || problem || !changed) return
-    const conflicts =
-      roomAvailability.state === 'ready' && roomAvailability.availability?.status === 'occupied'
-        ? (roomAvailability.availability.occupants ?? []).map((occupant) => ({
-            roomId: roomAvailability.room?.id ?? '',
-            roomCode: roomAvailability.room?.code ?? '',
-            date,
-            startTime: occupant.startTime,
-            endTime: occupant.endTime,
-            subjectName: occupant.subjectName,
-            sectionLabel: occupant.sectionLabel,
-            teacherName: occupant.teacherName,
-            live: occupant.live,
-            sectionId: occupant.sectionId,
-          }))
-        : []
-    if (conflicts.length > 0) {
-      setOverlapConfirm(conflicts)
+    const occupants =
+      roomAvailability.state === 'ready' ? (roomAvailability.availability?.occupants ?? []) : []
+    const reserved = occupants
+      .filter((occupant) => occupant.blocking)
+      .map((occupant) => ({
+        roomId: roomAvailability.room?.id ?? '',
+        roomCode: roomAvailability.room?.code ?? '',
+        date,
+        startTime: occupant.startTime,
+        endTime: occupant.endTime,
+        subjectName: occupant.subjectName,
+        sectionLabel: occupant.sectionLabel,
+        teacherName: occupant.teacherName,
+        live: occupant.live,
+        sectionId: occupant.sectionId,
+      }))
+    if (reserved.length > 0) {
+      setTakenBy(reserved)
       return
     }
-    await save(false)
-  }
-
-  const confirmOverlap = async () => {
-    if (saving) return
-    // save() surfaces a raced 409 by refreshing the open confirmation.
-    const ok = await save(true)
-    if (ok) setOverlapConfirm(null)
+    await save()
   }
 
   const message = failure ?? (changed ? problem : null)
@@ -178,6 +172,14 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
                 excludeSectionId={session.sectionId}
               />
             ) : null}
+            {showRoom ? (
+              <ReserveRoomToggle
+                id="reschedule-reserve-room"
+                checked={reserveRoom}
+                onChange={setReserveRoom}
+                catalogRoom={catalogRoom}
+              />
+            ) : null}
             {message ? (
               <p role="alert" className="border-l-4 border-red-600 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
                 {message}
@@ -195,14 +197,8 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
         </DialogContent>
       </Dialog>
 
-      {overlapConfirm !== null ? (
-        <RoomOverlapConfirm
-          roomCode={roomCode}
-          conflicts={overlapConfirm}
-          busy={saving}
-          onClose={() => setOverlapConfirm(null)}
-          onConfirm={() => void confirmOverlap()}
-        />
+      {takenBy ? (
+        <RoomTakenDialog roomCode={roomCode} conflicts={takenBy} onClose={() => setTakenBy(null)} />
       ) : null}
     </>
   )

@@ -1,13 +1,14 @@
 'use client'
 
 import { AlertTriangle, Calendar, Clock } from 'lucide-react'
-import type { AttendanceRecord, CalendarEvent, Student } from '@polycheck/shared'
+import type { AttendanceRecord, CalendarEvent, Session, Student } from '@polycheck/shared'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import StatusBadge from '@/components/StatusBadge'
 import ExcuseStatusBadge from '@/components/ExcuseStatusBadge'
 import { formatTime } from '@/lib/calendar-utils'
 import { StudentDigitalId } from './StudentDigitalId'
+import { JoinClassButton } from './JoinClassButton'
 
 const statCards = [
   { key: 'present', label: 'Present', color: 'text-golden' },
@@ -33,6 +34,8 @@ interface StudentDashboardOverviewProps {
   user: Student
   stats: Record<(typeof statCards)[number]['key'], number>
   todayEvents: CalendarEvent[]
+  /** The loaded classes, for the Join class button of today's online ones. */
+  sessions?: Session[]
   records: AttendanceRecord[]
   isIdOpen: boolean
   isIdFlipped: boolean
@@ -84,6 +87,7 @@ export function StudentDashboardOverview(props: StudentDashboardOverviewProps) {
                 {todayEvents.map((event) => {
                   const presentation = eventPresentation(event)
                   const activeWithoutAttendance = event.status === 'active' && !event.studentStatus
+                  const session = event.type === 'session' ? props.sessions?.find((item) => item.id === event.id) : undefined
                   return (
                     <div key={event.id} className={`p-4 border border-zinc-200 dark:border-zinc-800 border-l-4 ${presentation.border} bg-background dark:bg-zinc-900/30 flex flex-col justify-between rounded-none`}>
                       <div className="flex justify-between items-start mb-2 gap-4">
@@ -96,6 +100,7 @@ export function StudentDashboardOverview(props: StudentDashboardOverviewProps) {
                           <button onClick={() => props.onOpenScanner(event.type === 'session' ? event.id : undefined)} className="text-[9px] font-bold uppercase tracking-widest text-maroon dark:text-golden border border-maroon dark:border-golden px-2 py-1 bg-white dark:bg-zinc-800 hover:bg-maroon hover:text-white dark:hover:bg-golden dark:hover:text-maroon transition-colors">Scan Attendance</button>
                         ) : null}
                       </div>
+                      {session ? <JoinClassButton session={session} className="mt-3 w-full" /> : null}
                     </div>
                   )
                 })}

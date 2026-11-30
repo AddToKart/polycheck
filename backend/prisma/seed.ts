@@ -272,7 +272,9 @@ export async function seed(prisma: PrismaClient) {
   ]
 
   for (const s of subjects) {
-    await prisma.subject.upsert({ where: { id: s.id }, update: s, create: s })
+    // The demo catalog is already approved; every professor can use it.
+    const approved = { ...s, approvedAt: new Date('2026-06-01T00:00:00Z') }
+    await prisma.subject.upsert({ where: { id: s.id }, update: approved, create: approved })
   }
 
   // ── Rooms (plan/subject-catalog-rooms-plan.md W2) ──
@@ -281,7 +283,10 @@ export async function seed(prisma: PrismaClient) {
   // second row for the same room.
   const roomIdByCode = new Map<string, string>()
   for (const code of ['CCIS Lab 1', 'CCIS Lab 3', 'CCIS Lecture 1', 'CCIS Lecture 2', 'AVR', 'COM LAB 1', 'Room 205']) {
-    const slug = code.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slug = code
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
     const existing = await prisma.room.findFirst({ where: { code: { equals: code, mode: 'insensitive' } } })
     const room =
       existing ??

@@ -49,6 +49,8 @@ import {
   type RoomAvailabilityResult,
   type RoomAvailabilityWindow,
   type RoomAvailabilityWindowResult,
+  type RoomBooking,
+  type RoomStatusEntry,
   type UpdateRoomInput,
   hasCheckedIn,
   type RescheduleSessionInput,
@@ -199,8 +201,8 @@ export interface LogoutOutcome {
 
 /**
  * One occupied occurrence inside a `409 room_conflict` body (W5/D-B). Shape
- * mirrors the backend `RoomConflict`; the section-picker flows read these to
- * render the "Use anyway" confirmation.
+ * mirrors the backend `RoomConflict`; the class forms list them in the
+ * "room is reserved" dialog.
  */
 export interface RoomOverlapConflict {
   roomId: string;
@@ -417,8 +419,8 @@ async function handleResponse<T>(res: Response): Promise<T> {
       typeof err.activeSessionLastActiveAt === "string"
         ? err.activeSessionLastActiveAt
         : undefined;
-    // 409 room_conflict (W5): the occupying classes ride the error body so the
-    // "Use anyway" confirmation can describe exactly what is booked.
+    // 409 room_conflict (W5): the reservations in the way ride the error body so
+    // the dialog can say who has the room and when.
     const conflicts = Array.isArray(err.conflicts)
       ? (err.conflicts as RoomOverlapConflict[])
       : undefined;
@@ -973,6 +975,10 @@ const apiBase = {
   getSubjectCatalog(q?: string): Promise<Subject[]> {
     return get(queryPath("/subjects/catalog", { q }));
   },
+  /** Institution super admin: shares a professor's subject with every professor. */
+  approveSubject(id: string): Promise<Subject> {
+    return post(`/subjects/${encodeURIComponent(id)}/approve`, {});
+  },
   /** Teacher-creator or institution super admin; duplicate code → 409. */
   updateSubject(id: string, data: UpdateSubjectInput): Promise<Subject> {
     return patch(`/subjects/${encodeURIComponent(id)}`, data);
@@ -1010,6 +1016,21 @@ const apiBase = {
       ...(roomId ? { roomId } : {}),
       ...(excludeSectionId ? { excludeSectionId } : {}),
     });
+  },
+  getRoomStatuses(): Promise<RoomStatusEntry[]> {
+    return get("/rooms/status");
+  },
+  getRoomSchedule(roomId: string, date: string): Promise<RoomBooking[]> {
+    return get(queryPath(`/rooms/${encodeURIComponent(roomId)}/schedule`, { date }));
+  },
+  /** Reserve or release a class's room; an administrator may only cancel. */
+  async setRoomReservation(sessionId: string, reserved: boolean): Promise<Session> {
+    const session = await patch<Session>(
+      `/sessions/${encodeURIComponent(sessionId)}/room-reservation`,
+      { reserved },
+    );
+    await cacheSessions([session]).catch(() => undefined);
+    return session;
   },
   createRoom(data: CreateRoomInput): Promise<Room> {
     return post("/rooms", data);

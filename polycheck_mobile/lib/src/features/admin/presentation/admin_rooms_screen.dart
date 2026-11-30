@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,7 +8,9 @@ import '../../../core/models/room.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/providers/session_provider.dart';
 import '../../../core/theme/brand_theme.dart';
+import '../../../core/utils/calendar_utils.dart';
 import '../../../core/utils/list_search.dart';
+import '../../../core/utils/natural_sort.dart';
 import '../../../core/widgets/campus_bottom_sheet.dart';
 import '../../../core/widgets/campus_button.dart';
 import '../../../core/widgets/campus_card.dart';
@@ -14,13 +18,16 @@ import '../../../core/widgets/campus_empty_state.dart';
 import '../../../core/widgets/campus_text_field.dart';
 import '../../../core/widgets/campus_toast.dart';
 import '../../../core/widgets/form_feedback.dart';
+import '../../../core/widgets/list_controls.dart';
 import '../domain/admin_access.dart';
 import 'widgets/admin_common.dart';
+import 'widgets/room_schedule_sheet.dart';
 
 /// Institution room catalog — W6 admin console surface.
 ///
-/// Super admins create, edit, deactivate and delete rooms; teachers pick them
-/// when creating sections and sessions. Deactivated rooms vanish from the
+/// Each room shows what it is doing now. Super admins create, edit, deactivate
+/// and delete rooms and can cancel a reservation from a room's schedule;
+/// teachers pick rooms when creating sections and sessions. Deactivated rooms vanish from the
 /// pickers while history keeps the link, so removal is a soft toggle first and
 /// a hard delete only when nothing references the room (409 → deactivate).
 class AdminRoomsScreen extends ConsumerStatefulWidget {
@@ -36,6 +43,11 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
   bool _loading = true;
   String? _error;
   String? _busyId;
+  Map<String, RoomStatusEntry> _statuses = const <String, RoomStatusEntry>{};
+  String? _statusError;
+  RoomLiveStatus? _filter;
+  int _page = 1;
+  Timer? _refresh;
 
   @override
   void initState() {
@@ -43,10 +55,15 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });
+    // Rooms change as classes start and end.
+    _refresh = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted) _loadStatuses();
+    });
   }
 
   @override
   void dispose() {
+    _refresh?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -65,6 +82,7 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
         _rooms = rooms;
         _loading = false;
       });
+      await _loadStatuses();
     } on ApiRequestError catch (error) {
       if (!mounted) return;
       setState(() {
@@ -80,12 +98,48 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
     }
   }
 
-  List<PolyRoom> get _listed => _rooms
-      .where(
-        (room) =>
-            matchesQuery(_search.text, [room.code, room.name, room.building]),
-      )
-      .toList(growable: false);
+  Future<void> _loadStatuses() async {
+    try {
+      final statuses = await ref.read(roomsApiProvider).getRoomStatuses();
+      if (!mounted) return;
+      setState(() {
+        _statuses = <String, RoomStatusEntry>{
+          for (final entry in statuses) entry.roomId: entry,
+        };
+        _statusError = null;
+      });
+    } on ApiRequestError catch (error) {
+      if (mounted) setState(() => _statusError = error.message);
+    }
+  }
+
+  /// An inactive room needs no status check to be shown as inactive.
+  RoomLiveStatus? _statusOf(PolyRoom room) =>
+      room.isActive ? _statuses[room.id]?.status : RoomLiveStatus.inactive;
+
+  List<PolyRoom> get _listed =>
+      _rooms
+          .where(
+            (room) =>
+                (_filter == null || _statusOf(room) == _filter) &&
+                matchesQuery(_search.text, [
+                  room.code,
+                  room.name,
+                  room.building,
+                ]),
+          )
+          .toList()
+        ..sort((a, b) => compareCodes(a.code, b.code));
+
+  void _show(RoomLiveStatus? status) => setState(() {
+    _filter = status;
+    _page = 1;
+  });
+
+  Future<void> _openSchedule(PolyRoom room) async {
+    final changed = await showRoomScheduleSheet(context, room: room);
+    if (changed && mounted) await _loadStatuses();
+  }
 
   Future<void> _openCreate() async {
     await showCampusBottomSheet<bool>(
@@ -186,6 +240,7 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
   Widget build(BuildContext context) {
     ref.watch(sessionProvider).user;
     final listed = _listed;
+    final page = ListPage<PolyRoom>(listed, _page);
     final activeCount = _rooms.where((room) => room.isActive).length;
 
     return AdminScaffold(
@@ -222,8 +277,40 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
                     label: 'Search',
                     hint: 'Room code, name, or building',
                     prefixIcon: Icons.search,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() => _page = 1),
                   ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AdminFilterChip(
+                        label: 'All (${_rooms.length})',
+                        selected: _filter == null,
+                        onSelected: () => _show(null),
+                      ),
+                      for (final status in RoomLiveStatus.values)
+                        AdminFilterChip(
+                          label:
+                              '${status.label} '
+                              '(${_rooms.where((room) => _statusOf(room) == status).length})',
+                          selected: _filter == status,
+                          onSelected: () => _show(status),
+                        ),
+                    ],
+                  ),
+                  if (_statusError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Unable to check what the rooms are doing now. '
+                      '$_statusError',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    TextButton(
+                      onPressed: _loadStatuses,
+                      child: const Text('Try again'),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   if (listed.isEmpty)
                     Padding(
@@ -231,22 +318,31 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
                       child: CampusEmptyState(
                         icon: Icons.meeting_room_outlined,
                         title: 'No room matches',
-                        message:
-                            'Create the first catalog room with the + button.',
+                        message: _rooms.isEmpty
+                            ? 'Create the first catalog room with the + button.'
+                            : 'No room matches these filters.',
                       ),
                     )
-                  else
-                    for (final room in listed)
+                  else ...[
+                    for (final room in page.items)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: _RoomRow(
                           room: room,
+                          status: _statusOf(room),
+                          entry: _statuses[room.id],
                           busy: _busyId == room.id,
+                          onSchedule: () => _openSchedule(room),
                           onEdit: () => _openEdit(room),
                           onToggle: () => _toggleActive(room),
                           onDelete: () => _delete(room),
                         ),
                       ),
+                    ListPager(
+                      page: page,
+                      onChanged: (value) => setState(() => _page = value),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -257,14 +353,20 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
 class _RoomRow extends StatelessWidget {
   const _RoomRow({
     required this.room,
+    required this.status,
+    required this.entry,
     required this.busy,
+    required this.onSchedule,
     required this.onEdit,
     required this.onToggle,
     required this.onDelete,
   });
 
   final PolyRoom room;
+  final RoomLiveStatus? status;
+  final RoomStatusEntry? entry;
   final bool busy;
+  final VoidCallback onSchedule;
   final VoidCallback onEdit;
   final VoidCallback onToggle;
   final VoidCallback onDelete;
@@ -279,9 +381,9 @@ class _RoomRow extends StatelessWidget {
       '${room.sectionCount} section(s)',
     ];
 
+    final live = status;
     return CampusCard(
-      semanticLabel:
-          '${room.code} room, ${room.isActive ? 'active' : 'inactive'}',
+      semanticLabel: '${room.code} room, ${live?.label ?? 'status unknown'}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -296,7 +398,9 @@ class _RoomRow extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            room.name?.trim().isNotEmpty ?? false
+                            // A name that only repeats the code adds nothing.
+                            (room.name?.trim().isNotEmpty ?? false) &&
+                                    room.name!.trim() != room.code
                                 ? '${room.code} — ${room.name}'
                                 : room.code,
                             style: text.titleSmall?.copyWith(
@@ -305,11 +409,7 @@ class _RoomRow extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        AdminStatusChip(
-                          label: room.isActive ? 'Active' : 'Inactive',
-                          active: true,
-                          positive: room.isActive,
-                        ),
+                        if (live != null) _StatusPill(live),
                       ],
                     ),
                     if (details.isNotEmpty) ...[
@@ -319,14 +419,43 @@ class _RoomRow extends StatelessWidget {
                         style: text.bodySmall?.copyWith(color: tokens.muted),
                       ),
                     ],
+                    const SizedBox(height: 6),
+                    Text(
+                      roomStatusDetail(room.isActive, entry),
+                      style: text.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (room.isActive && entry?.current != null)
+                      Text(
+                        entry!.current!.who,
+                        style: text.bodySmall?.copyWith(color: tokens.muted),
+                      ),
+                    if (room.isActive && entry != null)
+                      Text(
+                        entry!.next == null
+                            ? 'Next booking: none today'
+                            : 'Next booking: '
+                                  '${formatTime(entry!.next!.startTime)} · '
+                                  '${entry!.next!.teacherName}',
+                        style: text.bodySmall?.copyWith(color: tokens.muted),
+                      ),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Row(
+          // Wraps on a narrow phone instead of running off the edge.
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              TextButton.icon(
+                key: ValueKey('admin-room-schedule-${room.id}'),
+                onPressed: busy ? null : onSchedule,
+                icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                label: const Text('Schedule'),
+              ),
               TextButton.icon(
                 key: ValueKey('admin-room-edit-${room.id}'),
                 onPressed: busy ? null : onEdit,
@@ -366,6 +495,56 @@ class _RoomRow extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One line saying why the room has its status.
+String roomStatusDetail(bool isActive, RoomStatusEntry? entry) {
+  if (!isActive) return 'Switched off; hidden from room pickers';
+  if (entry == null) return 'Status not known yet';
+  final current = entry.current;
+  if (entry.status == RoomLiveStatus.occupied && current != null) {
+    return 'In use until ${formatTime(current.endTime)}';
+  }
+  if (entry.status == RoomLiveStatus.reserved && current != null) {
+    return '${roomBookingTime(current)}, not started';
+  }
+  final next = entry.next;
+  return next == null
+      ? 'Free for the rest of today'
+      : 'Free until ${formatTime(next.startTime)}';
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill(this.status);
+
+  final RoomLiveStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    final accent = tokens.isDark ? tokens.gold : tokens.maroon;
+    final (Color? fill, Color ink, Color edge) = switch (status) {
+      RoomLiveStatus.available => (null, accent, accent),
+      RoomLiveStatus.reserved => (tokens.gold, tokens.deepMaroon, tokens.gold),
+      RoomLiveStatus.occupied => (tokens.maroon, Colors.white, tokens.gold),
+      RoomLiveStatus.inactive => (null, tokens.muted, tokens.borderSubtle),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(color: edge),
+      ),
+      child: Text(
+        status.label.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: ink,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+        ),
       ),
     );
   }

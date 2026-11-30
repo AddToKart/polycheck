@@ -114,7 +114,13 @@ abstract class CreateSessionInput with _$CreateSessionInput {
     int? endQrValiditySeconds,
     GeofenceConfig? geofence,
     required String teacherId,
-    bool? allowRoomOverlap,
+
+    /// Face-to-face classes in a listed room reserve it unless this is false.
+    bool? reserveRoom,
+
+    /// Online classes only.
+    String? onlinePlatform,
+    String? meetingLink,
     bool? isRescheduled,
     String? rescheduledFromDate,
     String? originalScheduleTime,
@@ -202,7 +208,9 @@ abstract class BulkSessionInput with _$BulkSessionInput {
     int? endQrValiditySeconds,
     GeofenceConfig? geofence,
     required String teacherId,
-    bool? allowRoomOverlap,
+    bool? reserveRoom,
+    String? onlinePlatform,
+    String? meetingLink,
   }) = _BulkSessionInput;
 
   factory BulkSessionInput.fromJson(Map<String, dynamic> json) =>

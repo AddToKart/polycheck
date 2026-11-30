@@ -27,9 +27,11 @@ const Map<NotificationType, String> notificationTypeLabels = {
   NotificationType.atRiskReferral: 'At-risk',
 
   /// Category chip next to the timestamp; the row already shows the backend's
-  /// "New subject awaiting review" title verbatim, so the chip stays short
+  /// "New subject awaiting approval" title verbatim, so the chip stays short
   /// (web `notification-center.ts` parity).
   NotificationType.subjectFlagged: 'Subjects',
+  NotificationType.subjectApproved: 'Subjects',
+  NotificationType.roomReservationCancelled: 'Rooms',
 };
 
 const Map<NotificationType, IconData> notificationTypeIcons = {
@@ -47,6 +49,8 @@ const Map<NotificationType, IconData> notificationTypeIcons = {
   NotificationType.systemReportResolved: Icons.task_alt,
   NotificationType.atRiskReferral: Icons.assignment_late_outlined,
   NotificationType.subjectFlagged: Icons.menu_book,
+  NotificationType.subjectApproved: Icons.task_alt,
+  NotificationType.roomReservationCancelled: Icons.meeting_room_outlined,
 };
 
 bool isInternalNotificationLink(String? link) {
@@ -140,6 +144,10 @@ String? notificationFallbackDestination(NotificationType type, UserRole role) {
       return isAdmin
           ? '/admin/subjects'
           : (isStudent ? null : '/faculty/subjects');
+    case NotificationType.subjectApproved:
+      return isAdmin || isStudent ? null : '/faculty/subjects';
+    case NotificationType.roomReservationCancelled:
+      return isAdmin || isStudent ? null : '/faculty/sessions';
     case NotificationType.unknown:
       // A type this build does not know has no safe destination; the server
       // link (when present) is still honored by [notificationDestination].

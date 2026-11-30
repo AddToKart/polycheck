@@ -103,10 +103,17 @@ describe('SubjectsService', () => {
 
       const result = await service.findOne('subject-1', teacher)
 
-      // The outer where must not require created/taught ownership: the catalog
-      // exposes every active subject to teachers, and picking one for adoption
-      // used to 404 with "Subject not found" (subject code not found).
-      expect(prisma.subject.findFirst.mock.calls[0][0].where).toEqual({ id: 'subject-1' })
+      // The outer where must not require created/taught ownership: any shared
+      // subject can be adopted (it once failed with "Subject not found"). Only
+      // another professor's subject still waiting for approval is hidden.
+      expect(prisma.subject.findFirst.mock.calls[0][0].where).toEqual({
+        id: 'subject-1',
+        OR: [
+          { approvedAt: { not: null } },
+          { createdById: 'teacher-1' },
+          { sections: { some: { teacherId: 'teacher-1' } } },
+        ],
+      })
       // Isolation is preserved by the section include, not the outer lookup.
       expect(result.sections.map((section: { id: string }) => section.id)).toEqual(['section-ccis'])
     })
@@ -156,8 +163,18 @@ describe('SubjectsService', () => {
       await service.catalog(teacher)
       const args = prisma.subject.findMany.mock.calls[0][0]
       expect(args.where.archivedAt).toBeNull()
-      expect(args.where.AND).toEqual([])
-      expect(args.select.sections).toBeUndefined()
+      // Shared subjects, plus this professor's own while they wait for approval.
+      expect(args.where.AND).toEqual([
+        {
+          OR: [
+            { approvedAt: { not: null } },
+            { createdById: 'teacher-1' },
+            { sections: { some: { teacherId: 'teacher-1' } } },
+          ],
+        },
+      ])
+      // Only whether the professor teaches it is read, never another professor's sections.
+      expect(args.select.sections.where).toEqual({ teacherId: 'teacher-1' })
     })
 
     it('searches by name or code case-insensitively without dropping the admin scope', async () => {
@@ -188,10 +205,59 @@ describe('SubjectsService', () => {
       await service.create({ name: 'New', code: 'CCIS 9999' } as never, institutionAdmin)
 
       expect(prisma.subject.create).toHaveBeenCalledWith({
-        data: { name: 'New', code: 'CCIS 9999', createdById: 'admin-1' },
+        data: {
+          name: 'New',
+          code: 'CCIS 9999',
+          createdById: 'admin-1',
+          approvedAt: expect.any(Date),
+          approvedById: 'admin-1',
+        },
       })
       expect(notifications.notify).not.toHaveBeenCalled()
       expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    })
+
+    const approvable = (waiting: number) => {
+      const prisma = {
+        subject: {
+          updateMany: jest.fn().mockResolvedValue({ count: waiting }),
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 'subj-2', code: 'NEW 1', name: 'New', createdById: 'teacher-1' }),
+        },
+        auditLog: { create: jest.fn() },
+      }
+      const notifications = { notify: jest.fn() }
+      return { prisma, notifications, service: new SubjectsService(prisma as never, notifications as never) }
+    }
+
+    it('approving a waiting subject shares it and tells the professor once', async () => {
+      const { service, prisma, notifications } = approvable(1)
+      await service.approve('subj-2', institutionAdmin)
+      expect(prisma.subject.updateMany).toHaveBeenCalledWith({
+        where: { id: 'subj-2', approvedAt: null, archivedAt: null },
+        data: { approvedAt: expect.any(Date), approvedById: 'admin-1' },
+      })
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'teacher-1',
+        expect.objectContaining({ type: 'subject_approved' }),
+      )
+    })
+
+    it('approving an approved subject changes and announces nothing', async () => {
+      const { service, prisma, notifications } = approvable(0)
+      await service.approve('subj-2', institutionAdmin)
+      expect(notifications.notify).not.toHaveBeenCalled()
+      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a professor', teacher],
+      ['a department administrator', departmentAdmin],
+    ])('%s cannot approve a subject', async (_label, user) => {
+      const { service, prisma } = approvable(1)
+      await expect(service.approve('subj-2', user)).rejects.toThrow(ForbiddenException)
+      expect(prisma.subject.updateMany).not.toHaveBeenCalled()
     })
 
     it('flags a teacher-created subject for admin review (audit + notification)', async () => {

@@ -326,6 +326,16 @@ class _SubjectCard extends StatelessWidget {
                   detail,
                   style: text.bodySmall?.copyWith(color: tokens.muted),
                 ),
+                if (erasure == null && subject.awaitingApproval) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'WAITING FOR APPROVAL · only you can use it for now',
+                    style: text.labelSmall?.copyWith(
+                      color: tokens.isDark ? tokens.gold : tokens.maroon,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
                 if (erasure != null) ...[
                   const SizedBox(height: 6),
                   FacultyPill(

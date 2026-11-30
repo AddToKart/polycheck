@@ -13,6 +13,14 @@ class _FakeSubjectsApi extends SubjectsApi {
 
   final Object? archiveError;
   final List<String> archived = <String>[];
+  final List<String> approved = <String>[];
+
+  @override
+  Future<Subject> approveSubject(String id) async {
+    approved.add(id);
+    return Subject(id: id, name: 'X', code: 'X');
+  }
+
   final List<String> restored = <String>[];
   final List<({String id, String? name, String? code})> updated =
       <({String id, String? name, String? code})>[];
@@ -30,6 +38,7 @@ class _FakeSubjectsApi extends SubjectsApi {
       name: 'Discrete Mathematics',
       code: 'MATH 20013',
       createdBy: SubjectCreatedBy(id: 'teacher-1', fullName: 'Prof. Cruz'),
+      awaitingApproval: true,
     ),
   ];
 
@@ -111,15 +120,26 @@ void main() {
     expect(find.text('Discrete Mathematics'), findsOneWidget);
   });
 
-  testWidgets('a teacher-created subject carries the review tag', (
-    tester,
-  ) async {
-    await _pumpSubjects(tester, _FakeSubjectsApi());
+  testWidgets('a professor’s waiting subject can be approved', (tester) async {
+    final api = _FakeSubjectsApi();
+    await _pumpSubjects(tester, api);
 
-    expect(find.text('Created by Prof. Cruz'), findsOneWidget);
-    expect(find.text('Review'), findsOneWidget);
-    // The catalog row created by an admin has neither.
-    expect(find.text('Created by Campus Director'), findsNothing);
+    expect(find.text('Added by Prof. Cruz'), findsOneWidget);
+    await tester.tap(find.text('Waiting for approval (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Software Engineering'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('admin-subject-approve-subj-teacher')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.approved, isEmpty);
+    await tester.tap(find.text('Approve').last);
+    await tester.pumpAndSettle();
+
+    expect(api.approved, <String>['subj-teacher']);
+    // The CampusToast timer must finish before the test ends.
+    await tester.pump(const Duration(seconds: 6));
   });
 
   testWidgets('search filters by name and code', (tester) async {

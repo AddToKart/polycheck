@@ -21,8 +21,6 @@ class MonitoringFormScreen extends ConsumerStatefulWidget {
 
 class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
   final TextEditingController _name = TextEditingController();
-  final TextEditingController _platform = TextEditingController();
-  final TextEditingController _link = TextEditingController();
   MonitoringFormPreview? _preview;
   String? _loadError;
   String _submitted = formatCampusDate();
@@ -46,8 +44,6 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _platform.dispose();
-    _link.dispose();
     super.dispose();
   }
 
@@ -65,8 +61,6 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
       if (!_filled) {
         _filled = true;
         _name.text = preview.printedName ?? '';
-        _platform.text = preview.onlinePlatform ?? '';
-        _link.text = preview.meetingLink ?? '';
       }
       setState(() {
         _preview = preview;
@@ -84,32 +78,33 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
   bool get _changed {
     final preview = _preview;
     if (preview == null) return false;
-    return _name.text.trim() != (preview.printedName ?? '') ||
-        _platform.text.trim() != (preview.onlinePlatform ?? '') ||
-        _link.text.trim() != (preview.meetingLink ?? '');
-  }
-
-  String? get _linkProblem {
-    final value = _link.text.trim();
-    return value.isEmpty || isWebLink(value)
-        ? null
-        : 'Paste the whole link, starting with https://';
+    return _name.text.trim() != (preview.printedName ?? '');
   }
 
   Future<void> _saveSettings() async {
-    if (_saving || _linkProblem != null || !_changed) return;
+    if (!_changed) return;
+    await _change(
+      () => ref
+          .read(monitoringFormApiProvider)
+          .saveSettings(widget.sectionId, printedName: _name.text.trim()),
+      'Saved.',
+    );
+  }
+
+  Future<void> _removeSectionMeeting() => _change(
+    () => ref
+        .read(monitoringFormApiProvider)
+        .removeSectionMeeting(widget.sectionId),
+    'Removed.',
+  );
+
+  Future<void> _change(Future<void> Function() save, String done) async {
+    if (_saving) return;
     setState(() => _saving = true);
     try {
-      await ref
-          .read(monitoringFormApiProvider)
-          .saveSettings(
-            widget.sectionId,
-            printedName: _name.text.trim(),
-            onlinePlatform: _platform.text.trim(),
-            meetingLink: _link.text.trim(),
-          );
+      await save();
       if (!mounted) return;
-      CampusToast.showIn(context, 'Saved.', tone: CampusToastTone.success);
+      CampusToast.showIn(context, done, tone: CampusToastTone.success);
       _filled = false;
       await _load(_preview?.month);
     } on ApiRequestError catch (error) {
@@ -205,6 +200,12 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
     final attention = preview.classes
         .where((item) => item.warnings.isNotEmpty)
         .length;
+    // Saved by older versions for the whole section; online classes without
+    // their own meeting still use it.
+    final savedMeeting = <String>[
+      ?preview.onlinePlatform,
+      ?preview.meetingLink,
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -262,40 +263,12 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 10),
-                CampusTextField(
-                  key: const ValueKey<String>('monitoring-platform'),
-                  controller: _platform,
-                  label: 'Usual online platform',
-                  hint: 'Microsoft Teams',
-                  maxLength: MonitoringFormLimits.platform,
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 10),
-                CampusTextField(
-                  key: const ValueKey<String>('monitoring-link'),
-                  controller: _link,
-                  label: 'Usual meeting link',
-                  hint: 'https://…',
-                  keyboardType: TextInputType.url,
-                  errorText: _linkProblem,
-                  maxLength: MonitoringFormLimits.meetingLink,
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'The usual meeting fills in every online class of this '
-                  'section that has none of its own.',
-                  style: small,
-                ),
-                const SizedBox(height: 10),
                 CampusButton(
                   key: const ValueKey<String>('monitoring-save'),
                   label: 'Save',
                   loading: _saving,
                   variant: CampusButtonVariant.outline,
-                  onPressed: _changed && _linkProblem == null
-                      ? _saveSettings
-                      : null,
+                  onPressed: _changed ? _saveSettings : null,
                 ),
                 const SizedBox(height: 12),
               ] else ...<Widget>[
@@ -325,6 +298,36 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
               'Classes held in ${monitoringMonthLabel(preview.month)} '
               '(${preview.classes.length})',
         ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Online or face to face comes from each class. Paste an online '
+            'class’s meeting link in its Class details; face-to-face classes '
+            'print N/A.',
+            style: small,
+          ),
+        ),
+        if (savedMeeting.isNotEmpty) ...<Widget>[
+          CampusCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Online classes without their own meeting use this section’s '
+                  'saved one: $savedMeeting',
+                  style: text.bodySmall,
+                ),
+                if (preview.canEdit)
+                  TextButton(
+                    key: const ValueKey<String>('monitoring-remove-meeting'),
+                    onPressed: _saving ? null : _removeSectionMeeting,
+                    child: const Text('Remove'),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         if (_loading) const FacultyLoading(),
         if (preview.notHeld > 0)
           Padding(
@@ -356,11 +359,34 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(item.attendance.line, style: text.bodySmall),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: tokens.borderSubtle),
+                    ),
+                    child: Text(
+                      item.online ? 'ONLINE DELIVERY' : 'FACE TO FACE',
+                      style: text.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
                 Text(
-                  <String>[
-                    item.platform ?? (item.online ? 'Online' : 'Face to face'),
-                    if (item.meetingLink != null) item.meetingLink!,
-                  ].join(' · '),
+                  item.online
+                      ? <String>[
+                          item.platform ?? 'No platform yet',
+                          item.meetingLink ?? 'no link yet',
+                        ].join(' · ')
+                      : item.room ?? '',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: small,
@@ -438,8 +464,7 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Save your names and meeting details first, or the download uses '
-              'the old ones.',
+              'Save your name first, or the download uses the old one.',
               style: warning,
             ),
           ),

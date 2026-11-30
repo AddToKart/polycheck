@@ -65,6 +65,28 @@ class RoomsApi extends ApiBase {
         .toList(growable: false);
   }
 
+  /// What every room is doing right now.
+  Future<List<RoomStatusEntry>> getRoomStatuses() async {
+    final data = await getJson('/rooms/status');
+    return asList(data)
+        .whereType<Map>()
+        .map((item) => RoomStatusEntry.tryParse(asMap(item)))
+        .nonNulls
+        .toList(growable: false);
+  }
+
+  /// Every class listed in a room on one day.
+  Future<List<RoomBooking>> getRoomSchedule(String roomId, String date) async {
+    final data = await getJson(
+      '/rooms/$roomId/schedule',
+      query: {'date': date},
+    );
+    return asList(data)
+        .whereType<Map>()
+        .map((item) => RoomBooking.fromJson(asMap(item)))
+        .toList(growable: false);
+  }
+
   Future<PolyRoom> createRoom(CreateRoomInput input) async {
     final data = await postJson('/rooms', body: input.toJson());
     return PolyRoom.fromJson(asMap(data));

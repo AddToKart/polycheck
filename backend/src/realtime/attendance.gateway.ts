@@ -318,7 +318,7 @@ export class AttendanceGateway implements OnGatewayInit, OnModuleDestroy {
 
   emitSessionState(
     session: { id: string; sectionId: string },
-    state: 'created' | 'activated' | 'ended' | 'rescheduled',
+    state: 'created' | 'activated' | 'ended' | 'rescheduled' | 'updated',
   ) {
     const payload = { sessionId: session.id, sectionId: session.sectionId, state, timestamp: new Date().toISOString() }
     this.server.to(this.sessionRoom(session.id)).emit('session:state', payload)

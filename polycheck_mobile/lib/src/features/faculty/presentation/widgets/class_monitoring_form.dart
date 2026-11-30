@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
 import 'faculty_shell.dart';
+import 'meeting_fields.dart';
 
 /// Downloads one class's monitoring form (the class list with check-in times
 /// where signatures would be) and opens the share sheet.
@@ -133,6 +134,18 @@ class _ClassDetailsFormState extends ConsumerState<_ClassDetailsForm> {
   ClassDetailsView? _view;
   String? _failure;
   bool _saving = false;
+  bool _heldOnline = false;
+
+  /// An online class, or a face-to-face record being marked as held online.
+  bool get _online => (_view?.online ?? false) || _heldOnline;
+
+  /// Offered only when no student checked in, or when already marked.
+  bool get _canMarkHeldOnline {
+    final view = _view;
+    return view != null &&
+        !view.online &&
+        (view.canMarkHeldOnline || view.details.heldOnline);
+  }
 
   @override
   void initState() {
@@ -159,18 +172,16 @@ class _ClassDetailsFormState extends ConsumerState<_ClassDetailsForm> {
       _link.text = view.details.meetingLink ?? '';
       _activities.text = view.details.activities ?? '';
       _strategy.text = view.details.teachingStrategy ?? '';
-      setState(() => _view = view);
+      setState(() {
+        _view = view;
+        _heldOnline = view.details.heldOnline;
+      });
     } on ApiRequestError catch (error) {
       if (mounted) setState(() => _failure = error.message);
     }
   }
 
-  String? get _linkProblem {
-    final value = _link.text.trim();
-    return value.isEmpty || isWebLink(value)
-        ? null
-        : 'Paste the whole link, starting with https://';
-  }
+  String? get _linkProblem => _online ? meetingLinkIssue(_link.text) : null;
 
   Future<void> _save() async {
     if (_saving || _linkProblem != null) return;
@@ -183,8 +194,10 @@ class _ClassDetailsFormState extends ConsumerState<_ClassDetailsForm> {
           .read(monitoringFormApiProvider)
           .saveClassDetails(
             widget.sessionId,
-            onlinePlatform: _platform.text.trim(),
-            meetingLink: _link.text.trim(),
+            // A face-to-face class has no meeting to send.
+            onlinePlatform: _online ? _platform.text.trim() : null,
+            meetingLink: _online ? _link.text.trim() : null,
+            heldOnline: _canMarkHeldOnline ? _heldOnline : null,
             activities: _activities.text.trim(),
             teachingStrategy: _strategy.text.trim(),
           );
@@ -220,32 +233,44 @@ class _ClassDetailsFormState extends ConsumerState<_ClassDetailsForm> {
           style: small,
         ),
         const SizedBox(height: 12),
-        CampusTextField(
-          key: const ValueKey<String>('class-details-platform'),
-          controller: _platform,
-          label: 'Online platform',
-          hint: (view.online ? view.defaultPlatform : null) ?? 'e.g. Zoom',
-          maxLength: MonitoringFormLimits.platform,
-        ),
-        const SizedBox(height: 10),
-        CampusTextField(
-          key: const ValueKey<String>('class-details-link'),
-          controller: _link,
-          label: 'Meeting link',
-          hint: (view.online ? view.defaultLink : null) ?? 'https://…',
-          keyboardType: TextInputType.url,
-          errorText: _linkProblem,
-          maxLength: MonitoringFormLimits.meetingLink,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 4),
         Text(
-          view.online
-              ? 'Leave both empty to use this section’s usual meeting.'
-              : 'This class was face to face. Fill these only if it was '
-                    'actually held online; empty prints as N/A.',
-          style: small,
+          _online ? 'ONLINE CLASS' : 'FACE TO FACE CLASS',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+          ),
         ),
+        if (_canMarkHeldOnline)
+          CheckboxListTile(
+            key: const ValueKey<String>('class-details-held-online'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _heldOnline,
+            onChanged: view.canEdit
+                ? (value) => setState(() => _heldOnline = value ?? false)
+                : null,
+            title: const Text('Held online'),
+            subtitle: Text(
+              'Turn on if this class was recorded as face to face but really '
+              'met online, for example an imported class.',
+              style: small,
+            ),
+          ),
+        const SizedBox(height: 8),
+        if (_online)
+          MeetingFields(
+            link: _link,
+            platform: _platform,
+            onChanged: () => setState(() {}),
+            hint: view.online && view.defaultLink != null
+                ? 'Left empty, the form uses this section’s saved link: '
+                      '${view.defaultLink}'
+                : view.online
+                ? 'Enrolled students get a Join class button for this link.'
+                : null,
+          )
+        else
+          Text('Platform and meeting link print as N/A.', style: small),
         const SizedBox(height: 10),
         CampusTextField(
           key: const ValueKey<String>('class-details-activities'),

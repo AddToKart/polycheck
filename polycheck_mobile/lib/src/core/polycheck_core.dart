@@ -44,6 +44,7 @@ export 'utils/pin_hash.dart';
 export 'utils/campus_courses.dart';
 export 'utils/list_search.dart';
 export 'utils/markdown_tables.dart';
+export 'utils/meeting.dart';
 export 'utils/section_label.dart';
 export 'utils/session_rules.dart';
 export 'utils/session_slots.dart';

@@ -123,13 +123,20 @@ describe('monitoring forms', () => {
     expect(courseSectionLabel(null, 'A')).toBe('A')
   })
 
-  it('uses the section meeting for online classes only, unless the class has its own', () => {
+  it('prints a meeting for online classes only, filling gaps from the section', () => {
     const none = { onlinePlatform: null, meetingLink: null }
+    const typed = { onlinePlatform: 'Zoom', meetingLink: 'https://zoom.us/j/1' }
     expect(printedMeeting({ mode: 'online', ...none }, section).platform).toBe('Microsoft Teams')
-    expect(printedMeeting({ mode: 'in_person', ...none }, section)).toEqual({ platform: null, meetingLink: null })
-    expect(printedMeeting({ mode: 'in_person', onlinePlatform: 'Zoom', meetingLink: null }, section).platform).toBe(
-      'Zoom',
-    )
+    // Face to face prints N/A, even if a meeting was once typed for it.
+    expect(printedMeeting({ mode: 'in_person', ...typed }, section)).toEqual({ platform: null, meetingLink: null })
+    expect(printedMeeting({ mode: 'in_person', heldOnline: true, ...typed }, section)).toEqual({
+      platform: 'Zoom',
+      meetingLink: 'https://zoom.us/j/1',
+    })
+    // A class's own link is never labelled with the section's platform.
+    expect(
+      printedMeeting({ mode: 'online', onlinePlatform: null, meetingLink: 'https://meet.google.com/abc' }, section),
+    ).toEqual({ platform: 'Google Meet', meetingLink: 'https://meet.google.com/abc' })
   })
 
   describe('preview', () => {
@@ -208,8 +215,59 @@ describe('monitoring forms', () => {
           onlinePlatform: undefined,
           meetingLink: undefined,
           teachingStrategy: undefined,
+          heldOnline: undefined,
         },
       })
+    })
+
+    const typedByProfessor = { ...record('u-a', 'A Student'), tokenSnapshot: null, deviceId: 'manual' }
+    const save = (changes: Record<string, unknown>, input: Record<string, unknown>) => {
+      const { service, prisma } = setup([session(changes)])
+      const saved = () => prisma.session.update.mock.calls[0][0].data
+      return { attempt: service.saveClassDetails(TEACHER, 'ses-1', input), prisma, saved }
+    }
+
+    it('takes no meeting for a face-to-face class', async () => {
+      const { attempt, prisma } = save({}, { meetingLink: 'https://zoom.us/j/1' })
+      await expect(attempt).rejects.toThrow(/face to face/)
+      expect(prisma.session.update).not.toHaveBeenCalled()
+    })
+
+    it('marks an unscanned class as held online and names the platform from the link', async () => {
+      const { attempt, saved } = save(
+        { attendanceRecords: [typedByProfessor] },
+        { heldOnline: true, meetingLink: 'https://meet.google.com/abc' },
+      )
+      await attempt
+      expect(saved()).toMatchObject({
+        heldOnline: true,
+        meetingLink: 'https://meet.google.com/abc',
+        onlinePlatform: 'Google Meet',
+      })
+    })
+
+    it('keeps a class a student scanned in to as face to face', async () => {
+      const { attempt, prisma } = save({}, { heldOnline: true })
+      await expect(attempt).rejects.toThrow(/stays face to face/)
+      expect(prisma.session.update).not.toHaveBeenCalled()
+    })
+
+    it('forgets the meeting when "held online" is switched off', async () => {
+      const { attempt, saved } = save(
+        { heldOnline: true, attendanceRecords: [typedByProfessor] },
+        { heldOnline: false },
+      )
+      await attempt
+      expect(saved()).toMatchObject({ heldOnline: false, meetingLink: null, onlinePlatform: null })
+    })
+
+    it('saves the link of an online class before it is held, and ignores "held online" there', async () => {
+      const { attempt, saved } = save(
+        { mode: 'online', endedAt: null, attendanceRecords: [], date: '2099-01-05' },
+        { heldOnline: true, meetingLink: 'https://teams.microsoft.com/l/x', onlinePlatform: null },
+      )
+      await attempt
+      expect(saved()).toMatchObject({ onlinePlatform: 'Microsoft Teams', heldOnline: undefined })
     })
 
     it('accepts only real web links, so a form can never carry a script link', () => {

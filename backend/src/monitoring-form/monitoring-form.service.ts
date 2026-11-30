@@ -9,6 +9,7 @@ import {
   courseShortLabel,
   formatCampusDate,
   monitoringMonthLabel,
+  platformFromLink,
   resolveBranding,
   type ClassDetails,
   type ClassDetailsInput,
@@ -22,7 +23,7 @@ import { adminSectionInScope } from '../common/admin-scope'
 import type { Prisma } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ProofStorageService } from '../proofs/proof-storage.service'
-import { attendanceEntry, countAttendance, type SheetRecord } from './logic/attendance-entry'
+import { attendanceEntry, countAttendance, hasOwnCheckIn, type SheetRecord } from './logic/attendance-entry'
 import {
   createFormDocument,
   drawClassForm,
@@ -64,6 +65,7 @@ const sessionSelect = {
   endTime: true,
   room: true,
   mode: true,
+  heldOnline: true,
   isActive: true,
   endedAt: true,
   onlinePlatform: true,
@@ -121,24 +123,36 @@ export function courseSectionLabel(course: string | null, section: string): stri
   return `${short} ${section}`
 }
 
+/** An online class, or a past one recorded as face to face that the professor says was held online. */
+export function wasOnline(session: { mode: string; heldOnline?: boolean }): boolean {
+  return session.mode === 'online' || Boolean(session.heldOnline)
+}
+
 function ownDetails(session: FormSession): ClassDetails {
+  const online = wasOnline(session)
   return {
-    onlinePlatform: session.onlinePlatform,
-    meetingLink: session.meetingLink,
+    // A face-to-face class has no meeting, whatever was once typed for it.
+    onlinePlatform: online ? session.onlinePlatform : null,
+    meetingLink: online ? session.meetingLink : null,
     activities: session.activities,
     teachingStrategy: session.teachingStrategy,
+    heldOnline: Boolean(session.heldOnline),
   }
 }
 
-/** What the form prints. The section's usual meeting fills in only for online classes. */
+/**
+ * What the form prints: N/A for face to face. An online class prints its own meeting, or the one saved on
+ * the section by older versions of the app.
+ */
 export function printedMeeting(
-  session: { mode: string; onlinePlatform: string | null; meetingLink: string | null },
+  session: { mode: string; heldOnline?: boolean; onlinePlatform: string | null; meetingLink: string | null },
   section: { onlinePlatform: string | null; meetingLink: string | null },
 ) {
-  const online = session.mode === 'online'
+  if (!wasOnline(session)) return { platform: null, meetingLink: null }
+  const ownLinkPlatform = session.meetingLink ? platformFromLink(session.meetingLink) : section.onlinePlatform
   return {
-    platform: session.onlinePlatform ?? (online ? section.onlinePlatform : null),
-    meetingLink: session.meetingLink ?? (online ? section.meetingLink : null),
+    platform: session.onlinePlatform ?? ownLinkPlatform,
+    meetingLink: session.meetingLink ?? section.meetingLink,
   }
 }
 
@@ -167,12 +181,45 @@ function warningsFor(
   counts: MonitoringFormClass['attendance'],
 ) {
   const warnings: string[] = []
-  if (session.mode === 'online' && !meeting.platform) warnings.push('Online class without a platform')
-  if (session.mode === 'online' && !meeting.meetingLink) warnings.push('Online class without a meeting link')
+  if (wasOnline(session) && !meeting.platform) warnings.push('Online class without a platform')
+  if (wasOnline(session) && !meeting.meetingLink) warnings.push('Online class without a meeting link')
   if (session.isActive) warnings.push('This class is still running')
   else if (counts.unrecorded) warnings.push(`${plural(counts.unrecorded, 'student')} without a final mark`)
   if (counts.disputed) warnings.push(`${plural(counts.disputed, 'mark')} waiting for your review`)
   return warnings
+}
+
+/**
+ * Only a face-to-face record nobody checked in to may be relabelled: a student's own in-person check-in
+ * proves the class met in the room.
+ */
+function canMarkHeldOnline(session: FormSession): boolean {
+  return session.mode === 'in_person' && !session.attendanceRecords.some(hasOwnCheckIn)
+}
+
+function classDetailsUpdate(session: FormSession, input: ClassDetailsInput): Prisma.SessionUpdateInput {
+  const { activities, teachingStrategy } = input
+  let { onlinePlatform, meetingLink } = input
+  const heldOnline = session.mode === 'in_person' ? input.heldOnline : undefined
+  if (heldOnline && !session.heldOnline && !canMarkHeldOnline(session)) {
+    throw new BadRequestException('Students checked in to this class in the room, so it stays face to face')
+  }
+  const online = session.mode === 'online' || (heldOnline ?? session.heldOnline)
+  if (!online) {
+    if (onlinePlatform || meetingLink) {
+      throw new BadRequestException(
+        'This class is face to face, so it has no platform or meeting link. If it was really held online, turn on “Held online” first.',
+      )
+    }
+    // Switching "held online" off also forgets the meeting typed for it.
+    if (heldOnline === false) {
+      onlinePlatform = null
+      meetingLink = null
+    }
+  } else if (meetingLink && !onlinePlatform && (onlinePlatform === null || !session.onlinePlatform)) {
+    onlinePlatform = platformFromLink(meetingLink) ?? onlinePlatform
+  }
+  return { onlinePlatform, meetingLink, activities, teachingStrategy, heldOnline }
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
@@ -225,6 +272,7 @@ export class MonitoringFormService {
           startTime: session.startTime,
           endTime: session.endTime,
           mode: session.mode,
+          online: wasOnline(session),
           room: session.room ?? section.room,
           platform: meeting.platform,
           meetingLink: meeting.meetingLink,
@@ -260,19 +308,16 @@ export class MonitoringFormService {
       details: ownDetails(session),
       sectionDefaults: { onlinePlatform: section.onlinePlatform, meetingLink: section.meetingLink },
       held: wasHeld(session, session.attendanceRecords.length, formatCampusDate(now)),
+      canMarkHeldOnline: canMarkHeldOnline(session),
       canEdit: user.role === 'teacher' && section.teacherId === user.id,
     }
   }
 
+  /** Works before the class too, so the meeting link can be given to students ahead of time. */
   async saveClassDetails(user: RequestUser, sessionId: string, input: ClassDetailsInput): Promise<ClassDetailsView> {
-    const session = await this.prisma.session.findUnique({ where: { id: sessionId }, select: { sectionId: true } })
-    if (!session) throw new NotFoundException('Session not found')
+    const session = await this.findSession(sessionId)
     await this.ownSection(user, session.sectionId)
-    const { onlinePlatform, meetingLink, activities, teachingStrategy } = input
-    await this.prisma.session.update({
-      where: { id: sessionId },
-      data: { onlinePlatform, meetingLink, activities, teachingStrategy },
-    })
+    await this.prisma.session.update({ where: { id: sessionId }, data: classDetailsUpdate(session, input) })
     return this.classDetails(user, sessionId)
   }
 
@@ -344,7 +389,7 @@ export class MonitoringFormService {
     session: FormSession,
     receivedByName: string | null,
   ): Promise<SheetData> {
-    const online = session.mode === 'online'
+    const online = wasOnline(session)
     const meeting = printedMeeting(session, section)
     const photos = await Promise.all(session.proofsOfClass.map((proof) => this.openPhoto(doc, proof)))
     return {
@@ -363,7 +408,8 @@ export class MonitoringFormService {
       students: sheetRoster(section.enrollments, session.attendanceRecords, session.date).map((row) => ({
         number: row.number,
         name: row.name,
-        entry: attendanceEntry(row.record, online),
+        // Times follow how attendance was taken; "held online" only changes the delivery printed above.
+        entry: attendanceEntry(row.record, session.mode === 'online'),
       })),
       photos,
       receivedByName,

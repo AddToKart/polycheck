@@ -39,6 +39,8 @@ _RoomOccupant _$RoomOccupantFromJson(Map<String, dynamic> json) =>
       teacherName: json['teacherName'] as String? ?? '',
       live: json['live'] as bool? ?? false,
       sectionId: json['sectionId'] as String? ?? '',
+      reserved: json['reserved'] as bool? ?? false,
+      blocking: json['blocking'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$RoomOccupantToJson(_RoomOccupant instance) =>
@@ -50,6 +52,8 @@ Map<String, dynamic> _$RoomOccupantToJson(_RoomOccupant instance) =>
       'teacherName': instance.teacherName,
       'live': instance.live,
       'sectionId': instance.sectionId,
+      'reserved': instance.reserved,
+      'blocking': instance.blocking,
     };
 
 _RoomAvailabilityResult _$RoomAvailabilityResultFromJson(
@@ -61,6 +65,7 @@ _RoomAvailabilityResult _$RoomAvailabilityResultFromJson(
   status: const RoomAvailabilityStatusConverter().fromJson(
     json['status'] as String,
   ),
+  blocked: json['blocked'] as bool? ?? false,
   occupants:
       (json['occupants'] as List<dynamic>?)
           ?.map((e) => RoomOccupant.fromJson(e as Map<String, dynamic>))
@@ -75,6 +80,7 @@ Map<String, dynamic> _$RoomAvailabilityResultToJson(
   'code': instance.code,
   'name': instance.name,
   'status': const RoomAvailabilityStatusConverter().toJson(instance.status),
+  'blocked': instance.blocked,
   'occupants': instance.occupants.map((e) => e.toJson()).toList(),
 };
 

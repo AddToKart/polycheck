@@ -12,8 +12,8 @@ class _FakeSessionsApi extends SessionsApi {
   _FakeSessionsApi({this.conflictOnFirstSave}) : super(Dio());
 
   final ApiRequestError? conflictOnFirstSave;
-  final List<({String id, String? roomId, bool? allowRoomOverlap})> saved =
-      <({String id, String? roomId, bool? allowRoomOverlap})>[];
+  final List<({String id, String? roomId, bool? reserveRoom})> saved =
+      <({String id, String? roomId, bool? reserveRoom})>[];
 
   @override
   Future<Session> rescheduleSession(
@@ -23,22 +23,14 @@ class _FakeSessionsApi extends SessionsApi {
     required String endTime,
     required String room,
     String? roomId,
-    bool? allowRoomOverlap,
+    bool? reserveRoom,
   }) async {
     final conflict = conflictOnFirstSave;
     if (conflict != null && saved.isEmpty) {
-      saved.add((
-        id: sessionId,
-        roomId: roomId,
-        allowRoomOverlap: allowRoomOverlap,
-      ));
+      saved.add((id: sessionId, roomId: roomId, reserveRoom: reserveRoom));
       throw conflict;
     }
-    saved.add((
-      id: sessionId,
-      roomId: roomId,
-      allowRoomOverlap: allowRoomOverlap,
-    ));
+    saved.add((id: sessionId, roomId: roomId, reserveRoom: reserveRoom));
     return Session(
       id: sessionId,
       sectionId: 'sec-1',
@@ -74,6 +66,7 @@ class _FakeRoomsApi extends RoomsApi {
       status: occupied
           ? RoomAvailabilityStatus.occupied
           : RoomAvailabilityStatus.available,
+      blocked: occupied,
       occupants: occupied
           ? const [
               RoomOccupant(
@@ -84,6 +77,8 @@ class _FakeRoomsApi extends RoomsApi {
                 teacherName: 'Prof. Reyes',
                 live: false,
                 sectionId: 'sec-other',
+                reserved: true,
+                blocking: true,
               ),
             ]
           : const [],
@@ -153,43 +148,41 @@ Future<void> _pumpSheet(
 }
 
 void main() {
-  testWidgets('an occupied room opens the D-B confirm before saving', (
-    tester,
-  ) async {
+  testWidgets('a reserved time cannot be saved', (tester) async {
     final sessionsApi = _FakeSessionsApi();
     await _pumpSheet(
       tester,
       sessionsApi: sessionsApi,
-      roomsApi: _FakeRoomsApi(occupied: true),
+      roomsApi: _FakeRoomsApi(),
     );
 
-    expect(find.text('OCCUPIED'), findsOneWidget);
+    expect(find.text('RESERVED AT THIS TIME'), findsOneWidget);
 
     // Move the end time so the form registers a change and save unlocks.
     await tester.enterText(_fieldWithLabel('End time'), '12:00');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('reschedule-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('CCIS Lab 3 is already booked'), findsOneWidget);
-    expect(sessionsApi.saved, isEmpty);
-
-    await tester.tap(find.text('Use anyway'));
+    expect(find.text('CCIS Lab 3 is reserved'), findsOneWidget);
+    expect(find.text('Use anyway'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('room-taken-close')));
     await tester.pumpAndSettle();
 
-    expect(sessionsApi.saved, hasLength(1));
-    expect(sessionsApi.saved.single.allowRoomOverlap, isTrue);
-    // The sheet closes with the saved session.
-    expect(find.text('Reschedule class'), findsNothing);
+    expect(sessionsApi.saved, isEmpty);
+    // The sheet stays open for another room or time.
+    expect(find.text('Reschedule class'), findsOneWidget);
   });
 
-  testWidgets('a raced 409 room_conflict opens the same dialog', (
+  testWidgets('a raced 409 shows the reservation and keeps the sheet open', (
     tester,
   ) async {
     final sessionsApi = _FakeSessionsApi(
       conflictOnFirstSave: const ApiRequestError(
-        message: 'Room already booked',
+        message: 'CCIS Lab 3 is reserved.',
         status: 409,
         code: 'room_conflict',
         conflicts: [
@@ -214,31 +207,19 @@ void main() {
       roomsApi: _FakeRoomsApi(occupied: false),
     );
 
-    // Move the end time so the form registers a change and save unlocks.
     await tester.enterText(_fieldWithLabel('End time'), '12:00');
     await tester.pumpAndSettle();
-
     await tester.tap(find.byKey(const ValueKey('reschedule-save')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
+    expect(find.text('CCIS Lab 3 is reserved'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('room-taken-close')));
+    await tester.pumpAndSettle();
     expect(sessionsApi.saved, hasLength(1));
-    expect(sessionsApi.saved.single.allowRoomOverlap, isNull);
-    expect(find.text('CCIS Lab 3 is already booked'), findsOneWidget);
-
-    await tester.tap(find.text('Use anyway'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(sessionsApi.saved, hasLength(2));
-    expect(sessionsApi.saved.last.allowRoomOverlap, isTrue);
+    expect(find.text('Reschedule class'), findsOneWidget);
   });
 
-  testWidgets('an available room saves without the overlap flag', (
-    tester,
-  ) async {
+  testWidgets('an available room saves with its reservation', (tester) async {
     final sessionsApi = _FakeSessionsApi();
     await _pumpSheet(
       tester,
@@ -253,7 +234,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(sessionsApi.saved, hasLength(1));
-    expect(sessionsApi.saved.single.allowRoomOverlap, isNull);
-    expect(find.text('Use anyway'), findsNothing);
+    // A class that had no listed room reserves the one it gets.
+    expect(sessionsApi.saved.single.reserveRoom, isTrue);
   });
 }

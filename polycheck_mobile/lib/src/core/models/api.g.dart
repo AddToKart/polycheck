@@ -130,7 +130,9 @@ _CreateSessionInput _$CreateSessionInputFromJson(Map<String, dynamic> json) =>
           ? null
           : GeofenceConfig.fromJson(json['geofence'] as Map<String, dynamic>),
       teacherId: json['teacherId'] as String,
-      allowRoomOverlap: json['allowRoomOverlap'] as bool?,
+      reserveRoom: json['reserveRoom'] as bool?,
+      onlinePlatform: json['onlinePlatform'] as String?,
+      meetingLink: json['meetingLink'] as String?,
       isRescheduled: json['isRescheduled'] as bool?,
       rescheduledFromDate: json['rescheduledFromDate'] as String?,
       originalScheduleTime: json['originalScheduleTime'] as String?,
@@ -157,7 +159,9 @@ Map<String, dynamic> _$CreateSessionInputToJson(_CreateSessionInput instance) =>
       'endQrValiditySeconds': instance.endQrValiditySeconds,
       'geofence': instance.geofence?.toJson(),
       'teacherId': instance.teacherId,
-      'allowRoomOverlap': instance.allowRoomOverlap,
+      'reserveRoom': instance.reserveRoom,
+      'onlinePlatform': instance.onlinePlatform,
+      'meetingLink': instance.meetingLink,
       'isRescheduled': instance.isRescheduled,
       'rescheduledFromDate': instance.rescheduledFromDate,
       'originalScheduleTime': instance.originalScheduleTime,
@@ -263,7 +267,9 @@ _BulkSessionInput _$BulkSessionInputFromJson(Map<String, dynamic> json) =>
           ? null
           : GeofenceConfig.fromJson(json['geofence'] as Map<String, dynamic>),
       teacherId: json['teacherId'] as String,
-      allowRoomOverlap: json['allowRoomOverlap'] as bool?,
+      reserveRoom: json['reserveRoom'] as bool?,
+      onlinePlatform: json['onlinePlatform'] as String?,
+      meetingLink: json['meetingLink'] as String?,
     );
 
 Map<String, dynamic> _$BulkSessionInputToJson(_BulkSessionInput instance) =>
@@ -289,7 +295,9 @@ Map<String, dynamic> _$BulkSessionInputToJson(_BulkSessionInput instance) =>
       'endQrValiditySeconds': instance.endQrValiditySeconds,
       'geofence': instance.geofence?.toJson(),
       'teacherId': instance.teacherId,
-      'allowRoomOverlap': instance.allowRoomOverlap,
+      'reserveRoom': instance.reserveRoom,
+      'onlinePlatform': instance.onlinePlatform,
+      'meetingLink': instance.meetingLink,
     };
 
 _EnrollStudentInput _$EnrollStudentInputFromJson(Map<String, dynamic> json) =>

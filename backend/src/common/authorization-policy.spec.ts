@@ -85,6 +85,16 @@ describe('role capability policy', () => {
     expect(designationsFor(method as ControllerMethod)).toEqual([])
   })
 
+  // Approval is the administrator's; a room reservation is the professor's, and the administrator may
+  // cancel one (the service refuses an administrator who tries to make one).
+  it('keeps subject approval with the super_admin and lets both manage room reservations', () => {
+    expect(rolesFor(SubjectsController.prototype.approve as ControllerMethod)).toEqual(['super_admin'])
+    expect(rolesFor(SessionsController.prototype.setRoomReservation as ControllerMethod)).toEqual([
+      'teacher',
+      'super_admin',
+    ])
+  })
+
   it('keeps bulk section enrollment with the owning teacher only', () => {
     expect(rolesFor(SectionsController.prototype.importEnrollments as ControllerMethod)).toEqual(['teacher'])
   })

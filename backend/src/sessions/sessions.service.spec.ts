@@ -12,6 +12,10 @@ import type { ActivateSessionDto, CreateBulkSessionsDto, CreateSessionDto } from
 jest.mock('@polycheck/shared', () => ({
   formatCampusDate: jest.requireActual('@polycheck/shared').formatCampusDate,
   sessionTimeIssue: jest.requireActual('@polycheck/shared').sessionTimeIssue,
+  isClassTimeOver: jest.requireActual('@polycheck/shared').isClassTimeOver,
+  isWebLink: jest.requireActual('@polycheck/shared').isWebLink,
+  platformFromLink: jest.requireActual('@polycheck/shared').platformFromLink,
+  MONITORING_FORM_LIMITS: jest.requireActual('@polycheck/shared').MONITORING_FORM_LIMITS,
   createSigningKeyPair: jest.requireActual('@polycheck/shared').createSigningKeyPair,
   decodePinHashRecord: jest.fn(),
   haversineDistance: jest.fn(),
@@ -85,8 +89,7 @@ describe('SessionsService', () => {
   let roomsService: {
     resolve: jest.Mock
     assertAvailable: jest.Mock
-    bulkConflicts: jest.Mock
-    auditOverlapAcknowledgement: jest.Mock
+    assertAllAvailable: jest.Mock
   }
   let redis: {
     consumeRateLimit: jest.Mock
@@ -136,9 +139,8 @@ describe('SessionsService', () => {
     roomsService = {
       resolve: jest.fn().mockResolvedValue(null),
       assertAvailable: jest.fn().mockResolvedValue(null),
-      bulkConflicts: jest.fn().mockResolvedValue([]),
-      auditOverlapAcknowledgement: jest.fn().mockResolvedValue(undefined),
-    } as never
+      assertAllAvailable: jest.fn().mockResolvedValue(undefined),
+    }
     mockedVerifyQRToken.mockReset()
     mockedHaversineDistance.mockReset().mockReturnValue(20)
 
@@ -229,6 +231,7 @@ describe('SessionsService', () => {
     const move = { date: '2099-03-05', startTime: '13:00', endTime: '14:30' }
 
     beforeEach(() => {
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
       prisma.session.updateMany.mockResolvedValue({ count: 1 })
       prisma.session.findUniqueOrThrow.mockResolvedValue(makeSession({ isRescheduled: true }))
       prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
@@ -241,6 +244,9 @@ describe('SessionsService', () => {
         ...move,
         room: 'R-1',
         roomId: null,
+        roomReserved: false,
+        roomReleasedAt: null,
+        roomReleasedById: null,
         isRescheduled: true,
         rescheduledFromDate: '2099-03-02',
         originalScheduleTime: '09:00 - 10:30',
@@ -291,6 +297,30 @@ describe('SessionsService', () => {
       prisma.session.findUnique.mockResolvedValue(upcoming(overrides))
       await expect(service.reschedule('sess-1', move, teacherUser)).rejects.toThrow(ConflictException)
       expect(prisma.session.updateMany).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'a class that chose not to reserve keeps that choice',
+        { roomId: 'room-1', roomReserved: false },
+        undefined,
+        false,
+      ],
+      ['a class that reserved keeps its reservation', { roomId: 'room-1', roomReserved: true }, undefined, true],
+      ['a class moved into a catalog room reserves it', { roomId: null, roomReserved: false }, undefined, true],
+      ['the professor can switch the reservation off', { roomId: 'room-1', roomReserved: true }, false, false],
+    ])('%s', async (_label, current, reserveRoom, expected) => {
+      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+      prisma.session.findUnique.mockResolvedValue(upcoming({ ...current, roomReleasedAt: new Date() }))
+      await service.reschedule('sess-1', { ...move, reserveRoom }, teacherUser)
+      expect(prisma.session.updateMany.mock.calls[0][0].data).toEqual(
+        expect.objectContaining({ roomReserved: expected, roomReleasedAt: null }),
+      )
+      // The room is checked inside the same transaction that moves the class.
+      expect(roomsService.assertAvailable).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({ excludeSessionId: 'sess-1' }),
+      )
     })
 
     it('refuses to move a class that already has attendance', async () => {
@@ -404,6 +434,54 @@ describe('SessionsService', () => {
       const saved = Object.keys(tx.session.create.mock.calls[0][0].data)
       const columns: string[] = Object.values(Prisma.SessionScalarFieldEnum)
       expect(saved.filter((key) => !columns.includes(key))).toEqual([])
+    })
+
+    const creationTx = () => {
+      const tx = {
+        $executeRaw: jest.fn().mockResolvedValue(0),
+        section: { findUnique: jest.fn().mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } }) },
+        session: { create: jest.fn().mockResolvedValue(makeSession()) },
+      }
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(tx))
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      return tx
+    }
+    const online = { ...dto, mode: 'online' as const, geofence: undefined, room: undefined }
+
+    it.each([
+      ['reserves a catalog room unless told otherwise', dto, { id: 'room-1', code: 'R-1' }, true],
+      [
+        'leaves the room unreserved when switched off',
+        { ...dto, reserveRoom: false },
+        { id: 'room-1', code: 'R-1' },
+        false,
+      ],
+      ['has nothing to reserve for a typed room', dto, null, false],
+      ['reserves no room for an online class', online, { id: 'room-1', code: 'R-1' }, false],
+    ])('%s', async (_label, input, room, expected) => {
+      const tx = creationTx()
+      roomsService.assertAvailable.mockResolvedValue(room)
+      await service.create(input as CreateSessionDto, teacherUser)
+      expect(tx.session.create.mock.calls[0][0].data.roomReserved).toBe(expected)
+    })
+
+    it('saves an online meeting and names the platform from its link', async () => {
+      const tx = creationTx()
+      await service.create({ ...online, meetingLink: ' https://meet.google.com/abc-defg-hij ' }, teacherUser)
+      expect(tx.session.create.mock.calls[0][0].data).toEqual(
+        expect.objectContaining({
+          meetingLink: 'https://meet.google.com/abc-defg-hij',
+          onlinePlatform: 'Google Meet',
+        }),
+      )
+    })
+
+    it.each([
+      ['a meeting link on a face-to-face class', { ...dto, meetingLink: 'https://zoom.us/j/1' }, /no meeting link/],
+      ['a link that is not a web address', { ...online, meetingLink: 'javascript:alert(1)' }, /https/],
+    ])('refuses %s before writing anything', async (_label, input, message) => {
+      await expect(service.create(input as CreateSessionDto, teacherUser)).rejects.toThrow(message)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
     })
 
     it('forbids teacher who does not own the section', async () => {
@@ -1803,7 +1881,7 @@ describe('SessionsService', () => {
       prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
       prisma.session.findMany.mockResolvedValue([])
       const sessions = [makeSession({ id: 's1', date: '2026-07-14' })]
-      prisma.$transaction.mockImplementation(async (ops: any) => Promise.all(ops.map((op: any) => op)))
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
       prisma.session.create.mockResolvedValueOnce(sessions[0])
       prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
 
@@ -1811,6 +1889,41 @@ describe('SessionsService', () => {
       expect(Array.isArray(result)).toBe(true)
       expect(result.length).toBe(1)
       expect(realtime.emitSessionState).toHaveBeenCalledTimes(1)
+    })
+
+    it('checks every meeting of a catalog room, then reserves each one', async () => {
+      prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
+      prisma.session.findMany.mockResolvedValue([])
+      prisma.session.create.mockResolvedValue(makeSession())
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
+      roomsService.resolve.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+
+      await service.createBulk({ ...dto, endDate: '2026-07-22', roomId: 'room-1' }, teacherUser)
+
+      expect(roomsService.assertAllAvailable).toHaveBeenCalledWith(
+        prisma,
+        { id: 'room-1', code: 'R-1' },
+        [
+          { date: '2026-07-13', startTime: '10:00', endTime: '11:00' },
+          { date: '2026-07-20', startTime: '10:00', endTime: '11:00' },
+        ],
+        'sec-1',
+      )
+      expect(prisma.session.create.mock.calls.map((call: any) => call[0].data.roomReserved)).toEqual([true, true])
+    })
+
+    it('saves nothing when a meeting falls on a reserved time', async () => {
+      prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
+      prisma.session.findMany.mockResolvedValue([])
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
+      roomsService.resolve.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+      roomsService.assertAllAvailable.mockRejectedValue(new ConflictException({ code: 'room_conflict' }))
+
+      await expect(service.createBulk({ ...dto, allowRoomOverlap: true }, teacherUser)).rejects.toThrow(
+        ConflictException,
+      )
+      expect(prisma.session.create).not.toHaveBeenCalled()
     })
 
     it('forbids teacher who does not own the section', async () => {
@@ -1825,7 +1938,7 @@ describe('SessionsService', () => {
       function mockSuccessfulCreation() {
         prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
         prisma.session.findMany.mockResolvedValue([])
-        prisma.$transaction.mockImplementation(async (ops: any) => Promise.all(ops.map((op: any) => op)))
+        prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
         prisma.session.create.mockImplementation(async ({ data }: any) => makeSession(data))
         prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
       }
@@ -1934,6 +2047,120 @@ describe('SessionsService', () => {
         expect(result).toHaveLength(1)
         expect(prisma.session.create).toHaveBeenCalledTimes(1)
       })
+    })
+  })
+
+  describe('room reservation', () => {
+    // 08:00 in Manila, before the class.
+    const now = new Date('2099-03-02T00:00:00Z')
+    const booked = (overrides: any = {}) =>
+      makeSession({
+        date: '2099-03-02',
+        startTime: '09:00',
+        endTime: '12:00',
+        room: 'R-1',
+        roomId: 'room-1',
+        roomReserved: true,
+        roomReleasedAt: null,
+        ...overrides,
+      })
+    const admin = { id: 'admin-1', role: 'super_admin' as const, scope: 'institution' as const }
+
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
+      prisma.session.findUnique.mockResolvedValue(booked())
+      prisma.session.findUniqueOrThrow.mockResolvedValue(booked({ roomReleasedAt: now }))
+      prisma.session.updateMany.mockResolvedValue({ count: 1 })
+      prisma.session.update.mockResolvedValue(booked())
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+    })
+
+    it('lets the professor release the room, keeping the choice for a later move', async () => {
+      await service.setRoomReservation('sess-1', false, teacherUser, now)
+      expect(prisma.session.updateMany).toHaveBeenCalledWith({
+        where: { id: 'sess-1', roomReleasedAt: null },
+        data: { roomReleasedAt: now, roomReleasedById: 'teacher-1' },
+      })
+      expect(realtime.emitSessionState).toHaveBeenCalledWith(expect.anything(), 'updated')
+      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    })
+
+    it('lets the administrator cancel a reservation, and tells the professor', async () => {
+      const notifications = { notify: jest.fn() }
+      ;(service as any).notifications = notifications
+
+      const result = await service.setRoomReservation('sess-1', false, admin, now)
+
+      expect(prisma.session.updateMany.mock.calls[0][0].data).toEqual({
+        roomReleasedAt: now,
+        roomReleasedById: 'admin-1',
+        roomReserved: false,
+      })
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'admin.room.reservation_cancelled', entityId: 'sess-1' }),
+      })
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'teacher-1',
+        expect.objectContaining({ type: 'room_reservation_cancelled', link: '/faculty/sessions/sess-1' }),
+      )
+      expect(result).not.toHaveProperty('roomReleasedById')
+    })
+
+    it('reserves again only after checking the room', async () => {
+      prisma.session.findUnique.mockResolvedValue(booked({ roomReleasedAt: now }))
+      roomsService.assertAvailable.mockRejectedValue(new ConflictException({ code: 'room_conflict' }))
+      await expect(service.setRoomReservation('sess-1', true, teacherUser, now)).rejects.toThrow(ConflictException)
+      expect(prisma.session.update).not.toHaveBeenCalled()
+
+      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+      await service.setRoomReservation('sess-1', true, teacherUser, now)
+      expect(prisma.session.update).toHaveBeenCalledWith({
+        where: { id: 'sess-1' },
+        data: { roomReserved: true, roomReleasedAt: null, roomReleasedById: null },
+      })
+    })
+
+    it.each([
+      ['an administrator making a reservation', admin, true, {}, ForbiddenException],
+      ['another professor', { id: 'teacher-2', role: 'teacher' as const }, false, {}, ForbiddenException],
+      ['a department administrator', { ...admin, scope: 'department' as const }, false, {}, ForbiddenException],
+      ['an online class', teacherUser, false, { mode: 'online' }, BadRequestException],
+      ['a typed room', teacherUser, true, { roomId: null }, BadRequestException],
+      ['a class whose time is over', teacherUser, false, { date: '2099-03-01' }, BadRequestException],
+      ['an administrator cancelling nothing', admin, false, { roomReserved: false }, ConflictException],
+    ])('refuses %s', async (_label, user, reserved, overrides, error) => {
+      prisma.session.findUnique.mockResolvedValue(booked(overrides))
+      await expect(service.setRoomReservation('sess-1', reserved, user, now)).rejects.toThrow(error)
+      expect(prisma.session.updateMany).not.toHaveBeenCalled()
+      expect(prisma.session.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('what a class reply shows', () => {
+    const meeting = {
+      meetingLink: 'https://zoom.us/j/1',
+      onlinePlatform: 'Zoom',
+      activities: 'Quiz',
+      teachingStrategy: 'Lecture',
+    }
+
+    it('gives an enrolled student the link of an online class, and nothing else typed for the forms', async () => {
+      prisma.session.findUnique.mockResolvedValue(makeSession({ mode: 'online', ...meeting }))
+      prisma.enrollment.findUnique.mockResolvedValue({ id: 'enr-1' })
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      const result = (await service.findOne('sess-1', studentUser)) as unknown as Record<string, unknown>
+      expect(result.meetingLink).toBe('https://zoom.us/j/1')
+      expect(result.onlinePlatform).toBe('Zoom')
+      expect(result).not.toHaveProperty('activities')
+      expect(result).not.toHaveProperty('teachingStrategy')
+    })
+
+    it('never sends a link for a face-to-face class', async () => {
+      prisma.session.findUnique.mockResolvedValue(makeSession({ mode: 'in_person', ...meeting }))
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      const result = await service.findOne('sess-1', adminUser)
+      expect(result).not.toHaveProperty('meetingLink')
+      expect(result).not.toHaveProperty('onlinePlatform')
     })
   })
 })

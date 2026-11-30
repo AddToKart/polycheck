@@ -28,6 +28,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
               canRequestOverride?: unknown
               estimatedEnd?: unknown
               designation?: unknown
+              conflicts?: unknown
             })
           : null
 
@@ -77,6 +78,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ...(responseObject && typeof responseObject.designation === 'string'
           ? { designation: responseObject.designation }
           : {}),
+        // Room clashes list who has the room and when, for the "pick another room" dialog.
+        ...(responseObject && Array.isArray(responseObject.conflicts) ? { conflicts: responseObject.conflicts } : {}),
         path: request.originalUrl,
         timestamp: new Date().toISOString(),
       })
@@ -103,10 +106,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // (and the offline sync classifier) treat 5xx as "try again later", while a
       // 500 pollutes error budgets and looks like a bug. The stack is logged so
       // the saturation is still diagnosable.
-      this.logger.error(
-        'Database capacity exhausted',
-        exception instanceof Error ? exception.stack : String(exception),
-      )
+      this.logger.error('Database capacity exhausted', exception instanceof Error ? exception.stack : String(exception))
       response
         .status(HttpStatus.SERVICE_UNAVAILABLE)
         .header('retry-after', String(DATABASE_BUSY_RETRY_AFTER_SECONDS))
@@ -156,5 +156,8 @@ function isDatabaseCapacityError(exception: unknown): boolean {
   if (typeof exception !== 'object' || exception === null) return false
   const candidate = exception as { code?: unknown; message?: unknown }
   if (candidate.code === 'P2024') return true
-  return typeof candidate.message === 'string' && DATABASE_CAPACITY_PATTERNS.some((pattern) => pattern.test(candidate.message as string))
+  return (
+    typeof candidate.message === 'string' &&
+    DATABASE_CAPACITY_PATTERNS.some((pattern) => pattern.test(candidate.message as string))
+  )
 }

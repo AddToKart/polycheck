@@ -28,6 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ArchiveSubjectButton } from '@/components/subjects/ArchiveSubjectButton'
+import { ApproveSubjectButton } from '@/components/subjects/ApproveSubjectButton'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
 import { EditSubjectDialog } from '@/components/subjects/EditSubjectDialog'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
@@ -66,6 +67,7 @@ export function AdminSubjectInspector({
   const [editOpen, setEditOpen] = useState(false)
   const [copiedId, setCopiedId] = useState('')
   const archived = Boolean(subject.archivedAt)
+  const waiting = !archived && subject.approvedAt === null
 
   const instructors = Array.from(new Set(sections.map((section) => section.teacherName))).sort((a, b) =>
     a.localeCompare(b),
@@ -104,6 +106,9 @@ export function AdminSubjectInspector({
                       <Archive className="w-3 h-3 mr-1" /> Archived
                     </Badge>
                   ) : null}
+                  {waiting ? (
+                    <Badge className="bg-golden text-maroon-dark">Waiting for approval</Badge>
+                  ) : null}
                 </CardTitle>
                 {subject.description ? (
                   <p className="mt-2 max-w-3xl text-sm text-zinc-600 dark:text-zinc-300">{subject.description}</p>
@@ -115,6 +120,13 @@ export function AdminSubjectInspector({
               </div>
               {!archived ? (
                 <div className="flex flex-wrap items-center gap-2">
+                  {waiting ? (
+                    <ApproveSubjectButton
+                      subject={subject}
+                      onApproved={onChanged}
+                      className="h-9 rounded-none text-[10px] font-bold uppercase tracking-widest"
+                    />
+                  ) : null}
                   <Button
                     variant="outline"
                     size="sm"
