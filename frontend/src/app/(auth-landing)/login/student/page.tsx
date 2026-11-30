@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiHttpError } from "@/lib/api-client";
 import { PendingPasswordChange } from "@/components/auth/PendingPasswordChange";
-import { SignUpButton } from "@/components/auth/SignUpButton";
+
 import {
   StudentLoginDeviceGate,
   type StudentLoginGate,
@@ -247,7 +247,7 @@ export default function StudentLoginPage() {
           </form>
         )}
 
-        <SignUpButton />
+
       </div>
     </div>
   );
