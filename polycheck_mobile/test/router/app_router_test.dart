@@ -41,6 +41,7 @@ class _QuietDashboardApi extends DashboardApi {
   Future<DashboardOverview> getDashboardOverview({
     String? startDate,
     String? endDate,
+    String? term,
   }) => Future<DashboardOverview>.error(_offline);
 
   @override

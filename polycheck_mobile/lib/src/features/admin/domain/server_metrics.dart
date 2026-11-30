@@ -1,4 +1,5 @@
 import '../../../core/models/dashboard.dart';
+import '../../../core/utils/display_format.dart';
 
 /// Mirrors `frontend/src/lib/server-status.ts`: 15 minutes of 5 s ticks with
 /// gap-aware sparkline series.
@@ -211,10 +212,4 @@ String formatSnapshotTimestamp(String iso) {
   return '${_two(local.hour)}:${_two(local.minute)}:${_two(local.second)}';
 }
 
-String formatDateTimeLabel(String iso) {
-  final date = DateTime.tryParse(iso);
-  if (date == null) return iso;
-  final local = date.toLocal();
-  return '${local.year}-${_two(local.month)}-${_two(local.day)} '
-      '${_two(local.hour)}:${_two(local.minute)}';
-}
+String formatDateTimeLabel(String iso) => formatDateTime(iso);

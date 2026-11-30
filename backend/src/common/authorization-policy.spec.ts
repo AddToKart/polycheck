@@ -11,6 +11,7 @@ import { AuditLogsController } from '../audit-logs/audit-logs.controller'
 import { DashboardController } from '../dashboard/dashboard.controller'
 import { SettingsController } from '../settings/settings.controller'
 import { ReportsController } from '../reports/reports.controller'
+import { ClassSchedulesController } from '../class-schedules/class-schedules.controller'
 
 type ControllerMethod = (...args: never[]) => unknown
 
@@ -38,6 +39,20 @@ describe('role capability policy', () => {
     ProofsController.prototype.remove,
   ])('does not grant super_admin an operational classroom mutation', (method) => {
     expect(rolesFor(method as ControllerMethod)).not.toContain('super_admin')
+  })
+
+  // plan/admin-schedule-flow-plan.md: the office plans class schedules. Professors never
+  // use these routes; the service also limits writes to the institution administrator.
+  it.each([
+    ClassSchedulesController.prototype.professors,
+    ClassSchedulesController.prototype.professorSchedule,
+    ClassSchedulesController.prototype.preview,
+    ClassSchedulesController.prototype.save,
+    ClassSchedulesController.prototype.addClass,
+    ClassSchedulesController.prototype.editClass,
+    ClassSchedulesController.prototype.removeClass,
+  ])('keeps class schedule administration to administrators (%p)', (method) => {
+    expect(rolesFor(method as ControllerMethod)).toEqual(['super_admin'])
   })
 
   // plan/subject-catalog-rooms-plan.md §4.2: the subject CATALOG is owned by

@@ -442,8 +442,8 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
               onChanged: (value) => setState(() => _unbindChoice = value),
             ),
             Text(
-              'Follow the institution default unless this teacher needs a '
-              'stricter setting. A per-teacher override can restrict but '
+              'Follow the institution default unless this professor needs a '
+              'stricter setting. A per-professor override can restrict but '
               'never enable a disabled institution capability.',
               style: Theme.of(
                 context,

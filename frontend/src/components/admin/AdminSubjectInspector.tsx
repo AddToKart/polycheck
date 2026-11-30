@@ -21,7 +21,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { Section, Subject, User } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { campusCourseName } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -38,7 +38,7 @@ import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 
 const dayLabel = (iso: string | undefined, fallback: string) =>
-  iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : fallback
+  iso ? formatDisplayDate(iso) : fallback
 
 /**
  * Administrative subject inspector — the Academic Catalog console view.
@@ -89,7 +89,7 @@ export function AdminSubjectInspector({
             <Link href="/faculty/subjects" className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
               <ArrowLeft className="w-4 h-4" /> Subjects
             </Link>
-            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-widest text-[10px]">
+            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-wider text-xs">
               <ShieldCheck className="w-3 h-3 mr-1" /> Admin inspector
             </Badge>
           </div>
@@ -124,13 +124,13 @@ export function AdminSubjectInspector({
                     <ApproveSubjectButton
                       subject={subject}
                       onApproved={onChanged}
-                      className="h-9 rounded-none text-[10px] font-bold uppercase tracking-widest"
+                      className="h-9 rounded-none text-xs font-bold uppercase tracking-wider"
                     />
                   ) : null}
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-9 rounded-none text-[10px] font-bold uppercase tracking-widest"
+                    className="h-9 rounded-none text-xs font-bold uppercase tracking-wider"
                     onClick={() => setEditOpen(true)}
                   >
                     <Pencil className="mr-1 h-4 w-4" /> Edit catalog entry
@@ -187,7 +187,7 @@ export function AdminSubjectInspector({
                 <FileSpreadsheet className="w-3.5 h-3.5" /> All records CSV
               </Button>
               <PhotoReportButton scope={{ subjectId: subject.id }} label={subject.code} text="Class photos PDF" />
-              <p className="w-full text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="w-full text-xs text-zinc-500 dark:text-zinc-400">
                 Classroom records themselves are read-only — sections, sessions and attendance are owned by each
                 section&apos;s professor; catalog edits are audited.
               </p>
@@ -218,7 +218,7 @@ export function AdminSubjectInspector({
                       <CardTitle className="text-lg font-heading font-bold text-foreground">
                         {formatSectionHeading(section)}
                       </CardTitle>
-                      <Badge className="bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[10px] uppercase tracking-widest">
+                      <Badge className="bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs uppercase tracking-wider">
                         {section.semester || '—'}
                       </Badge>
                     </div>
@@ -232,7 +232,7 @@ export function AdminSubjectInspector({
                       <div className="flex items-start gap-2">
                         <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                         <div className="min-w-0">
-                          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Instructor</p>
+                          <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Instructor</p>
                           <p className="truncate font-bold text-zinc-800 dark:text-zinc-100">{section.teacherName}</p>
                           {section.teacherEmail ? (
                             <p className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -248,21 +248,21 @@ export function AdminSubjectInspector({
                       <div className="flex items-start gap-2">
                         <Users className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                         <div>
-                          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Roster</p>
+                          <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Roster</p>
                           <p className="font-bold text-zinc-800 dark:text-zinc-100">{section.studentCount} students</p>
                         </div>
                       </div>
                       <div className="flex items-start gap-2">
                         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                         <div>
-                          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Room</p>
+                          <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Room</p>
                           <p className="font-bold text-zinc-800 dark:text-zinc-100">{section.room || '—'}</p>
                         </div>
                       </div>
                       <div className="flex items-start gap-2">
                         <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                         <div className="min-w-0">
-                          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Join code</p>
+                          <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Join code</p>
                           <p className="flex items-center gap-2">
                             <span className="font-mono font-bold text-zinc-800 dark:text-zinc-100">
                               {section.enrollmentCode || '—'}
@@ -275,7 +275,7 @@ export function AdminSubjectInspector({
                                 onClick={() => void handleCopyCode(section.id, section.enrollmentCode ?? '')}
                               >
                                 {copiedId === section.id ? (
-                                  <span className="text-[10px] font-bold">COPIED</span>
+                                  <span className="text-xs font-bold">COPIED</span>
                                 ) : (
                                   <Copy className="h-3.5 w-3.5" />
                                 )}
@@ -299,7 +299,7 @@ export function AdminSubjectInspector({
                           section.schedule.map((slot) => (
                             <p key={`${section.id}-${slot.day}-${slot.startTime}`} className="flex items-center gap-1">
                               <Clock className="h-3 w-3 shrink-0 text-zinc-400" />
-                              {slot.day} {slot.startTime}–{slot.endTime}
+                              {slot.day} {formatTimeRange(slot.startTime, slot.endTime)}
                               {slot.room ? ` · ${slot.room}` : ''}
                             </p>
                           ))

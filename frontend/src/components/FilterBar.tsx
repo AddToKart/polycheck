@@ -37,7 +37,7 @@ export function FilterBar({ children, onClear, activeCount = 0, label = 'Filters
           type="button"
           onClick={onClear}
           disabled={activeCount === 0}
-          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-none border border-zinc-300 bg-white px-3 text-[10px] font-bold uppercase tracking-widest text-zinc-500 transition-colors hover:border-maroon hover:text-maroon disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
+          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-none border border-zinc-300 bg-white px-3 text-xs font-bold uppercase tracking-wider text-zinc-500 transition-colors hover:border-maroon hover:text-maroon disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
           Clear all
@@ -60,7 +60,7 @@ export function FilterField({ id, label, children, className }: FilterFieldProps
     <div className={cn('min-w-[9rem] space-y-1', className)}>
       <label
         htmlFor={id}
-        className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400"
+        className="block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
       >
         {label}
       </label>
@@ -160,7 +160,7 @@ interface FilterChipGroupProps {
 export function FilterChipGroup({ label, value, options, onChange, className }: FilterChipGroupProps) {
   return (
     <div className={cn('min-w-[9rem] space-y-1', className)}>
-      <span className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+      <span className="block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
         {label}
       </span>
       <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
@@ -171,7 +171,7 @@ export function FilterChipGroup({ label, value, options, onChange, className }: 
             aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
             className={cn(
-              'h-9 rounded-none border px-3 text-[10px] font-bold uppercase tracking-widest transition-colors',
+              'h-9 rounded-none border px-3 text-xs font-bold uppercase tracking-wider transition-colors',
               value === option.value
                 ? 'border-maroon bg-maroon text-white dark:border-golden dark:bg-golden dark:text-maroon-dark'
                 : 'border-zinc-300 bg-white text-zinc-500 hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden',

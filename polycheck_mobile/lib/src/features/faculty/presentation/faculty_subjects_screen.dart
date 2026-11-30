@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
 import 'widgets/archived_subject_dialog.dart';
+import '../data/schedule_mode.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/subject_catalog_sheet.dart';
 
@@ -25,6 +26,7 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
   bool _showArchived = false;
   String _query = '';
   String _course = '';
+  String _term = '';
   String _sort = '';
   int _page = 1;
 
@@ -156,17 +158,23 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
     }
     final page = ListPage<Subject>(matched, _page);
 
+    final managed = ref.watch(scheduleAdminManagedProvider).value ?? false;
+
     return FacultyScaffold(
       title: 'Subjects',
       subtitle: '${_subjects.length} subject(s)',
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Create subject',
-        backgroundColor: tokens.maroon,
-        foregroundColor: Colors.white,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        onPressed: _openCatalog,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: managed
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Create subject',
+              backgroundColor: tokens.maroon,
+              foregroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.zero,
+              ),
+              onPressed: _openCatalog,
+              child: const Icon(Icons.add),
+            ),
       body: _loading
           ? const FacultyLoading(label: 'Loading subjects.')
           : _error != null && _subjects.isEmpty
@@ -182,6 +190,20 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
                     searchHint: 'Subject name or code',
                     onQueryChanged: (value) => _change(() => _query = value),
                     filters: () => [
+                      if (!_showArchived)
+                        ListFilter(
+                          id: 'term',
+                          label: 'Term',
+                          allLabel: 'All terms',
+                          value: _term,
+                          options: [
+                            for (final term in listTerms(
+                              _sections.map((section) => section.semester),
+                            ))
+                              ListOption(term.key, term.label),
+                          ],
+                          onChanged: (value) => _change(() => _term = value),
+                        ),
                       if (!_showArchived && courseOptions.isNotEmpty)
                         ListFilter(
                           id: 'course',
@@ -208,6 +230,7 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
                     onClear: () => _change(() {
                       _query = '';
                       _course = '';
+                      _term = '';
                       _sort = '';
                     }),
                   ),
@@ -225,12 +248,15 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
                   if (!_showArchived && _subjects.isEmpty)
                     FacultyEmptyState(
                       icon: Icons.menu_book_outlined,
-                      title: 'No subjects yet',
-                      message:
-                          'Pick a subject from the institution catalog, then '
-                          'add sections for each class you handle.',
-                      actionLabel: 'Create subject',
-                      onAction: _openCatalog,
+                      title: managed
+                          ? 'No classes assigned yet'
+                          : 'No subjects yet',
+                      message: managed
+                          ? 'Your administrator has not assigned classes yet.'
+                          : 'Pick a subject from the institution catalog, then '
+                                'add sections for each class you handle.',
+                      actionLabel: managed ? null : 'Create subject',
+                      onAction: managed ? null : _openCatalog,
                     )
                   else if (matched.isEmpty)
                     Padding(

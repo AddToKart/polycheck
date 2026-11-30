@@ -90,7 +90,7 @@ test.describe('Student Flows', () => {
     await expect(page.getByText('Full Attendance Audit')).toBeVisible()
 
     const assertFilterShowsOnly = async (status: string) => {
-      await page.getByRole('button', { name: status, exact: true }).click()
+      await page.getByRole('button', { name: new RegExp(`^${status} \\d+$`, 'i') }).click()
       const label = status.charAt(0).toUpperCase() + status.slice(1)
       const emptyState = page.getByText(new RegExp(`No ${status} attendance records`))
       // Wait for the filtered list to settle: either a data row or the empty state
@@ -108,7 +108,7 @@ test.describe('Student Flows', () => {
     await assertFilterShowsOnly('absent')
     await assertFilterShowsOnly('late')
     // Back to full list
-    await page.getByRole('button', { name: 'all', exact: true }).click()
+    await page.getByRole('button', { name: /^All \d+$/ }).click()
     assertNoErrors(errors)
   })
 
@@ -151,16 +151,12 @@ test.describe('Student Flows', () => {
     await revokeBrowserSession(page)
     await loginFaculty(page)
     await page.goto('/faculty/disputes')
-    await expect(page.getByText(/Pending Disputes \(\d+\)/)).toBeVisible()
-    // Dispute cards are grouped under collapsible subject/section headers
-    await page.getByRole('button', { name: /Software Engineering \(CCIS 3104\)/i }).first().click()
-    await page.getByRole('button', { name: /^Section A/i }).first().click()
+    await expect(page.getByText(/\d+ pending, \d+ resolved/)).toBeVisible()
     const disputeCard = page.getByRole('button', { name: /Review dispute from Alexandra Marie Reyes/i }).first()
     await disputeCard.click()
     await expect(page.getByText('Review Dispute')).toBeVisible()
-    await page.getByRole('button', { name: /Accept — Keep as Present/i }).click()
+    await page.getByRole('button', { name: /Accept — Mark as Present/i }).click()
     await expect(page.getByText('Dispute Resolved')).toBeVisible()
-    await expect(page.getByText(/Resolved History \(\d+\)/)).toBeVisible()
     assertNoErrors(errors)
   })
 
@@ -205,7 +201,7 @@ test.describe('Student Flows', () => {
     await page.goto('/login/student')
     await page.getByLabel('Student Number').fill(studentNumber)
     await page.getByLabel('Password').fill(newStudentPassword)
-    await page.getByRole('button', { name: /Authenticate/i }).click()
+    await page.getByRole('button', { name: /^Sign in$/i }).click()
     await page.waitForURL((url) => url.pathname.startsWith('/student/'), { timeout: 20_000 })
 
     // Newly created accounts must accept the privacy notice before the

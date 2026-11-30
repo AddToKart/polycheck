@@ -45,7 +45,7 @@ function OpenSession({ section, slot, user, onChanged }: {
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Happening now</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Happening now</p>
         <p className="text-sm font-bold text-foreground">
           {times(slot)}
           {slot.room ? ` · ${slot.room}` : ''}
@@ -202,7 +202,7 @@ export default function QacPhotosPage() {
                   ) : null}
                   {closed.length > 0 ? (
                     <div>
-                      <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400">Other classes today</p>
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wider text-zinc-400">Other classes today</p>
                       <ul className="space-y-1 text-sm text-zinc-600 dark:text-zinc-400">
                         {closed.map((slot) => (
                           <li key={slot.id}>

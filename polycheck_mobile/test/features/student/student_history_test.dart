@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polycheck_mobile/src/core/polycheck_core.dart';
 import 'package:polycheck_mobile/src/features/student/data/student_providers.dart';
@@ -66,11 +67,17 @@ void main() {
     expect(find.text('Integrative Programming'), findsOneWidget);
     expect(find.text('Data Structures'), findsOneWidget);
     expect(find.text('Networks'), findsOneWidget);
-    expect(find.text('INCOMPLETE'), findsOneWidget);
-    expect(find.text('EXCUSED'), findsOneWidget);
-    expect(find.text('DISPUTED'), findsWidgets);
+    for (final status in ['incomplete', 'excused', 'disputed']) {
+      expect(
+        find.byKey(ValueKey<String>('status-tab-$status')),
+        findsOneWidget,
+      );
+    }
 
-    await tester.tap(find.text('LATE'));
+    final late = find.byKey(const ValueKey<String>('status-tab-late'));
+    await tester.ensureVisible(late);
+    await tester.pumpAndSettle();
+    await tester.tap(late);
     await tester.pumpAndSettle();
 
     expect(find.text('Data Structures'), findsOneWidget);
@@ -81,7 +88,23 @@ void main() {
   testWidgets('date presets keep only recent records', (tester) async {
     await pumpHistory(tester);
 
-    await tester.tap(find.text('LAST 7 DAYS'));
+    await tester.tap(find.byKey(const ValueKey<String>('list-filter-button')));
+    await tester.pumpAndSettle();
+    final dateMenu = find.byKey(const ValueKey<String>('filter-date-'));
+    await tester.ensureVisible(dateMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: dateMenu,
+        matching: find.byType(DropdownButtonFormField<String>),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Last 7 days').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Show results'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show results'));
     await tester.pumpAndSettle();
 
     expect(find.text('Integrative Programming'), findsOneWidget);

@@ -54,7 +54,7 @@ export const ASSISTANT_ROLE_COPY: Record<AssistantRole, AssistantRoleCopy> = {
     emptyTitle: 'Ask about your classes',
     emptyDescription:
       'Find a section, review session attendance, or generate a master list. The assistant only reads records you can already access.',
-    can: ['Your own sections and rosters', 'Session attendance', 'Master lists', 'Attendance exports'],    cant: ['Other teachers’ classes', 'Institution-wide data'],
+    can: ['Your own sections and rosters', 'Session attendance', 'Master lists', 'Attendance exports'],    cant: ['Other professors’ classes', 'Institution-wide data'],
   },
   student: {
     eyebrow: 'Student assistant',

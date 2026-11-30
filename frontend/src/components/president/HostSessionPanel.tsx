@@ -10,6 +10,7 @@ import { describeMutationError } from '@/lib/run-mutation'
 import { brandColors } from '@/lib/colors'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 
 const POLL_MS = 5_000
 const VALIDITY_MINUTES = [1, 3, 5, 10, 15]
@@ -40,7 +41,7 @@ function readLocation(): Promise<GeolocationPosition | null> {
   })
 }
 
-const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const clock = (value: string) => formatTimeOfDay(value)
 
 /**
  * A section president's controls for a session they created: start it, show the

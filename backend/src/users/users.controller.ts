@@ -26,8 +26,8 @@ export class UsersController {
   @Roles('teacher', 'super_admin')
   @RequireDesignation('user_admin')
   findAll(@Request() req: AuthenticatedRequest, @Query() query: AdminUserQueryDto) {
-    const { limit, offset, role, q, department, status, activation } = query
-    return this.users.findAll(req.user, { role, q, department, status, activation }, parsePagination(limit, offset))
+    const { limit, offset, ...filters } = query
+    return this.users.findAll(req.user, filters, parsePagination(limit, offset))
   }
 
   @Get('teachers')

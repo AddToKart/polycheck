@@ -15,6 +15,7 @@ import { useNotifications } from '@/lib/notifications'
 import StatusBadge from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { formatDateTime } from '@polycheck/shared/utils'
 
 interface StudentExcuseDialogProps {
   record: AttendanceRecord | null
@@ -91,7 +92,7 @@ export function StudentExcuseDialog({ record, subjectName, onClose, onSubmitted 
     setSubmitting(true)
     try {
       await api.requestExcuse(record.id, validation.value)
-      addNotification('success', 'Excuse Requested', 'Your teacher will review the request.')
+      addNotification('success', 'Excuse Requested', 'Your professor will review the request.')
       onSubmitted()
     } catch (cause) {
       setSubmitError(cause instanceof Error ? cause.message : 'The excuse request could not be submitted.')
@@ -106,7 +107,7 @@ export function StudentExcuseDialog({ record, subjectName, onClose, onSubmitted 
         <DialogHeader>
           <DialogTitle className="dark:text-white">Request an excuse</DialogTitle>
           <DialogDescription>
-            Explain why you could not attend. The teacher reviews every request.
+            Explain why you could not attend. The professor reviews every request.
           </DialogDescription>
         </DialogHeader>
 
@@ -118,8 +119,7 @@ export function StudentExcuseDialog({ record, subjectName, onClose, onSubmitted 
               </p>
               <p>
                 <span className="font-bold text-zinc-900 dark:text-zinc-100">Date:</span>{' '}
-                {new Date(record.timestamp).toLocaleDateString()} at{' '}
-                {new Date(record.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {formatDateTime(record.timestamp)}
               </p>
               <p>
                 <span className="font-bold text-zinc-900 dark:text-zinc-100">Status:</span>{' '}
@@ -178,7 +178,7 @@ export function StudentExcuseDialog({ record, subjectName, onClose, onSubmitted 
                   <img src={evidence.data} alt="Selected excuse evidence" className="h-12 w-12 shrink-0 object-cover" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-zinc-700 dark:text-zinc-300">{evidence.name}</p>
-                    <p className="text-[10px] uppercase tracking-widest text-zinc-400">
+                    <p className="text-xs uppercase tracking-wider text-zinc-400">
                       {(evidence.size / 1024 / 1024).toFixed(2)} MB
                     </p>
                   </div>
@@ -203,7 +203,7 @@ export function StudentExcuseDialog({ record, subjectName, onClose, onSubmitted 
                   />
                   <label
                     htmlFor="excuse-evidence"
-                    className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-none border border-zinc-300 bg-white px-3 text-[10px] font-bold uppercase tracking-widest text-zinc-600 transition-colors hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-golden dark:hover:text-golden"
+                    className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-none border border-zinc-300 bg-white px-3 text-xs font-bold uppercase tracking-wider text-zinc-600 transition-colors hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-golden dark:hover:text-golden"
                   >
                     <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                     Attach photo

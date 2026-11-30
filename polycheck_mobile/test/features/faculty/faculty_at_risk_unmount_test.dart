@@ -32,10 +32,13 @@ class _DeferredAttendanceApi extends AttendanceApi {
   int generateCalls = 0;
 
   @override
-  Future<List<StudentAtRisk>> getAtRiskStudents({
-    String? sectionId,
-    int? limit,
-  }) async => const <StudentAtRisk>[_row];
+  Future<FilteredPage<StudentAtRisk>> getAtRiskPage(
+    ListPageQuery query,
+  ) async => const FilteredPage<StudentAtRisk>(
+    items: <StudentAtRisk>[_row],
+    total: 1,
+    statusCounts: <String, int>{'all': 1, 'below_threshold': 1},
+  );
 
   @override
   Future<List<AtRiskReferral>> getAtRiskReferrals({

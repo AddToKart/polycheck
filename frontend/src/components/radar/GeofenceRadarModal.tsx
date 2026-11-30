@@ -26,6 +26,7 @@ import { brandColors } from '@/lib/colors'
 import { API_BASE } from '@/lib/api-config'
 import { api } from '@/lib/api-client'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 
 // ── Pure shaping (unit-tested) ───────────────────────────────────────────────
 
@@ -541,7 +542,7 @@ export default function GeofenceRadarModal({
                 <button
                   type="button"
                   onClick={() => void loadAttempts()}
-                  className="mt-1 inline-flex items-center gap-1.5 border border-golden/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-golden hover:bg-golden/10"
+                  className="mt-1 inline-flex items-center gap-1.5 border border-golden/60 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-golden hover:bg-golden/10"
                 >
                   <RefreshCw className="h-3.5 w-3.5" /> Retry
                 </button>
@@ -604,7 +605,7 @@ export default function GeofenceRadarModal({
                         </p>
                         <p
                           data-testid="radar-distance-copy"
-                          className="text-[11px] font-semibold text-zinc-700 tabular-nums dark:text-zinc-200"
+                          className="text-xs font-semibold text-zinc-700 tabular-nums dark:text-zinc-200"
                         >
                           {radarDistanceCopy({
                             studentNumber: pin.studentNumber,
@@ -613,13 +614,9 @@ export default function GeofenceRadarModal({
                             outsideMeters: pin.outsideMeters,
                           })}
                         </p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[9px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           <span>
-                            {new Date(pin.timestamp).toLocaleTimeString('en-US', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              second: '2-digit',
-                            })}
+                            {formatTimeOfDay(pin.timestamp)}
                           </span>
                           {channelLabel(pin.channel) ? (
                             <span className="border border-zinc-300 px-1 dark:border-zinc-700">
@@ -633,7 +630,7 @@ export default function GeofenceRadarModal({
                           ) : null}
                         </div>
                         {pin.denied ? (
-                          <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
+                          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
                             Denied{humanizeReason(pin.reason) ? `: ${humanizeReason(pin.reason)}` : ''}
                           </p>
                         ) : null}
@@ -644,7 +641,7 @@ export default function GeofenceRadarModal({
                 {data.pins.length === 0 && !loading ? (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-10 left-1/2 -translate-x-1/2 border border-golden/40 bg-maroon-dark/80 px-2 py-1 text-[10px] font-bold uppercase tracking-widest text-golden"
+                    className="absolute bottom-10 left-1/2 -translate-x-1/2 border border-golden/40 bg-maroon-dark/80 px-2 py-1 text-xs font-bold uppercase tracking-wider text-golden"
                   >
                     No verified pins yet
                   </span>
@@ -653,7 +650,7 @@ export default function GeofenceRadarModal({
             )}
 
             {/* Legend */}
-            <div className="absolute bottom-2 left-2 z-[5] flex flex-wrap items-center gap-3 border border-golden/25 bg-maroon-dark/90 px-2.5 py-1.5 text-[10px] font-semibold text-white">
+            <div className="absolute bottom-2 left-2 z-[5] flex flex-wrap items-center gap-3 border border-golden/25 bg-maroon-dark/90 px-2.5 py-1.5 text-xs font-semibold text-white">
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full border-2 border-white bg-green-500" />
                 Verified
@@ -674,11 +671,11 @@ export default function GeofenceRadarModal({
             aria-label="Students without check-in coordinates"
             className="flex min-h-0 flex-col overflow-y-auto border border-golden/25 bg-maroon p-3"
           >
-            <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-golden">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-golden">
               <Users className="h-3.5 w-3.5" aria-hidden="true" /> Without coordinates ({data.noGps.length})
             </p>
             {data.noGps.length === 0 ? (
-              <p className="mt-2 text-[11px] text-zinc-300">Every tracked attempt carried coordinates.</p>
+              <p className="mt-2 text-xs text-zinc-300">Every tracked attempt carried coordinates.</p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {data.noGps.map((entry) => (
@@ -688,18 +685,18 @@ export default function GeofenceRadarModal({
                     className={`border-l-4 px-2 py-1.5 ${entry.denied ? 'border-red-500' : 'border-zinc-400'}`}
                   >
                     <p className="text-xs font-semibold text-white">{entry.studentName}</p>
-                    <p className="text-[10px] text-zinc-300 tabular-nums">
+                    <p className="text-xs text-zinc-300 tabular-nums">
                       {entry.studentNumber || entry.studentId}
                       {entry.denied ? ' · denied' : ' · accepted'}
                     </p>
                     {entry.denied && humanizeReason(entry.reason) ? (
-                      <p className="text-[10px] font-semibold text-red-300">{humanizeReason(entry.reason)}</p>
+                      <p className="text-xs font-semibold text-red-300">{humanizeReason(entry.reason)}</p>
                     ) : null}
                   </li>
                 ))}
               </ul>
             )}
-            <p className="mt-auto flex items-center gap-1.5 pt-3 text-[10px] text-zinc-400">
+            <p className="mt-auto flex items-center gap-1.5 pt-3 text-xs text-zinc-400">
               <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" /> Manual pins and offline
               check-ins without GPS are listed here instead of the map.
             </p>

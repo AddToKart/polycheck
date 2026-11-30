@@ -8,7 +8,7 @@ type EncryptedSecret = { iv: string; ciphertext: string }
 
 const accountKeys = (teacherId: string) => {
   const account = teacherId.trim()
-  if (!account) throw new Error('A teacher account is required for signing-key storage')
+  if (!account) throw new Error('A professor account is required for signing-key storage')
   return {
     encrypted: `teacher-signing-encrypted-secret:${account}`,
     public: `teacher-signing-public:${account}`,
@@ -41,7 +41,7 @@ export async function getOrCreateTeacherSigningKey(teacherId: string) {
     return { publicKey: idbPublic, secretKey: await decryptSecret(idbEncrypted, keys.wrapper) }
   }
   if (idbEncrypted || idbPublic) {
-    throw new Error('Teacher signing-key storage is incomplete. Reset this browser signing key before continuing.')
+    throw new Error('Professor signing-key storage is incomplete. Reset this browser signing key before continuing.')
   }
 
   const pair = createSigningKeyPair(crypto.getRandomValues(new Uint8Array(32)))

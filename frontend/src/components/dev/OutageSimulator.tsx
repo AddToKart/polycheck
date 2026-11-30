@@ -131,7 +131,7 @@ export function OutageSimulator() {
             role="status"
           >
             <CloudOff className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
-            <p className="text-[10px] font-bold uppercase tracking-widest text-amber-200">
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-200">
               Offline mode — local encrypted queue
               <span className="sr-only"> (simulated outage)</span>
             </p>
@@ -139,11 +139,11 @@ export function OutageSimulator() {
           <div className="mt-2 flex items-center justify-between gap-2">
             <p
               data-testid="outage-receipt"
-              className="font-mono text-[11px] font-semibold tracking-tight text-golden tabular-nums"
+              className="font-mono text-xs font-semibold tracking-tight text-golden tabular-nums"
             >
               {formatOutageReceipt(sequence.count, sequence.lastId)}
             </p>
-            <p className="text-[10px] text-zinc-300">
+            <p className="text-xs text-zinc-300">
               {sequence.count === 0
                 ? 'Queue empty'
                 : `${sequence.count} evidence item${sequence.count === 1 ? '' : 's'} queued`}
@@ -153,7 +153,7 @@ export function OutageSimulator() {
             type="button"
             onClick={() => void handleResume()}
             disabled={restoring}
-            className="mt-2 flex h-10 w-full items-center justify-center gap-2 border border-green-700 bg-green-600 px-4 text-[11px] font-bold uppercase tracking-widest text-white transition-colors hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden disabled:cursor-wait disabled:opacity-60"
+            className="mt-2 flex h-10 w-full items-center justify-center gap-2 border border-green-700 bg-green-600 px-4 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden disabled:cursor-wait disabled:opacity-60"
           >
             {restoring ? (
               <span className="flex items-center gap-2 tabular-nums">
@@ -172,17 +172,17 @@ export function OutageSimulator() {
           data-testid="outage-pill"
           type="button"
           onClick={handleArm}
-          className="flex h-11 items-center gap-2 border border-maroon-dark bg-maroon px-4 text-[10px] font-bold uppercase tracking-widest text-golden shadow-lg transition-colors hover:bg-maroon-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2 dark:border-golden/40"
+          className="flex h-11 items-center gap-2 border border-maroon-dark bg-maroon px-4 text-xs font-bold uppercase tracking-wider text-golden shadow-lg transition-colors hover:bg-maroon-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2 dark:border-golden/40"
         >
           <Zap className="h-4 w-4 text-golden" aria-hidden="true" />
           <span>Simulate Outage</span>
-          <span className="ml-1 rounded-sm border border-golden/50 px-1.5 py-0.5 text-[9px] leading-none">
+          <span className="ml-1 rounded-sm border border-golden/50 px-1.5 py-0.5 text-xs leading-none">
             LIVE
           </span>
         </button>
       )}
       {armed ? (
-        <p className="mt-1 text-right text-[9px] font-bold uppercase tracking-widest text-amber-300" aria-hidden="true">
+        <p className="mt-1 text-right text-xs font-bold uppercase tracking-wider text-amber-300" aria-hidden="true">
           Simulator · OFFLINE
         </p>
       ) : null}

@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { api, isNetworkFailure, requestUserLogout } from '@/lib/api-client'
 import type { AttendanceRecord, ProofOfClass, Section, Session, Student, User } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatDisplayDate, formatTimeOfDay, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -53,7 +53,7 @@ const SESSION_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, stri
 
 const dayLabel = (iso: string) =>
   iso
-    ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+    ? formatDisplayDate(iso)
     : '—'
 
 /**
@@ -161,7 +161,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
             <Link href={`/faculty/sections/${section.id}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
               <ArrowLeft className="w-4 h-4" /> Back to section
             </Link>
-            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-widest text-[10px]">
+            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-wider text-xs">
               <ShieldCheck className="w-3 h-3 mr-1" /> Admin inspector · read-only
             </Badge>
           </div>
@@ -199,23 +199,23 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                 <div className="flex items-start gap-2">
                   <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Date</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Date</p>
                     <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{dayLabel(session.date)}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2">
                   <Clock className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Time</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Time</p>
                     <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                      {session.startTime}–{session.endTime}
+                      {formatTimeRange(session.startTime, session.endTime)}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">{online ? 'Mode' : 'Room'}</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">{online ? 'Mode' : 'Room'}</p>
                     <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
                       {online ? 'Online · no GPS' : session.room || '—'}
                     </p>
@@ -224,7 +224,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                 <div className="flex items-start gap-2">
                   <Users className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Recorded</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Recorded</p>
                     <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
                       {records.length} of {students.length} students
                     </p>
@@ -235,7 +235,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
               <div className="mt-4 grid grid-cols-3 gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-6 dark:border-zinc-800">
                 {(
                   [
-                    ['Present', count('present'), 'text-golden-dark'],
+                    ['Present', count('present'), 'text-present'],
                     ['Late', count('late'), 'text-maroon dark:text-red-300'],
                     ['Incomplete', count('incomplete'), 'text-maroon-dark dark:text-golden'],
                     ['Absent', count('absent'), 'text-maroon-dark dark:text-red-400'],
@@ -245,7 +245,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                 ).map(([label, value, tone]) => (
                   <div key={label} className="text-center">
                     <p className={`text-2xl font-bold ${tone}`}>{value}</p>
-                    <p className="text-[10px] uppercase tracking-widest text-zinc-500 dark:text-zinc-400">{label}</p>
+                    <p className="text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</p>
                   </div>
                 ))}
               </div>
@@ -280,18 +280,18 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                           </div>
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             {online && record ? (
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                                In {record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString() : '—'}
+                              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                                In {record.checkInTime ? formatTimeOfDay(record.checkInTime) : '—'}
                                 {' · '}
-                                Out {record.checkOutTime ? new Date(record.checkOutTime).toLocaleTimeString() : '—'}
+                                Out {record.checkOutTime ? formatTimeOfDay(record.checkOutTime) : '—'}
                               </span>
                             ) : null}
                             {record?.importId ? (
-                              <span className="text-[10px] uppercase tracking-widest text-zinc-400">Imported</span>
+                              <span className="text-xs uppercase tracking-wider text-zinc-400">Imported</span>
                             ) : null}
                             {record?.manuallySet ? <Edit3 className="h-3.5 w-3.5 text-maroon dark:text-golden" /> : null}
                             {record?.disputeReason ? <Gavel className="h-3.5 w-3.5 text-maroon dark:text-golden" /> : null}
-                            <span className={`px-2 py-0.5 text-[10px] font-semibold uppercase ${STATUS_STYLES[value] ?? STATUS_STYLES.pending}`}>
+                            <span className={`px-2 py-0.5 text-xs font-semibold uppercase ${STATUS_STYLES[value] ?? STATUS_STYLES.pending}`}>
                               {value}
                             </span>
                           </div>
@@ -300,7 +300,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                     })}
                 </div>
               )}
-              <div className="mt-3 border border-dashed border-zinc-300 p-3 text-[11px] text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+              <div className="mt-3 border border-dashed border-zinc-300 p-3 text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                 Statuses are final here. Overrides, dispute resolutions and manual marks are the professor&apos;s tools
                 and are audited; use the exports or the dispute timeline on a record for forensics.
               </div>
@@ -321,7 +321,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
                 <ProofPhotoGrid proofs={proofs} />
               )}
               {proofs.length > 0 ? (
-                <p className="mt-3 flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="mt-3 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                   <Download className="h-3 w-3" /> Use “Class photos” above to download the timestamped PDF.
                 </p>
               ) : null}
@@ -329,7 +329,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
           </Card>
 
           {online ? (
-            <p className="mt-4 flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <p className="mt-4 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
               <Video className="h-3 w-3" /> Online meeting: location is never collected (RA 10173); attendance rests on
               the two checkpoint scans.
             </p>

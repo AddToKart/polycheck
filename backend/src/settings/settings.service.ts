@@ -11,6 +11,7 @@ import {
   FORM_ACADEMIC_HEAD_SETTING,
   FORM_CAMPUS_DIRECTOR_SETTING,
   MONITORING_FORM_LIMITS,
+  parseTerm,
   INSTITUTION_CAMPUS_KEY,
   INSTITUTION_LOGO_KEY,
   INSTITUTION_NAME_KEY,
@@ -23,6 +24,8 @@ import {
   type PrivacyCenterSnapshot,
 } from '@polycheck/shared'
 import { isSealedSecret, openSecret, sealSecret } from '../common/utils/secret-box'
+import { CURRENT_TERM_SETTING } from '../common/section-filters'
+import { ADMIN_MANAGED_SCHEDULES_SETTING } from '../common/schedule-policy'
 import {
   GEOLOCATION_RETENTION_DAYS_KEY,
   PRIVACY_SHRED_LAST_RUN_REDIS_KEY,
@@ -58,7 +61,7 @@ const BOOLEAN_SETTING_KEYS = [
   'ai_assistant_student_enabled',
   'maintenance_mode_enabled',
   'activation_email_enabled',
-
+  ADMIN_MANAGED_SCHEDULES_SETTING,
   AI_SHEET_READING_SETTING,
 ] as const
 
@@ -113,6 +116,7 @@ export const INSTITUTION_SETTING_KEYS = [
   ...OPTIONAL_DATETIME_SETTING_KEYS,
   FORM_ACADEMIC_HEAD_SETTING,
   FORM_CAMPUS_DIRECTOR_SETTING,
+  CURRENT_TERM_SETTING,
   AI_API_KEY_SETTING,
   AI_VISION_API_KEY_SETTING,
   ...Object.keys(INTEGER_SETTING_RANGES),
@@ -446,6 +450,15 @@ export class SettingsService {
     if (key === INSTITUTION_CAMPUS_KEY) {
       if (trimmed.length > 80) throw new BadRequestException('Campus must be at most 80 characters')
       return trimmed
+    }
+    if (key === CURRENT_TERM_SETTING) {
+      // Empty means "use the newest term that has classes".
+      if (!trimmed) return ''
+      const term = parseTerm(trimmed)
+      if (!term || term.key.startsWith('other:')) {
+        throw new BadRequestException('Name the term like "1st Semester AY 2026-2027", or leave it empty')
+      }
+      return term.label
     }
     if (SIGNATORY_SETTING_KEYS.includes(key)) {
       if (trimmed.length > MONITORING_FORM_LIMITS.signatoryName) {

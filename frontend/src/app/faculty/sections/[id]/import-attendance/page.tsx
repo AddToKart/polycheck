@@ -41,6 +41,7 @@ import {
   type ImportDraft,
 } from '@/lib/attendance-import/draft'
 import { loadPhoto, NO_EDITS, PageImageError } from '@/lib/attendance-import/page-image'
+import { formatDateTime } from '@polycheck/shared/utils'
 
 type Step = 'file' | 'pages' | 'check' | 'review' | 'done'
 
@@ -439,7 +440,7 @@ export default function ImportAttendancePage() {
                         <div className="min-w-0 flex-1 basis-56">
                           <p className="truncate text-sm font-medium text-zinc-800 dark:text-zinc-100">{entry.fileName}</p>
                           <p className="text-xs text-zinc-500">
-                            {new Date(entry.createdAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })} ·{' '}
+                            {formatDateTime(entry.createdAt)} ·{' '}
                             {entry.createdByName}
                             {entry.aiModel ? ` · read by AI (${entry.aiModel})` : ''}
                           </p>

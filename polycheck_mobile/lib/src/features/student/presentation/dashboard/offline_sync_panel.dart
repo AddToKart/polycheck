@@ -213,6 +213,57 @@ class _StudentOfflineSyncPanelState
     final attention = shaped.where((issue) => issue.needsRetry).length;
     final syncing = ref.watch(syncControllerProvider).draining;
 
+    final syncButton = IconButton(
+      key: const ValueKey('student-sync-now'),
+      tooltip: 'Sync pending attendance now',
+      onPressed: syncing ? null : _syncNow,
+      icon: syncing
+          ? SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: tokens.maroon,
+              ),
+            )
+          : Icon(
+              Icons.sync,
+              size: 18,
+              color: tokens.isDark ? tokens.gold : tokens.maroon,
+            ),
+    );
+    final lastSync = Text(
+      formatOfflineLastSync(stamp),
+      key: const ValueKey('offline-last-sync'),
+      style: Theme.of(
+        context,
+      ).textTheme.labelSmall?.copyWith(color: tokens.muted),
+    );
+
+    if (pending == 0 && shaped.isEmpty) {
+      return Row(
+        key: const ValueKey('student-offline-chip'),
+        children: <Widget>[
+          Icon(Icons.cloud_done_outlined, size: 16, color: tokens.muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  pendingSentence(pending, attention),
+                  key: const ValueKey('offline-pending-count'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                lastSync,
+              ],
+            ),
+          ),
+          syncButton,
+        ],
+      );
+    }
+
     return CampusCard(
       key: const ValueKey('student-offline-chip'),
       padding: const EdgeInsets.all(12),
@@ -237,33 +288,9 @@ class _StudentOfflineSyncPanelState
                 ),
               ),
               const Spacer(),
-              Text(
-                formatOfflineLastSync(stamp),
-                key: const ValueKey('offline-last-sync'),
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: tokens.muted),
-              ),
+              lastSync,
               const SizedBox(width: 4),
-              IconButton(
-                key: const ValueKey('student-sync-now'),
-                tooltip: 'Sync pending attendance now',
-                onPressed: syncing ? null : _syncNow,
-                icon: syncing
-                    ? SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: tokens.maroon,
-                        ),
-                      )
-                    : Icon(
-                        Icons.sync,
-                        size: 18,
-                        color: tokens.isDark ? tokens.gold : tokens.maroon,
-                      ),
-              ),
+              syncButton,
             ],
           ),
           Text(

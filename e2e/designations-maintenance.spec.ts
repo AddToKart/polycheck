@@ -48,7 +48,7 @@ test.describe('Campus designations & maintenance mode', () => {
     await expect(page.getByRole('heading', { name: 'Server Status' })).toBeVisible()
 
     await page.goto('/faculty/system-reports')
-    await expect(page.getByRole('heading', { name: 'System Reports' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Issue Reports' })).toBeVisible()
 
     await page.goto('/faculty/settings?tab=system')
     await hideDevOverlay(page)
@@ -72,7 +72,7 @@ test.describe('Campus designations & maintenance mode', () => {
     await waitForPath(page, '/faculty/reports')
     await hideDevOverlay(page)
     await expect(page.getByText('Department oversight', { exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Attendance Reports' })).toBeVisible()
 
     await page.goto('/faculty/at-risk')
     await hideDevOverlay(page)
@@ -138,7 +138,7 @@ test.describe('Campus designations & maintenance mode', () => {
     await page.goto('/login/student')
     await page.getByLabel('Student Number').fill(STUDENT_ID)
     await page.getByLabel('Password').fill(SEED_PASSWORD)
-    await page.getByRole('button', { name: /Authenticate/i }).click()
+    await page.getByRole('button', { name: /^Sign in$/i }).click()
     await expect(
       page.getByRole('heading', { name: 'PolyCheck is under scheduled maintenance' }),
     ).toBeVisible({ timeout: 20_000 })
@@ -152,7 +152,7 @@ test.describe('Campus designations & maintenance mode', () => {
     await page.goto('/login/faculty')
     await page.getByLabel('Email Address').fill(FACULTY_EMAIL)
     await page.getByLabel('Password').fill(SEED_PASSWORD)
-    await page.getByRole('button', { name: /Authenticate/i }).click()
+    await page.getByRole('button', { name: /^Sign in$/i }).click()
     await expect(
       page.getByRole('heading', { name: 'PolyCheck is under scheduled maintenance' }),
     ).toBeVisible({ timeout: 20_000 })

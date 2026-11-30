@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import type { Section } from '@polycheck/shared'
 import Link from 'next/link'
 import { Plus, ArrowRight } from 'lucide-react'
 
@@ -9,11 +10,14 @@ const SUBJECTS_PAGE_SIZE = 9
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Subject } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { PaginationBar } from '@/components/ui/pagination-bar'
-import { FilterBar, FilterChipGroup, FilterField, FilterSelect } from '@/components/FilterBar'
-import { Input } from '@/components/ui/input'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { ResultsBar, StatusTabs } from '@/components/list/ListParts'
+import { sectionInTerm, type FilterDefinition } from '@/lib/list-filters'
+import { listTerms } from '@polycheck/shared/utils'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
 import { ApproveSubjectButton } from '@/components/subjects/ApproveSubjectButton'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
@@ -25,6 +29,8 @@ const FILTER_SCHEMA = {
   q: { defaultValue: '' },
   course: { defaultValue: '' },
   sort: { defaultValue: '', allowed: ['name', 'newest'] },
+  term: { defaultValue: '' },
+  professorId: { defaultValue: '' },
 } as const
 
 /**
@@ -43,14 +49,16 @@ function daysUntilErasure(archivedAt: string, now = Date.now()) {
 function SubjectsContent() {
   const router = useRouter()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { view, q, course, sort } = filters.values
+  const { view, q, course, sort, term, professorId } = filters.values
   const showArchived = view === 'archived'
   const [archivedSubjects, setArchivedSubjects] = useState<Subject[]>([])
   const [openArchived, setOpenArchived] = useState<Subject | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [user, setUser] = useState<User | null>(null)
+  const adminManaged = useScheduleMode(user?.role === 'teacher')
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [sectionCounts, setSectionCounts] = useState<Record<string, number>>({})
+  const [allSections, setAllSections] = useState<Section[]>([])
   const [sectionCourses, setSectionCourses] = useState<Record<string, string[]>>({})
 
   useEffect(() => {
@@ -62,6 +70,7 @@ function SubjectsContent() {
       }
       setUser(cu)
       const allSections = await api.getSections()
+      setAllSections(allSections)
       const counts: Record<string, number> = {}
       const courses: Record<string, Set<string>> = {}
       for (const sec of allSections) {
@@ -89,21 +98,31 @@ function SubjectsContent() {
   const [page, setPage] = useState(1)
   useEffect(() => {
     setPage(1)
-  }, [view, q, course, sort])
+  }, [view, q, course, sort, term, professorId])
 
   // Added by a professor and not yet shared with everyone.
   const waitingSubjects = useMemo(() => subjects.filter((subject) => subject.approvedAt === null), [subjects])
   const listed = showArchived ? archivedSubjects : view === 'waiting' ? waitingSubjects : subjects
   const visible = useMemo(() => {
+    // Term and professor describe a subject's sections.
+    const taught = new Set(
+      allSections
+        .filter(
+          (section) =>
+            (!term || sectionInTerm(section.semester, term)) && (!professorId || section.teacherId === professorId),
+        )
+        .map((section) => section.subjectId),
+    )
     const matched = listed.filter(
       (subject) =>
         matchesQuery(q, [subject.name, subject.code, subject.description]) &&
-        (!course || (sectionCourses[subject.id] ?? []).includes(course)),
+        (!course || (sectionCourses[subject.id] ?? []).includes(course)) &&
+        ((!term && !professorId) || showArchived || taught.has(subject.id)),
     )
     if (sort === 'name') return [...matched].sort((a, b) => a.name.localeCompare(b.name))
     if (sort === 'newest') return [...matched].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     return matched
-  }, [listed, q, course, sort, sectionCourses])
+  }, [listed, q, course, sort, sectionCourses, allSections, term, professorId, showArchived])
   const courseOptions = useMemo(
     () =>
       [...new Set(Object.values(sectionCourses).flat())]
@@ -111,6 +130,54 @@ function SubjectsContent() {
         .map((code) => ({ value: code, label: courseShortLabel(code) || code })),
     [sectionCourses],
   )
+  // This list starts on every term, so a subject without a class yet is never hidden.
+  const definitions: FilterDefinition[] = showArchived
+    ? []
+    : [
+        {
+          kind: 'select',
+          id: 'subject-term',
+          label: 'Term',
+          main: true,
+          value: term,
+          allLabel: 'All terms',
+          options: listTerms(allSections.map((section) => section.semester)).map((item) => ({
+            value: item.key,
+            label: item.label,
+          })),
+          onChange: (value) => filters.setFilter('term', value),
+        },
+        {
+          kind: 'select',
+          id: 'subject-course',
+          label: 'Course',
+          main: true,
+          value: course,
+          allLabel: 'All courses',
+          options: courseOptions,
+          onChange: (value) => filters.setFilter('course', value),
+        },
+        ...(user?.role === 'super_admin'
+          ? [
+              {
+                kind: 'select' as const,
+                id: 'subject-professor',
+                label: 'Professor',
+                main: true,
+                value: professorId,
+                allLabel: 'All professors',
+                options: [
+                  ...new Map(
+                    allSections.map((section) => [section.teacherId, { value: section.teacherId, label: section.teacherName }]),
+                  ).values(),
+                ].sort((left, right) => left.label.localeCompare(right.label)),
+                onChange: (value: string) => filters.setFilter('professorId', value),
+              },
+            ]
+          : []),
+      ]
+  const clearFilters = () => filters.setFilters({ q: '', course: '', sort: '', term: '', professorId: '' })
+
   const totalPages = Math.max(1, Math.ceil(visible.length / SUBJECTS_PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
   const pagedSubjects = useMemo(
@@ -137,7 +204,7 @@ function SubjectsContent() {
           {/* Header */}
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-12 border-b border-zinc-200 dark:border-zinc-800 pb-8">
             <div>
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
+              <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
                 {isSuper ? 'Global Directory' : 'Faculty Management'}
               </p>
               <h1 className="text-4xl md:text-5xl font-heading font-bold text-foreground tracking-tight">
@@ -155,6 +222,8 @@ function SubjectsContent() {
                     New Subject
                   </Link>
                 </Button>
+              ) : adminManaged ? (
+                <p className="max-w-xs text-sm text-zinc-600 dark:text-zinc-400">Your classes come from your administrator.</p>
               ) : (
                 <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-12 px-6">
                   <Link href="/faculty/subjects/create">
@@ -166,54 +235,43 @@ function SubjectsContent() {
             </div>
           </div>
 
-          <FilterBar
-            className="mb-8"
-            onClear={() => filters.setFilters({ q: '', course: '', sort: '' })}
-            activeCount={[q, course, sort].filter(Boolean).length}
+          <StatusTabs
+            label="Show"
+            className="mb-3"
+            value={view}
+            onChange={(value) => filters.setFilter('view', value)}
+            tabs={[
+              { value: '', label: 'Current', count: subjects.length },
+              { value: 'waiting', label: 'Waiting for approval', count: waitingSubjects.length },
+              { value: 'archived', label: 'Archived', count: archivedSubjects.length },
+            ]}
+          />
+          <FilterToolbar
             label="Subject filters"
-          >
-            <FilterChipGroup
-              label="Show"
-              value={view}
-              onChange={(value) => filters.setFilter('view', value)}
-              options={[
-                { value: '', label: `Current (${subjects.length})` },
-                { value: 'waiting', label: `Waiting for approval (${waitingSubjects.length})` },
-                { value: 'archived', label: `Archived (${archivedSubjects.length})` },
-              ]}
-            />
-            <FilterField id="subject-search" label="Search" className="min-w-[12rem] flex-1">
-              <Input
-                id="subject-search"
-                type="search"
-                value={q}
-                onChange={(event) => filters.setFilter('q', event.target.value)}
-                placeholder="Name or code"
-                className="h-9 rounded-none"
-              />
-            </FilterField>
-            {!showArchived && courseOptions.length > 0 ? (
-              <FilterSelect
-                id="subject-course"
-                label="Course"
-                value={course}
-                onChange={(value) => filters.setFilter('course', value)}
-                options={courseOptions}
-                allLabel="All courses"
-              />
-            ) : null}
-            <FilterSelect
-              id="subject-sort"
-              label="Sort by"
-              value={sort}
-              onChange={(value) => filters.setFilter('sort', value)}
-              options={[
+            search={{
+              id: 'subject-search',
+              value: q,
+              onChange: (value) => filters.setFilter('q', value),
+              placeholder: 'Name or code',
+            }}
+            filters={definitions}
+            onClearAll={clearFilters}
+          />
+          <ResultsBar
+            shown={visible.length}
+            total={listed.length}
+            noun="subject"
+            sort={{
+              id: 'subject-sort',
+              value: sort,
+              options: [
                 { value: '', label: showArchived ? 'Recently archived' : 'Subject code' },
                 { value: 'name', label: 'Name (A to Z)' },
                 { value: 'newest', label: 'Newest first' },
-              ]}
-            />
-          </FilterBar>
+              ],
+              onChange: (value) => filters.setFilter('sort', value),
+            }}
+          />
 
           {/* Subjects Grid */}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -242,28 +300,28 @@ function SubjectsContent() {
                 <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800 border-l-4 border-l-maroon dark:border-l-golden hover:border-maroon dark:hover:border-golden transition-colors bg-zinc-50 dark:bg-zinc-900/50 flex flex-col h-full">
                   <CardHeader className="pb-4 pt-6 px-6">
                     <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-widest bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 px-2 py-1">
+                      <span className="text-xs font-bold uppercase tracking-wider bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 px-2 py-1">
                         {subject.code}
                       </span>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                         {subject.archivedAt ? 'Archived' : `${sectionCount} Section${sectionCount !== 1 ? 's' : ''}`}
                       </span>
                     </div>
                     {subject.archivedAt && (
-                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                         {subject.evidencePurgedAt
                           ? 'Evidence erased, results kept'
                           : `Evidence erased in ${daysUntilErasure(subject.archivedAt)} days`}
                       </p>
                     )}
                     {teacherCreated && creator && (
-                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                         Added by {creator.fullName}
                       </p>
                     )}
                     {!subject.archivedAt && subject.approvedAt === null && (
                       <div className="mb-3 space-y-2">
-                        <p className="inline-block bg-golden px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-maroon-dark">
+                        <p className="inline-block bg-golden px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon-dark">
                           Waiting for approval
                         </p>
                         {isSuper ? (
@@ -282,7 +340,7 @@ function SubjectsContent() {
                       </div>
                     )}
                     {courses.length > 0 && (
-                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
                         Courses: {courses.join(', ')}
                       </p>
                     )}

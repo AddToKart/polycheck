@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
+import { reviewPage } from '../common/review-page'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type {
@@ -18,6 +19,7 @@ import type {
   AttendanceReportQueryDto,
   CreateManualAttendanceDto,
   DecideExcuseDto,
+  ExcusePageQueryDto,
   ListExcusesQueryDto,
   RequestExcuseDto,
   ScanAttendanceDto,
@@ -32,9 +34,14 @@ import { AttendanceScopeService } from './attendance-scope.service'
 import { AttendanceReportService } from './attendance-report.service'
 import { GeofenceService } from './geofence.service'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
-import { hasOversightScope, oversightRecordWhere, sectionInOversightScope } from '../common/course-scope'
+import {
+  hasOversightScope,
+  oversightRecordWhere,
+  oversightSectionWhere,
+  sectionInOversightScope,
+} from '../common/course-scope'
 import { RAW_ATTENDANCE_LIMIT, type ScanEvidence, type ScanValidation } from './types'
-import { assertStudentInAdminScope, adminRecordWhere } from '../common/admin-scope'
+import { assertStudentInAdminScope, adminRecordWhere, adminSectionWhere } from '../common/admin-scope'
 import { lockStudentSection } from '../common/student-section-lock'
 import { ProofStorageService } from '../proofs/proof-storage.service'
 import { decodeImageDataUrl } from '../proofs/image-evidence'
@@ -850,6 +857,42 @@ export class AttendanceService {
       },
     })
     return records.map((record) => this.present(record))
+  }
+
+  /** The excuse queue, filtered, sorted and paged by the server. Same visibility as `listExcuses`. */
+  excusePage(user: RequestUser, query: ExcusePageQueryDto) {
+    if (user.role !== 'teacher' && user.role !== 'super_admin') {
+      throw new ForbiddenException('Attendance excuses are only available to teachers and administrators')
+    }
+    if (query.from && query.to && query.to < query.from) {
+      throw new BadRequestException('The end date must be on or after the start date')
+    }
+    const oversight = user.role === 'teacher' ? oversightRecordWhere(user) : undefined
+    return reviewPage(this.prisma, query, {
+      sectionScope: {
+        ...(user.role === 'teacher'
+          ? (oversightSectionWhere(user) ?? { teacherId: user.id })
+          : adminSectionWhere(user)),
+        ...IN_ACTIVE_SUBJECT,
+      },
+      recordScope:
+        user.role === 'teacher' ? (oversight ?? { session: { teacherId: user.id } }) : adminRecordWhere(user),
+      states: {
+        pending: { excuseStatus: 'requested' },
+        resolved: { excuseStatus: { in: ['approved', 'rejected'] } },
+      },
+      extra: [
+        ...(query.reason ? [{ excuseReason: query.reason }] : []),
+        ...(query.evidence === 'with' ? [{ excuseEvidencePath: { not: null } }] : []),
+        ...(query.evidence === 'without' ? [{ excuseEvidencePath: null }] : []),
+      ],
+      include: {
+        session: { select: { date: true, startTime: true, endTime: true, subjectName: true } },
+        section: { select: { section: true, subject: { select: { name: true, code: true } } } },
+        student: { select: { id: true, studentId: true, fullName: true, program: true } },
+      },
+      present: (record: AttendanceRecord) => this.present(record),
+    })
   }
 
   async decideExcuse(user: RequestUser, recordId: string, dto: DecideExcuseDto) {

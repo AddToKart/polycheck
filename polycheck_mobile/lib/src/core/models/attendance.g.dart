@@ -61,6 +61,10 @@ _AttendanceRecord _$AttendanceRecordFromJson(Map<String, dynamic> json) =>
       ),
       disputeResolved: json['disputeResolved'] as bool? ?? false,
       disputeDescription: json['disputeDescription'] as String?,
+      disputePreviousStatus: _$JsonConverterFromJson<String, AttendanceStatus>(
+        json['disputePreviousStatus'],
+        const AttendanceStatusConverter().fromJson,
+      ),
       manuallySet: json['manuallySet'] as bool? ?? false,
       importId: json['importId'] as String?,
       notes: json['notes'] as String?,
@@ -114,6 +118,10 @@ Map<String, dynamic> _$AttendanceRecordToJson(_AttendanceRecord instance) =>
       ),
       'disputeResolved': instance.disputeResolved,
       'disputeDescription': instance.disputeDescription,
+      'disputePreviousStatus': _$JsonConverterToJson<String, AttendanceStatus>(
+        instance.disputePreviousStatus,
+        const AttendanceStatusConverter().toJson,
+      ),
       'manuallySet': instance.manuallySet,
       'importId': instance.importId,
       'notes': instance.notes,

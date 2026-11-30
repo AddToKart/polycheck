@@ -25,6 +25,7 @@ import type {
   RecordTimelineEventKind,
 } from '@polycheck/shared'
 import { api } from '@/lib/api-client'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 
 interface DisputeTimelineProps {
   recordId: string
@@ -72,9 +73,9 @@ const RECOMMENDATION_CHIP_STYLES: Record<DisputeRecommendation['verdict'], strin
   reject: 'bg-red-600 text-white',
 }
 
+/** Campus time. The server sends UTC, so reading the text of the timestamp shows it 8 hours behind. */
 function timeOfDay(iso: string) {
-  const match = iso.match(/T(\d{2}:\d{2}:\d{2})/)
-  return match ? match[1] : '—'
+  return Number.isNaN(Date.parse(iso)) ? '—' : formatTimeOfDay(iso, { seconds: true })
 }
 
 function isAnomalyEvent(event: RecordTimelineEvent) {
@@ -196,7 +197,7 @@ export function DisputeTimeline({ recordId, open }: DisputeTimelineProps) {
         <button
           type="button"
           onClick={() => setAttempt((value) => value + 1)}
-          className="mt-2 inline-flex items-center gap-1.5 border border-red-300 px-2 py-1 text-[10px] font-bold uppercase tracking-widest text-red-700 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/50"
+          className="mt-2 inline-flex items-center gap-1.5 border border-red-300 px-2 py-1 text-xs font-bold uppercase tracking-wider text-red-700 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/50"
         >
           <RefreshCw className="h-3 w-3" aria-hidden="true" /> Retry
         </button>
@@ -214,14 +215,14 @@ export function DisputeTimeline({ recordId, open }: DisputeTimelineProps) {
       {/* Advisory recommendation - pinned above the rail, never binds a decision. */}
       <p
         data-testid="timeline-recommendation"
-        className={`w-fit max-w-full rounded-none px-3 py-2 text-[11px] leading-snug tracking-wide break-words ${RECOMMENDATION_CHIP_STYLES[recommendation.verdict]}`}
+        className={`w-fit max-w-full rounded-none px-3 py-2 text-xs leading-snug tracking-wide break-words ${RECOMMENDATION_CHIP_STYLES[recommendation.verdict]}`}
       >
         <span className="font-bold uppercase">
           {`RECOMMENDATION: ${verdictLabel} ${recommendation.verdict === 'review' ? 'evidence' : 'dispute'}`}
         </span>{' '}
         <span className="font-medium">— {recommendation.rationale}</span>
       </p>
-      <p className="mt-1.5 text-[10px] italic text-zinc-500 dark:text-zinc-400">
+      <p className="mt-1.5 text-xs italic text-zinc-500 dark:text-zinc-400">
         Advisory only — the final decision stays with the teacher.
       </p>
 
@@ -268,12 +269,12 @@ export function DisputeTimeline({ recordId, open }: DisputeTimelineProps) {
                       {timeOfDay(event.at)}
                     </time>
                     {anomaly ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-red-600 dark:text-red-400">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
                         <KindIcon className="h-3 w-3" aria-hidden="true" />
                         {RECORD_TIMELINE_EVENT_KIND_LABELS[event.kind]}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                         <KindIcon className="h-3 w-3" aria-hidden="true" />
                         {RECORD_TIMELINE_EVENT_KIND_LABELS[event.kind]}
                       </span>
@@ -293,7 +294,7 @@ export function DisputeTimeline({ recordId, open }: DisputeTimelineProps) {
                       {chips.map((chip) => (
                         <span
                           key={chip.text}
-                          className={`rounded-none px-1.5 py-0.5 text-[10px] font-semibold ${CHIP_TONES[chip.tone]}`}
+                          className={`rounded-none px-1.5 py-0.5 text-xs font-semibold ${CHIP_TONES[chip.tone]}`}
                         >
                           {chip.text}
                         </span>

@@ -95,7 +95,7 @@ export function MaintenanceProvider({ children }: { children: React.ReactNode })
       {status && exempt ? (
         <div
           role="status"
-          className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 whitespace-nowrap border border-golden bg-maroon px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-golden shadow-lg dark:bg-surface-dark"
+          className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 whitespace-nowrap border border-golden bg-maroon px-4 py-2 text-xs font-bold uppercase tracking-wider text-golden shadow-lg dark:bg-surface-dark"
         >
           Maintenance mode is active — you are exempt
         </div>

@@ -8,8 +8,11 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import { CAMPUS_COURSES, campusCourseName } from '@polycheck/shared'
+import { formatTimeRange } from '@polycheck/shared/utils'
 import type { User, Subject } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
+import { ManagedByOffice } from '@/components/schedules/ManagedByOffice'
 import { SubjectCatalogBrowser, useSubjectCatalog } from '@/components/subjects/SubjectCatalogBrowser'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -93,6 +96,7 @@ function CreateSectionForm() {
   const searchParams = useSearchParams()
   const subjectIdParam = searchParams.get('subjectId')
   const [user, setUser] = useState<User | null>(null)
+  const adminManaged = useScheduleMode()
   const [subject, setSubject] = useState<Subject | null>(null)
   // Teachers arriving without a deep link start at the catalog picker.
   const [pickerOpen, setPickerOpen] = useState(!subjectIdParam)
@@ -236,6 +240,19 @@ function CreateSectionForm() {
     void requestUserLogout().then((outcome) => {
       if (outcome.loggedOut) router.push('/')
     })
+  }
+
+  if (adminManaged) {
+    return (
+      <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
+        <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
+        <main className="min-w-0 flex-1 p-4 sm:p-8">
+          <div className="mx-auto max-w-2xl">
+            <ManagedByOffice />
+          </div>
+        </main>
+      </div>
+    )
   }
 
   return (
@@ -458,7 +475,7 @@ function CreateSectionForm() {
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                               <span className="font-bold text-maroon dark:text-golden uppercase w-10">{entry.day}</span>
                               <span className="text-zinc-700 dark:text-zinc-300">
-                                {entry.startTime} - {entry.endTime}
+                                {formatTimeRange(entry.startTime, entry.endTime)}
                               </span>
                               {entry.room && (
                                 <span className="text-zinc-500 dark:text-zinc-400 text-xs">({entry.room})</span>

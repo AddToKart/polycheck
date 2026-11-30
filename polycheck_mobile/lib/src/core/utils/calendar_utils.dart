@@ -4,6 +4,10 @@
 /// student calendar waves; the pure grids, campus date math, and formatting
 /// helpers ship here because every calendar surface (and the scanner) needs
 /// the same Asia/Manila civil-date behavior.
+library;
+
+import 'display_format.dart';
+
 class WeekDay {
   const WeekDay({
     required this.day,
@@ -146,17 +150,7 @@ CampusDateRange getRecentCampusDateRange(int days, [DateTime? date]) {
 }
 
 /// 12-hour clock helper; returns the input unchanged for non-time strings.
-String formatTime(String? time) {
-  if (time == null || time.isEmpty) return '';
-  final parts = time.split(':');
-  if (parts.length < 2) return time;
-  final hour = int.tryParse(parts[0]);
-  final minute = int.tryParse(parts[1]);
-  if (hour == null || minute == null) return time;
-  final period = hour >= 12 ? 'PM' : 'AM';
-  final hour12 = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
-  return '${_pad(hour12)}:${_pad(minute)} $period';
-}
+String formatTime(String? time) => formatClockTime(time);
 
 String getDayName(int dayIndex) =>
     dayIndex >= 0 && dayIndex < 7 ? _dayNamesShort[dayIndex] : '';

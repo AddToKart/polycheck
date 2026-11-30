@@ -103,7 +103,7 @@ export function RoomScheduleDialog({
                 <li key={booking.sessionId} className="border border-zinc-200 p-3 dark:border-zinc-700">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-bold text-foreground">{bookingTime(booking)}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                       {bookingState(booking)}
                     </p>
                   </div>

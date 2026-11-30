@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Request } from '@nestjs/common'
 import { Roles } from '../common/decorators/roles.decorator'
 import {
+  AtRiskPageQueryDto,
   AtRiskQueryDto,
+  ExcusePageQueryDto,
   AtRiskReferralQueryDto,
   AttendanceListQueryDto,
   AttendanceReportQueryDto,
@@ -69,10 +71,22 @@ export class AttendanceController {
     return this.forensics.buildTimeline(req.user, id)
   }
 
+  @Get('excuses/page')
+  @Roles('teacher', 'super_admin')
+  excusePage(@Request() req: AuthenticatedRequest, @Query() query: ExcusePageQueryDto) {
+    return this.attendance.excusePage(req.user, query)
+  }
+
   @Get('at-risk')
   @Roles('teacher', 'super_admin')
   atRiskStudents(@Request() req: AuthenticatedRequest, @Query() query: AtRiskQueryDto) {
     return this.atRisk.list(req.user, query)
+  }
+
+  @Get('at-risk/page')
+  @Roles('teacher', 'super_admin')
+  atRiskPage(@Request() req: AuthenticatedRequest, @Query() query: AtRiskPageQueryDto) {
+    return this.atRisk.page(req.user, query)
   }
 
   /**

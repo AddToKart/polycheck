@@ -31,6 +31,17 @@ function departmentClause(where: { AND?: unknown[] }) {
 }
 
 describe('AttendanceReportService', () => {
+  it('covers the whole report range when a term is chosen without dates', async () => {
+    const days = (range: { startDate: string; endDate: string }) =>
+      Math.round((Date.parse(range.endDate) - Date.parse(range.startDate)) / 86_400_000) + 1
+    const { service } = makeService()
+
+    // "All terms" with "All dates" must not quietly mean the last 30 days.
+    expect(days((await service.report(admin, { term: 'all' })).range)).toBe(366)
+    // Installed apps send no term and keep the recent default.
+    expect(days((await service.report(admin, {})).range)).toBe(30)
+  })
+
   it('includes excused records in summaries and totals', async () => {
     const { service, prisma } = makeService()
     prisma.session.groupBy.mockResolvedValue([{ sectionId: 'sec-1', _count: { _all: 4 } }])

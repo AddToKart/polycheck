@@ -477,7 +477,7 @@ export default function ScanQrModal({
             <div>
               <p
                 id="scan-qr-title"
-                className="text-[10px] font-bold uppercase tracking-widest text-white/70"
+                className="text-xs font-bold uppercase tracking-wider text-white/70"
               >
                 Scan attendance QR code
               </p>
@@ -508,7 +508,7 @@ export default function ScanQrModal({
                 data-testid={testId}
                 aria-selected={inputMode === mode}
                 onClick={() => switchMode(mode)}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${inputMode === mode ? "text-maroon dark:text-golden border-b-2 border-maroon dark:border-golden bg-background" : "text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 border-b-2 border-transparent"}`}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${inputMode === mode ? "text-maroon dark:text-golden border-b-2 border-maroon dark:border-golden bg-background" : "text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 border-b-2 border-transparent"}`}
               >
                 {icon}
                 {label}
@@ -537,7 +537,7 @@ export default function ScanQrModal({
                   <ShieldCheck className="w-7 h-7 text-maroon dark:text-golden" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                  <p className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                     Online checkpoint
                   </p>
                   <h3 className="text-lg font-heading font-bold text-maroon-dark dark:text-white mt-1">

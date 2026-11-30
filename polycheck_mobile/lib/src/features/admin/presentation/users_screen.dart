@@ -14,6 +14,9 @@ import '../../../core/widgets/campus_card.dart';
 import '../../../core/widgets/campus_empty_state.dart';
 import '../../../core/widgets/campus_text_field.dart';
 import '../application/admin_users_api.dart';
+import '../../../core/utils/campus_courses.dart';
+import '../../../core/utils/section_label.dart';
+import '../../../core/models/subject.dart';
 import '../domain/admin_access.dart';
 import '../domain/admin_users.dart';
 import 'widgets/admin_common.dart';
@@ -39,12 +42,15 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   String? _error;
   int _offset = 0;
   int _requestId = 0;
+  List<Section> _sections = const <Section>[];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load();
+      if (!mounted) return;
+      _load();
+      _loadSections();
     });
   }
 
@@ -115,9 +121,14 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
 
   void _selectTab(UserRoleTab tab) {
     if (tab == _tab) return;
+    // Students have no department, so a typed one must not hide them.
+    if (tab == UserRoleTab.student) _department.clear();
     setState(() {
       _tab = tab;
       _offset = 0;
+      if (tab == UserRoleTab.student) {
+        _filters = _filters.copyWith(department: '');
+      }
     });
     _load();
   }
@@ -135,6 +146,49 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   void _refresh() {
     _load();
   }
+
+  /// Sections for the "Enrolled in" filter. The list works without them.
+  Future<void> _loadSections() async {
+    try {
+      final sections = await ref.read(sectionsApiProvider).getSections();
+      if (mounted) setState(() => _sections = sections);
+    } on Object catch (_) {
+      return;
+    }
+  }
+
+  void _filter(UserFilterState next) {
+    setState(() {
+      _filters = next;
+      _offset = 0;
+    });
+    _load();
+  }
+
+  Widget _studentFilter({
+    required String label,
+    required String allLabel,
+    required String value,
+    required Map<String, String> options,
+    required ValueChanged<String> onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: DropdownButtonFormField<String>(
+      key: ValueKey<String>('user-filter-$label-$value'),
+      initialValue: options.containsKey(value) ? value : '',
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: [
+        DropdownMenuItem<String>(value: '', child: Text(allLabel)),
+        for (final entry in options.entries)
+          DropdownMenuItem<String>(
+            value: entry.key,
+            child: Text(entry.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (next) => onChanged(next ?? ''),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +213,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
         IconButton(
           tooltip: _tab == UserRoleTab.superAdmin
               ? 'Add super administrator'
-              : 'Add ${_tab == UserRoleTab.teacher ? 'teacher' : 'student'}',
+              : 'Add ${_tab == UserRoleTab.teacher ? 'professor' : 'student'}',
           onPressed: _openCreate,
           icon: const Icon(Icons.person_add_alt_outlined),
         ),
@@ -207,7 +261,43 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
               prefixIcon: Icons.search,
               onChanged: _onSearchChanged,
             ),
-            if (!registrar) ...<Widget>[
+            if (_tab == UserRoleTab.student) ...<Widget>[
+              _studentFilter(
+                label: 'Course',
+                allLabel: 'All courses',
+                value: _filters.course,
+                options: {
+                  for (final course in campusCourses) course.code: course.code,
+                },
+                onChanged: (value) => _filter(_filters.copyWith(course: value)),
+              ),
+              _studentFilter(
+                label: 'Year level',
+                allLabel: 'All year levels',
+                value: _filters.yearLevel,
+                options: {
+                  for (final year in [1, 2, 3, 4, 5]) '$year': 'Year $year',
+                },
+                onChanged: (value) =>
+                    _filter(_filters.copyWith(yearLevel: value)),
+              ),
+              if (_sections.isNotEmpty)
+                _studentFilter(
+                  label: 'Enrolled in section',
+                  allLabel: 'Any section',
+                  value: _filters.sectionId,
+                  options: {
+                    for (final section in _sections)
+                      section.id: formatSectionHeading(
+                        section: section.section,
+                        course: section.course,
+                      ),
+                  },
+                  onChanged: (value) =>
+                      _filter(_filters.copyWith(sectionId: value)),
+                ),
+            ],
+            if (!registrar && _tab != UserRoleTab.student) ...<Widget>[
               const SizedBox(height: 12),
               CampusTextField(
                 controller: _department,

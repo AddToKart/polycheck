@@ -6,6 +6,7 @@ import type { ReportStatus, SystemReport } from '@polycheck/shared'
 import { REPORT_CATEGORY_LABELS, REPORT_STATUS_LABELS } from '@polycheck/shared'
 import { api } from '@/lib/api-client'
 import { LoadingSpinner } from '@/lib/hooks'
+import { formatDisplayDate } from '@polycheck/shared/utils'
 
 export function reportStatusBadgeClass(status: ReportStatus): string {
   switch (status) {
@@ -87,15 +88,15 @@ export function MyReportsPanel({ reloadSignal = 0 }: { reloadSignal?: number }) 
         >
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest ${reportStatusBadgeClass(report.status)}`}
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${reportStatusBadgeClass(report.status)}`}
             >
               {REPORT_STATUS_LABELS[report.status]}
             </span>
-            <span className="rounded-full border border-zinc-200 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+            <span className="rounded-full border border-zinc-200 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
               {REPORT_CATEGORY_LABELS[report.category]}
             </span>
             <span className="text-xs text-zinc-400">
-              {new Date(report.createdAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
+              {formatDisplayDate(report.createdAt)}
             </span>
           </div>
           <p className="mt-2 text-sm font-semibold text-foreground">{report.title}</p>

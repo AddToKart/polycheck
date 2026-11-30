@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
+import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
+import { semestersForTerm } from '../common/section-filters'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { AttendanceReportQueryDto } from './dto/attendance.dto'
 import { AttendanceScopeService } from './attendance-scope.service'
@@ -13,8 +15,14 @@ export class AttendanceReportService {
   ) {}
 
   async report(user: RequestUser, query: AttendanceReportQueryDto = {}) {
-    const range = this.scope.resolveDateRange(query.startDate, query.endDate, REPORT_DATE_RANGE_DAYS, 30)
-    const sessionWhere = await this.scope.filteredSessionScope(user, query, range)
+    const term = await semestersForTerm(this.prisma, query.term, IN_ACTIVE_SUBJECT)
+    // A chosen term, including "all", covers the whole report range unless dates are given.
+    const defaultDays = query.term ? REPORT_DATE_RANGE_DAYS : 30
+    const range = this.scope.resolveDateRange(query.startDate, query.endDate, REPORT_DATE_RANGE_DAYS, defaultDays)
+    const filtered = await this.scope.filteredSessionScope(user, query, range)
+    const sessionWhere = term.semesters
+      ? { AND: [filtered, { section: { semester: { in: term.semesters } } }] }
+      : filtered
     const recordWhere = {
       AND: [
         await this.scope.recordScope(user),
@@ -98,7 +106,23 @@ export class AttendanceReportService {
         incomplete: 0,
       },
     )
-    return { range, totals, summaries: rows }
+    return {
+      range,
+      totals,
+      summaries: rows,
+      appliedTerm: term.appliedTerm,
+      thresholdPercent: await this.thresholdPercent(),
+    }
+  }
+
+  /** The institution's required attendance rate, for "below the required rate" filters. */
+  private async thresholdPercent() {
+    const setting = await this.prisma.institutionSetting?.findUnique({
+      where: { key: 'attendance_min_rate_percent' },
+      select: { value: true },
+    })
+    const value = Number(setting?.value ?? 75)
+    return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 75
   }
 
   async summaries(user: RequestUser, query: AttendanceReportQueryDto = {}) {

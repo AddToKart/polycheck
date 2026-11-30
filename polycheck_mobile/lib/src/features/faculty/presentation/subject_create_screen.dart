@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
+import '../data/schedule_mode.dart';
 import 'widgets/faculty_shell.dart';
 
 /// Create a parent subject (name / code / description).
@@ -87,6 +88,13 @@ class _SubjectCreateScreenState extends ConsumerState<SubjectCreateScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
+    if (ref.watch(scheduleAdminManagedProvider).value ?? false) {
+      return const FacultyScaffold(
+        title: 'New subject',
+        showDefaultActions: false,
+        body: FacultyPageBody(child: ManagedByOfficeNotice()),
+      );
+    }
     return FacultyScaffold(
       title: 'New subject',
       subtitle: 'Parent course — sections are added afterwards',

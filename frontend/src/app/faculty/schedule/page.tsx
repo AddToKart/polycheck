@@ -1,6 +1,11 @@
 'use client'
 
-import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
+import { Suspense, useEffect, useState, useMemo, useCallback, useRef } from 'react'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { useTerms } from '@/lib/hooks/use-terms'
+import { effectiveTermKey, sectionInTerm, termOptions, type FilterDefinition } from '@/lib/list-filters'
+import { formatSectionHeading, listTerms, formatDisplayDate } from '@polycheck/shared/utils'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Plus, CalendarDays, Calendar, Clock, MapPin, User as UserIcon, CheckCircle, XCircle } from 'lucide-react'
@@ -49,7 +54,7 @@ function getEventDotClass(event: CalendarEvent): string {
 
 function WeekScrollHint() {
   return (
-    <div className="mb-1.5 flex items-center justify-end gap-1 text-[9px] font-bold uppercase tracking-widest text-zinc-400 md:hidden">
+    <div className="mb-1.5 flex items-center justify-end gap-1 text-xs font-bold uppercase tracking-wider text-zinc-400 md:hidden">
       <ChevronRight className="h-3 w-3" aria-hidden="true" />
       Swipe to see the week
     </div>
@@ -83,7 +88,7 @@ function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEven
             ? `${event.sectionName || 'Class'} (MOVED)`
             : event.subjectName || 'No session yet'}
         </h4>
-        <Badge variant={badgeVariant as any} className={`shrink-0 text-[9px] uppercase tracking-widest ${event.type === 'schedule' || event.status === 'moved' ? 'opacity-55' : ''}`}>
+        <Badge variant={badgeVariant as any} className={`shrink-0 text-xs uppercase tracking-wider ${event.type === 'schedule' || event.status === 'moved' ? 'opacity-55' : ''}`}>
           {badgeLabel}
         </Badge>
       </div>
@@ -91,9 +96,7 @@ function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEven
         <div className="flex items-center gap-2">
           <Calendar className="w-3.5 h-3.5 text-maroon dark:text-golden shrink-0" />
           <span className="font-medium">
-            {new Date(event.date + 'T00:00:00').toLocaleDateString('en-US', {
-              weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-            })}
+            {formatDisplayDate(event.date)}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -112,29 +115,27 @@ function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEven
         </div>
         {event.subjectCode && (
           <div className="pt-1">
-            <span className="text-[10px] uppercase tracking-widest text-zinc-400">{event.subjectCode}</span>
+            <span className="text-xs uppercase tracking-wider text-zinc-400">{event.subjectCode}</span>
           </div>
         )}
       </div>
 
       {event.status === 'moved' && event.rescheduledTo && (
         <div className="p-2.5 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900 text-yellow-800 dark:text-yellow-300 text-xs rounded-none">
-          <p className="font-bold uppercase tracking-wider text-[9px] mb-1">Class Rescheduled</p>
-          <p className="text-[10px]">Moved to:</p>
-          <p className="font-semibold text-[11px] mt-0.5">
-            {new Date(event.rescheduledTo.date + 'T00:00:00').toLocaleDateString('en-US', {
-              weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-            })}
+          <p className="font-bold uppercase tracking-wider text-xs mb-1">Class Rescheduled</p>
+          <p className="text-xs">Moved to:</p>
+          <p className="font-semibold text-xs mt-0.5">
+            {formatDisplayDate(event.rescheduledTo.date)}
           </p>
-          <p className="font-semibold text-[11px]">{formatTime(event.rescheduledTo.startTime)} - {formatTime(event.rescheduledTo.endTime)}</p>
-          {event.rescheduledTo.room && <p className="font-semibold text-[10px] mt-0.5">Room: {event.rescheduledTo.room}</p>}
+          <p className="font-semibold text-xs">{formatTime(event.rescheduledTo.startTime)} - {formatTime(event.rescheduledTo.endTime)}</p>
+          {event.rescheduledTo.room && <p className="font-semibold text-xs mt-0.5">Room: {event.rescheduledTo.room}</p>}
         </div>
       )}
 
       {event.isRescheduled && (
         <div className="p-2.5 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900 text-yellow-800 dark:text-yellow-300 text-xs rounded-none">
-          <p className="font-bold uppercase tracking-wider text-[9px] mb-0.5">Rescheduled Session</p>
-          <p className="text-[10px]">This is a rescheduled make-up class meeting.</p>
+          <p className="font-bold uppercase tracking-wider text-xs mb-0.5">Rescheduled Session</p>
+          <p className="text-xs">This is a rescheduled make-up class meeting.</p>
         </div>
       )}
 
@@ -143,18 +144,18 @@ function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEven
           <div className="grid grid-cols-3 gap-2">
             <div className="flex items-center gap-1.5 bg-green-50 dark:bg-green-950/20 px-2 py-1.5">
               <CheckCircle className="w-3 h-3 text-green-600" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-green-700 dark:text-green-300">{counts.present}</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-green-700 dark:text-green-300">{counts.present}</span>
             </div>
             <div className="flex items-center gap-1.5 bg-yellow-50 dark:bg-yellow-950/20 px-2 py-1.5">
               <Clock className="w-3 h-3 text-yellow-600" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-yellow-700 dark:text-yellow-300">{counts.late}</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-yellow-700 dark:text-yellow-300">{counts.late}</span>
             </div>
             <div className="flex items-center gap-1.5 bg-red-50 dark:bg-red-950/20 px-2 py-1.5">
               <XCircle className="w-3 h-3 text-red-600" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-red-700 dark:text-red-300">{counts.absent}</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-red-700 dark:text-red-300">{counts.absent}</span>
             </div>
           </div>
-          <p className="text-[9px] text-zinc-400 mt-1.5 text-center uppercase tracking-widest font-bold">
+          <p className="text-xs text-zinc-400 mt-1.5 text-center uppercase tracking-wider font-bold">
             {counts.total} total students
           </p>
         </div>
@@ -162,7 +163,7 @@ function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEven
 
       {event.type === 'session' && event.sessionId && (
         <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700">
-          <Button asChild variant="outline" size="sm" className="w-full text-[10px] font-bold uppercase tracking-widest rounded-none">
+          <Button asChild variant="outline" size="sm" className="w-full text-xs font-bold uppercase tracking-wider rounded-none">
             <Link href={`/faculty/sessions/${event.sessionId}`}>View Session Details</Link>
           </Button>
         </div>
@@ -200,7 +201,7 @@ function MonthView({
       <div className="overflow-auto border border-zinc-300 dark:border-zinc-700 md:flex-1">
         <div className="grid grid-cols-7 border-b border-zinc-300 dark:border-zinc-700">
           {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="px-2 py-3 text-[10px] font-bold uppercase tracking-widest text-zinc-500 text-center border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/50">
+            <div key={i} className="px-2 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 text-center border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/50">
               {getDayName(i)}
             </div>
           ))}
@@ -243,7 +244,7 @@ function MonthView({
                       {dayEvents.slice(0, 3).map((ev) => (
                         <Popover key={ev.id}>
                           <PopoverTrigger asChild>
-                            <button className={`w-full text-left px-1.5 py-0.5 text-[10px] font-medium truncate border-l-2 transition-colors ${getEventStyle(ev)}`}>
+                            <button className={`w-full text-left px-1.5 py-0.5 text-xs font-medium truncate border-l-2 transition-colors ${getEventStyle(ev)}`}>
                               <span className={getEventTextClass(ev)}>
                                 {formatTime(ev.startTime)}
                               </span>
@@ -253,7 +254,7 @@ function MonthView({
                                   : ev.type === 'schedule' ? 'No session' : ev.subjectCode || ev.subjectName}
                               </span>
                               {ev.isRescheduled && (
-                                <span className="ml-1 inline-flex px-1 text-[8px] font-extrabold uppercase bg-yellow-500 text-black leading-tight">
+                                <span className="ml-1 inline-flex px-1 text-xs font-extrabold uppercase bg-yellow-500 text-black leading-tight">
                                   Moved
                                 </span>
                               )}
@@ -265,7 +266,7 @@ function MonthView({
                         </Popover>
                       ))}
                       {dayEvents.length > 3 && (
-                        <p className="text-[9px] text-zinc-400 font-medium px-1.5">+{dayEvents.length - 3} more</p>
+                        <p className="text-xs text-zinc-400 font-medium px-1.5">+{dayEvents.length - 3} more</p>
                       )}
                     </div>
                     <button
@@ -286,19 +287,19 @@ function MonthView({
       {selectedDay && (
         <div ref={detailRef} className="mt-4 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 md:hidden">
           <div className="flex items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-700 px-3 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               {selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
             </p>
             <button
               type="button"
               onClick={() => setSelectedDay(null)}
-              className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden"
+              className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden"
             >
               Close
             </button>
           </div>
           {selectedEvents.length === 0 ? (
-            <p className="px-3 py-6 text-center text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+            <p className="px-3 py-6 text-center text-xs font-bold uppercase tracking-wider text-zinc-400">
               No classes
             </p>
           ) : (
@@ -363,7 +364,7 @@ function WeekView({ date, events, attendanceRecords }: { date: Date; events: Cal
               <div key={i} className={`px-2 py-3 text-center border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 ${
                 isToday ? 'bg-maroon/5 dark:bg-golden/10' : 'bg-zinc-50 dark:bg-zinc-900'
               }`}>
-                <p className={`text-[10px] font-bold uppercase tracking-widest ${isToday ? 'text-maroon dark:text-golden' : 'text-zinc-500'}`}>
+                <p className={`text-xs font-bold uppercase tracking-wider ${isToday ? 'text-maroon dark:text-golden' : 'text-zinc-500'}`}>
                   {getDayName(i)}
                 </p>
                 <p className={`text-xl font-heading font-bold mt-0.5 ${isToday ? 'text-maroon dark:text-golden' : 'text-foreground'}`}>
@@ -378,7 +379,7 @@ function WeekView({ date, events, attendanceRecords }: { date: Date; events: Cal
           <div className="col-start-1 col-span-1">
             {hours.map((h, index) => (
               <div key={h} className="border-b border-zinc-200 dark:border-zinc-700 pr-2 flex items-start justify-end" style={{ height: '90px' }}>
-                <span className={`text-[10px] font-bold text-zinc-400 ${index === 0 ? 'mt-1' : '-mt-2'}`}>{formatTime(h)}</span>
+                <span className={`text-xs font-bold text-zinc-400 ${index === 0 ? 'mt-1' : '-mt-2'}`}>{formatTime(h)}</span>
               </div>
             ))}
           </div>
@@ -473,21 +474,21 @@ function WeekView({ date, events, attendanceRecords }: { date: Date; events: Cal
                             zIndex: 10
                           }}
                         >
-                          <p className={`text-[10px] font-bold truncate leading-tight ${getEventTextClass(ev)}`}>
+                          <p className={`text-xs font-bold truncate leading-tight ${getEventTextClass(ev)}`}>
                             {ev.status === 'moved'
                               ? `${ev.sectionName || 'Class'} (MOVED)`
                               : ev.type === 'schedule' ? 'No session' : ev.subjectCode || ev.subjectName}
                             {ev.isRescheduled && (
-                              <span className="ml-1 inline-flex px-1 text-[8px] font-extrabold uppercase bg-yellow-500 text-black leading-tight">
+                              <span className="ml-1 inline-flex px-1 text-xs font-extrabold uppercase bg-yellow-500 text-black leading-tight">
                                 Moved
                               </span>
                             )}
                           </p>
-                          <p className="text-[8px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                             {formatTime(ev.startTime)} - {formatTime(ev.endTime)}
                           </p>
                           {ev.room && (
-                            <p className={`text-[8px] truncate ${(ev.type === 'schedule' || ev.status === 'moved') ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{ev.room}</p>
+                            <p className={`text-xs truncate ${(ev.type === 'schedule' || ev.status === 'moved') ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{ev.room}</p>
                           )}
                         </button>
                       </PopoverTrigger>
@@ -517,25 +518,25 @@ function Legend({ className }: { className?: string }) {
     <div className={`flex flex-wrap items-center gap-6 mt-6 px-1 ${className || ''}`}>
       <div className="flex items-center gap-2">
         <div className="w-3 h-3 border-l-4 border-zinc-300 dark:border-l-zinc-600 bg-transparent border-dashed" />
-        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Class scheduled (no session yet)</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Class scheduled (no session yet)</span>
       </div>
       <div className="flex items-center gap-2">
         <div className="w-3 h-3 border-l-4 border-zinc-300 dark:border-l-zinc-600 bg-zinc-50/50 dark:bg-zinc-900/10 border-dashed opacity-60" />
-        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Class slot moved</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Class slot moved</span>
       </div>
       <div className="flex items-center gap-2">
         <div className="w-3 h-3 border-l-4 border-green-500 bg-green-50 dark:bg-green-950/30" />
-        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Active Session</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Active Session</span>
       </div>
       <div className="flex items-center gap-2">
         <div className="w-3 h-3 border-l-4 border-zinc-400 dark:border-l-zinc-500 bg-zinc-50 dark:bg-zinc-800/30" />
-        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Completed Session</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Completed Session</span>
       </div>
     </div>
   )
 }
 
-export default function FacultySchedulePage() {
+function FacultySchedulePageContent() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
   const [view, setView] = useState('month')
@@ -587,11 +588,23 @@ export default function FacultySchedulePage() {
     return map
   }, [allSubjects])
 
+  const filters = useUrlFilters(FILTER_SCHEMA)
+  const { term, sectionId, subjectId, room, mode } = filters.values
+  const { terms, currentTermKey } = useTerms()
+  const ownSections = useMemo(() => allSections.filter((s) => s.teacherId === user?.id), [allSections, user?.id])
+  const termChoices = terms.length > 0 ? terms : listTerms(ownSections.map((section) => section.semester))
+  const termKey = effectiveTermKey(term, currentTermKey, sectionId)
+  const termSections = useMemo(() => ownSections.filter((s) => sectionInTerm(s.semester, termKey)), [ownSections, termKey])
+
   const events = useMemo(() => {
     if (!user) return []
-    const sections = allSections.filter((s) => s.teacherId === user.id)
+    const sections = termSections.filter(
+      (s) => (!sectionId || s.id === sectionId) && (!subjectId || s.subjectId === subjectId),
+    )
     const teacherSectionIds = new Set(sections.map((s) => s.id))
-    const teacherSessions = allSessions.filter((s) => teacherSectionIds.has(s.sectionId))
+    const teacherSessions = allSessions.filter(
+      (s) => teacherSectionIds.has(s.sectionId) && (!mode || s.mode === mode),
+    )
     const range = getDateRangeForMonth(currentYear, currentMonth)
     return generateCalendarEvents(
       sections,
@@ -599,8 +612,74 @@ export default function FacultySchedulePage() {
       (id) => subjectMap.get(id),
       range.start,
       range.end,
+    ).filter(
+      // A planned meeting has no mode yet, so a mode filter shows created classes only.
+      (event) => (!room || event.room === room) && (!mode || event.type === 'session'),
     )
-  }, [user, currentYear, currentMonth, allSections, allSessions, subjectMap])
+  }, [user, currentYear, currentMonth, termSections, allSessions, subjectMap, sectionId, subjectId, room, mode])
+
+  const distinct = (values: Array<string | undefined>) =>
+    [...new Set(values.filter((value): value is string => Boolean(value)))].sort().map((value) => ({ value, label: value }))
+  const calendarFilters: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'calendar-term',
+      label: 'Term',
+      main: true,
+      value: term,
+      options: termOptions(termChoices, currentTermKey ?? termChoices[0]?.key ?? null),
+      onChange: (value) => filters.setFilters({ term: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'calendar-section',
+      label: 'Section',
+      main: true,
+      value: sectionId,
+      allLabel: 'All sections',
+      options: termSections.map((s) => ({
+        value: s.id,
+        label: `${formatSectionHeading(s)} · ${subjectMap.get(s.subjectId)?.code ?? ''}`,
+      })),
+      onChange: (value) => filters.setFilter('sectionId', value),
+    },
+    {
+      kind: 'select',
+      id: 'calendar-subject',
+      label: 'Subject',
+      value: subjectId,
+      allLabel: 'All subjects',
+      options: [...new Set(termSections.map((s) => s.subjectId))].map((value) => ({
+        value,
+        label: subjectMap.get(value)?.name ?? value,
+      })),
+      onChange: (value) => filters.setFilters({ subjectId: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'calendar-room',
+      label: 'Room',
+      value: room,
+      allLabel: 'All rooms',
+      options: distinct([
+        ...termSections.flatMap((s) => [s.room, ...s.schedule.map((slot) => slot.room)]),
+        ...allSessions.filter((s) => termSections.some((own) => own.id === s.sectionId)).map((s) => s.room),
+      ]),
+      onChange: (value) => filters.setFilter('room', value),
+    },
+    {
+      kind: 'select',
+      id: 'calendar-mode',
+      label: 'Mode',
+      value: mode,
+      allLabel: 'Face to face and online',
+      options: [
+        { value: 'in_person', label: 'Face to face' },
+        { value: 'online', label: 'Online' },
+      ],
+      onChange: (value) => filters.setFilter('mode', value),
+    },
+  ]
 
   const [allAttendanceRecords, setAllAttendanceRecords] = useState<AttendanceRecord[]>([])
 
@@ -667,7 +746,7 @@ export default function FacultySchedulePage() {
         <div className="p-8 md:p-12 max-w-7xl w-full mx-auto flex-1 flex flex-col md:overflow-hidden min-h-0">
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6 shrink-0">
             <div>
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">Faculty Schedule</p>
+              <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">Faculty Schedule</p>
               <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground tracking-tight">{headerLabel}</h1>
             </div>
             <div className="mt-4 md:mt-0 flex items-center gap-3 shrink-0">
@@ -679,6 +758,13 @@ export default function FacultySchedulePage() {
               </Button>
             </div>
           </div>
+
+          <FilterToolbar
+            className="mb-4 shrink-0"
+            label="Schedule filters"
+            filters={calendarFilters}
+            onClearAll={filters.clearAll}
+          />
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 shrink-0">
             <Tabs value={view} onValueChange={setView}>
@@ -699,7 +785,7 @@ export default function FacultySchedulePage() {
                 variant="outline"
                 size="sm"
                 onClick={goToToday}
-                className="text-[10px] font-bold uppercase tracking-widest rounded-none px-4"
+                className="text-xs font-bold uppercase tracking-wider rounded-none px-4"
               >
                 Today
               </Button>
@@ -721,7 +807,7 @@ export default function FacultySchedulePage() {
                   <CalendarDays className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mx-auto mb-4" />
                   <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SCHEDULED CLASSES</p>
                   <p className="text-xs uppercase tracking-widest text-zinc-500 mb-6">No classes or sessions scheduled for this month.</p>
-                  <Button asChild variant="outline" className="rounded-none text-[10px] font-bold uppercase tracking-widest">
+                  <Button asChild variant="outline" className="rounded-none text-xs font-bold uppercase tracking-wider">
                     <Link href="/faculty/sessions/create"><Plus className="w-3.5 h-3.5 mr-1.5" />Create a Session</Link>
                   </Button>
                 </div>
@@ -734,7 +820,7 @@ export default function FacultySchedulePage() {
                   <Calendar className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mx-auto mb-4" />
                   <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SCHEDULED CLASSES</p>
                   <p className="text-xs uppercase tracking-widest text-zinc-500 mb-6">No classes scheduled for this week.</p>
-                  <Button asChild variant="outline" className="rounded-none text-[10px] font-bold uppercase tracking-widest">
+                  <Button asChild variant="outline" className="rounded-none text-xs font-bold uppercase tracking-wider">
                     <Link href="/faculty/sessions/create"><Plus className="w-3.5 h-3.5 mr-1.5" />Create a Session</Link>
                   </Button>
                 </div>
@@ -748,5 +834,21 @@ export default function FacultySchedulePage() {
         </div>
       </main>
     </div>
+  )
+}
+
+const FILTER_SCHEMA = {
+  term: { defaultValue: '' },
+  sectionId: { defaultValue: '' },
+  subjectId: { defaultValue: '' },
+  room: { defaultValue: '' },
+  mode: { defaultValue: '', allowed: ['in_person', 'online'] },
+} as const
+
+export default function FacultySchedulePage() {
+  return (
+    <Suspense fallback={null}>
+      <FacultySchedulePageContent />
+    </Suspense>
   )
 }

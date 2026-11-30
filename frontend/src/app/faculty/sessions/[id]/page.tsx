@@ -42,6 +42,7 @@ import { ClassDetailsDialog } from '@/components/monitoring-form/ClassDetailsDia
 import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
 import { SessionRoomCard } from '@/components/faculty/SessionRoomCard'
 import { OnlineMeetingCard } from '@/components/faculty/OnlineMeetingCard'
+import { formatDisplayDate, formatTimeOfDay, formatTimeRange } from '@polycheck/shared/utils'
 
 // F2 radar opens as a cockpit dialog; maplibre and its worker chain load only
 // when the teacher actually opens it.
@@ -688,7 +689,7 @@ export default function SessionDetailPage() {
                 </Badge>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {new Date(session.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · {session.startTime}-{session.endTime}
+                {formatDisplayDate(session.date)} · {formatTimeRange(session.startTime, session.endTime)}
               </p>
             </div>
           </div>
@@ -921,7 +922,7 @@ export default function SessionDetailPage() {
                         }`}
                       >
                         {step.label}
-                        {step.armed ? <span className="ml-1 text-[10px] opacity-80">●</span> : null}
+                        {step.armed ? <span className="ml-1 text-xs opacity-80">●</span> : null}
                       </button>
                     ))}
                   </div>
@@ -1002,7 +1003,7 @@ export default function SessionDetailPage() {
                           <Play className="w-4 h-4" /> {checkpointTab === 'start' ? 'Generate Start QR' : 'Generate End QR'}
                         </Button>
                         {checkpointTab === 'end' && !session.isActive ? (
-                          <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                             Arm Step 1 before generating the end-of-class QR.
                           </p>
                         ) : null}
@@ -1011,7 +1012,7 @@ export default function SessionDetailPage() {
                   </div>
                   <div className="mt-4 flex items-start gap-2 border border-dashed border-maroon/40 p-3 dark:border-golden/30">
                     <ShieldCheck className="mt-0.5 h-4 w-4 text-maroon dark:text-golden" />
-                    <p className="text-[11px] leading-5 text-zinc-500 dark:text-zinc-400">
+                    <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">
                       Online checkpoints collect no location (RA 10173). Students may scan from a second device or
                       upload a screenshot — the meeting PIN blocks forwarded screenshots.
                     </p>
@@ -1030,7 +1031,7 @@ export default function SessionDetailPage() {
               </div>
               <div className="flex gap-6 flex-wrap">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Status</p>
+                  <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Status</p>
                   <Badge
                     className={
                       session.isActive
@@ -1045,35 +1046,35 @@ export default function SessionDetailPage() {
                 </div>
                 {session.isActive && !onlineMode && session.qrValidityMinutes ? (
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">QR Validity</p>
+                    <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">QR Validity</p>
                     <p className="text-sm font-semibold dark:text-white">{session.qrValidityMinutes} min</p>
                   </div>
                 ) : null}
                 {onlineMode ? (
                   <>
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Start checkpoint</p>
+                      <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Start checkpoint</p>
                       <p className="text-sm font-semibold dark:text-white">
                         {session.startQrValiditySeconds ?? 90}s + {session.startGraceMinutes ?? 0}m grace
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">End checkpoint</p>
+                      <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">End checkpoint</p>
                       <p className="text-sm font-semibold dark:text-white">{session.endQrValiditySeconds ?? 90}s · no grace</p>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Meeting PIN</p>
+                      <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Meeting PIN</p>
                       <p className="text-sm font-semibold dark:text-white">{session.pinRequired ? 'Required on armed checkpoints' : 'Not used'}</p>
                     </div>
                   </>
                 ) : (
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Grace Period</p>
+                    <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Grace Period</p>
                     <p className="text-sm font-semibold dark:text-white">{session.gracePeriodMinutes} min</p>
                   </div>
                 )}
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Room</p>
+                  <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Room</p>
                   <p className="text-sm font-semibold dark:text-white">{session.room || '—'}</p>
                 </div>
               </div>
@@ -1125,12 +1126,12 @@ export default function SessionDetailPage() {
                 <h2 className="text-base font-bold dark:text-white">Student Roster</h2>
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">({enrolledStudents.length})</span>
               </div>
-              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mb-3">{refreshLabel}</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">{refreshLabel}</p>
 
               {/* Summary */}
               <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 md:flex md:justify-around">
                 {[
-                  { label: 'Present', value: presentCount, color: 'text-golden' },
+                  { label: 'Present', value: presentCount, color: 'text-present' },
                   { label: 'Late', value: lateCount, color: 'text-maroon dark:text-red-300' },
                   { label: 'Incomplete', value: incompleteCount, color: 'text-maroon-dark dark:text-golden' },
                   { label: 'Absent', value: absentCount, color: 'text-maroon-dark dark:text-red-400' },
@@ -1140,7 +1141,7 @@ export default function SessionDetailPage() {
                 ].map((s) => (
                   <div key={s.label} className="text-center">
                     <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
-                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{s.label}</p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">{s.label}</p>
                   </div>
                 ))}
               </div>
@@ -1185,7 +1186,7 @@ export default function SessionDetailPage() {
                         </div>
                         <div className="flex flex-wrap items-center justify-end gap-2">
                           {onlineMode ? (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider">
+                            <span className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider">
                               <span
                                 className={`px-1.5 py-0.5 border ${
                                   record?.checkInStatus
@@ -1194,7 +1195,7 @@ export default function SessionDetailPage() {
                                       : 'border-golden bg-golden/20 text-maroon dark:text-golden'
                                     : 'border-zinc-300 text-zinc-400 dark:border-zinc-700'
                                 }`}
-                                title={record?.checkInTime ? `Check-in: ${new Date(record.checkInTime).toLocaleTimeString()}` : 'No check-in'}
+                                title={record?.checkInTime ? `Check-in: ${formatTimeOfDay(record.checkInTime)}` : 'No check-in'}
                               >
                                 In{record?.checkInStatus === 'late' ? ' · late' : record?.checkInStatus ? ' ✓' : ' —'}
                               </span>
@@ -1204,7 +1205,7 @@ export default function SessionDetailPage() {
                                     ? 'border-golden bg-golden text-maroon-dark'
                                     : 'border-zinc-300 text-zinc-400 dark:border-zinc-700'
                                 }`}
-                                title={record?.checkOutTime ? `Check-out: ${new Date(record.checkOutTime).toLocaleTimeString()}` : 'No check-out'}
+                                title={record?.checkOutTime ? `Check-out: ${formatTimeOfDay(record.checkOutTime)}` : 'No check-out'}
                               >
                                 Out{record?.checkOutStatus ? ' ✓' : ' —'}
                               </span>
@@ -1212,7 +1213,7 @@ export default function SessionDetailPage() {
                           ) : null}
                           <ImportedLabel importId={record?.importId} />
                           {record?.manuallySet && <Edit3 className="w-3.5 h-3.5 text-maroon dark:text-golden" />}
-                          <span className={`px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
+                          <span className={`px-2 py-0.5 text-xs font-semibold ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
                             {status.charAt(0).toUpperCase() + status.slice(1)}
                           </span>
                           {isTeacher && <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600" />}
@@ -1336,7 +1337,7 @@ export default function SessionDetailPage() {
           {qrDataUrl && (
             <>
             <div className="text-center">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 {onlineMode
                   ? `${checkpointTab === 'start' ? 'Start-of-class check-in' : 'End-of-class check-out'} QR`
                   : 'Class Session QR Code'}
@@ -1379,7 +1380,7 @@ export default function SessionDetailPage() {
                 onClick={handleDownloadQr}
                 className="flex-1 rounded-none bg-maroon hover:bg-maroon-dark text-white text-xs font-bold uppercase tracking-widest"
               >
-                <Download className="w-4 h-4 mr-2 text-golden" /> Save Image
+                <Download className="w-4 h-4 mr-2 text-maroon dark:text-golden" /> Save Image
               </Button>
             </div>
             </>
@@ -1457,7 +1458,7 @@ export default function SessionDetailPage() {
                       Auto
                     </Button>
                   </div>
-                  <p className="text-[11px] leading-5 text-zinc-500 dark:text-zinc-400">
+                  <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">
                     Announce this PIN verbally in the meeting. Screenshots cannot carry audio.
                   </p>
                 </div>
@@ -1638,7 +1639,7 @@ export default function SessionDetailPage() {
                     </div>
                   </div>
                 </div>
-                <p className="text-center text-[10px] text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider mt-2">
+                <p className="text-center text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider mt-2">
                   Click card to flip
                 </p>
               </div>
@@ -1656,7 +1657,7 @@ export default function SessionDetailPage() {
                         <span className="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                           Current Session Status
                         </span>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                           Set attendance status for this meeting
                         </p>
                       </div>
@@ -1666,13 +1667,13 @@ export default function SessionDetailPage() {
                     </div>
 
                     {onlineMode && curRec ? (
-                      <div className="text-[11px] text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-800/80 p-2.5 rounded border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-between">
+                      <div className="text-xs text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-800/80 p-2.5 rounded border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-between">
                         <span>
-                          <strong>Check-in:</strong> {curRec.checkInTime ? new Date(curRec.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'None'}
+                          <strong>Check-in:</strong> {curRec.checkInTime ? formatTimeOfDay(curRec.checkInTime) : 'None'}
                           {curRec.checkInStatus === 'late' ? ' (Late)' : ''}
                         </span>
                         <span>
-                          <strong>Check-out:</strong> {curRec.checkOutTime ? new Date(curRec.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'None'}
+                          <strong>Check-out:</strong> {curRec.checkOutTime ? formatTimeOfDay(curRec.checkOutTime) : 'None'}
                         </span>
                       </div>
                     ) : null}

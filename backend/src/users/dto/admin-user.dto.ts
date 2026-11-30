@@ -26,6 +26,9 @@ export class AdminUserQueryDto {
   @IsOptional() @IsString() @MaxLength(100) department?: string
   @IsOptional() @IsIn(['active', 'inactive']) status?: AdminUserStatus
   @IsOptional() @IsIn(['pending']) activation?: 'pending'
+  @IsOptional() @IsString() @MaxLength(30) course?: string
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(8) yearLevel?: number
+  @IsOptional() @IsString() @MaxLength(128) sectionId?: string
   @IsOptional() @IsString() @MaxLength(10) limit?: string
   @IsOptional() @IsString() @MaxLength(10) offset?: string
 }

@@ -80,7 +80,7 @@ test.describe('Privacy Consent Gate', () => {
           { timeout: 20_000 },
         )
         .catch(() => null)
-      await page.getByRole('button', { name: /Authenticate/i }).click()
+      await page.getByRole('button', { name: /^Sign in$/i }).click()
       const response = await loginResponse
       loggedIn = response?.ok() ?? false
     }

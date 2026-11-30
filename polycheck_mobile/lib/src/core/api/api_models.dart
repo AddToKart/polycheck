@@ -108,8 +108,11 @@ class AttendanceReportFilters {
     this.sessionId,
     this.department,
     this.course,
+    this.term,
   });
 
+  /// `current`, `all` or a term key.
+  final String? term;
   final String? startDate;
   final String? endDate;
   final String? teacherId;
@@ -130,6 +133,7 @@ class AttendanceReportFilters {
     if (sessionId != null && sessionId!.isNotEmpty) 'sessionId': sessionId,
     if (department != null && department!.isNotEmpty) 'department': department,
     if (course != null && course!.isNotEmpty) 'course': course,
+    if (term != null && term!.isNotEmpty) 'term': term,
   };
 }
 
@@ -413,6 +417,7 @@ class DashboardOverview {
     this.trends = const <DashboardTrendPoint>[],
     this.recentAttendance = const <DashboardRecentAttendance>[],
     this.recentDisputes = const <DashboardRecentDispute>[],
+    this.appliedTerm,
   });
 
   factory DashboardOverview.fromJson(Map<String, dynamic> json) {
@@ -431,9 +436,12 @@ class DashboardOverview {
           .whereType<Map>()
           .map((item) => DashboardRecentDispute.fromJson(_map(item)))
           .toList(growable: false),
+      appliedTerm: json['appliedTerm'] as String?,
     );
   }
 
+  /// The term the trends cover, when a term was asked for.
+  final String? appliedTerm;
   final DashboardCounts counts;
   final AttendanceReportRange trendRange;
   final List<DashboardTrendPoint> trends;
@@ -734,6 +742,8 @@ class AuditLogFilters {
     this.outcome,
     this.startDate,
     this.endDate,
+    this.category,
+    this.actorRole,
   });
 
   final int? page;
@@ -741,6 +751,8 @@ class AuditLogFilters {
   final String? search;
   final String? action;
   final String? outcome;
+  final String? category;
+  final String? actorRole;
   final String? startDate;
   final String? endDate;
 
@@ -752,6 +764,8 @@ class AuditLogFilters {
     if (outcome != null && outcome!.isNotEmpty) 'outcome': outcome,
     if (startDate != null && startDate!.isNotEmpty) 'startDate': startDate,
     if (endDate != null && endDate!.isNotEmpty) 'endDate': endDate,
+    if (category != null && category!.isNotEmpty) 'category': category,
+    if (actorRole != null && actorRole!.isNotEmpty) 'actorRole': actorRole,
   };
 }
 

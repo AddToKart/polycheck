@@ -19,6 +19,44 @@ export interface AdminOverviewCounts {
   pendingDisputes: number
 }
 
+/** A class that is running right now, as the administrator watches it. */
+export interface AdminLiveClass {
+  sessionId: string
+  sectionId: string
+  subjectName: string
+  sectionName: string
+  course?: string
+  teacherName: string
+  room?: string
+  startTime: string
+  endTime: string
+  mode: 'in_person' | 'online'
+  checkedIn: number
+  classSize: number
+}
+
+/** What is happening today. Every figure comes from classes and records that exist. */
+export interface AdminMonitoring {
+  /** Campus date, `YYYY-MM-DD`. */
+  date: string
+  /** The newest running classes; `counts.activeSessions` is the full number. */
+  liveClasses: AdminLiveClass[]
+  classesToday: number
+  /** Today's classes that are running or have ended. */
+  classesHeldToday: number
+  attendanceToday: {
+    present: number
+    late: number
+    incomplete: number
+    absent: number
+    excused: number
+    pending: number
+    disputed: number
+  }
+  pendingExcuses: number
+  subjectsAwaitingApproval: number
+}
+
 /** Contract shared by the web and Android super-admin dashboards (SA2). */
 export interface AdminOverview {
   scope: AdminScopeKind
@@ -26,6 +64,8 @@ export interface AdminOverview {
   counts: AdminOverviewCounts
   health: AdminOverviewHealth
   recentActivity: AuditLogEntry[]
+  /** Absent from servers older than the monitoring home. */
+  monitoring?: AdminMonitoring
 }
 
 export type AdminUserRoleFilter = 'super_admin' | 'teacher' | 'student'
@@ -39,6 +79,11 @@ export interface AdminUserFilters {
   status?: AdminUserStatusFilter
   /** `pending` lists students who have not yet activated their account. */
   activation?: 'pending'
+  /** Students' program (course code), such as `BSIT`. */
+  course?: string
+  yearLevel?: number
+  /** Students enrolled in this section. */
+  sectionId?: string
   limit?: number
   offset?: number
 }

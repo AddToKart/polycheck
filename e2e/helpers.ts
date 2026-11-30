@@ -170,7 +170,7 @@ export async function attemptStudentLogin(
   await page.goto('/login/student')
   await page.getByLabel('Student Number').fill(options.studentId ?? STUDENT_ID)
   await page.getByLabel('Password').fill(options.password ?? SEED_PASSWORD)
-  const authenticate = page.getByRole('button', { name: /Authenticate/i })
+  const authenticate = page.getByRole('button', { name: /^Sign in$/i })
   await expect(authenticate).toBeEnabled()
   const loginResponse = page.waitForResponse(
     (r) => r.url().includes('/api/auth/login/student') && r.request().method() === 'POST',
@@ -348,7 +348,7 @@ export async function loginFaculty(page: Page, email = FACULTY_EMAIL) {
     await page.goto('/login/faculty')
     await page.getByLabel('Email Address').fill(email)
     await page.getByLabel('Password').fill(SEED_PASSWORD)
-    const authenticate = page.getByRole('button', { name: /Authenticate/i })
+    const authenticate = page.getByRole('button', { name: /^Sign in$/i })
     await expect(authenticate).toBeEnabled()
     // Wait for the actual login API round-trip so a pre-hydration click cannot race the SPA
     const loginResponse = page.waitForResponse(
@@ -386,7 +386,7 @@ export async function loginStudent(page: Page) {
     await page.goto('/login/student')
     await page.getByLabel('Student Number').fill(STUDENT_ID)
     await page.getByLabel('Password').fill(SEED_PASSWORD)
-    const authenticate = page.getByRole('button', { name: /Authenticate/i })
+    const authenticate = page.getByRole('button', { name: /^Sign in$/i })
     await expect(authenticate).toBeEnabled()
     const loginResponse = page.waitForResponse(
       (r) => r.url().includes('/api/auth/login/student') && r.request().method() === 'POST',
@@ -408,8 +408,8 @@ export async function loginStudent(page: Page) {
 }
 
 export async function logout(page: Page) {
-  // Logout button in the sidebar is labelled "Disconnect"
-  const logoutBtn = page.getByRole('button', { name: /Disconnect/i })
+  // Logout button in the sidebar is labelled "Sign out"
+  const logoutBtn = page.getByRole('button', { name: /^Sign out$/i })
   if (await logoutBtn.isVisible().catch(() => false)) {
     await logoutBtn.click()
   }

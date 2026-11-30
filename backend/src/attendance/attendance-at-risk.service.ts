@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common'
-import type { AttendanceStandingStatus, StudentAtRisk } from '@polycheck/shared'
+import type { AtRiskPage, AttendanceStandingStatus, StudentAtRisk } from '@polycheck/shared'
 import { oversightSectionWhere } from '../common/course-scope'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { Prisma } from '../prisma/client'
@@ -8,7 +8,15 @@ import { PrismaService } from '../prisma/prisma.service'
 import { StandingService } from '../standing/standing.service'
 import { adminSectionWhere } from '../common/admin-scope'
 import { attendanceStandingFromRate, computeAttendanceRate } from '../common/utils/attendance-rate'
-import type { AtRiskQueryDto } from './dto/attendance.dto'
+import type { AtRiskPageQueryDto, AtRiskQueryDto } from './dto/attendance.dto'
+import {
+  buildFacets,
+  filterableSectionSelect,
+  narrowSections,
+  pageOf,
+  readChosenTerm,
+  type FilterableSection,
+} from '../common/section-filters'
 import { REPORT_SECTION_LIMIT } from './types'
 
 const DEFAULT_LIMIT = 20
@@ -95,16 +103,12 @@ export class AttendanceAtRiskService {
   ) {}
 
   async list(user: RequestUser, query: AtRiskQueryDto = {}): Promise<StudentAtRisk[]> {
-    if (user.role !== 'teacher' && user.role !== 'super_admin') {
-      throw new ForbiddenException('At-risk oversight is only available to teachers and administrators')
-    }
+    this.assertStaff(user)
     const limit = Math.min(Math.max(1, Math.floor(query.limit ?? DEFAULT_LIMIT)), MAX_LIMIT)
-    const oversight = oversightSectionWhere(user)
     const course = query.course?.trim()
     const sectionWhere: Prisma.SectionWhereInput = {
-      ...(user.role === 'teacher' ? (oversight ?? { teacherId: user.id }) : adminSectionWhere(user)),
+      ...this.scopeWhere(user),
       ...(query.sectionId ? { id: query.sectionId } : {}),
-      ...IN_ACTIVE_SUBJECT,
       // Optional course filter: narrows within the actor's scope, never widens it.
       ...(course ? { course: { equals: course, mode: 'insensitive' as const } } : {}),
     }
@@ -124,6 +128,69 @@ export class AttendanceAtRiskService {
       orderBy: [{ subject: { name: 'asc' } }, { section: 'asc' }],
       take: REPORT_SECTION_LIMIT,
     })
+    return (await this.rowsFor(sections)).slice(0, limit)
+  }
+
+  /**
+   * The same list, searched, filtered, sorted, counted and paged here, so no student is lost
+   * behind a maximum. Every enrolled student in scope can be found.
+   */
+  async page(user: RequestUser, query: AtRiskPageQueryDto = {}): Promise<AtRiskPage> {
+    this.assertStaff(user)
+    const [inScope, chosenTerm] = await Promise.all([
+      this.prisma.section.findMany({
+        where: this.scopeWhere(user),
+        select: filterableSectionSelect,
+        orderBy: [{ subject: { name: 'asc' } }, { section: 'asc' }],
+        take: REPORT_SECTION_LIMIT,
+      }) as Promise<FilterableSection[]>,
+      readChosenTerm(this.prisma),
+    ])
+    const facets = buildFacets(inScope, chosenTerm)
+    const { sections, appliedTerm } = narrowSections(inScope, query, facets)
+
+    const needle = query.q?.trim().toLowerCase()
+    const matching = (await this.rowsFor(sections)).filter(
+      (row) =>
+        !needle ||
+        [row.studentName, row.studentNumber, row.subjectName, row.sectionName, row.professorName].some((value) =>
+          value?.toLowerCase().includes(needle),
+        ),
+    )
+    const statusCounts: Record<string, number> = { below_threshold: 0, at_risk: 0, on_track: 0, insufficient_data: 0 }
+    for (const row of matching) statusCounts[row.status] += 1
+
+    const rows = query.status ? matching.filter((row) => row.status === query.status) : matching
+    if (query.sort === 'name') {
+      rows.sort((a, b) => a.studentName.localeCompare(b.studentName) || a.subjectName.localeCompare(b.subjectName))
+    }
+    if (query.sort === 'rate') {
+      rows.sort(
+        (a, b) =>
+          (a.attendanceRate ?? Number.POSITIVE_INFINITY) - (b.attendanceRate ?? Number.POSITIVE_INFINITY) ||
+          a.studentName.localeCompare(b.studentName),
+      )
+    }
+    return { ...pageOf(rows, query.page, query.pageSize), statusCounts, appliedTerm, facets }
+  }
+
+  private assertStaff(user: RequestUser) {
+    if (user.role !== 'teacher' && user.role !== 'super_admin') {
+      throw new ForbiddenException('At-risk oversight is only available to teachers and administrators')
+    }
+  }
+
+  private scopeWhere(user: RequestUser): Prisma.SectionWhereInput {
+    return {
+      ...(user.role === 'teacher' ? (oversightSectionWhere(user) ?? { teacherId: user.id }) : adminSectionWhere(user)),
+      ...IN_ACTIVE_SUBJECT,
+    }
+  }
+
+  /** One row per student per section, highest risk first. */
+  private async rowsFor(
+    sections: Array<{ id: string; section: string; subject: { name: string }; teacher: { fullName: string } }>,
+  ): Promise<StudentSectionRow[]> {
     if (sections.length === 0) return []
     const sectionIds = sections.map((section) => section.id)
     const [thresholdPercent, enrollments, grouped] = await Promise.all([
@@ -198,7 +265,7 @@ export class AttendanceAtRiskService {
         left.studentName.localeCompare(right.studentName) ||
         left.sectionName.localeCompare(right.sectionName),
     )
-    return rows.slice(0, limit)
+    return rows
   }
 
   /**

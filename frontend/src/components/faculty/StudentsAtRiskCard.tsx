@@ -68,7 +68,7 @@ export function StudentsAtRiskCard({
         <div className="flex items-center gap-2">
           <label
             htmlFor="at-risk-section"
-            className="text-[10px] font-bold uppercase tracking-widest text-zinc-400"
+            className="text-xs font-bold uppercase tracking-wider text-zinc-400"
           >
             Section
           </label>
@@ -89,7 +89,7 @@ export function StudentsAtRiskCard({
       </CardHeader>
       <CardContent className="p-0">
         {loading ? (
-          <p role="status" className="p-8 text-center text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+          <p role="status" className="p-8 text-center text-xs font-bold uppercase tracking-wider text-zinc-400">
             Checking attendance rates…
           </p>
         ) : error ? (
@@ -119,7 +119,7 @@ export function StudentsAtRiskCard({
                       index !== 0 ? 'border-t border-zinc-200 dark:border-zinc-800' : ''
                     }`}
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-maroon text-xs font-bold text-golden dark:bg-golden dark:text-maroon-dark">
+                    <div className="hidden h-10 w-10 shrink-0 items-center justify-center sm:flex bg-maroon text-xs font-bold text-golden dark:bg-golden dark:text-maroon-dark">
                       {student.studentName
                         .split(' ')
                         .map((part) => part[0])
@@ -128,13 +128,13 @@ export function StudentsAtRiskCard({
                         .toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-foreground group-hover:text-maroon dark:group-hover:text-golden">
+                      <p className="break-words text-sm font-bold text-foreground group-hover:text-maroon dark:group-hover:text-golden">
                         {student.studentName}
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                      <p className="mt-0.5 break-words text-xs text-zinc-500 dark:text-zinc-400">
                         {student.subjectName} · Section {student.sectionName}
                       </p>
-                      <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                      <p className="mt-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         {riskCaption(student)}
                       </p>
                     </div>
@@ -143,7 +143,7 @@ export function StudentsAtRiskCard({
                         {student.attendanceRate === null ? '—' : `${Math.round(student.attendanceRate)}%`}
                       </span>
                       <span
-                        className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${standing.className}`}
+                        className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${standing.className}`}
                       >
                         {standing.label}
                       </span>

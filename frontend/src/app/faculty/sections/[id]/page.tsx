@@ -7,8 +7,10 @@ import { ArrowLeft, FileDown, FileUp, Loader2, Search, Key, RefreshCw, Ban, User
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
 import { SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import type { FilterDefinition } from '@/lib/list-filters'
 import { BulkImportDialog } from '@/components/import/BulkImportDialog'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -196,18 +198,105 @@ export default function SectionDetailPage() {
     })
   }
 
+  const [standingFilter, setStandingFilter] = useState('')
+  const [officerFilter, setOfficerFilter] = useState('')
+  const [accountFilter, setAccountFilter] = useState('')
+  const [standings, setStandings] = useState<Map<string, string>>(new Map())
+
+  // The same standing the At-Risk page shows. Without it the other filters still work.
+  useEffect(() => {
+    if (!id) return
+    let active = true
+    Promise.resolve()
+      .then(() => api.getAtRiskPage({ sectionId: id, pageSize: 100 }))
+      .then((result) => active && setStandings(new Map(result.items.map((row) => [row.studentId, row.status]))))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [id, reloadKey])
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return students
-    const q = search.toLowerCase()
-    return students.filter((s) =>
-      s.fullName.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q)
-    )
-  }, [students, search])
+    const q = search.trim().toLowerCase()
+    return students.filter((s) => {
+      if (q && !s.fullName.toLowerCase().includes(q) && !s.studentId.toLowerCase().includes(q)) return false
+      if (standingFilter && standings.get(s.id) !== standingFilter) return false
+      if (officerFilter) {
+        const roles = sectionRoles.filter((role) => role.studentId === s.id).map((role) => role.role)
+        if (officerFilter === 'officer' ? roles.length === 0 : !roles.includes(officerFilter as SectionRole['role'])) return false
+      }
+      if (accountFilter) {
+        const account = s.activationPending ? 'invited' : s.isActive === false ? 'disabled' : 'active'
+        if (account !== accountFilter) return false
+      }
+      return true
+    })
+  }, [students, search, standingFilter, standings, officerFilter, sectionRoles, accountFilter])
+
+  const rosterFilters: FilterDefinition[] = [
+    ...(standings.size > 0
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'roster-standing',
+            label: 'Standing',
+            main: true,
+            value: standingFilter,
+            allLabel: 'Any standing',
+            options: [
+              { value: 'below_threshold', label: 'Below the required rate' },
+              { value: 'at_risk', label: 'At risk' },
+              { value: 'on_track', label: 'On track' },
+              { value: 'insufficient_data', label: 'Not enough data' },
+            ],
+            onChange: setStandingFilter,
+          },
+        ]
+      : []),
+    ...(sectionRoles.length > 0
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'roster-officer',
+            label: 'Officer role',
+            main: true,
+            value: officerFilter,
+            allLabel: 'Anyone',
+            options: [
+              { value: 'officer', label: 'Any officer' },
+              { value: 'president', label: 'President' },
+              { value: 'qac', label: 'QA Coordinator' },
+            ],
+            onChange: setOfficerFilter,
+          },
+        ]
+      : []),
+    {
+      kind: 'select',
+      id: 'roster-account',
+      label: 'Account',
+      main: true,
+      value: accountFilter,
+      allLabel: 'Any account',
+      options: [
+        { value: 'active', label: 'Active' },
+        { value: 'invited', label: 'Invited, not yet activated' },
+        { value: 'disabled', label: 'Disabled' },
+      ],
+      onChange: setAccountFilter,
+    },
+  ]
+  const clearRosterFilters = () => {
+    setSearch('')
+    setStandingFilter('')
+    setOfficerFilter('')
+    setAccountFilter('')
+  }
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const paged = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
-  useEffect(() => { setPage(0) }, [search])
+  useEffect(() => { setPage(0) }, [search, standingFilter, officerFilter, accountFilter])
 
   // Arriving from "Create Section → Import the class list next": open the roster import once.
   useEffect(() => {
@@ -437,7 +526,7 @@ export default function SectionDetailPage() {
                   <div className="flex flex-wrap gap-1">
                     {section.schedule.map((sd, i) => (
                       <span key={i} className="text-xs bg-zinc-100 dark:bg-zinc-800 text-maroon dark:text-golden px-2 py-0.5 border border-zinc-300/80 dark:border-zinc-700">
-                        {sd.day} {sd.startTime}-{sd.endTime}{sd.room ? ` (${sd.room})` : ''}
+                        {sd.day} {formatTimeRange(sd.startTime, sd.endTime)}{sd.room ? ` (${sd.room})` : ''}
                       </span>
                     ))}
                   </div>
@@ -465,17 +554,17 @@ export default function SectionDetailPage() {
                     const now = new Date()
                     const daysLeft = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
                     if (daysLeft < 0) {
-                      return <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-800">Expired</span>
+                      return <span className="text-xs font-bold uppercase tracking-wider px-2 py-1 bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-800">Expired</span>
                     } else if (daysLeft <= 3) {
                       return (
                         <div className="flex flex-col gap-0.5">
-                          <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-700">
+                          <span className="text-xs font-bold uppercase tracking-wider px-2 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-700">
                             Expires in {daysLeft}d
                           </span>
                         </div>
                       )
                     } else {
-                      return <span className="text-xs text-zinc-500 dark:text-zinc-400">Expires: {expiry.toLocaleDateString()}</span>
+                      return <span className="text-xs text-zinc-500 dark:text-zinc-400">Expires: {formatDateTime(expiry)}</span>
                     }
                   })()}
                 </div>
@@ -612,17 +701,17 @@ export default function SectionDetailPage() {
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-3 bg-zinc-50 dark:bg-zinc-900 p-3 border border-zinc-200 dark:border-zinc-800">
                         <div className="flex min-w-0 items-center gap-3">
                           <div className="w-8 h-8 bg-maroon dark:bg-golden flex items-center justify-center">
-                            <span className="text-[10px] font-bold text-white dark:text-maroon-dark">
+                            <span className="text-xs font-bold text-white dark:text-maroon-dark">
                               {pres.studentName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
                             </span>
                           </div>
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{pres.studentName}</p>
-                            <p className="text-[10px] text-maroon dark:text-golden font-medium">
+                            <p className="text-xs text-maroon dark:text-golden font-medium">
                               {perm && !isExpired ? (
                                 <span className="flex items-center gap-1">
                                   <Clock className="w-3 h-3 shrink-0" /> {perm.sessionsUsed} of {perm.sessionLimit} session
-                                  {perm.sessionLimit === 1 ? '' : 's'} used · until {new Date(perm.expiresAt).toLocaleString()}
+                                  {perm.sessionLimit === 1 ? '' : 's'} used · until {formatDateTime(perm.expiresAt)}
                                 </span>
                               ) : (
                                 <span className="text-zinc-400">No active permission</span>
@@ -698,7 +787,7 @@ export default function SectionDetailPage() {
                           <div className="absolute top-full left-0 mt-1 w-72 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg z-10 max-h-48 overflow-y-auto">
                             {students.filter(s => !sectionRoles.find(r => r.studentId === s.id && r.role === 'president')).map((s) => (
                               <button key={s.id} disabled={isPending('president:assign')} className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm flex items-center gap-2 disabled:opacity-60" onClick={() => handleAssignPresident(s.id)}>
-                                <span className="text-[10px] font-bold text-zinc-500">{s.studentId}</span>
+                                <span className="text-xs font-bold text-zinc-500">{s.studentId}</span>
                                 <span className="font-medium text-zinc-800 dark:text-zinc-200">{s.fullName}</span>
                               </button>
                             ))}
@@ -726,7 +815,7 @@ export default function SectionDetailPage() {
                 <div className="flex items-center gap-2 mb-2">
                   <Camera className="w-4 h-4 text-maroon dark:text-golden" />
                   <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Quality Assurance Coordinator</span>
-                  <span className="text-[10px] text-zinc-400">(multiple allowed)</span>
+                  <span className="text-xs text-zinc-400">(multiple allowed)</span>
                 </div>
                 {(() => {
                   const qacs = sectionRoles.filter((r) => r.role === 'qac')
@@ -754,7 +843,7 @@ export default function SectionDetailPage() {
                           <div className="absolute top-full left-0 mt-1 w-72 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg z-10 max-h-48 overflow-y-auto">
                             {students.filter(s => !sectionRoles.find(r => r.studentId === s.id && r.role === 'qac')).map((s) => (
                               <button key={s.id} disabled={isPending(`qac:assign:${s.id}`)} className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm flex items-center gap-2 disabled:opacity-60" onClick={() => handleAssignQac(s.id)}>
-                                <span className="text-[10px] font-bold text-zinc-500">{s.studentId}</span>
+                                <span className="text-xs font-bold text-zinc-500">{s.studentId}</span>
                                 <span className="font-medium text-zinc-800 dark:text-zinc-200">{s.fullName}</span>
                               </button>
                             ))}
@@ -834,15 +923,10 @@ export default function SectionDetailPage() {
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                          {new Date(`${session.date}T00:00:00`).toLocaleDateString('en-PH', {
-                            weekday: 'short',
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
+                          {formatDisplayDate(session.date)}
                         </p>
                         <p className="mt-1 text-xs text-zinc-500">
-                          {session.startTime}–{session.endTime}{session.room ? ` · ${session.room}` : ''}
+                          {formatTimeRange(session.startTime, session.endTime)}{session.room ? ` · ${session.room}` : ''}
                         </p>
                       </div>
                       <Badge variant={session.isActive ? 'active' : 'inactive'}>
@@ -870,7 +954,7 @@ export default function SectionDetailPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <Card className="border-t-4 border-t-golden">
               <CardContent className="py-6 text-center">
-                <p className="text-3xl font-bold text-golden">{totalPresent}</p>
+                <p className="text-3xl font-bold text-present">{totalPresent}</p>
                 <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mt-1">Present</p>
               </CardContent>
             </Card>
@@ -888,19 +972,18 @@ export default function SectionDetailPage() {
             </Card>
           </div>
 
-          {/* Search */}
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-            <Input
-              className="pl-9"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search students..."
-            />
-          </div>
+          <FilterToolbar
+            className="mb-4"
+            label="Student filters"
+            search={{ id: 'roster-search', value: search, onChange: setSearch, placeholder: 'Search students...' }}
+            filters={rosterFilters}
+            onClearAll={clearRosterFilters}
+          />
 
-          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
-            {filtered.length} student{filtered.length !== 1 ? 's' : ''}{search ? ` matching "${search}"` : ''}
+          <p className="text-sm font-semibold text-foreground mb-3" role="status">
+            {filtered.length === students.length
+              ? `${students.length} student${students.length !== 1 ? 's' : ''}`
+              : `${filtered.length} of ${students.length} students`}
           </p>
 
           {/* Student List */}

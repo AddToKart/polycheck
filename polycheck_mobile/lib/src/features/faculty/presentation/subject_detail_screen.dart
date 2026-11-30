@@ -6,6 +6,7 @@ import '../../../core/polycheck_core.dart';
 import '../data/session_wizard.dart';
 import 'widgets/archived_subject_dialog.dart';
 import 'widgets/attendance_report_sheet.dart';
+import '../data/schedule_mode.dart';
 import 'widgets/faculty_shell.dart';
 
 /// Parent subject detail: its sections grid + "Add section" + sessions link.
@@ -161,6 +162,7 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
     final subject = _subject;
     final archived = subject?.archivedAt != null;
     final isTeacher = ref.watch(sessionProvider).user?.role == UserRole.teacher;
+    final managed = ref.watch(scheduleAdminManagedProvider).value ?? false;
     return FacultyScaffold(
       title: subject == null ? 'Subject' : subject.name,
       subtitle: subject?.code,
@@ -217,20 +219,22 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => context.push(
-                                  '/faculty/sections/create'
-                                  '?subjectId=${Uri.encodeComponent(subject.id)}',
-                                ),
-                                icon: const Icon(Icons.add, size: 16),
-                                label: const Text('Add section'),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
+                            if (!managed) ...[
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () => context.push(
+                                    '/faculty/sections/create'
+                                    '?subjectId=${Uri.encodeComponent(subject.id)}',
+                                  ),
+                                  icon: const Icon(Icons.add, size: 16),
+                                  label: const Text('Add section'),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
+                              const SizedBox(width: 8),
+                            ],
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: () => context.push(
@@ -254,14 +258,18 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                     FacultyEmptyState(
                       icon: Icons.groups_outlined,
                       title: 'No sections yet',
-                      message:
-                          'Add a section to assign a schedule, room and '
-                          'semester, then enroll students.',
-                      actionLabel: 'Add section',
-                      onAction: () => context.push(
-                        '/faculty/sections/create'
-                        '?subjectId=${Uri.encodeComponent(subject.id)}',
-                      ),
+                      message: managed
+                          ? 'Your administrator has not assigned a section '
+                                'of this subject to you yet.'
+                          : 'Add a section to assign a schedule, room and '
+                                'semester, then enroll students.',
+                      actionLabel: managed ? null : 'Add section',
+                      onAction: managed
+                          ? null
+                          : () => context.push(
+                              '/faculty/sections/create'
+                              '?subjectId=${Uri.encodeComponent(subject.id)}',
+                            ),
                     )
                   else
                     LayoutBuilder(

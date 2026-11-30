@@ -13,7 +13,7 @@ interface ReserveRoomToggleProps {
 export function ReserveRoomToggle({ id, checked, onChange, catalogRoom, recurring }: ReserveRoomToggleProps) {
   if (!catalogRoom) {
     return (
-      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
         Pick a room from the list to reserve it. A typed room name cannot be reserved.
       </p>
     )
@@ -37,7 +37,7 @@ export function ReserveRoomToggle({ id, checked, onChange, catalogRoom, recurrin
         <span id={`${id}-title`} className="block text-sm font-semibold text-foreground">
           Reserve this room
         </span>
-        <span id={`${id}-hint`} className="mt-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
+        <span id={`${id}-hint`} className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
           {checked
             ? `No other professor can book it during ${recurring ? 'these class times' : 'this class time'}. Closing attendance does not free it; if you finish early, use Release room on the class page.`
             : 'The class shows this room but does not hold it, so another professor can reserve it for the same time.'}

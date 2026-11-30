@@ -31,7 +31,7 @@ export function ToolActivityDisclosure({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500 transition-colors hover:text-maroon dark:text-zinc-400 dark:hover:text-golden"
+        className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-zinc-500 transition-colors hover:text-maroon dark:text-zinc-400 dark:hover:text-golden"
       >
         Used {count} tool{count === 1 ? '' : 's'}
         <ChevronDown
@@ -48,7 +48,7 @@ export function ToolActivityDisclosure({
               role="listitem"
               title={invocation.detail || `${invocation.tool} · ${invocation.outcome}`}
               className={cn(
-                'border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider',
+                'border px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider',
                 OUTCOME_STYLES[invocation.outcome],
               )}
             >

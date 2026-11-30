@@ -14,6 +14,9 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator'
+import type { AtRiskSort, AttendanceStandingStatus } from '@polycheck/shared'
+import { ReviewPageQueryDto } from '../../common/dto/review-page-query.dto'
+import { SectionScopeQueryDto } from '../../common/dto/section-scope-query.dto'
 import type { ExcuseDecision, ExcuseReason, ExcuseStatus, ReferralStatus } from '@polycheck/shared'
 
 class DeviceSecurityEvidenceDto {
@@ -86,6 +89,8 @@ export class AttendanceReportQueryDto {
   @IsOptional() @IsString() @MaxLength(100) department?: string
   /** Course (program code) filter; narrows within the actor's scope, never widens it. */
   @IsOptional() @IsString() @MaxLength(30) course?: string
+  /** `current`, `all`, or a term key. Without dates, a term covers the whole report window. */
+  @IsOptional() @IsString() @MaxLength(80) term?: string
 }
 
 const EXCUSE_REASONS: ExcuseReason[] = [
@@ -121,11 +126,24 @@ export class ListExcusesQueryDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) endDate?: string
 }
 
+export class ExcusePageQueryDto extends ReviewPageQueryDto {
+  @IsOptional() @IsString() @MaxLength(60) reason?: string
+  @IsOptional() @IsIn(['with', 'without']) evidence?: 'with' | 'without'
+}
+
 export class AtRiskQueryDto {
   @IsOptional() @IsString() @MaxLength(128) sectionId?: string
   /** Course (program code) filter; narrows within the actor's scope, never widens it. */
   @IsOptional() @IsString() @MaxLength(30) course?: string
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number
+}
+
+export class AtRiskPageQueryDto extends SectionScopeQueryDto {
+  @IsOptional()
+  @IsIn(['below_threshold', 'at_risk', 'on_track', 'insufficient_data'])
+  status?: AttendanceStandingStatus
+
+  @IsOptional() @IsIn(['risk', 'name', 'rate']) sort?: AtRiskSort
 }
 
 const REFERRAL_STATUSES: ReferralStatus[] = ['generated', 'acknowledged', 'counseling_scheduled', 'resolved']

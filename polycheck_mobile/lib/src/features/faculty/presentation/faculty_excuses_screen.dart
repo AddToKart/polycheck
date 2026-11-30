@@ -6,10 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/polycheck_core.dart';
 import '../data/faculty_logic.dart';
-import '../data/record_list.dart';
 import 'widgets/faculty_shell.dart';
-
-enum _ExcuseTab { pending, approved, rejected }
+import 'widgets/review_filters.dart';
 
 /// Teacher excuse queue with evidence preview and approve/reject decisions.
 class FacultyExcusesScreen extends ConsumerStatefulWidget {
@@ -21,12 +19,17 @@ class FacultyExcusesScreen extends ConsumerStatefulWidget {
 }
 
 class _FacultyExcusesScreenState extends ConsumerState<FacultyExcusesScreen> {
-  bool _loading = true;
-  String? _error;
-  _ExcuseTab _tab = _ExcuseTab.pending;
-  String _sectionFilter = '';
-  List<AttendanceRecord> _records = const <AttendanceRecord>[];
+  late final PagedListController<AttendanceRecord> _list =
+      PagedListController<AttendanceRecord>(
+        fetch: (query) =>
+            ref.read(attendanceApiProvider).getExcusePage(reviewRequest(query)),
+        failureMessage: 'Unable to load excuses.',
+      )..addListener(_redraw);
   List<Section> _sections = const <Section>[];
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -34,46 +37,27 @@ class _FacultyExcusesScreenState extends ConsumerState<FacultyExcusesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = _records.isEmpty;
-      _error = null;
-    });
-    try {
-      final results = await Future.wait<Object>(<Future<Object>>[
-        ref.read(attendanceApiProvider).listExcuses(),
-        ref.read(sectionsApiProvider).getSections(),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _records = results[0] as List<AttendanceRecord>;
-        _sections = results[1] as List<Section>;
-        _loading = false;
-      });
-    } on ApiRequestError catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Unable to load excuses: $error';
-      });
-    }
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
   }
 
-  String _query = '';
-  String _sort = '';
-  int _page = 1;
+  Future<void> _load() async {
+    if (!mounted) return;
+    await Future.wait<void>(<Future<void>>[_list.reload(), _loadSections()]);
+  }
 
-  /// Any change to what is listed starts again from the first page.
-  void _change(VoidCallback change) => setState(() {
-    change();
-    _page = 1;
-  });
+  /// Names for the sections behind the requests. The queue still works without them.
+  Future<void> _loadSections() async {
+    try {
+      final sections = await ref.read(sectionsApiProvider).getSections();
+      if (!mounted) return;
+      setState(() => _sections = sections);
+    } on Object catch (_) {
+      return;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,81 +65,106 @@ class _FacultyExcusesScreenState extends ConsumerState<FacultyExcusesScreen> {
     final sectionsById = <String, Section>{
       for (final section in _sections) section.id: section,
     };
-    final matched = _records
-        .where((record) {
-          if (_sectionFilter.isNotEmpty && record.sectionId != _sectionFilter) {
-            return false;
-          }
-          return switch (_tab) {
-            _ExcuseTab.pending =>
-              record.excuseStatus == ExcuseStatus.requested ||
-                  (record.excuseStatus == null && record.excuseReason != null),
-            _ExcuseTab.approved => record.excuseStatus == ExcuseStatus.approved,
-            _ExcuseTab.rejected => record.excuseStatus == ExcuseStatus.rejected,
-          };
-        })
-        .where(
-          (record) =>
-              recordMatches(_query, record, sectionsById[record.sectionId]),
-        );
-    final page = ListPage<AttendanceRecord>(sortRecords(matched, _sort), _page);
-    final filtered = page.items;
+    final query = _list.query;
+    final data = _list.data;
+    final filtered = _list.items;
+    final resolvedTab = query.state == 'resolved';
+    final pending = _list.count('pending');
+    final resolved = _list.count('resolved');
+    final filtering =
+        query.q.isNotEmpty ||
+        reviewFilters(context, _list).any((filter) => filter.isActive);
 
     return FacultyScaffold(
       title: 'Excuses',
-      subtitle: '${_records.length} request(s)',
-      body: _loading
+      subtitle: data == null
+          ? 'Requests to excuse an absence or a late mark'
+          : '$pending pending · $resolved resolved',
+      body: _list.loading
           ? const FacultyLoading(label: 'Loading excuse requests.')
-          : _error != null && _records.isEmpty
-          ? FacultyError(message: _error!, onRetry: _load)
+          : _list.error != null && data == null
+          ? FacultyError(message: _list.error!, onRetry: _load)
           : FacultyPageBody(
               refresh: _load,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FacultyTabs(
-                    labels: const ['Pending', 'Approved', 'Rejected'],
-                    selectedIndex: _tab.index,
-                    onSelected: (index) =>
-                        _change(() => _tab = _ExcuseTab.values[index]),
+                  StatusTabs(
+                    value: resolvedTab ? 'resolved' : 'pending',
+                    onChanged: (value) =>
+                        _list.apply(query.copyWith(state: value)),
+                    tabs: [
+                      StatusTab('pending', 'Pending', pending),
+                      StatusTab('resolved', 'Resolved', resolved),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   ListControls(
-                    query: _query,
+                    query: query.q,
                     searchHint: 'Student or section',
-                    onQueryChanged: (value) => _change(() => _query = value),
-                    filters: () => [
-                      ListFilter(
-                        id: 'section',
-                        label: 'Section',
-                        allLabel: 'All sections',
-                        value: _sectionFilter,
-                        options: sectionOptions(
-                          _records.map((record) => record.sectionId),
-                          sectionsById,
+                    onQueryChanged: (value) => _list.apply(
+                      _list.query.copyWith(q: value),
+                      typing: true,
+                    ),
+                    filters: () => reviewFilters(
+                      context,
+                      _list,
+                      extra: [
+                        ListFilter(
+                          id: 'reason',
+                          label: 'Reason',
+                          allLabel: 'Any reason',
+                          value: _list.query.reason,
+                          options: [
+                            for (final reason in ExcuseReason.values)
+                              ListOption(
+                                reason.wire,
+                                excuseReasonLabel(reason),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              _list.apply(_list.query.copyWith(reason: value)),
                         ),
-                        onChanged: (value) =>
-                            _change(() => _sectionFilter = value),
-                      ),
-                    ],
-                    sort: _sort,
-                    sortOptions: recordSortOptions,
-                    onSortChanged: (value) => _change(() => _sort = value),
-                    onClear: () => _change(() {
-                      _query = '';
-                      _sectionFilter = '';
-                      _sort = '';
-                    }),
+                        ListFilter(
+                          id: 'evidence',
+                          label: 'Evidence',
+                          allLabel: 'With or without',
+                          value: _list.query.evidence,
+                          options: const [
+                            ListOption('with', 'With a photo'),
+                            ListOption('without', 'Without a photo'),
+                          ],
+                          onChanged: (value) => _list.apply(
+                            _list.query.copyWith(evidence: value),
+                          ),
+                        ),
+                      ],
+                    ),
+                    sort: query.sort,
+                    sortOptions: reviewSortOptions,
+                    onSortChanged: (value) =>
+                        _list.apply(_list.query.copyWith(sort: value)),
+                    onClear: () => _list.apply(clearedReviewQuery(_list.query)),
                   ),
                   const SizedBox(height: 10),
-                  if (filtered.isEmpty)
+                  if (_list.error != null) ...[
+                    FacultyError(message: _list.error!, onRetry: _load),
+                    const SizedBox(height: 10),
+                  ],
+                  if (filtered.isEmpty && filtering)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        'No request matches these filters.',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else if (filtered.isEmpty)
                     FacultyEmptyState(
                       icon: Icons.event_note_outlined,
-                      title: switch (_tab) {
-                        _ExcuseTab.pending => 'No pending excuses',
-                        _ExcuseTab.approved => 'No approved excuses',
-                        _ExcuseTab.rejected => 'No rejected excuses',
-                      },
+                      title: resolvedTab
+                          ? 'No resolved excuses'
+                          : 'No pending excuses',
                       message:
                           'Students can request an excuse for absent or late '
                           'records; decisions notify them immediately.',
@@ -254,10 +263,12 @@ class _FacultyExcusesScreenState extends ConsumerState<FacultyExcusesScreen> {
                           ),
                         ),
                       ),
-                  ListPager(
-                    page: page,
-                    onChanged: (value) => setState(() => _page = value),
-                  ),
+                  if (data != null)
+                    ListPager(
+                      page: serverPage(data),
+                      onChanged: (value) =>
+                          _list.apply(_list.query.copyWith(page: value)),
+                    ),
                 ],
               ),
             ),

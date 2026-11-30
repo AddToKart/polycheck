@@ -189,7 +189,10 @@ Future<void> pumpStudentScreen(
       child: MaterialApp(
         theme: BrandTheme.light,
         home: MediaQuery(
-          data: MediaQueryData(disableAnimations: reduceMotion),
+          // A real size: bottom sheets cap their height from it.
+          data: MediaQueryData.fromView(
+            tester.view,
+          ).copyWith(disableAnimations: reduceMotion),
           child: screen,
         ),
       ),

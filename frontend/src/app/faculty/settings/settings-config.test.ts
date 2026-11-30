@@ -177,7 +177,7 @@ describe('describeAssistantStatus', () => {
         saved: bothOff,
         capabilities: capabilities({ enabled: false, missing: ['api_key'] }),
       }).message,
-    ).toBe('Disabled for teachers and students.')
+    ).toBe('Disabled for professors and students.')
 
     const teachersOff = { ...allEnabled, ai_assistant_teacher_enabled: 'false' }
     expect(
@@ -186,7 +186,7 @@ describe('describeAssistantStatus', () => {
         saved: teachersOff,
         capabilities: capabilities({ enabled: true }),
       }).message,
-    ).toBe('Disabled for teachers.')
+    ).toBe('Disabled for professors.')
 
     const studentsOff = { ...allEnabled, ai_assistant_student_enabled: 'false' }
     expect(

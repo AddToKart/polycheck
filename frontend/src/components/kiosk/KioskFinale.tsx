@@ -4,6 +4,7 @@ import { Lock, PartyPopper } from 'lucide-react'
 import type { FinaleCountStatus, SessionFinaleSummary } from '@polycheck/shared'
 import { brandColors } from '@/lib/colors'
 import { BrandLogo, useBranding } from '@/components/branding/BrandingProvider'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 
 /**
  * F1 projector kiosk — the end-of-class finale.
@@ -106,7 +107,7 @@ export default function KioskFinale({ summary, subjectName, sectionLabel }: Kios
           <div className="flex items-center gap-3">
             <BrandLogo size={52} alt="" />
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-maroon">
+              <p className="text-xs font-bold uppercase tracking-wider text-maroon">
                 {branding.name}
               </p>
               <h2 className="font-heading text-2xl font-bold leading-tight text-maroon-dark">
@@ -115,7 +116,7 @@ export default function KioskFinale({ summary, subjectName, sectionLabel }: Kios
               </h2>
             </div>
           </div>
-          <span className="flex items-center gap-1.5 border border-maroon px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest">
+          <span className="flex items-center gap-1.5 border border-maroon px-2.5 py-1 text-xs font-bold uppercase tracking-wider">
             <Lock className="h-3 w-3" aria-hidden="true" /> Final
           </span>
         </header>
@@ -124,7 +125,7 @@ export default function KioskFinale({ summary, subjectName, sectionLabel }: Kios
           {COUNT_ROWS.map((row) => (
             <div key={row.key} data-testid="kiosk-finale-count" data-status={row.key} className="text-center">
               <p className={`text-3xl font-bold tabular-nums ${row.tone}`}>{summary.counts[row.key] ?? 0}</p>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{row.label}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{row.label}</p>
             </div>
           ))}
         </div>
@@ -139,11 +140,11 @@ export default function KioskFinale({ summary, subjectName, sectionLabel }: Kios
           <p className="text-xs text-zinc-500">
             {summary.capacity} enrolled · ended{' '}
             <span className="tabular-nums">
-              {new Date(summary.endedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+              {formatTimeOfDay(summary.endedAt)}
             </span>
           </p>
         </div>
-        <p className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-400">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-zinc-400">
           <PartyPopper className="h-3 w-3" aria-hidden="true" />
           The same records the registrar will audit — server-authoritative, hash-chained.
         </p>

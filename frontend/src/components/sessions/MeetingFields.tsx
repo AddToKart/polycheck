@@ -60,7 +60,7 @@ export function MeetingFields({ idPrefix, value, onChange, hint }: MeetingFields
             {issue}
           </p>
         ) : hint ? (
-          <p id={`${idPrefix}-link-hint`} className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          <p id={`${idPrefix}-link-hint`} className="text-xs text-zinc-500 dark:text-zinc-400">
             {hint}
           </p>
         ) : null}

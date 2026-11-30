@@ -566,7 +566,7 @@ as int,
 /// @nodoc
 mixin _$AdminOverview {
 
- AdminScopeKind get scope; String? get department; AdminOverviewCounts get counts; AdminOverviewHealth get health; List<AuditLogEntry> get recentActivity;
+ AdminScopeKind get scope; String? get department; AdminOverviewCounts get counts; AdminOverviewHealth get health; List<AuditLogEntry> get recentActivity;@JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull) AdminMonitoring? get monitoring;
 /// Create a copy of AdminOverview
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -579,16 +579,16 @@ $AdminOverviewCopyWith<AdminOverview> get copyWith => _$AdminOverviewCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AdminOverview&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.department, department) || other.department == department)&&(identical(other.counts, counts) || other.counts == counts)&&(identical(other.health, health) || other.health == health)&&const DeepCollectionEquality().equals(other.recentActivity, recentActivity));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AdminOverview&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.department, department) || other.department == department)&&(identical(other.counts, counts) || other.counts == counts)&&(identical(other.health, health) || other.health == health)&&const DeepCollectionEquality().equals(other.recentActivity, recentActivity)&&(identical(other.monitoring, monitoring) || other.monitoring == monitoring));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,scope,department,counts,health,const DeepCollectionEquality().hash(recentActivity));
+int get hashCode => Object.hash(runtimeType,scope,department,counts,health,const DeepCollectionEquality().hash(recentActivity),monitoring);
 
 @override
 String toString() {
-  return 'AdminOverview(scope: $scope, department: $department, counts: $counts, health: $health, recentActivity: $recentActivity)';
+  return 'AdminOverview(scope: $scope, department: $department, counts: $counts, health: $health, recentActivity: $recentActivity, monitoring: $monitoring)';
 }
 
 
@@ -599,7 +599,7 @@ abstract mixin class $AdminOverviewCopyWith<$Res>  {
   factory $AdminOverviewCopyWith(AdminOverview value, $Res Function(AdminOverview) _then) = _$AdminOverviewCopyWithImpl;
 @useResult
 $Res call({
- AdminScopeKind scope, String? department, AdminOverviewCounts counts, AdminOverviewHealth health, List<AuditLogEntry> recentActivity
+ AdminScopeKind scope, String? department, AdminOverviewCounts counts, AdminOverviewHealth health, List<AuditLogEntry> recentActivity,@JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull) AdminMonitoring? monitoring
 });
 
 
@@ -616,14 +616,15 @@ class _$AdminOverviewCopyWithImpl<$Res>
 
 /// Create a copy of AdminOverview
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? scope = null,Object? department = freezed,Object? counts = null,Object? health = null,Object? recentActivity = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? scope = null,Object? department = freezed,Object? counts = null,Object? health = null,Object? recentActivity = null,Object? monitoring = freezed,}) {
   return _then(AdminOverview(
 scope: null == scope ? _self.scope : scope // ignore: cast_nullable_to_non_nullable
 as AdminScopeKind,department: freezed == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
 as String?,counts: null == counts ? _self.counts : counts // ignore: cast_nullable_to_non_nullable
 as AdminOverviewCounts,health: null == health ? _self.health : health // ignore: cast_nullable_to_non_nullable
 as AdminOverviewHealth,recentActivity: null == recentActivity ? _self.recentActivity : recentActivity // ignore: cast_nullable_to_non_nullable
-as List<AuditLogEntry>,
+as List<AuditLogEntry>,monitoring: freezed == monitoring ? _self.monitoring : monitoring // ignore: cast_nullable_to_non_nullable
+as AdminMonitoring?,
   ));
 }
 /// Create a copy of AdminOverview
@@ -726,10 +727,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AdminScopeKind scope,  String? department,  AdminOverviewCounts counts,  AdminOverviewHealth health,  List<AuditLogEntry> recentActivity)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AdminScopeKind scope,  String? department,  AdminOverviewCounts counts,  AdminOverviewHealth health,  List<AuditLogEntry> recentActivity, @JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull)  AdminMonitoring? monitoring)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AdminOverview() when $default != null:
-return $default(_that.scope,_that.department,_that.counts,_that.health,_that.recentActivity);case _:
+return $default(_that.scope,_that.department,_that.counts,_that.health,_that.recentActivity,_that.monitoring);case _:
   return orElse();
 
 }
@@ -747,10 +748,10 @@ return $default(_that.scope,_that.department,_that.counts,_that.health,_that.rec
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AdminScopeKind scope,  String? department,  AdminOverviewCounts counts,  AdminOverviewHealth health,  List<AuditLogEntry> recentActivity)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AdminScopeKind scope,  String? department,  AdminOverviewCounts counts,  AdminOverviewHealth health,  List<AuditLogEntry> recentActivity, @JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull)  AdminMonitoring? monitoring)  $default,) {final _that = this;
 switch (_that) {
 case _AdminOverview():
-return $default(_that.scope,_that.department,_that.counts,_that.health,_that.recentActivity);case _:
+return $default(_that.scope,_that.department,_that.counts,_that.health,_that.recentActivity,_that.monitoring);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -767,10 +768,10 @@ return $default(_that.scope,_that.department,_that.counts,_that.health,_that.rec
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AdminScopeKind scope,  String? department,  AdminOverviewCounts counts,  AdminOverviewHealth health,  List<AuditLogEntry> recentActivity)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AdminScopeKind scope,  String? department,  AdminOverviewCounts counts,  AdminOverviewHealth health,  List<AuditLogEntry> recentActivity, @JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull)  AdminMonitoring? monitoring)?  $default,) {final _that = this;
 switch (_that) {
 case _AdminOverview() when $default != null:
-return $default(_that.scope,_that.department,_that.counts,_that.health,_that.recentActivity);case _:
+return $default(_that.scope,_that.department,_that.counts,_that.health,_that.recentActivity,_that.monitoring);case _:
   return null;
 
 }
@@ -782,7 +783,7 @@ return $default(_that.scope,_that.department,_that.counts,_that.health,_that.rec
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [AdminScopeKindConverter()])
 class _AdminOverview implements AdminOverview {
-  const _AdminOverview({required this.scope, this.department, required this.counts, required this.health,  List<AuditLogEntry> recentActivity = const <AuditLogEntry>[]}): _recentActivity = recentActivity;
+  const _AdminOverview({required this.scope, this.department, required this.counts, required this.health,  List<AuditLogEntry> recentActivity = const <AuditLogEntry>[], @JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull) this.monitoring}): _recentActivity = recentActivity;
   factory _AdminOverview.fromJson(Map<String, dynamic> json) => _$AdminOverviewFromJson(json);
 
 @override final  AdminScopeKind scope;
@@ -796,6 +797,7 @@ class _AdminOverview implements AdminOverview {
   return EqualUnmodifiableListView(_recentActivity);
 }
 
+@override@JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull) final  AdminMonitoring? monitoring;
 
 /// Create a copy of AdminOverview
 /// with the given fields replaced by the non-null parameter values.
@@ -810,16 +812,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AdminOverview&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.department, department) || other.department == department)&&(identical(other.counts, counts) || other.counts == counts)&&(identical(other.health, health) || other.health == health)&&const DeepCollectionEquality().equals(other._recentActivity, _recentActivity));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AdminOverview&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.department, department) || other.department == department)&&(identical(other.counts, counts) || other.counts == counts)&&(identical(other.health, health) || other.health == health)&&const DeepCollectionEquality().equals(other._recentActivity, _recentActivity)&&(identical(other.monitoring, monitoring) || other.monitoring == monitoring));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,scope,department,counts,health,const DeepCollectionEquality().hash(_recentActivity));
+int get hashCode => Object.hash(runtimeType,scope,department,counts,health,const DeepCollectionEquality().hash(_recentActivity),monitoring);
 
 @override
 String toString() {
-  return 'AdminOverview(scope: $scope, department: $department, counts: $counts, health: $health, recentActivity: $recentActivity)';
+  return 'AdminOverview(scope: $scope, department: $department, counts: $counts, health: $health, recentActivity: $recentActivity, monitoring: $monitoring)';
 }
 
 
@@ -830,7 +832,7 @@ abstract mixin class _$AdminOverviewCopyWith<$Res> implements $AdminOverviewCopy
   factory _$AdminOverviewCopyWith(_AdminOverview value, $Res Function(_AdminOverview) _then) = __$AdminOverviewCopyWithImpl;
 @override @useResult
 $Res call({
- AdminScopeKind scope, String? department, AdminOverviewCounts counts, AdminOverviewHealth health, List<AuditLogEntry> recentActivity
+ AdminScopeKind scope, String? department, AdminOverviewCounts counts, AdminOverviewHealth health, List<AuditLogEntry> recentActivity,@JsonKey(fromJson: AdminMonitoring.fromJsonOrNull, toJson: AdminMonitoring.toJsonOrNull) AdminMonitoring? monitoring
 });
 
 
@@ -847,14 +849,15 @@ class __$AdminOverviewCopyWithImpl<$Res>
 
 /// Create a copy of AdminOverview
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? scope = null,Object? department = freezed,Object? counts = null,Object? health = null,Object? recentActivity = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? scope = null,Object? department = freezed,Object? counts = null,Object? health = null,Object? recentActivity = null,Object? monitoring = freezed,}) {
   return _then(_AdminOverview(
 scope: null == scope ? _self.scope : scope // ignore: cast_nullable_to_non_nullable
 as AdminScopeKind,department: freezed == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
 as String?,counts: null == counts ? _self.counts : counts // ignore: cast_nullable_to_non_nullable
 as AdminOverviewCounts,health: null == health ? _self.health : health // ignore: cast_nullable_to_non_nullable
 as AdminOverviewHealth,recentActivity: null == recentActivity ? _self._recentActivity : recentActivity // ignore: cast_nullable_to_non_nullable
-as List<AuditLogEntry>,
+as List<AuditLogEntry>,monitoring: freezed == monitoring ? _self.monitoring : monitoring // ignore: cast_nullable_to_non_nullable
+as AdminMonitoring?,
   ));
 }
 
@@ -883,7 +886,7 @@ $AdminOverviewHealthCopyWith<$Res> get health {
 /// @nodoc
 mixin _$AdminUserFilters {
 
- AdminUserRoleFilter? get role; String? get q; String? get department; AdminUserStatusFilter? get status; int? get limit; int? get offset;
+ AdminUserRoleFilter? get role; String? get q; String? get department; AdminUserStatusFilter? get status; String? get course; int? get yearLevel; String? get sectionId; int? get limit; int? get offset;
 /// Create a copy of AdminUserFilters
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -896,16 +899,16 @@ $AdminUserFiltersCopyWith<AdminUserFilters> get copyWith => _$AdminUserFiltersCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AdminUserFilters&&(identical(other.role, role) || other.role == role)&&(identical(other.q, q) || other.q == q)&&(identical(other.department, department) || other.department == department)&&(identical(other.status, status) || other.status == status)&&(identical(other.limit, limit) || other.limit == limit)&&(identical(other.offset, offset) || other.offset == offset));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AdminUserFilters&&(identical(other.role, role) || other.role == role)&&(identical(other.q, q) || other.q == q)&&(identical(other.department, department) || other.department == department)&&(identical(other.status, status) || other.status == status)&&(identical(other.course, course) || other.course == course)&&(identical(other.yearLevel, yearLevel) || other.yearLevel == yearLevel)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.limit, limit) || other.limit == limit)&&(identical(other.offset, offset) || other.offset == offset));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,role,q,department,status,limit,offset);
+int get hashCode => Object.hash(runtimeType,role,q,department,status,course,yearLevel,sectionId,limit,offset);
 
 @override
 String toString() {
-  return 'AdminUserFilters(role: $role, q: $q, department: $department, status: $status, limit: $limit, offset: $offset)';
+  return 'AdminUserFilters(role: $role, q: $q, department: $department, status: $status, course: $course, yearLevel: $yearLevel, sectionId: $sectionId, limit: $limit, offset: $offset)';
 }
 
 
@@ -916,7 +919,7 @@ abstract mixin class $AdminUserFiltersCopyWith<$Res>  {
   factory $AdminUserFiltersCopyWith(AdminUserFilters value, $Res Function(AdminUserFilters) _then) = _$AdminUserFiltersCopyWithImpl;
 @useResult
 $Res call({
- AdminUserRoleFilter? role, String? q, String? department, AdminUserStatusFilter? status, int? limit, int? offset
+ AdminUserRoleFilter? role, String? q, String? department, AdminUserStatusFilter? status, String? course, int? yearLevel, String? sectionId, int? limit, int? offset
 });
 
 
@@ -933,13 +936,16 @@ class _$AdminUserFiltersCopyWithImpl<$Res>
 
 /// Create a copy of AdminUserFilters
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? role = freezed,Object? q = freezed,Object? department = freezed,Object? status = freezed,Object? limit = freezed,Object? offset = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? role = freezed,Object? q = freezed,Object? department = freezed,Object? status = freezed,Object? course = freezed,Object? yearLevel = freezed,Object? sectionId = freezed,Object? limit = freezed,Object? offset = freezed,}) {
   return _then(AdminUserFilters(
 role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as AdminUserRoleFilter?,q: freezed == q ? _self.q : q // ignore: cast_nullable_to_non_nullable
 as String?,department: freezed == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
 as String?,status: freezed == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
-as AdminUserStatusFilter?,limit: freezed == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
+as AdminUserStatusFilter?,course: freezed == course ? _self.course : course // ignore: cast_nullable_to_non_nullable
+as String?,yearLevel: freezed == yearLevel ? _self.yearLevel : yearLevel // ignore: cast_nullable_to_non_nullable
+as int?,sectionId: freezed == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
+as String?,limit: freezed == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
 as int?,offset: freezed == offset ? _self.offset : offset // ignore: cast_nullable_to_non_nullable
 as int?,
   ));
@@ -1026,10 +1032,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AdminUserRoleFilter? role,  String? q,  String? department,  AdminUserStatusFilter? status,  int? limit,  int? offset)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AdminUserRoleFilter? role,  String? q,  String? department,  AdminUserStatusFilter? status,  String? course,  int? yearLevel,  String? sectionId,  int? limit,  int? offset)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AdminUserFilters() when $default != null:
-return $default(_that.role,_that.q,_that.department,_that.status,_that.limit,_that.offset);case _:
+return $default(_that.role,_that.q,_that.department,_that.status,_that.course,_that.yearLevel,_that.sectionId,_that.limit,_that.offset);case _:
   return orElse();
 
 }
@@ -1047,10 +1053,10 @@ return $default(_that.role,_that.q,_that.department,_that.status,_that.limit,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AdminUserRoleFilter? role,  String? q,  String? department,  AdminUserStatusFilter? status,  int? limit,  int? offset)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AdminUserRoleFilter? role,  String? q,  String? department,  AdminUserStatusFilter? status,  String? course,  int? yearLevel,  String? sectionId,  int? limit,  int? offset)  $default,) {final _that = this;
 switch (_that) {
 case _AdminUserFilters():
-return $default(_that.role,_that.q,_that.department,_that.status,_that.limit,_that.offset);case _:
+return $default(_that.role,_that.q,_that.department,_that.status,_that.course,_that.yearLevel,_that.sectionId,_that.limit,_that.offset);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1067,10 +1073,10 @@ return $default(_that.role,_that.q,_that.department,_that.status,_that.limit,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AdminUserRoleFilter? role,  String? q,  String? department,  AdminUserStatusFilter? status,  int? limit,  int? offset)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AdminUserRoleFilter? role,  String? q,  String? department,  AdminUserStatusFilter? status,  String? course,  int? yearLevel,  String? sectionId,  int? limit,  int? offset)?  $default,) {final _that = this;
 switch (_that) {
 case _AdminUserFilters() when $default != null:
-return $default(_that.role,_that.q,_that.department,_that.status,_that.limit,_that.offset);case _:
+return $default(_that.role,_that.q,_that.department,_that.status,_that.course,_that.yearLevel,_that.sectionId,_that.limit,_that.offset);case _:
   return null;
 
 }
@@ -1082,13 +1088,16 @@ return $default(_that.role,_that.q,_that.department,_that.status,_that.limit,_th
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [AdminUserRoleFilterConverter(), AdminUserStatusFilterConverter()])
 class _AdminUserFilters implements AdminUserFilters {
-  const _AdminUserFilters({this.role, this.q, this.department, this.status, this.limit, this.offset});
+  const _AdminUserFilters({this.role, this.q, this.department, this.status, this.course, this.yearLevel, this.sectionId, this.limit, this.offset});
   factory _AdminUserFilters.fromJson(Map<String, dynamic> json) => _$AdminUserFiltersFromJson(json);
 
 @override final  AdminUserRoleFilter? role;
 @override final  String? q;
 @override final  String? department;
 @override final  AdminUserStatusFilter? status;
+@override final  String? course;
+@override final  int? yearLevel;
+@override final  String? sectionId;
 @override final  int? limit;
 @override final  int? offset;
 
@@ -1105,16 +1114,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AdminUserFilters&&(identical(other.role, role) || other.role == role)&&(identical(other.q, q) || other.q == q)&&(identical(other.department, department) || other.department == department)&&(identical(other.status, status) || other.status == status)&&(identical(other.limit, limit) || other.limit == limit)&&(identical(other.offset, offset) || other.offset == offset));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AdminUserFilters&&(identical(other.role, role) || other.role == role)&&(identical(other.q, q) || other.q == q)&&(identical(other.department, department) || other.department == department)&&(identical(other.status, status) || other.status == status)&&(identical(other.course, course) || other.course == course)&&(identical(other.yearLevel, yearLevel) || other.yearLevel == yearLevel)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.limit, limit) || other.limit == limit)&&(identical(other.offset, offset) || other.offset == offset));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,role,q,department,status,limit,offset);
+int get hashCode => Object.hash(runtimeType,role,q,department,status,course,yearLevel,sectionId,limit,offset);
 
 @override
 String toString() {
-  return 'AdminUserFilters(role: $role, q: $q, department: $department, status: $status, limit: $limit, offset: $offset)';
+  return 'AdminUserFilters(role: $role, q: $q, department: $department, status: $status, course: $course, yearLevel: $yearLevel, sectionId: $sectionId, limit: $limit, offset: $offset)';
 }
 
 
@@ -1125,7 +1134,7 @@ abstract mixin class _$AdminUserFiltersCopyWith<$Res> implements $AdminUserFilte
   factory _$AdminUserFiltersCopyWith(_AdminUserFilters value, $Res Function(_AdminUserFilters) _then) = __$AdminUserFiltersCopyWithImpl;
 @override @useResult
 $Res call({
- AdminUserRoleFilter? role, String? q, String? department, AdminUserStatusFilter? status, int? limit, int? offset
+ AdminUserRoleFilter? role, String? q, String? department, AdminUserStatusFilter? status, String? course, int? yearLevel, String? sectionId, int? limit, int? offset
 });
 
 
@@ -1142,13 +1151,16 @@ class __$AdminUserFiltersCopyWithImpl<$Res>
 
 /// Create a copy of AdminUserFilters
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? role = freezed,Object? q = freezed,Object? department = freezed,Object? status = freezed,Object? limit = freezed,Object? offset = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? role = freezed,Object? q = freezed,Object? department = freezed,Object? status = freezed,Object? course = freezed,Object? yearLevel = freezed,Object? sectionId = freezed,Object? limit = freezed,Object? offset = freezed,}) {
   return _then(_AdminUserFilters(
 role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as AdminUserRoleFilter?,q: freezed == q ? _self.q : q // ignore: cast_nullable_to_non_nullable
 as String?,department: freezed == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
 as String?,status: freezed == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
-as AdminUserStatusFilter?,limit: freezed == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
+as AdminUserStatusFilter?,course: freezed == course ? _self.course : course // ignore: cast_nullable_to_non_nullable
+as String?,yearLevel: freezed == yearLevel ? _self.yearLevel : yearLevel // ignore: cast_nullable_to_non_nullable
+as int?,sectionId: freezed == sectionId ? _self.sectionId : sectionId // ignore: cast_nullable_to_non_nullable
+as String?,limit: freezed == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
 as int?,offset: freezed == offset ? _self.offset : offset // ignore: cast_nullable_to_non_nullable
 as int?,
   ));

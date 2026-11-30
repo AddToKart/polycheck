@@ -17,6 +17,9 @@ export interface UserFilterState {
   q: string
   department: string
   status: UserStatusFilter
+  course?: string
+  yearLevel?: number
+  sectionId?: string
 }
 
 export const emptyUserPage: AdminUserPage = {
@@ -79,6 +82,10 @@ export function buildUserFilters(
     role: tab,
     ...(query ? { q: query } : {}),
     ...(department ? { department } : {}),
+    // Course, year and section describe students only.
+    ...(tab === 'student' && filters.course ? { course: filters.course } : {}),
+    ...(tab === 'student' && filters.yearLevel ? { yearLevel: filters.yearLevel } : {}),
+    ...(tab === 'student' && filters.sectionId ? { sectionId: filters.sectionId } : {}),
     // `pending` is not an account status: it lists students still waiting to activate by email.
     ...(filters.status === 'pending'
       ? { activation: 'pending' as const }
@@ -182,17 +189,17 @@ export function roleChangeCopy(target: Pick<User, 'fullName' | 'role'>, nextRole
     return {
       title: 'Change to Student',
       consequence:
-        `${target.fullName} will lose teaching access. The change is blocked while this teacher still has ` +
+        `${target.fullName} will lose teaching access. The change is blocked while this professor still has ` +
         'sections assigned, so reassign or remove those sections first.',
       confirmLabel: 'Change to Student',
     }
   }
   return {
-    title: 'Change to Teacher',
+    title: 'Change to Professor',
     consequence:
       `${target.fullName} will gain teaching access and keep their enrollment history. ` +
-      'A department is required before this student can become a teacher.',
-    confirmLabel: 'Change to Teacher',
+      'A department is required before this student can become a professor.',
+    confirmLabel: 'Change to Professor',
   }
 }
 
@@ -213,12 +220,12 @@ export function userRangeLabel(page: AdminUserPage): string {
 
 export function roleLabel(role: UserRole): string {
   if (role === 'super_admin') return 'Super Admin'
-  if (role === 'teacher') return 'Teacher'
+  if (role === 'teacher') return 'Professor'
   return 'Student'
 }
 
 export function roleTabLabel(tab: UserRoleTab): string {
   if (tab === 'super_admin') return 'Super Admins'
-  if (tab === 'teacher') return 'Teachers'
+  if (tab === 'teacher') return 'Professors'
   return 'Students'
 }

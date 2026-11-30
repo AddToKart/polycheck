@@ -23,7 +23,7 @@ export default function HomePage() {
     }`}>
       
       <div className="mb-3 sm:mb-6 md:mb-10 animate-fade-in-up">
-        <p className="text-[10px] font-sans font-bold uppercase tracking-[0.3em] text-zinc-400 dark:text-zinc-500 mb-2 sm:mb-3">
+        <p className="text-xs font-sans font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-2 sm:mb-3">
           SELECT YOUR PORTAL
         </p>
         <div className={`h-[3px] bg-maroon dark:bg-golden rounded-none transition-all duration-300 ${
@@ -108,7 +108,7 @@ export default function HomePage() {
       </div>
 
       <div className="mt-4 sm:mt-8 md:mt-12 text-center md:text-left animate-fade-in-up delay-300">
-        <p className="text-[10px] font-sans font-bold uppercase tracking-[0.25em] text-zinc-400/75 dark:text-zinc-500/75 leading-relaxed">
+        <p className="text-xs font-sans font-bold uppercase tracking-wider text-zinc-400/75 dark:text-zinc-500/75 leading-relaxed">
           {branding.name} &bull; Attendance System
         </p>
       </div>

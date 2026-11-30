@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { api, isNetworkFailure, requestUserLogout } from '@/lib/api-client'
 import type { SectionRole, Section, Session, Student, User } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { campusCourseName } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -52,7 +52,7 @@ const SESSION_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, stri
 }
 
 const dayLabel = (iso: string | undefined, fallback = '—') =>
-  iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : fallback
+  iso ? formatDisplayDate(iso) : fallback
 
 type RosterRow = Student & { attendance: { present: number; late: number; absent: number; disputed: number } }
 
@@ -169,7 +169,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
             <Link href={`/faculty/subjects/${section.subjectId}`} className="text-maroon dark:text-golden hover:underline text-sm flex items-center gap-1">
               <ArrowLeft className="w-4 h-4" /> Back to subject
             </Link>
-            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-widest text-[10px]">
+            <Badge className="bg-maroon-dark text-golden border border-golden uppercase tracking-wider text-xs">
               <ShieldCheck className="w-3 h-3 mr-1" /> Admin inspector · read-only
             </Badge>
           </div>
@@ -203,7 +203,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                 <div className="flex items-start gap-2">
                   <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Professor</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Professor</p>
                     <p className="font-bold text-zinc-800 dark:text-zinc-100">{section.teacherName}</p>
                     {section.teacherEmail ? (
                       <p className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -219,14 +219,14 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                 <div className="flex items-start gap-2">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Room</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Room</p>
                     <p className="font-bold text-zinc-800 dark:text-zinc-100">{section.room || '—'}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2">
                   <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Join code</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Join code</p>
                     <p className="font-mono font-bold text-zinc-800 dark:text-zinc-100">{section.enrollmentCode || '—'}</p>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       {section.enrollmentCodeExpiry ? `Expires ${dayLabel(section.enrollmentCodeExpiry)}` : 'No expiry set'}
@@ -236,7 +236,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                 <div className="flex items-start gap-2 sm:col-span-2 lg:col-span-3">
                   <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" />
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Schedule</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Schedule</p>
                     {section.schedule.length === 0 ? (
                       <p className="text-sm text-zinc-400">No schedule set</p>
                     ) : (
@@ -244,7 +244,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                         {section.schedule.map((slot) => (
                           <span key={`${slot.day}-${slot.startTime}`} className="flex items-center gap-1">
                             <Clock className="h-3 w-3 shrink-0 text-zinc-400" />
-                            {slot.day} {slot.startTime}–{slot.endTime}
+                            {slot.day} {formatTimeRange(slot.startTime, slot.endTime)}
                             {slot.room ? ` · ${slot.room}` : ''}
                           </span>
                         ))}
@@ -261,7 +261,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                 </div>
                 <div>
                   <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Present marks</p>
-                  <p className="text-lg font-bold text-golden-dark">{presentTotal}</p>
+                  <p className="text-lg font-bold text-present">{presentTotal}</p>
                 </div>
                 <div>
                   <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-1">Late marks</p>
@@ -319,15 +319,10 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                         >
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                              {new Date(`${session.date}T00:00:00`).toLocaleDateString('en-PH', {
-                                weekday: 'short',
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })}
+                              {formatDisplayDate(session.date)}
                             </p>
                             <p className="mt-0.5 text-xs text-zinc-500">
-                              {session.startTime}–{session.endTime}
+                              {formatTimeRange(session.startTime, session.endTime)}
                               {session.room ? ` · ${session.room}` : ''}
                               {session.mode === 'online' ? ' · Online' : ''}
                             </p>
@@ -373,7 +368,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                             <td className="px-3 py-2 font-mono text-xs text-zinc-600 dark:text-zinc-300">{row.studentId}</td>
                             <td className="px-3 py-2 font-medium text-zinc-800 dark:text-zinc-100">{row.fullName}</td>
                             <td className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">{row.program || '—'}</td>
-                            <td className="px-3 py-2 text-center font-bold text-golden-dark">{row.attendance.present}</td>
+                            <td className="px-3 py-2 text-center font-bold text-maroon-dark dark:text-golden">{row.attendance.present}</td>
                             <td className="px-3 py-2 text-center font-bold text-maroon dark:text-red-300">{row.attendance.late}</td>
                             <td className="px-3 py-2 text-center font-bold text-zinc-700 dark:text-zinc-200">{row.attendance.absent}</td>
                             <td className="px-3 py-2 text-center font-bold text-zinc-500 dark:text-zinc-400">{row.attendance.disputed}</td>
@@ -383,7 +378,7 @@ export function AdminSectionInspector({ user, sectionId }: { user: User; section
                   </table>
                 </div>
               )}
-              <div className="mt-3 border border-dashed border-zinc-300 p-3 text-[11px] text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+              <div className="mt-3 border border-dashed border-zinc-300 p-3 text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                 The professor manages this roster — enrollment, removals and status overrides stay with them and are
                 audited. This view never changes classroom data.
               </div>

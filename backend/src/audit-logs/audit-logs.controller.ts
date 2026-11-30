@@ -2,6 +2,7 @@ import { Controller, Get, Logger, Post, Query, Request } from '@nestjs/common'
 import { Type } from 'class-transformer'
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
+import { AUDIT_CATEGORIES } from '@polycheck/shared'
 import { Roles } from '../common/decorators/roles.decorator'
 import { LedgerService } from '../attendance/ledger.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -12,6 +13,8 @@ export class AuditLogQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 25
   @IsOptional() @IsString() @MaxLength(100) search?: string
   @IsOptional() @IsString() @MaxLength(100) action?: string
+  @IsOptional() @IsIn(AUDIT_CATEGORIES.map((item) => item.key)) category?: string
+  @IsOptional() @IsIn(['student', 'teacher', 'super_admin']) actorRole?: 'student' | 'teacher' | 'super_admin'
   @IsOptional() @IsIn(['initiated', 'succeeded', 'failed']) outcome?: 'initiated' | 'succeeded' | 'failed'
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) startDate?: string
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) endDate?: string

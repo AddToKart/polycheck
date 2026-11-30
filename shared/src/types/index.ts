@@ -20,3 +20,5 @@ export * from './branding'
 export * from './subject-lifecycle'
 export * from './attendance-import'
 export * from './monitoring-form';
+export * from './list-filters'
+export * from './class-schedule'

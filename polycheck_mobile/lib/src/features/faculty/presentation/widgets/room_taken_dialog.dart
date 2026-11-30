@@ -58,7 +58,7 @@ class _ConflictTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${conflict.date} · ${conflict.startTime}–${conflict.endTime}'
+            '${formatDisplayDate(conflict.date)} · ${formatTimeRange(conflict.startTime, conflict.endTime)}'
             '${conflict.live ? ' · Live' : ''}',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: tokens.muted,

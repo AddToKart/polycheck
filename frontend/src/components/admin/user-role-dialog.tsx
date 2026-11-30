@@ -53,7 +53,7 @@ export function UserRoleDialog({
       if (needsDepartment) {
         const nextDepartment = department.trim()
         if (!nextDepartment) {
-          setError('Department is required before a student can become a teacher.')
+          setError('Department is required before a student can become a professor.')
           setSubmitting(false)
           return
         }

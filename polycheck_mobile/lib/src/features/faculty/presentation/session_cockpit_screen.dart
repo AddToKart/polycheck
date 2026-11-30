@@ -780,7 +780,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${session.date} · '
+                          '${formatDisplayDate(session.date)} · '
                           '${formatTime(session.startTime)} – '
                           '${formatTime(session.endTime)}'
                           '${(session.room ?? '').trim().isEmpty ? '' : ' · ${session.room}'}',
@@ -902,8 +902,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           context,
                           sessionId: session.id,
                           label:
-                              '${session.date} · '
-                              '${session.startTime}-${session.endTime}',
+                              '${formatDisplayDate(session.date)} · '
+                              '${formatTimeRange(session.startTime, session.endTime)}',
                         );
                         if (!saved || !mounted) return;
                         await _refresh();
@@ -918,8 +918,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                     ClassMonitoringFormCard(
                       sessionId: session.id,
                       label:
-                          '${session.date} · '
-                          '${session.startTime}-${session.endTime}',
+                          '${formatDisplayDate(session.date)} · '
+                          '${formatTimeRange(session.startTime, session.endTime)}',
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -1037,7 +1037,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                             ),
                             onFullscreen: () => showTokenFullscreen(
                               context,
-                              title: '${session.subjectName} · ${session.date}',
+                              title:
+                                  '${session.subjectName} · ${formatDisplayDate(session.date)}',
                               token: activeToken ?? '',
                               pin: activePin,
                               expiresAtIso: activeExpiry,
@@ -1228,12 +1229,12 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                           const Padding(
                                             padding: EdgeInsets.only(left: 4),
                                             child: Tooltip(
-                                              message: 'Imported by teacher',
+                                              message: 'Imported by professor',
                                               child: Icon(
                                                 Icons.upload_file,
                                                 size: 13,
                                                 semanticLabel:
-                                                    'Imported by teacher',
+                                                    'Imported by professor',
                                               ),
                                             ),
                                           )
@@ -1245,7 +1246,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                             ),
                                             child: Tooltip(
                                               message:
-                                                  'Manually set by teacher',
+                                                  'Manually set by professor',
                                               child: Icon(
                                                 Icons.edit_outlined,
                                                 size: 13,

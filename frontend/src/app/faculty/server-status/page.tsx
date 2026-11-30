@@ -119,7 +119,7 @@ function ReadinessGauge({ label, ready }: { label: string; ready: boolean | null
       </svg>
       <div>
         <p className="text-sm font-bold text-foreground">{label}</p>
-        <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+        <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
           {state === 'ready' ? 'Ready' : state === 'unavailable' ? 'Unavailable' : 'No data'}
         </p>
       </div>
@@ -144,7 +144,7 @@ function MetricCard({
     <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800">
       <CardHeader className="flex-row items-start justify-between space-y-0 border-b border-zinc-200 p-5 dark:border-zinc-800">
         <div>
-          <CardTitle className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+          <CardTitle className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500">
             <Icon className="h-4 w-4 text-maroon dark:text-golden" />
             {title}
           </CardTitle>
@@ -274,7 +274,7 @@ export default function ServerStatusPage() {
         <div className="mx-auto max-w-7xl p-6 md:p-10">
           <div className="flex flex-col gap-5 border-b border-zinc-200 pb-8 mb-8 lg:flex-row lg:items-end lg:justify-between dark:border-zinc-800">
             <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
                 Operations console
               </p>
               <h1 className="flex items-center gap-3 text-3xl font-heading font-bold text-maroon dark:text-white">
@@ -290,7 +290,7 @@ export default function ServerStatusPage() {
               <div
                 role="status"
                 aria-live="polite"
-                className={`flex max-w-full flex-wrap items-center gap-2 border px-3 py-2 text-[10px] font-bold uppercase tracking-widest ${
+                className={`flex max-w-full flex-wrap items-center gap-2 border px-3 py-2 text-xs font-bold uppercase tracking-wider ${
                   connected
                     ? 'border-green-300 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300'
                     : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300'
@@ -347,7 +347,7 @@ export default function ServerStatusPage() {
                   { name: 'Errors', values: series.errorRate, className: 'text-red-600 dark:text-red-400' },
                 ]}
               />
-              <div className="mt-3 flex flex-wrap gap-4 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+              <div className="mt-3 flex flex-wrap gap-4 text-xs font-bold uppercase tracking-wider text-zinc-500">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2 bg-maroon dark:bg-golden" /> Requests
                 </span>
@@ -374,7 +374,7 @@ export default function ServerStatusPage() {
                   { name: 'p95', values: series.p95, className: 'text-golden-dark' },
                 ]}
               />
-              <div className="mt-3 flex flex-wrap gap-4 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+              <div className="mt-3 flex flex-wrap gap-4 text-xs font-bold uppercase tracking-wider text-zinc-500">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2 bg-maroon dark:bg-golden" /> p50
                 </span>
@@ -422,7 +422,7 @@ export default function ServerStatusPage() {
 
             <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800">
               <CardHeader className="border-b border-zinc-200 p-5 dark:border-zinc-800">
-                <CardTitle className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                <CardTitle className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500">
                   <Database className="h-4 w-4 text-maroon dark:text-golden" />
                   Readiness
                 </CardTitle>
@@ -436,7 +436,7 @@ export default function ServerStatusPage() {
 
             <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800">
               <CardHeader className="border-b border-zinc-200 p-5 dark:border-zinc-800">
-                <CardTitle className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                <CardTitle className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500">
                   <Activity className="h-4 w-4 text-maroon dark:text-golden" />
                   BullMQ queue
                 </CardTitle>
@@ -448,7 +448,7 @@ export default function ServerStatusPage() {
                   { label: 'Failed', value: latest?.queue.failed ?? 0 },
                 ].map((item) => (
                   <div key={item.label} className="border border-zinc-200 p-3 dark:border-zinc-800">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">{item.label}</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">{item.label}</p>
                     <p className={`mt-1 text-2xl font-heading font-bold ${item.label === 'Failed' && item.value > 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}>
                       {item.value}
                     </p>
@@ -459,14 +459,14 @@ export default function ServerStatusPage() {
 
             <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800">
               <CardHeader className="border-b border-zinc-200 p-5 dark:border-zinc-800">
-                <CardTitle className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                <CardTitle className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500">
                   <Wifi className="h-4 w-4 text-maroon dark:text-golden" />
                   Connections
                 </CardTitle>
               </CardHeader>
               <CardContent className="flex items-center justify-between p-5">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Active sockets</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Active sockets</p>
                   <p className="mt-1 text-3xl font-heading font-bold text-foreground">{latest?.activeSockets ?? 0}</p>
                 </div>
                 <Badge variant="outline" className="uppercase tracking-widest">
@@ -476,7 +476,7 @@ export default function ServerStatusPage() {
             </Card>
           </div>
 
-          <p className="mt-8 text-[10px] uppercase tracking-widest text-zinc-400">
+          <p className="mt-8 text-xs uppercase tracking-wider text-zinc-400">
             Rolling window: {SERVER_HISTORY_MAX_SAMPLES} samples at a 5 s tick · gaps mark hidden tabs or reconnects.
           </p>
         </div>

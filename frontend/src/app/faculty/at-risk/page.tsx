@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, FileWarning, Loader2, RefreshCw } from 'lucide-react'
+import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import {
   GenerateAtRiskReferralSchema,
+  type AtRiskPageQuery,
+  type AtRiskSort,
   type StudentAtRisk,
   type User,
 } from '@polycheck/shared'
@@ -12,9 +14,20 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent } from '@/components/ui/card'
 import { PaginationBar } from '@/components/ui/pagination-bar'
-import { FilterBar } from '@/components/FilterBar'
-import { SearchAndSort } from '@/components/ListControls'
-import { matchesQuery } from '@/lib/list-search'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
+import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
+import {
+  EMPTY_FACETS,
+  activeFilters,
+  effectiveTermKey,
+  sectionChoices,
+  termOptions,
+  termQuery,
+  type FilterDefinition,
+} from '@/lib/list-filters'
+import { formatDisplayDate } from '@polycheck/shared/utils'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
@@ -28,13 +41,27 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-const AT_RISK_PAGE_SIZE = 10
+const AT_RISK_PAGE_SIZE = 20
 
 const SORT_OPTIONS = [
-  { value: '', label: 'Student (A to Z)' },
+  { value: '', label: 'Highest risk first' },
+  { value: 'name', label: 'Student (A to Z)' },
   { value: 'rate', label: 'Lowest attendance first' },
-  { value: 'section', label: 'Subject and section' },
 ]
+
+const STANDINGS = ['below_threshold', 'at_risk', 'on_track', 'insufficient_data'] as const
+
+const FILTER_SCHEMA = {
+  term: { defaultValue: '' },
+  course: { defaultValue: '' },
+  sectionId: { defaultValue: '' },
+  subjectId: { defaultValue: '' },
+  professorId: { defaultValue: '' },
+  status: { defaultValue: '', allowed: STANDINGS },
+  sort: { defaultValue: '', allowed: ['name', 'rate'] },
+  q: { defaultValue: '' },
+  page: { defaultValue: '' },
+} as const
 
 const STATUS_LABELS: Record<StudentAtRisk['status'], string> = {
   below_threshold: 'Below threshold',
@@ -82,16 +109,14 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 
 type AtRiskView = 'list' | 'referrals'
 
-export default function AtRiskStudentsPage() {
+function AtRiskContent() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
-  const [rows, setRows] = useState<StudentAtRisk[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [page, setPage] = useState(1)
-  const [query, setQuery] = useState('')
-  const [sortOrder, setSortOrder] = useState('')
   const [view, setView] = useState<AtRiskView>('list')
+  const filters = useUrlFilters(FILTER_SCHEMA)
+  const { term, course, sectionId, subjectId, professorId, status, sort, q } = filters.values
+  const pageNumber = Math.max(1, Number(filters.values.page) || 1)
+  const search = useSettled(q)
 
   // F5: the "Issue CHED notice" confirmation dialog state.
   const { addNotification } = useNotifications()
@@ -112,69 +137,94 @@ export default function AtRiskStudentsPage() {
     setUser(current)
   }, [router])
 
-  const refreshRows = useCallback(
-    () =>
-      api
-        .getAtRiskStudents({ limit: 50 })
-        .then(setRows)
-        .catch((cause) => {
-          setError(cause instanceof Error ? cause.message : 'Unable to refresh')
-        }),
-    [],
-  )
-
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    setLoading(true)
-    setError('')
-    api
-      .getAtRiskStudents({ limit: 50 })
-      .then((result) => {
-        if (active) setRows(result)
-      })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Unable to load at-risk students')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [user])
-
+  // The server filters, sorts and pages, so every student in scope can be found.
+  const query: AtRiskPageQuery | null = user
+    ? {
+        term: termQuery(term),
+        course,
+        sectionId,
+        subjectId,
+        professorId,
+        status: (status || undefined) as AtRiskPageQuery['status'],
+        sort: (sort || 'risk') as AtRiskSort,
+        q: search,
+        page: pageNumber,
+        pageSize: AT_RISK_PAGE_SIZE,
+      }
+    : null
+  const list = usePagedList(query, (next) => api.getAtRiskPage(next), 'Unable to load at-risk students')
+  const rows = list.data?.items ?? []
+  const facets = list.data?.facets ?? EMPTY_FACETS
+  const counts = list.data?.statusCounts ?? {}
+  const termKey = effectiveTermKey(term, facets.currentTermKey, sectionId)
+  const termName = facets.terms.find((item) => item.key === termKey)?.label ?? null
   const threshold = rows[0]?.thresholdPercent
+  const everyStanding = STANDINGS.reduce((sum, key) => sum + (counts[key] ?? 0), 0)
 
-  const sorted = useMemo(() => {
-    const byStudent = (left: StudentAtRisk, right: StudentAtRisk) =>
-      left.studentName.localeCompare(right.studentName) || left.sectionName.localeCompare(right.sectionName)
-    return rows
-      .filter((row) =>
-        matchesQuery(query, [row.studentName, row.studentNumber, row.subjectName, row.sectionName, row.professorName]),
-      )
-      .sort((left, right) => {
-        if (sortOrder === 'rate') return (left.attendanceRate ?? 101) - (right.attendanceRate ?? 101) || byStudent(left, right)
-        if (sortOrder === 'section') {
-          return (
-            left.subjectName.localeCompare(right.subjectName) ||
-            left.sectionName.localeCompare(right.sectionName) ||
-            byStudent(left, right)
-          )
-        }
-        return byStudent(left, right)
-      })
-  }, [rows, query, sortOrder])
-  useEffect(() => {
-    setPage(1)
-  }, [query, sortOrder])
+  /** A new choice starts at page 1 and drops choices that no longer fit it. */
+  const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) => {
+    const next = { ...filters.values, ...patch }
+    const fits = sectionChoices(facets, next, effectiveTermKey(next.term, facets.currentTermKey))
+    if (!patch.sectionId && next.sectionId && !fits.some((item) => item.value === next.sectionId)) next.sectionId = ''
+    filters.setFilters({ ...next, page: patch.page ?? '' })
+  }
 
-  const totalPages = Math.max(1, Math.ceil(sorted.length / AT_RISK_PAGE_SIZE))
-  const safePage = Math.min(page, totalPages)
-  const pagedRows = useMemo(
-    () => sorted.slice((safePage - 1) * AT_RISK_PAGE_SIZE, safePage * AT_RISK_PAGE_SIZE),
-    [sorted, safePage]
-  )
+  const definitions: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'at-risk-term',
+      label: 'Term',
+      main: true,
+      value: term,
+      options: termOptions(facets.terms, facets.currentTermKey),
+      onChange: (value) => choose({ term: value }),
+    },
+    {
+      kind: 'select',
+      id: 'at-risk-course',
+      label: 'Course',
+      main: true,
+      value: course,
+      allLabel: 'All courses',
+      options: facets.courses,
+      onChange: (value) => choose({ course: value }),
+    },
+    {
+      kind: 'select',
+      id: 'at-risk-section',
+      label: 'Section',
+      main: true,
+      value: sectionId,
+      allLabel: 'All sections',
+      options: sectionChoices(facets, { course, subjectId, professorId }, effectiveTermKey(term, facets.currentTermKey)),
+      onChange: (value) => choose({ sectionId: value }),
+    },
+    {
+      kind: 'select',
+      id: 'at-risk-subject',
+      label: 'Subject',
+      value: subjectId,
+      allLabel: 'All subjects',
+      options: facets.subjects,
+      onChange: (value) => choose({ subjectId: value }),
+    },
+    // Only heads and administrators see more than one professor.
+    ...(facets.professors.length > 1
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'at-risk-professor',
+            label: 'Professor',
+            value: professorId,
+            allLabel: 'All professors',
+            options: facets.professors,
+            onChange: (value: string) => choose({ professorId: value }),
+          },
+        ]
+      : []),
+  ]
+  const chips = activeFilters(definitions)
+  const filtering = chips.length > 0 || Boolean(q || status)
 
   const openNoticeDialog = (row: StudentAtRisk) => {
     setNoticeNote('')
@@ -223,7 +273,7 @@ export default function AtRiskStudentsPage() {
         )
       }
       setReferralKey((current) => current + 1)
-      await refreshRows()
+      list.reload()
     } catch (cause) {
       setNoticeError(describeReferralError(cause))
     } finally {
@@ -242,39 +292,32 @@ export default function AtRiskStudentsPage() {
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl p-8">
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                Academic course oversight
-              </p>
-              <h1 className="flex items-center gap-2 text-3xl font-heading font-bold text-maroon dark:text-white">
-                <AlertTriangle className="h-7 w-7" aria-hidden />
-                At-risk students
-              </h1>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                {user.role === 'teacher' && user.isDepartmentHead
-                  ? user.courseScopeMode === 'course'
-                    ? `Students in ${user.managesAllCourses ? 'every course' : ((user.managedCourses ?? []).join(', ') || 'your sections')} approaching the ${threshold ?? 75}% attendance floor.`
-                    : `Students in ${user.department ?? 'your department'} approaching the ${threshold ?? 75}% attendance floor.`
-                  : user.role === 'teacher'
-                    ? `Students in your sections approaching the ${threshold ?? 75}% attendance floor.`
-                    : `Students approaching the ${threshold ?? 75}% attendance floor in your scope.`}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setLoading(true)
-                void refreshRows().finally(() => setLoading(false))
-                setReferralKey((current) => current + 1)
-              }}
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden />
-              Refresh
-            </Button>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl p-4 sm:p-6">
+          <PageHeader
+            title="At-risk students"
+            description={
+              user.role === 'teacher' && user.isDepartmentHead
+                ? user.courseScopeMode === 'course'
+                  ? `Students in ${user.managesAllCourses ? 'every course' : ((user.managedCourses ?? []).join(', ') || 'your sections')}, measured against the ${threshold ?? 75}% attendance floor.`
+                  : `Students in ${user.department ?? 'your department'}, measured against the ${threshold ?? 75}% attendance floor.`
+                : user.role === 'teacher'
+                  ? `Students in your sections, measured against the ${threshold ?? 75}% attendance floor.`
+                  : `Students in your scope, measured against the ${threshold ?? 75}% attendance floor.`
+            }
+            actions={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  list.reload()
+                  setReferralKey((current) => current + 1)
+                }}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden />
+                Refresh
+              </Button>
+            }
+          />
 
           <div className="mb-4 flex gap-2" role="tablist" aria-label="At-risk views">
             {(
@@ -293,8 +336,8 @@ export default function AtRiskStudentsPage() {
                   onClick={() => setView(tab.id)}
                   className={
                     selected
-                      ? 'border border-maroon bg-maroon px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-white dark:border-golden dark:bg-golden dark:text-maroon-dark'
-                      : 'border border-zinc-300 bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-600 transition-colors hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-golden dark:hover:text-golden'
+                      ? 'min-h-10 border border-maroon bg-maroon px-3 py-2 text-sm font-semibold text-white dark:border-golden dark:bg-golden dark:text-maroon-dark'
+                      : 'min-h-10 border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-600 transition-colors hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-golden dark:hover:text-golden'
                   }
                 >
                   {tab.label}
@@ -303,35 +346,39 @@ export default function AtRiskStudentsPage() {
             })}
           </div>
 
-          {view === 'list' && error ? (
-            <p
-              role="alert"
-              className="mb-4 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-            >
-              {error}
-            </p>
-          ) : null}
-
-          {view === 'list' && rows.length > 0 ? (
-            <FilterBar
-              className="mb-4"
-              label="At-risk filters"
-              activeCount={[query, sortOrder].filter(Boolean).length}
-              onClear={() => {
-                setQuery('')
-                setSortOrder('')
-              }}
-            >
-              <SearchAndSort
-                idPrefix="at-risk"
-                query={query}
-                onQueryChange={setQuery}
-                placeholder="Student, ID, subject or section"
-                sort={sortOrder}
-                onSortChange={setSortOrder}
-                sortOptions={SORT_OPTIONS}
+          {view === 'list' ? (
+            <>
+              <StatusTabs
+                label="Standing"
+                className="mb-3"
+                value={status}
+                onChange={(value) => choose({ status: value })}
+                tabs={[
+                  { value: '', label: 'All', count: list.data ? everyStanding : undefined },
+                  ...STANDINGS.map((key) => ({ value: key, label: STATUS_LABELS[key], count: list.data ? (counts[key] ?? 0) : undefined })),
+                ]}
               />
-            </FilterBar>
+              <FilterToolbar
+                label="At-risk filters"
+                search={{ id: 'at-risk-search', value: q, onChange: (value) => choose({ q: value }), placeholder: 'Student name or number' }}
+                filters={definitions}
+                onClearAll={filters.clearAll}
+              />
+              <ResultsBar
+                shown={list.data?.total ?? 0}
+                noun="student record"
+                busy={list.busy}
+                sort={{ id: 'at-risk-sort', value: sort, options: SORT_OPTIONS, onChange: (value) => choose({ sort: value }) }}
+              />
+              {list.error ? (
+                <p
+                  role="alert"
+                  className="mb-4 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+                >
+                  {list.error}
+                </p>
+              ) : null}
+            </>
           ) : null}
 
           {view === 'referrals' ? (
@@ -339,29 +386,41 @@ export default function AtRiskStudentsPage() {
           ) : (
             <Card>
               <CardContent className="p-0">
-                {loading ? (
+                {list.loading ? (
                   <div className="flex items-center justify-center gap-3 py-16 text-sm text-zinc-500">
                     <LoadingSpinner />
                     Loading oversight data…
                   </div>
-                ) : rows.length > 0 && sorted.length === 0 ? (
-                  <p className="py-16 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                    No student matches this search.
-                  </p>
-                ) : sorted.length === 0 ? (
+                ) : rows.length === 0 && filtering ? (
+                  <NoMatches
+                    things="students"
+                    active={chips}
+                    search={q}
+                    term={termName}
+                    onClearAll={filters.clearAll}
+                    onAllTerms={() => choose({ term: 'all' })}
+                  />
+                ) : rows.length === 0 ? (
                   <div className="py-16 text-center">
                     <p className="font-heading text-lg font-bold text-maroon dark:text-golden">
-                      Everyone is on track
+                      {list.error ? 'The list is unavailable' : 'No students to show yet'}
                     </p>
                     <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                      No students are near the attendance threshold in your scope yet.
+                      {list.error
+                        ? 'Use Refresh to try again.'
+                        : `Students appear once classes${termName ? ` in ${termName}` : ''} have enrolled students.`}
                     </p>
+                    {!list.error && termName ? (
+                      <Button variant="outline" className="mt-3" onClick={() => choose({ term: 'all' })}>
+                        Show all terms
+                      </Button>
+                    ) : null}
                   </div>
                 ) : (
                   <>
                     {/* Phone layout: stacked rows from the same oversight data */}
                     <div className="divide-y divide-zinc-100 md:hidden dark:divide-zinc-800/60">
-                      {pagedRows.map((row) => (
+                      {rows.map((row) => (
                         <div key={`${row.sectionId}:${row.studentId}`} className="space-y-3 p-4">
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -372,14 +431,14 @@ export default function AtRiskStudentsPage() {
                             </div>
                             <div className="flex flex-col items-end gap-1">
                               <span
-                                className={`inline-block px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${STATUS_CLASSES[row.status]}`}
+                                className={`inline-block px-2 py-1 text-xs font-bold uppercase tracking-wider ${STATUS_CLASSES[row.status]}`}
                               >
                                 {STATUS_LABELS[row.status]}
                               </span>
                               {row.absencesBeforeBelowThreshold === 0 ? (
                                 <span
                                   data-testid="impending-drop"
-                                  className="inline-block bg-golden px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-maroon-dark"
+                                  className="inline-block bg-golden px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon-dark"
                                 >
                                   Impending drop
                                 </span>
@@ -394,21 +453,21 @@ export default function AtRiskStudentsPage() {
                           </div>
                           <dl className="grid grid-cols-2 gap-2 text-xs">
                             <div>
-                              <dt className="text-[10px] uppercase tracking-widest text-zinc-400">Rate</dt>
+                              <dt className="text-xs uppercase tracking-wider text-zinc-400">Rate</dt>
                               <dd className="mt-0.5 font-semibold text-zinc-800 dark:text-zinc-100">
                                 {row.attendanceRate === null ? '—' : `${row.attendanceRate}%`}
                               </dd>
                             </div>
                             <div>
-                              <dt className="text-[10px] uppercase tracking-widest text-zinc-400">Absences left</dt>
+                              <dt className="text-xs uppercase tracking-wider text-zinc-400">Absences left</dt>
                               <dd className="mt-0.5 text-zinc-600 dark:text-zinc-300">
                                 {row.absencesBeforeBelowThreshold ?? '—'}
                               </dd>
                             </div>
                             <div className="col-span-2">
-                              <dt className="text-[10px] uppercase tracking-widest text-zinc-400">Last absence</dt>
+                              <dt className="text-xs uppercase tracking-wider text-zinc-400">Last absence</dt>
                               <dd className="mt-0.5 text-zinc-600 dark:text-zinc-300">
-                                {row.lastAbsenceDate ?? '—'}
+                                {row.lastAbsenceDate ? formatDisplayDate(row.lastAbsenceDate) : '—'}
                               </dd>
                             </div>
                           </dl>
@@ -428,7 +487,7 @@ export default function AtRiskStudentsPage() {
                     </div>
                     <div className="hidden overflow-x-auto md:block">
                       <table className="w-full text-left text-sm">
-                        <thead className="border-b border-zinc-200 text-[10px] uppercase tracking-widest text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                        <thead className="border-b border-zinc-200 text-xs uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
                           <tr>
                             <th className="px-5 py-3">Student</th>
                             <th className="px-5 py-3">Section</th>
@@ -441,7 +500,7 @@ export default function AtRiskStudentsPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {pagedRows.map((row) => (
+                          {rows.map((row) => (
                             <tr
                               key={`${row.sectionId}:${row.studentId}`}
                               className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
@@ -462,14 +521,14 @@ export default function AtRiskStudentsPage() {
                               </td>
                               <td className="px-5 py-3">
                                 <span
-                                  className={`inline-block px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${STATUS_CLASSES[row.status]}`}
+                                  className={`inline-block px-2 py-1 text-xs font-bold uppercase tracking-wider ${STATUS_CLASSES[row.status]}`}
                                 >
                                   {STATUS_LABELS[row.status]}
                                 </span>
                                 {row.absencesBeforeBelowThreshold === 0 ? (
                                   <span
                                     data-testid="impending-drop"
-                                    className="mt-1 block w-fit bg-golden px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-maroon-dark"
+                                    className="mt-1 block w-fit bg-golden px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon-dark"
                                   >
                                     Impending drop
                                   </span>
@@ -479,7 +538,7 @@ export default function AtRiskStudentsPage() {
                                 {row.absencesBeforeBelowThreshold ?? '—'}
                               </td>
                               <td className="px-5 py-3 text-zinc-600 dark:text-zinc-300">
-                                {row.lastAbsenceDate ?? '—'}
+                                {row.lastAbsenceDate ? formatDisplayDate(row.lastAbsenceDate) : '—'}
                               </td>
                               <td className="px-5 py-3 text-right">
                                 {isNoticeEligible(row) ? (
@@ -501,17 +560,15 @@ export default function AtRiskStudentsPage() {
                         </tbody>
                       </table>
                     </div>
-                    {sorted.length > 0 && (
-                      <PaginationBar
-                        page={safePage}
-                        totalPages={totalPages}
-                        totalItems={sorted.length}
-                        pageSize={AT_RISK_PAGE_SIZE}
-                        itemName="students"
-                        onPageChange={setPage}
-                        showNumbers
-                      />
-                    )}
+                    <PaginationBar
+                      page={list.data?.page ?? 1}
+                      totalPages={list.data?.totalPages ?? 1}
+                      totalItems={list.data?.total ?? 0}
+                      pageSize={AT_RISK_PAGE_SIZE}
+                      itemName="student records"
+                      onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
+                      showNumbers
+                    />
                   </>
                 )}
               </CardContent>
@@ -573,7 +630,7 @@ export default function AtRiskStudentsPage() {
                   aria-describedby={noticeError ? 'ched-note-error' : undefined}
                   className="w-full resize-none border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none transition-colors focus:border-maroon focus:ring-2 focus:ring-maroon/30 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
-                <p className="mt-1 text-right text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                <p className="mt-1 text-right text-xs font-bold uppercase tracking-wider text-zinc-400">
                   {noticeNote.trim().length}/500
                 </p>
               </div>
@@ -612,5 +669,13 @@ export default function AtRiskStudentsPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+export default function AtRiskStudentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AtRiskContent />
+    </Suspense>
   )
 }

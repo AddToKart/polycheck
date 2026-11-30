@@ -112,9 +112,6 @@ test.describe('Wow-factor suite (F1–F9)', () => {
     await page.goto('/faculty/disputes')
     await expect(page.getByRole('heading', { name: /Disputed Records/i })).toBeVisible({ timeout: 20_000 })
 
-    // Groups render collapsed: subject → section → record card.
-    await page.getByRole('button', { name: /Software Engineering \(CCIS 3104\)/i }).click()
-    await page.getByRole('button', { name: /Section A/i }).click()
     const card = page.getByRole('button', { name: /Review dispute from Alexandra Marie Reyes/i }).first()
     await expect(card).toBeVisible()
     await card.click()
@@ -196,7 +193,7 @@ test.describe('Wow-factor suite (F1–F9)', () => {
     // The at-risk console is academic-oversight-gated, so the issuing actor is
     // the department head (a faculty account); the super admin resolves below.
     await loginFaculty(page, DEPARTMENT_HEAD_EMAIL)
-    await page.goto('/faculty/at-risk')
+    await page.goto('/faculty/at-risk?term=all')
     await expect(page.getByRole('heading', { name: /At-risk students/i })).toBeVisible({ timeout: 20_000 })
 
     const row = page

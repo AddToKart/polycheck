@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { LoadingSpinner } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
+import { formatDisplayDate } from '@polycheck/shared/utils'
 
 /**
  * F5 (WF-LD7): the CHED referral queue for `/faculty/at-risk`.
@@ -70,11 +71,7 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 }
 
 function describeDate(value: string): string {
-  return new Date(value).toLocaleDateString('en-PH', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  return formatDisplayDate(value)
 }
 
 export interface ReferralQueueProps {
@@ -126,13 +123,13 @@ function ReferralRow({
           {referral.note ? (
             <p className="text-xs italic text-zinc-500 dark:text-zinc-400">“{referral.note}”</p>
           ) : null}
-          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+          <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
             Last update {describeDate(referral.updatedAt)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 md:shrink-0">
           <span
-            className={`inline-block px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${STATUS_CLASSES[referral.status]}`}
+            className={`inline-block px-2 py-1 text-xs font-bold uppercase tracking-wider ${STATUS_CLASSES[referral.status]}`}
           >
             {REFERRAL_STATUS_LABELS[referral.status]}
           </span>
@@ -271,7 +268,7 @@ export function ReferralQueue({
     <Card>
       <CardContent className="p-0">
         <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-          <h2 className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
             CHED CMO No. 40, Art. V §21 · Notice of Impending Drop
           </h2>
         </div>
@@ -309,7 +306,7 @@ export function ReferralQueue({
               <section key={group.status} aria-label={REFERRAL_STATUS_LABELS[group.status]}>
                 <div className="flex items-center gap-2 bg-zinc-50 px-4 py-2 dark:bg-zinc-900">
                   <span
-                    className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${STATUS_CLASSES[group.status]}`}
+                    className={`inline-block px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${STATUS_CLASSES[group.status]}`}
                   >
                     {REFERRAL_STATUS_LABELS[group.status]}
                   </span>

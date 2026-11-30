@@ -1,4 +1,5 @@
 import { formatCampusDate, type BulkSessionSlot } from '@polycheck/shared'
+import { formatTimeRange } from '@polycheck/shared/utils'
 
 /**
  * Slot helpers for the create-session form.
@@ -86,7 +87,7 @@ export function nextOccurrenceDate(
 /** `Mon 08:00–10:30 (CCIS Lab 3)`; the room is omitted when absent. */
 export function slotLabel(slot: SessionSlot): string {
   const room = slot.room?.trim()
-  const base = `${slot.day} ${slot.startTime}–${slot.endTime}`
+  const base = `${slot.day} ${formatTimeRange(slot.startTime, slot.endTime)}`
   return room ? `${base} (${room})` : base
 }
 

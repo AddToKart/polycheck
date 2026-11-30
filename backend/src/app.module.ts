@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module'
 import { UsersModule } from './users/users.module'
 import { SubjectsModule } from './subjects/subjects.module'
 import { SectionsModule } from './sections/sections.module'
+import { ClassSchedulesModule } from './class-schedules/class-schedules.module'
 import { SessionsModule } from './sessions/sessions.module'
 import { RoomsModule } from './rooms/rooms.module'
 import { AttendanceModule } from './attendance/attendance.module'
@@ -50,7 +51,6 @@ import { MailModule } from './mail/mail.module'
 import { PasswordResetModule } from './password-reset/password-reset.module'
 import { ImportProfilesModule } from './import-profiles/import-profiles.module'
 
-
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -78,6 +78,7 @@ import { ImportProfilesModule } from './import-profiles/import-profiles.module'
     UsersModule,
     SubjectsModule,
     SectionsModule,
+    ClassSchedulesModule,
     SessionsModule,
     RoomsModule,
     AttendanceModule,

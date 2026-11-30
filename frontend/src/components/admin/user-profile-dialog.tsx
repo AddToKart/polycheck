@@ -330,7 +330,7 @@ export function UserProfileDialog({
                               <Icon className="w-4 h-4 text-maroon dark:text-golden shrink-0" />
                               <span className="text-sm font-heading font-bold text-foreground">{field.label}</span>
                             </div>
-                            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
+                            <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
                               {field.badge}
                             </span>
                           </div>
@@ -340,14 +340,14 @@ export function UserProfileDialog({
 
                           {/* Granular Capability Matrix */}
                           <div className="mt-3 pt-3 border-t border-dashed border-zinc-200 dark:border-zinc-800">
-                            <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-2">
+                            <p className="text-xs uppercase font-bold tracking-wider text-zinc-400 mb-2">
                               Enterprise Capability Matrix (Least Privilege Scoping):
                             </p>
                             <div className="flex flex-wrap gap-1.5">
                               {field.capabilities.map((cap) => (
                                 <span
                                   key={cap.label}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium border ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium border ${
                                     cap.allowed
                                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
                                       : 'bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-800/80 dark:text-zinc-400 dark:border-zinc-700'
@@ -359,7 +359,7 @@ export function UserProfileDialog({
                                     <Ban className="w-3 h-3 text-zinc-400" />
                                   )}
                                   {cap.label}
-                                  {!cap.allowed && <span className="opacity-70 text-[9px]">(Restricted)</span>}
+                                  {!cap.allowed && <span className="opacity-70 text-xs">(Restricted)</span>}
                                 </span>
                               ))}
                             </div>
@@ -385,7 +385,7 @@ export function UserProfileDialog({
                 />
               ) : null}
 
-              <p className="text-[11px] text-zinc-400 mt-3 italic">
+              <p className="text-xs text-zinc-400 mt-3 italic">
                 Note: Only Super Administrators can alter administrative designations. Changes are logged to the institutional audit log.
               </p>
             </fieldset>
@@ -410,8 +410,8 @@ export function UserProfileDialog({
                     <option value="allow">Allowed</option>
                     <option value="deny">Disabled</option>
                   </select>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Issue temporary passwords to students enrolled in this teacher&apos;s sections.
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Issue temporary passwords to students enrolled in this professor&apos;s sections.
                   </p>
                 </div>
                 <div className="space-y-2">
@@ -426,13 +426,13 @@ export function UserProfileDialog({
                     <option value="allow">Allowed</option>
                     <option value="deny">Disabled</option>
                   </select>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Clear a student&apos;s bound device and cooldown from this teacher&apos;s roster.
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Clear a student&apos;s bound device and cooldown from this professor&apos;s roster.
                   </p>
                 </div>
               </div>
-              <p className="text-[11px] text-zinc-400 mt-3 italic">
-                Institution switches act as a master gate: a per-teacher override can restrict but never enable a disabled institution capability.
+              <p className="text-xs text-zinc-400 mt-3 italic">
+                Institution switches act as a master gate: a per-professor override can restrict but never enable a disabled institution capability.
               </p>
             </fieldset>
           ) : null}

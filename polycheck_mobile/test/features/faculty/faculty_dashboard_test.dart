@@ -11,6 +11,8 @@ import 'package:polycheck_mobile/src/core/api/sections_api.dart';
 import 'package:polycheck_mobile/src/core/api/subjects_api.dart';
 import 'package:polycheck_mobile/src/core/models/api.dart';
 import 'package:polycheck_mobile/src/core/models/at_risk.dart';
+import 'package:polycheck_mobile/src/core/models/attendance.dart';
+import 'package:polycheck_mobile/src/core/models/list_filters.dart';
 import 'package:polycheck_mobile/src/core/models/section_role.dart';
 import 'package:polycheck_mobile/src/core/models/standing.dart';
 import 'package:polycheck_mobile/src/core/models/subject.dart';
@@ -73,6 +75,9 @@ class _FakeSectionsApi extends SectionsApi {
   ];
 
   @override
+  Future<bool> isScheduleAdminManaged() async => false;
+
+  @override
   Future<List<User>> getStudentsForSection(String sectionId) async => const [];
 
   @override
@@ -86,6 +91,7 @@ class _FakeDashboardApi extends DashboardApi {
   Future<DashboardOverview> getDashboardOverview({
     String? startDate,
     String? endDate,
+    String? term,
   }) async => const DashboardOverview(
     counts: DashboardCounts(
       subjects: 2,
@@ -124,6 +130,14 @@ class _FakeDashboardApi extends DashboardApi {
 
 class _FakeAttendanceApi extends AttendanceApi {
   _FakeAttendanceApi() : super(Dio());
+
+  @override
+  Future<FilteredPage<AttendanceRecord>> getExcusePage(
+    ListPageQuery query,
+  ) async => const FilteredPage<AttendanceRecord>(
+    items: <AttendanceRecord>[],
+    statusCounts: <String, int>{'pending': 7},
+  );
 
   @override
   Future<List<StudentAtRisk>> getAtRiskStudents({
@@ -173,6 +187,14 @@ void main() {
     expect(find.text('STUDENTS TO CHECK ON'), findsOneWidget);
     expect(find.text('Dela Cruz, Juan'), findsOneWidget);
     expect(find.text('Capstone Project'), findsOneWidget);
+    // Monitoring comes first: today's class with its action, then what is waiting.
+    expect(find.text('Open class'), findsOneWidget);
+    expect(find.text('Excuse requests to review'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Open class')).dy,
+      lessThan(tester.getTopLeft(find.text('PENDING DISPUTES')).dy),
+    );
   });
 
   /// A phone as narrow as the one in the report (412 points wide).

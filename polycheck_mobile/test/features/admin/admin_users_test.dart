@@ -247,7 +247,7 @@ void main() {
       );
       expect(
         roleChangeCopy(student, AssignableRole.teacher).title,
-        'Change to Teacher',
+        'Change to Professor',
       );
       expect(
         roleChangeRequiresDepartment(student, AssignableRole.teacher),

@@ -139,7 +139,7 @@ export function AssistantLauncher() {
           aria-expanded={open}
           aria-haspopup="dialog"
           title={copy.eyebrow}
-          className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex h-11 items-center gap-2 border border-maroon-dark bg-maroon px-4 text-[10px] font-bold uppercase tracking-widest text-golden shadow-lg transition-colors hover:bg-maroon-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2 dark:border-golden/40"
+          className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex h-11 items-center gap-2 border border-maroon-dark bg-maroon px-4 text-xs font-bold uppercase tracking-wider text-golden shadow-lg transition-colors hover:bg-maroon-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2 dark:border-golden/40"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline">Assistant</span>

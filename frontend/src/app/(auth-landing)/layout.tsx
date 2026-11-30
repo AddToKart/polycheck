@@ -126,10 +126,10 @@ export default function LandingLayout({ children }: { children: React.ReactNode 
               <div className={`absolute inset-x-0 transition-all duration-300 flex flex-col justify-center md:right-auto md:whitespace-nowrap ${
                 !isLogin ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-4 pointer-events-none'
               }`}>
-                <p className="text-[9px] md:text-[10px] font-sans font-bold uppercase tracking-[0.12em] md:tracking-[0.25em] text-golden/90 dark:text-maroon/80 leading-tight">
+                <p className="text-xs md:text-xs font-sans font-bold uppercase tracking-[0.12em] md:tracking-wider text-golden/90 dark:text-maroon/80 leading-tight">
                   Republic of the Philippines
                 </p>
-                <h2 className="text-[11px] md:text-sm font-sans font-bold uppercase tracking-[0.08em] md:tracking-[0.18em] text-white dark:text-maroon-dark leading-tight mt-1">
+                <h2 className="text-xs md:text-sm font-sans font-bold uppercase tracking-[0.08em] md:tracking-[0.18em] text-white dark:text-maroon-dark leading-tight mt-1">
                   <span className="block max-w-[14rem] whitespace-normal">{branding.name}</span>
                 </h2>
               </div>
@@ -138,7 +138,7 @@ export default function LandingLayout({ children }: { children: React.ReactNode 
               <div className={`absolute left-0 transition-all duration-300 flex flex-col justify-center whitespace-nowrap ${
                 isLogin ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-4 pointer-events-none'
               }`}>
-                <p className="text-[9px] font-sans font-bold uppercase tracking-[0.15em] text-white/70 dark:text-maroon/60">{branding.shortName}</p>
+                <p className="text-xs font-sans font-bold uppercase tracking-[0.15em] text-white/70 dark:text-maroon/60">{branding.shortName}</p>
                 <p className="text-xs font-sans font-semibold uppercase tracking-[0.1em] text-golden dark:text-maroon-dark">
                   {isFacultyLogin ? 'Faculty Portal' : 'Student Access'}
                 </p>
@@ -185,7 +185,7 @@ export default function LandingLayout({ children }: { children: React.ReactNode 
               </p>
               <div className="flex items-center gap-2 md:gap-3">
                 <div className="w-6 md:w-8 h-[1px] bg-golden/30 dark:bg-maroon-dark/20" />
-                <span className="text-[10px] md:text-xs font-sans font-semibold text-golden dark:text-maroon-dark tracking-[0.25em] md:tracking-[0.3em] uppercase italic">
+                <span className="text-xs md:text-xs font-sans font-semibold text-golden dark:text-maroon-dark tracking-wider md:tracking-wider uppercase italic">
                   Iskolar ng Bayan
                 </span>
                 <div className="w-6 md:w-8 h-[1px] bg-golden/30 dark:bg-maroon-dark/20" />
@@ -229,7 +229,7 @@ export default function LandingLayout({ children }: { children: React.ReactNode 
           </div>
 
           {/* Bottom: Tagline + Year */}
-          <div className={`relative z-10 flex items-center justify-between text-[10px] md:text-xs font-sans uppercase tracking-[0.15em] md:tracking-[0.2em] text-white/50 dark:text-maroon-dark/60 animate-fade-in-up delay-500 pt-2 md:pt-0 ${
+          <div className={`relative z-10 flex items-center justify-between text-xs md:text-xs font-sans uppercase tracking-[0.15em] md:tracking-wider text-white/50 dark:text-maroon-dark/60 animate-fade-in-up delay-500 pt-2 md:pt-0 ${
             isLogin ? 'hidden md:flex' : 'flex'
           }`}>
             <span>{branding.shortName} System</span>

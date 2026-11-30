@@ -26,13 +26,13 @@ export interface TrendSegment {
  * are surfaced as separate totals).
  */
 const SEGMENT_STYLES: ReadonlyArray<Pick<TrendSegment, 'key' | 'label' | 'barClassName' | 'textClassName'>> = [
-  { key: 'present', label: 'Present', barClassName: 'bg-golden', textClassName: 'text-golden' },
+  { key: 'present', label: 'Present', barClassName: 'bg-golden', textClassName: 'text-present' },
   { key: 'late', label: 'Late', barClassName: 'bg-maroon', textClassName: 'text-maroon dark:text-red-300' },
   { key: 'absent', label: 'Absent', barClassName: 'bg-maroon-dark', textClassName: 'text-maroon-dark dark:text-red-400' },
   // Golden-outline treatment, chart-safe as a fill.
-  { key: 'excused', label: 'Excused', barClassName: 'bg-golden/40', textClassName: 'text-golden-dark' },
+  { key: 'excused', label: 'Excused', barClassName: 'bg-golden/40', textClassName: 'text-golden-ink dark:text-golden-dark' },
   // Dashed-border badge in the UI; the chart approximates it with golden-dark.
-  { key: 'incomplete', label: 'Incomplete', barClassName: 'bg-golden-dark', textClassName: 'text-golden-dark' },
+  { key: 'incomplete', label: 'Incomplete', barClassName: 'bg-golden-dark', textClassName: 'text-golden-ink dark:text-golden-dark' },
 ]
 
 const EMPTY_TOTALS: TrendTotals = { present: 0, late: 0, absent: 0, disputed: 0, excused: 0, incomplete: 0 }

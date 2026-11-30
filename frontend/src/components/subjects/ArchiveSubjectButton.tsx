@@ -35,7 +35,7 @@ export function ArchiveSubjectButton({ subject, onArchived }: { subject: Subject
         type="button"
         variant="outline"
         size="sm"
-        className="h-9 rounded-none text-[10px] font-bold uppercase tracking-widest"
+        className="h-9 rounded-none text-xs font-bold uppercase tracking-wider"
         onClick={() => {
           setError(null)
           setOpen(true)

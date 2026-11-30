@@ -179,16 +179,6 @@ class FacultyScaffold extends ConsumerWidget {
               onPressed: () => context.push('/notifications'),
             ),
             IconButton(
-              tooltip: 'Assistant',
-              icon: const Icon(Icons.auto_awesome_outlined),
-              onPressed: () => context.push(AppRoutes.assistant),
-            ),
-            IconButton(
-              tooltip: 'Profile',
-              icon: const Icon(Icons.person_outline),
-              onPressed: () => context.push(AppRoutes.profile),
-            ),
-            IconButton(
               key: const ValueKey<String>('faculty-more-button'),
               tooltip: 'More',
               icon: const Icon(Icons.more_vert),
@@ -724,7 +714,7 @@ Future<void> showFacultyMoreSheet(BuildContext context, WidgetRef ref) async {
           _FacultyMoreItem(
             key: ValueKey<String>('faculty-more-system-reports'),
             icon: Icons.support_agent_outlined,
-            label: 'System reports',
+            label: 'Issue reports',
             value: '/admin/system-reports',
           ),
           _FacultyMoreItem(

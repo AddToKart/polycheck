@@ -49,13 +49,13 @@ test.describe('Super Admin Flows', () => {
     const email = `e2e.teacher.${Date.now()}@example.edu.ph`
 
     await page.goto('/faculty/users')
-    await page.getByRole('button', { name: 'Add Teacher' }).click()
-    await expect(page.getByText('Create teacher account')).toBeVisible()
+    await page.getByRole('button', { name: 'Add Professor' }).click()
+    await expect(page.getByText('Create professor account')).toBeVisible()
     await page.getByLabel('Full name').fill('E2E Test Teacher')
     await page.getByLabel('Institutional email').fill(email)
     await page.getByLabel('Department', { exact: true }).fill('CCIS')
-    await page.getByRole('button', { name: 'Create Teacher' }).click()
-    await expect(page.getByText('Teacher account created')).toBeVisible()
+    await page.getByRole('button', { name: 'Create Professor' }).click()
+    await expect(page.getByText('Professor account created')).toBeVisible()
 
     // The server generates a temporary password and shows it exactly once.
     await expect(page.getByRole('heading', { name: 'Temporary credentials' })).toBeVisible()
@@ -69,7 +69,8 @@ test.describe('Super Admin Flows', () => {
     await expect(row.getByText('Active')).toBeVisible()
 
     // Reset password through the modal: the server generates the credential.
-    await row.getByRole('button', { name: /Reset password/i }).click()
+    await row.getByRole('button', { name: /More actions for/ }).click()
+    await page.getByRole('button', { name: /Reset password/i }).click()
     await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible()
     await page.getByRole('button', { name: 'Generate password' }).click()
     await expect(page.getByRole('heading', { name: 'Temporary credentials' })).toBeVisible()
@@ -77,9 +78,11 @@ test.describe('Super Admin Flows', () => {
 
     // Disable then re-enable the account; disabling asks first.
     page.once('dialog', (dialog) => void dialog.accept())
-    await row.getByRole('button', { name: 'Disable' }).click()
+    await row.getByRole('button', { name: /More actions for/ }).click()
+    await page.getByRole('button', { name: 'Disable', exact: true }).click()
     await expect(row.getByText('Inactive')).toBeVisible()
-    await row.getByRole('button', { name: 'Enable' }).click()
+    await row.getByRole('button', { name: /More actions for/ }).click()
+    await page.getByRole('button', { name: 'Enable', exact: true }).click()
     await expect(row.getByText('Active')).toBeVisible()
     assertNoErrors(errors)
   })

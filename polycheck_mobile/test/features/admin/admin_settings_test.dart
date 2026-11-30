@@ -191,7 +191,7 @@ void main() {
           saved: teacherOff,
           capabilities: null,
         ).message,
-        'Disabled for teachers.',
+        'Disabled for professors.',
       );
     });
 

@@ -14,7 +14,7 @@ import { MyReportsPanel } from '@/components/reports/MyReportsPanel'
 type ProfileTab = 'security' | 'contacts' | 'device' | 'reports'
 
 const roleLabel = (role: User['role']) =>
-  role === 'super_admin' ? 'Super Admin' : role === 'teacher' ? 'Teacher' : 'Student'
+  role === 'super_admin' ? 'Super Admin' : role === 'teacher' ? 'Professor' : 'Student'
 
 export function ProfilePage({
   user,
@@ -88,31 +88,31 @@ export function ProfilePage({
 
               <dl className="mt-6 grid gap-x-6 gap-y-4 border-t border-zinc-200 pt-5 text-sm sm:grid-cols-2 dark:border-zinc-800">
                 <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">ID / Student number</dt>
+                  <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">ID / Student number</dt>
                   <dd className="mt-1 font-medium text-foreground">{user.studentId ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Role</dt>
+                  <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Role</dt>
                   <dd className="mt-1 font-medium text-foreground">{roleLabel(user.role)}</dd>
                 </div>
                 {isStudent ? null : (
                   <div>
-                    <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Department</dt>
+                    <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Department</dt>
                     <dd className="mt-1 font-medium text-foreground">{user.department ?? '—'}</dd>
                   </div>
                 )}
                 <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Institutional email</dt>
+                  <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Institutional email</dt>
                   <dd className="mt-1 font-medium text-foreground">{user.email ?? '—'}</dd>
                 </div>
                 {isStudent ? (
                   <>
                     <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Program</dt>
+                      <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Program</dt>
                       <dd className="mt-1 font-medium text-foreground">{user.program ?? '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Year level</dt>
+                      <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Year level</dt>
                       <dd className="mt-1 font-medium text-foreground">{user.yearLevel ?? '—'}</dd>
                     </div>
                   </>

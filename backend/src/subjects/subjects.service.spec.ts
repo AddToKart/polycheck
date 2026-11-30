@@ -9,6 +9,7 @@ describe('SubjectsService', () => {
 
   it('filters a student subject to enrolled sections and removes enrollment codes', async () => {
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       subject: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'subject-1',
@@ -26,6 +27,7 @@ describe('SubjectsService', () => {
 
   it('prevents teachers from updating subjects created by another account', async () => {
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       subject: { findUnique: jest.fn().mockResolvedValue({ createdById: 'teacher-2' }), update: jest.fn() },
     }
     const service = new SubjectsService(prisma as never)
@@ -121,6 +123,7 @@ describe('SubjectsService', () => {
 
   it('returns a conflict instead of deleting a subject with sections', async () => {
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       subject: {
         findUnique: jest.fn().mockResolvedValue({ createdById: teacher.id, _count: { sections: 1 } }),
         delete: jest.fn(),
@@ -138,6 +141,7 @@ describe('SubjectsService', () => {
       clientVersion: 'test',
     })
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       // The exact-code race the database index still catches.
       subject: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockRejectedValue(prismaError) },
     }
@@ -192,6 +196,7 @@ describe('SubjectsService', () => {
 
     it('the institution admin creates a catalog subject without the review flag', async () => {
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         subject: {
           findFirst: jest.fn().mockResolvedValue(null),
           create: jest.fn().mockResolvedValue({ id: 'subj-1', code: 'CCIS 9999', name: 'New' }),
@@ -219,6 +224,7 @@ describe('SubjectsService', () => {
 
     const approvable = (waiting: number) => {
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         subject: {
           updateMany: jest.fn().mockResolvedValue({ count: waiting }),
           findUnique: jest
@@ -263,6 +269,7 @@ describe('SubjectsService', () => {
     it('flags a teacher-created subject for admin review (audit + notification)', async () => {
       const subject = { id: 'subj-2', code: 'NEW 1', name: 'Teacher Subject' }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         subject: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(subject) },
         auditLog: { create: jest.fn().mockResolvedValue({}) },
         user: {
@@ -284,6 +291,7 @@ describe('SubjectsService', () => {
     it('the institution admin can update any subject; a teacher cannot update admin-created ones', async () => {
       const adminSubject = { createdById: 'admin-1', name: 'Old', code: 'A 1' }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         subject: { findUnique: jest.fn().mockResolvedValue(adminSubject), update: jest.fn().mockResolvedValue({}) },
         session: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         $transaction: jest.fn(),
@@ -382,6 +390,7 @@ describe('SubjectsService', () => {
         clientVersion: 'test',
       })
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         subject: {
           findUnique: jest.fn().mockResolvedValue({ createdById: 'admin-1', name: 'Old', code: 'A 1' }),
           findFirst: jest.fn().mockResolvedValue(null),

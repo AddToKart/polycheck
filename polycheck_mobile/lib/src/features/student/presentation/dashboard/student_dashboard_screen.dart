@@ -97,51 +97,16 @@ class StudentDashboardScreen extends ConsumerWidget {
               _ErrorCard(onRetry: () => _refresh(ref)),
               const SizedBox(height: 14),
             ],
-            if (standing != null)
+            if (standing != null) ...<Widget>[
               StudentStandingBanner(userId: user.id, standing: standing),
-            const SizedBox(height: 12),
-            const OfflineReadinessChip(),
-            const SizedBox(height: 12),
-            const StudentOfflineSyncPanel(),
-            const SizedBox(height: 12),
-            _CredentialCard(
-              studentNumber: user.studentId?.trim().isNotEmpty == true
-                  ? user.studentId!
-                  : user.id,
-              onViewId: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const StudentIdCardScreen(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            _AttendanceSnapshot(
-              totals: totals,
-              rate: rate,
-              threshold: threshold,
-            ),
-            const SizedBox(height: 14),
-            if (officers?.isOfficer == true) ...<Widget>[
-              _OfficerHint(
-                isPresident: officers?.isPresident ?? false,
-                isQac: officers?.isQac ?? false,
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
             ],
             _QuickActions(
               onScan: () => context.push(StudentPaths.scan),
               onEnroll: () => showEnrollmentCodeDialog(context),
               onHistory: () => context.go(StudentPaths.history),
             ),
-            const SizedBox(height: 22),
-            _MyClassesSection(
-              cards: classCards,
-              onOpenAll: () => context.push(StudentPaths.classList),
-              onEnroll: () => showEnrollmentCodeDialog(context),
-              onOpenSection: (sectionId) =>
-                  context.push(StudentPaths.subject(sectionId)),
-            ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
@@ -198,6 +163,42 @@ class StudentDashboardScreen extends ConsumerWidget {
                   ),
                 const SizedBox(height: 10),
               ],
+            const SizedBox(height: 8),
+            _AttendanceSnapshot(
+              totals: totals,
+              rate: rate,
+              threshold: threshold,
+            ),
+            const SizedBox(height: 12),
+            const StudentOfflineSyncPanel(),
+            const SizedBox(height: 8),
+            const OfflineReadinessChip(),
+            const SizedBox(height: 18),
+            if (officers?.isOfficer == true) ...<Widget>[
+              _OfficerHint(
+                isPresident: officers?.isPresident ?? false,
+                isQac: officers?.isQac ?? false,
+              ),
+              const SizedBox(height: 14),
+            ],
+            _MyClassesSection(
+              cards: classCards,
+              onOpenAll: () => context.push(StudentPaths.classList),
+              onEnroll: () => showEnrollmentCodeDialog(context),
+              onOpenSection: (sectionId) =>
+                  context.push(StudentPaths.subject(sectionId)),
+            ),
+            const SizedBox(height: 18),
+            _CredentialCard(
+              studentNumber: user.studentId?.trim().isNotEmpty == true
+                  ? user.studentId!
+                  : user.id,
+              onViewId: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const StudentIdCardScreen(),
+                ),
+              ),
+            ),
             const SizedBox(height: 18),
             const SignOutFooterTile(),
             const SizedBox(height: 8),

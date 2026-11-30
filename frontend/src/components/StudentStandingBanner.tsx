@@ -92,7 +92,7 @@ export function StudentStandingBanner({ userId }: { userId: string }) {
           ) : null}
           <Link
             href={`/student/subjects/${alert.sectionId}`}
-            className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-maroon underline-offset-2 hover:underline dark:text-golden"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-maroon underline-offset-2 hover:underline dark:text-golden"
           >
             View subject
             <ArrowRight className="h-3 w-3" aria-hidden="true" />

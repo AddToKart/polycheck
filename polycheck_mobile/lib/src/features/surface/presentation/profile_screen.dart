@@ -696,7 +696,7 @@ String _identitySuffix(User user) {
 String _roleLabel(UserRole role) {
   return switch (role) {
     UserRole.superAdmin => 'Super Admin',
-    UserRole.teacher => 'Teacher',
+    UserRole.teacher => 'Professor',
     UserRole.student => 'Student',
   };
 }

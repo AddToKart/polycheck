@@ -685,7 +685,8 @@ class _RoomEditSheetState extends ConsumerState<_RoomEditSheet> {
           controller: _code,
           label: 'Room code',
           hint: 'e.g. CCIS Lab 3',
-          helperText: 'Up to 40 characters. Teachers see this in the pickers.',
+          helperText:
+              'Up to 40 characters. Professors see this in the pickers.',
           textCapitalization: TextCapitalization.characters,
           maxLength: 40,
           onChanged: (_) => setState(() {}),

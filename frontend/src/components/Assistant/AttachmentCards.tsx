@@ -80,7 +80,7 @@ export function AttachmentCards({
               <span className="block truncate text-xs font-semibold text-foreground">
                 {attachment.label || attachment.filename}
               </span>
-              <span className="mt-0.5 block truncate text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+              <span className="mt-0.5 block truncate text-xs font-bold uppercase tracking-wider text-zinc-500">
                 {attachment.format} · {attachment.filename}
               </span>
             </span>

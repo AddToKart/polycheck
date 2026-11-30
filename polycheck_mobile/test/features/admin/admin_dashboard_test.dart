@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polycheck_mobile/src/core/api/api_providers.dart';
 import 'package:polycheck_mobile/src/core/api/dashboard_api.dart';
+import 'package:polycheck_mobile/src/core/models/admin_monitoring.dart';
 import 'package:polycheck_mobile/src/core/models/dashboard.dart';
 import 'package:polycheck_mobile/src/core/models/user.dart';
 import 'package:polycheck_mobile/src/core/providers/session_provider.dart';
@@ -73,12 +74,46 @@ void main() {
   testWidgets('renders counts, health, and console entries', (tester) async {
     await pumpDashboard(tester, user: testAdmin);
 
+    expect(find.text('Monitoring'), findsOneWidget);
     expect(find.text('Institution scope'), findsOneWidget);
-    expect(find.text('ACTIVE FACULTY'), findsOneWidget);
+    expect(find.text('CLASSES NOW'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('ACTIVE FACULTY'), 250);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('340'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('User management'), 250);
     expect(find.text('User management'), findsOneWidget);
+  });
+
+  testWidgets('today comes first: running classes and plain activity', (
+    tester,
+  ) async {
+    await pumpDashboard(
+      tester,
+      user: testAdmin,
+      data: overview.copyWith(
+        monitoring: const AdminMonitoring(
+          date: '2026-11-10',
+          liveClasses: [
+            AdminLiveClass(
+              sessionId: 'live-1',
+              sectionId: 'sec-1',
+              subjectName: 'Sample Subject',
+              sectionName: '4-1',
+              teacherName: 'Sample Professor',
+              startTime: '09:00',
+              endTime: '10:30',
+              checkedIn: 12,
+              classSize: 40,
+            ),
+          ],
+          attendanceToday: {'present': 9, 'absent': 1},
+        ),
+      ),
+    );
+
+    expect(find.text('90%'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('12 of 40 checked in'), 200);
+    expect(find.text('9:00 AM – 10:30 AM · No room recorded'), findsOneWidget);
   });
 
   testWidgets('the dashboard has a light and dark switch and no back arrow', (

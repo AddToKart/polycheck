@@ -16,21 +16,27 @@ class FacultyAtRiskScreen extends ConsumerStatefulWidget {
 }
 
 class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
-  bool _loading = true;
-  String? _error;
   bool _referralsTab = false;
-  String _search = '';
-  String _sectionFilter = '';
-  String _sort = '';
-  int _page = 1;
 
-  /// Any change to what is listed starts again from the first page.
-  void _change(VoidCallback change) => setState(() {
-    change();
-    _page = 1;
-  });
-  List<StudentAtRisk> _rows = const <StudentAtRisk>[];
+  // The server searches, filters, counts and pages the list, so nobody past the first
+  // fifty students is missed.
+  late final PagedListController<StudentAtRisk> _list =
+      PagedListController<StudentAtRisk>(
+        fetch: (query) => ref
+            .read(attendanceApiProvider)
+            .getAtRiskPage(
+              query.copyWith(
+                term: query.term.isEmpty ? 'current' : query.term,
+                page: query.page,
+              ),
+            ),
+        failureMessage: 'Unable to load at-risk students.',
+      )..addListener(_redraw);
   List<AtRiskReferral> _referrals = const <AtRiskReferral>[];
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -38,39 +44,92 @@ class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     // Called from a pull-to-refresh, the initial frame, AND from the referral
-    // flow after awaits — that last path can land post-unmount, where the
-    // leading setState would throw (DD-F10).
+    // flow after awaits — that last path can land post-unmount (DD-F10).
     if (!mounted) return;
-    setState(() {
-      _loading = _rows.isEmpty;
-      _error = null;
-    });
+    await Future.wait<void>(<Future<void>>[_list.reload(), _loadReferrals()]);
+  }
+
+  Future<void> _loadReferrals() async {
     try {
-      final results = await Future.wait<Object>(<Future<Object>>[
-        ref.read(attendanceApiProvider).getAtRiskStudents(limit: 50),
-        ref.read(attendanceApiProvider).getAtRiskReferrals(),
-      ]);
+      final referrals = await ref
+          .read(attendanceApiProvider)
+          .getAtRiskReferrals();
       if (!mounted) return;
-      setState(() {
-        _rows = sortAtRiskRows(results[0] as List<StudentAtRisk>);
-        _referrals = results[1] as List<AtRiskReferral>;
-        _loading = false;
-      });
-    } on ApiRequestError catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Unable to load at-risk students: $error';
-      });
+      setState(() => _referrals = referrals);
+    } on Object catch (_) {
+      // The oversight list is still useful without the referrals tab.
     }
+  }
+
+  List<ListFilter> _filters() {
+    final query = _list.query;
+    final facets = _list.facets;
+    final term = shownTermKey(
+      query.term,
+      facets.currentTermKey,
+      query.sectionId,
+    );
+    return [
+      termFilter(
+        terms: facets.terms,
+        currentTermKey: facets.currentTermKey,
+        value: query.term,
+        startsOnCurrent: true,
+        onChanged: (value) =>
+            _list.apply(_list.query.copyWith(term: value, sectionId: '')),
+      ),
+      facetFilter(
+        id: 'section',
+        label: 'Section',
+        allLabel: 'All sections',
+        value: query.sectionId,
+        choices: facets.sectionChoices(
+          termKey: term,
+          course: query.course,
+          subjectId: query.subjectId,
+          professorId: query.professorId,
+        ),
+        onChanged: (value) =>
+            _list.apply(_list.query.copyWith(sectionId: value)),
+      ),
+      facetFilter(
+        id: 'subject',
+        label: 'Subject',
+        allLabel: 'All subjects',
+        value: query.subjectId,
+        choices: facets.subjects,
+        onChanged: (value) =>
+            _list.apply(_list.query.copyWith(subjectId: value, sectionId: '')),
+      ),
+      facetFilter(
+        id: 'course',
+        label: 'Course',
+        allLabel: 'All courses',
+        value: query.course,
+        choices: facets.courses,
+        onChanged: (value) =>
+            _list.apply(_list.query.copyWith(course: value, sectionId: '')),
+      ),
+      if (facets.professors.length > 1)
+        facetFilter(
+          id: 'professor',
+          label: 'Professor',
+          allLabel: 'All professors',
+          value: query.professorId,
+          choices: facets.professors,
+          onChanged: (value) => _list.apply(
+            _list.query.copyWith(professorId: value, sectionId: ''),
+          ),
+        ),
+    ];
   }
 
   bool get _canTransition {
@@ -81,42 +140,23 @@ class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
-    final searched =
-        _rows
-            .where(
-              (row) =>
-                  (_sectionFilter.isEmpty || row.sectionId == _sectionFilter) &&
-                  matchesQuery(_search, [
-                    row.studentName,
-                    row.studentNumber,
-                    row.sectionName,
-                    row.subjectName,
-                  ]),
-            )
-            .toList()
-          ..sort((a, b) {
-            if (_sort == 'rate') {
-              return (a.attendanceRate ?? 101).compareTo(
-                b.attendanceRate ?? 101,
-              );
-            }
-            return a.studentName.compareTo(b.studentName);
-          });
-    final page = ListPage<StudentAtRisk>(searched, _page);
-    final groups = groupAtRiskBySection(page.items);
-    final belowCount = _rows
-        .where((row) => row.status == AttendanceStandingStatus.belowThreshold)
-        .length;
-    final threshold = _rows.isEmpty ? 75 : _rows.first.thresholdPercent;
+    final query = _list.query;
+    final data = _list.data;
+    final rows = _list.items;
+    final below = _list.count('below_threshold');
+    final tracked = _list.count('all');
+    final filtering =
+        query.q.isNotEmpty || _filters().any((filter) => filter.isActive);
 
     return FacultyScaffold(
       title: 'At-risk students',
-      subtitle:
-          '$belowCount below the $threshold% threshold · ${_rows.length} tracked',
-      body: _loading
+      subtitle: data == null
+          ? 'Students falling behind'
+          : '$below below the threshold · $tracked tracked',
+      body: _list.loading
           ? const FacultyLoading(label: 'Evaluating attendance.')
-          : _error != null && _rows.isEmpty
-          ? FacultyError(message: _error!, onRetry: _load)
+          : _list.error != null && data == null
+          ? FacultyError(message: _list.error!, onRetry: _load)
           : FacultyPageBody(
               refresh: _load,
               child: Column(
@@ -124,7 +164,7 @@ class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
                 children: [
                   FacultyTabs(
                     labels: [
-                      'Oversight list (${_rows.length})',
+                      'Oversight list ($tracked)',
                       'Referrals (${_referrals.length})',
                     ],
                     selectedIndex: _referralsTab ? 1 : 0,
@@ -133,58 +173,69 @@ class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
                   ),
                   const SizedBox(height: 10),
                   if (!_referralsTab) ...[
-                    ListControls(
-                      query: _search,
-                      searchHint: 'Student, subject or section',
-                      onQueryChanged: (value) => _change(() => _search = value),
-                      filters: () => [
-                        ListFilter(
-                          id: 'section',
-                          label: 'Section',
-                          allLabel: 'All sections',
-                          value: _sectionFilter,
-                          options:
-                              {
-                                    for (final row in _rows)
-                                      row.sectionId:
-                                          'Sec ${row.sectionName} · '
-                                          '${row.subjectName}',
-                                  }.entries
-                                  .map(
-                                    (entry) =>
-                                        ListOption(entry.key, entry.value),
-                                  )
-                                  .toList(),
-                          onChanged: (value) =>
-                              _change(() => _sectionFilter = value),
+                    StatusTabs(
+                      value: query.status,
+                      onChanged: (value) =>
+                          _list.apply(query.copyWith(status: value)),
+                      tabs: [
+                        StatusTab('', 'All', tracked),
+                        StatusTab('below_threshold', 'Below', below),
+                        StatusTab('at_risk', 'At risk', _list.count('at_risk')),
+                        StatusTab(
+                          'on_track',
+                          'On track',
+                          _list.count('on_track'),
+                        ),
+                        StatusTab(
+                          'insufficient_data',
+                          'Not enough data',
+                          _list.count('insufficient_data'),
                         ),
                       ],
-                      sort: _sort,
+                    ),
+                    const SizedBox(height: 10),
+                    ListControls(
+                      query: query.q,
+                      searchHint: 'Student, subject or section',
+                      onQueryChanged: (value) => _list.apply(
+                        _list.query.copyWith(q: value),
+                        typing: true,
+                      ),
+                      filters: _filters,
+                      sort: query.sort,
                       sortOptions: const [
-                        ListOption('', 'Student (A to Z)'),
+                        ListOption('', 'Most at risk first'),
+                        ListOption('name', 'Student (A to Z)'),
                         ListOption('rate', 'Lowest attendance first'),
                       ],
-                      onSortChanged: (value) => _change(() => _sort = value),
-                      onClear: () => _change(() {
-                        _search = '';
-                        _sectionFilter = '';
-                        _sort = '';
-                      }),
+                      onSortChanged: (value) =>
+                          _list.apply(_list.query.copyWith(sort: value)),
+                      onClear: () => _list.apply(const ListPageQuery()),
                     ),
                     const SizedBox(height: 10),
-                    CampusCard(
-                      child: Text(
-                        'Rates count present + late over present + late + '
-                        'absent + incomplete. Disputed, pending and excused '
-                        'records are excluded. The list is deterministic — '
-                        'teachers cannot hand-pick who is flagged.',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+                    if (_list.error != null) ...[
+                      FacultyError(message: _list.error!, onRetry: _load),
+                      const SizedBox(height: 10),
+                    ],
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(
+                        'How the rate is counted',
+                        style: Theme.of(context).textTheme.labelLarge,
                       ),
+                      children: [
+                        Text(
+                          'Rates count present + late over present + late + '
+                          'absent + incomplete. Disputed, pending and excused '
+                          'records are excluded. The list is deterministic — '
+                          'professors cannot hand-pick who is flagged.',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    if (groups.isEmpty && _rows.isNotEmpty)
+                    if (rows.isEmpty && filtering)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Text(
@@ -192,47 +243,35 @@ class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
                           textAlign: TextAlign.center,
                         ),
                       )
-                    else if (groups.isEmpty)
+                    else if (rows.isEmpty)
                       FacultyEmptyState(
                         icon: Icons.verified_outlined,
-                        title: 'Everyone is on track',
-                        message:
-                            'No student is below the threshold or within two '
-                            'absences of it.',
+                        title: 'No students to show',
+                        message: query.status.isEmpty
+                            ? 'Standing appears once classes have attendance.'
+                            : 'No student has this standing.',
                       )
                     else
-                      for (final group in groups) ...[
+                      for (final row in rows)
                         Padding(
-                          padding: const EdgeInsets.only(top: 6, bottom: 4),
-                          child: Text(
-                            'Sec ${group.sectionName} · '
-                            '${group.rows.first.subjectName}',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: tokens.muted,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: _AtRiskCard(
+                            row: row,
+                            onOpenStudent: () => context.push(
+                              '/faculty/students/${row.studentId}'
+                              '?sectionId=${Uri.encodeComponent(row.sectionId)}',
+                            ),
+                            onReferral: canFileChedReferral(row)
+                                ? () => _fileReferral(row)
+                                : null,
                           ),
                         ),
-                        for (final row in group.rows)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: _AtRiskCard(
-                              row: row,
-                              onOpenStudent: () => context.push(
-                                '/faculty/students/${row.studentId}'
-                                '?sectionId=${Uri.encodeComponent(row.sectionId)}',
-                              ),
-                              onReferral: canFileChedReferral(row)
-                                  ? () => _fileReferral(row)
-                                  : null,
-                            ),
-                          ),
-                      ],
-                    ListPager(
-                      page: page,
-                      onChanged: (value) => setState(() => _page = value),
-                    ),
+                    if (data != null)
+                      ListPager(
+                        page: serverPage(data),
+                        onChanged: (value) =>
+                            _list.apply(_list.query.copyWith(page: value)),
+                      ),
                   ] else
                     _referralsTabView(context, tokens),
                 ],
@@ -420,7 +459,7 @@ class _FacultyAtRiskScreenState extends ConsumerState<FacultyAtRiskScreen> {
       message:
           '${referral.studentName}\'s referral moves from '
           '${referralStatusLabels[referral.status]!.toLowerCase()} to '
-          '${referralStatusLabels[next]!.toLowerCase()}. The generating teacher '
+          '${referralStatusLabels[next]!.toLowerCase()}. The generating professor '
           'is notified.',
       confirmLabel: 'Update status',
     );
@@ -522,6 +561,10 @@ class _AtRiskCard extends StatelessWidget {
             ],
           ),
           Text(
+            'Sec ${row.sectionName} · ${row.subjectName}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Text(
             '${row.studentNumber ?? ''} · ${row.professorName}',
             style: Theme.of(
               context,
@@ -559,7 +602,7 @@ class _AtRiskCard extends StatelessWidget {
                 '${row.absencesBeforeBelowThreshold} absence(s) of slack',
               if (row.lastAbsenceDate != null &&
                   row.lastAbsenceDate!.isNotEmpty)
-                'last absence ${row.lastAbsenceDate}',
+                'last absence ${formatDisplayDate(row.lastAbsenceDate!)}',
             ].join(' · '),
             style: Theme.of(
               context,

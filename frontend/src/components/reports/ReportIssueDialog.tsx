@@ -263,7 +263,7 @@ export function ReportIssueDialog({
               {submitting ? 'Submitting…' : 'Submit report'}
             </Button>
           </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+          <p className="text-xs text-zinc-400 dark:text-zinc-500">
             Reports are visible only to administrators. Track yours under Profile → My reports ({REPORT_STATUS_LABELS.open.toLowerCase()} by default).
           </p>
         </form>

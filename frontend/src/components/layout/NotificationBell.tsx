@@ -74,7 +74,7 @@ export function NotificationBell({
           {unreadCount > 0 ? (
             <span
               aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 inline-flex min-w-[1.1rem] items-center justify-center border border-maroon bg-golden px-1 text-[9px] font-bold leading-4 text-maroon-dark dark:border-golden-dark"
+              className="absolute -right-0.5 -top-0.5 inline-flex min-w-[1.1rem] items-center justify-center border border-maroon bg-golden px-1 text-xs font-bold leading-4 text-maroon-dark dark:border-golden-dark"
             >
               {badgeLabel(unreadCount)}
             </span>
@@ -91,7 +91,7 @@ export function NotificationBell({
         <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <div>
             <p className="font-heading text-sm font-bold text-maroon dark:text-golden">Notifications</p>
-            <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+            <p className="mt-0.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
               {unreadCount > 0 ? `${unreadCount} unread` : 'You are all caught up'}
             </p>
           </div>
@@ -99,7 +99,7 @@ export function NotificationBell({
             type="button"
             onClick={onMarkAll}
             disabled={unreadCount === 0}
-            className="inline-flex items-center gap-1.5 border border-zinc-300 px-2 py-1 text-[9px] font-bold uppercase tracking-widest text-zinc-500 transition-colors hover:border-maroon hover:text-maroon disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
+            className="inline-flex items-center gap-1.5 border border-zinc-300 px-2 py-1 text-xs font-bold uppercase tracking-wider text-zinc-500 transition-colors hover:border-maroon hover:text-maroon disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
           >
             <CheckCheck className="h-3 w-3" aria-hidden="true" />
             Mark all read
@@ -108,7 +108,7 @@ export function NotificationBell({
 
         <div className="max-h-[22rem] overflow-y-auto" aria-live="polite">
           {loading && notifications.length === 0 ? (
-            <p className="px-4 py-8 text-center text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+            <p className="px-4 py-8 text-center text-xs font-bold uppercase tracking-wider text-zinc-400">
               Loading notifications…
             </p>
           ) : error && notifications.length === 0 ? (
@@ -117,7 +117,7 @@ export function NotificationBell({
               <button
                 type="button"
                 onClick={onOpen}
-                className="border border-zinc-300 px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest text-zinc-500 transition-colors hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
+                className="border border-zinc-300 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-zinc-500 transition-colors hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
               >
                 Try again
               </button>
@@ -126,14 +126,14 @@ export function NotificationBell({
             <div className="px-4 py-10 text-center">
               <Bell className="mx-auto mb-3 h-8 w-8 text-zinc-300 dark:text-zinc-700" aria-hidden="true" />
               <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">No notifications yet</p>
-              <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+              <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
                 Disputes, excuses, and attendance updates will appear here.
               </p>
             </div>
           ) : (
             <>
               {error ? (
-                <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-[11px] text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
+                <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
                   {error}
                 </p>
               ) : null}
@@ -165,7 +165,7 @@ export function NotificationBell({
                         <span className="mt-0.5 block line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">
                           {notification.body}
                         </span>
-                        <span className="mt-1.5 block text-[9px] font-bold uppercase tracking-widest text-zinc-400">
+                        <span className="mt-1.5 block text-xs font-bold uppercase tracking-wider text-zinc-400">
                           {NOTIFICATION_TYPE_LABELS[notification.type]} · {formatRelativeTime(notification.createdAt)}
                         </span>
                       </span>

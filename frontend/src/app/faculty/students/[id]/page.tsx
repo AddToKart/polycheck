@@ -18,6 +18,7 @@ import { InstitutionHeaderLines } from '@/components/branding/InstitutionHeaderL
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { useNotifications } from '@/lib/notifications'
 import { reviewQueueFor } from '@/lib/manual-status'
+import { formatDisplayDate } from '@polycheck/shared/utils'
 
 const statusConfig: Record<AttendanceStatus, { label: string; bg: string; text: string }> = {
   present: { label: 'Present', bg: 'bg-amber-50 dark:bg-amber-950', text: 'text-amber-600' },
@@ -170,7 +171,7 @@ export default function StudentDetailPage() {
           status,
           coordinates: { latitude: null, longitude: null },
           isSynced: false,
-          notes: 'Manually marked by teacher',
+          notes: 'Manually marked by professor',
         }
         await api.addAttendanceRecord(newRecord)
         setRecords((prev) => [...prev, newRecord])
@@ -374,9 +375,7 @@ export default function StudentDetailPage() {
                     <CardContent className="py-4 px-5 flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                          {new Date(session.date).toLocaleDateString('en-PH', {
-                            month: 'short', day: 'numeric', year: 'numeric',
-                          })}
+                          {formatDisplayDate(session.date)}
                         </p>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                           {session.startTime} &ndash; {session.endTime}

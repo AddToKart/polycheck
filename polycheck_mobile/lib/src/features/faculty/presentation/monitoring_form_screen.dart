@@ -167,7 +167,7 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
   }
 
   static String _classLabel(MonitoringClass item) =>
-      '${item.date} · ${item.startTime}-${item.endTime}';
+      '${formatDisplayDate(item.date)} · ${formatTimeRange(item.startTime, item.endTime)}';
 
   @override
   Widget build(BuildContext context) {

@@ -108,7 +108,7 @@ class _SystemReportsScreenState extends ConsumerState<SystemReportsScreen> {
     final page = _page;
 
     return AdminScaffold(
-      title: 'System reports',
+      title: 'Issue reports',
       subtitle: 'Issue triage and feedback follow-up',
       section: AdminSection.systemReports,
       actions: <Widget>[
@@ -254,7 +254,7 @@ class _SystemReportsScreenState extends ConsumerState<SystemReportsScreen> {
                   ),
                   DropdownMenuItem<String?>(
                     value: 'teacher',
-                    child: Text('Teachers'),
+                    child: Text('Professors'),
                   ),
                 ],
                 onChanged: (value) => _setFilter(

@@ -84,7 +84,7 @@ function CooldownPanel({
       icon={<Lock className="h-5 w-5 text-golden" aria-hidden="true" />}
     >
       <div className="border-l-4 border-golden bg-zinc-50 px-4 py-3 dark:bg-zinc-950">
-        <p className="text-[10px] font-sans font-bold uppercase tracking-widest text-zinc-400">
+        <p className="text-xs font-sans font-bold uppercase tracking-wider text-zinc-400">
           Time remaining
         </p>
         <p
@@ -168,7 +168,7 @@ function GateShell({
     >
       <div className="flex items-center gap-3 border-b-4 border-golden bg-maroon px-6 py-4">
         {icon}
-        <p className="text-[10px] font-sans font-bold uppercase tracking-[0.25em] text-golden">
+        <p className="text-xs font-sans font-bold uppercase tracking-wider text-golden">
           Device check
         </p>
       </div>

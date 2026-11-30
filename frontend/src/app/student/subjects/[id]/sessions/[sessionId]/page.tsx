@@ -17,6 +17,7 @@ import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
 export default function StudentSessionDetailPage() {
   const params = useParams()
@@ -114,8 +115,8 @@ export default function StudentSessionDetailPage() {
 
           <h1 className="text-3xl font-heading font-bold text-foreground mb-2">{subject?.name}</h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-8">
-            {new Date(session.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-            {' · '}{session.startTime} - {session.endTime}
+            {formatDisplayDate(session.date)}
+            {' · '}{formatTimeRange(session.startTime, session.endTime)}
             {session.room ? ` · ${session.room}` : ''}
           </p>
           <JoinClassButton session={session} className="mb-6" />
@@ -125,22 +126,22 @@ export default function StudentSessionDetailPage() {
             <CardContent className="p-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:flex md:flex-wrap md:gap-6">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">Status</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Status</p>
                   <Badge className={session.isActive ? 'bg-green-500 text-white rounded-none' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 rounded-none'}>
                     {SESSION_STATUS_LABELS[deriveSessionStatus(session)]}
                   </Badge>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">QR Validity</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">QR Validity</p>
                   <p className="text-sm font-bold text-foreground">{session.qrValidityMinutes} min</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">Grace Period</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Grace Period</p>
                   <p className="text-sm font-bold text-foreground">{session.gracePeriodMinutes} min</p>
                 </div>
                 {session.room && (
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">Room</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Room</p>
                     <p className="text-sm font-bold text-foreground">{session.room}</p>
                   </div>
                 )}

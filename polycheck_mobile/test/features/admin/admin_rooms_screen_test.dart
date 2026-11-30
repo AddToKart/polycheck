@@ -177,7 +177,7 @@ void main() {
       ];
     await _pumpRooms(tester, api);
 
-    expect(find.text('09:00 AM – 12:00 PM, not started'), findsOneWidget);
+    expect(find.text('9:00 AM – 12:00 PM, not started'), findsOneWidget);
     expect(
       find.text('Prof. Reyes · Software Engineering · BSIT 3-1'),
       findsOneWidget,

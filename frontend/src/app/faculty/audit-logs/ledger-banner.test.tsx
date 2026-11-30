@@ -10,7 +10,11 @@ const apiMock = vi.hoisted(() => ({
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 
 vi.mock('@/lib/api-client', () => ({ api: apiMock }))
-vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => routerMock,
+  usePathname: () => '/faculty/audit-logs',
+  useSearchParams: () => new URLSearchParams(),
+}))
 vi.mock('@/components/layout/sidebar', () => ({ Sidebar: () => <div data-testid="sidebar" /> }))
 
 import AuditLogsPage from './page'
@@ -65,7 +69,7 @@ describe('Ledger integrity verify (audit logs)', () => {
   it('renders the Verify Ledger Integrity button next to Refresh without touching the audit table', async () => {
     render(<AuditLogsPage />)
 
-    await screen.findByText('No audited changes match these filters.')
+    await screen.findByText('No audited changes yet.')
     expect(screen.getByRole('button', { name: /verify ledger integrity/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^refresh/i })).toBeInTheDocument()
     expect(screen.queryByTestId('ledger-verify-result')).not.toBeInTheDocument()
@@ -82,7 +86,7 @@ describe('Ledger integrity verify (audit logs)', () => {
     )
     render(<AuditLogsPage />)
 
-    await screen.findByText('No audited changes match these filters.')
+    await screen.findByText('No audited changes yet.')
     fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
 
     const scanning = await screen.findByRole('button', { name: /scanning/i })
@@ -104,7 +108,7 @@ describe('Ledger integrity verify (audit logs)', () => {
     apiMock.verifyLedger.mockResolvedValue(brokenResult)
     render(<AuditLogsPage />)
 
-    await screen.findByText('No audited changes match these filters.')
+    await screen.findByText('No audited changes yet.')
     fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
 
     const banner = await screen.findByTestId('ledger-verify-result')
@@ -119,7 +123,7 @@ describe('Ledger integrity verify (audit logs)', () => {
     apiMock.verifyLedger.mockResolvedValue(unanchoredResult)
     render(<AuditLogsPage />)
 
-    await screen.findByText('No audited changes match these filters.')
+    await screen.findByText('No audited changes yet.')
     fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
 
     const banner = await screen.findByTestId('ledger-verify-result')
@@ -136,7 +140,7 @@ describe('Ledger integrity verify (audit logs)', () => {
     apiMock.verifyLedger.mockRejectedValueOnce(new Error('ledger verify timed out'))
     render(<AuditLogsPage />)
 
-    await screen.findByText('No audited changes match these filters.')
+    await screen.findByText('No audited changes yet.')
     fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
 
     const alertBox = await screen.findByRole('alert')
@@ -158,7 +162,7 @@ describe('Ledger integrity verify (audit logs)', () => {
     )
     render(<AuditLogsPage />)
 
-    await screen.findByText('No audited changes match these filters.')
+    await screen.findByText('No audited changes yet.')
     const logCallsBefore = apiMock.getAuditLogs.mock.calls.length
 
     fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
@@ -166,6 +170,6 @@ describe('Ledger integrity verify (audit logs)', () => {
     await screen.findByTestId('ledger-verify-result')
 
     expect(apiMock.getAuditLogs).toHaveBeenCalledTimes(logCallsBefore)
-    expect(screen.getByText('No audited changes match these filters.')).toBeInTheDocument()
+    expect(screen.getByText('No audited changes yet.')).toBeInTheDocument()
   })
 })

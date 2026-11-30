@@ -144,7 +144,7 @@ export default function StudentLoginPage() {
         }`}
       >
         <div className="mb-8">
-          <p className="text-[10px] font-sans font-bold uppercase tracking-[0.25em] text-zinc-400 mb-2">
+          <p className="text-xs font-sans font-bold uppercase tracking-wider text-zinc-400 mb-2">
             Authentication Required
           </p>
           <h2 className="text-3xl font-heading font-bold text-foreground">
@@ -239,7 +239,7 @@ export default function StudentLoginPage() {
                 className="w-full h-12 text-base font-bold tracking-wide uppercase bg-maroon hover:bg-maroon-dark text-white rounded-none transition-all duration-300 relative overflow-hidden group"
               >
                 <span className="relative z-10">
-                  {loading ? "Verifying..." : "Authenticate"}
+                  {loading ? "Signing in..." : "Sign in"}
                 </span>
                 <div className="absolute inset-0 bg-black/10 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-in-out"></div>
               </Button>

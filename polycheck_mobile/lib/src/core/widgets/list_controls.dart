@@ -66,6 +66,25 @@ class ListPage<T> {
     this.last,
   );
 
+  /// A page the server already cut; only its numbers are worked out here.
+  factory ListPage.server(
+    List<T> items, {
+    required int page,
+    required int size,
+    required int total,
+    required int pages,
+  }) {
+    final first = total == 0 ? 0 : (page - 1) * size + 1;
+    return ListPage._(
+      items,
+      page,
+      pages < 1 ? 1 : pages,
+      total,
+      first,
+      total == 0 ? 0 : first + items.length - 1,
+    );
+  }
+
   final List<T> items;
   final int page;
   final int pages;

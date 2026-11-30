@@ -1312,6 +1312,11 @@ export class UsersService {
     }
     if (filters.status) and.push({ isActive: filters.status === 'active' })
     if (filters.activation === 'pending') and.push({ activationPending: true })
+    // These narrow the list; the scope pushed above still applies to every row.
+    const course = filters.course?.trim()
+    if (course) and.push({ program: { equals: course, mode: 'insensitive' } })
+    if (filters.yearLevel) and.push({ yearLevel: filters.yearLevel })
+    if (filters.sectionId) and.push({ enrollments: { some: { sectionId: filters.sectionId } } })
 
     return and.length > 0 ? { AND: and } : {}
   }

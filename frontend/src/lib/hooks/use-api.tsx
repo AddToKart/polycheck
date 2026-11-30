@@ -72,7 +72,7 @@ export function ErrorDisplay({ message, onRetry }: { message: string; onRetry?: 
       <p className="text-maroon-dark dark:text-golden font-bold text-sm mb-2">Something went wrong</p>
       <p className="text-xs text-zinc-500 mb-4">{message}</p>
       {onRetry && (
-        <button onClick={onRetry} className="text-[10px] uppercase tracking-widest font-bold text-maroon dark:text-golden hover:underline">
+        <button onClick={onRetry} className="text-xs uppercase tracking-wider font-bold text-maroon dark:text-golden hover:underline">
           Try Again
         </button>
       )}

@@ -8,7 +8,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import type { User, Subject, Section, Session } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -190,7 +190,7 @@ function SubjectSessionsContent() {
                     key="all"
                     variant={dayFilter === '' ? 'default' : 'outline'}
                     size="sm"
-                    className="text-[10px] font-bold uppercase tracking-widest rounded-none h-8"
+                    className="text-xs font-bold uppercase tracking-wider rounded-none h-8"
                     onClick={() => setDayFilter('')}
                   >
                     All
@@ -200,7 +200,7 @@ function SubjectSessionsContent() {
                       key={day}
                       variant={dayFilter === day ? 'default' : 'outline'}
                       size="sm"
-                      className="text-[10px] font-bold uppercase tracking-widest rounded-none h-8"
+                      className="text-xs font-bold uppercase tracking-wider rounded-none h-8"
                       onClick={() => setDayFilter(day)}
                     >
                       {day}
@@ -283,15 +283,10 @@ function SubjectSessionsContent() {
                             onClick={() => router.push(`/faculty/sessions/${session.id}`)}
                           >
                             <td className="px-3 py-3 sm:px-6 text-zinc-900 dark:text-zinc-100">
-                              {new Date(session.date).toLocaleDateString('en-US', {
-                                weekday: 'short',
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                              })}
+                              {formatDisplayDate(session.date)}
                             </td>
                             <td className="px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400">
-                              {session.startTime} - {session.endTime}
+                              {formatTimeRange(session.startTime, session.endTime)}
                             </td>
                             <td className="px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400 text-xs">
                               {session.room || '\u2014'}

@@ -123,7 +123,7 @@ export function AssistantShell({
             {model ? (
               <span
                 title={`Model: ${model}`}
-                className="hidden max-w-[9rem] truncate border border-white/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/75 sm:inline dark:border-golden/25 dark:text-golden/80"
+                className="hidden max-w-[9rem] truncate border border-white/25 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-white/75 sm:inline dark:border-golden/25 dark:text-golden/80"
               >
                 {model}
               </span>
@@ -146,7 +146,7 @@ export function AssistantShell({
               <span className="sr-only">Connection: {connectionLabel}</span>
             </span>
           </div>
-          <div className="mt-1 flex min-w-0 items-baseline gap-1.5 text-[9px] font-bold uppercase tracking-widest text-white/60 dark:text-zinc-400">
+          <div className="mt-1 flex min-w-0 items-baseline gap-1.5 text-xs font-bold uppercase tracking-wider text-white/60 dark:text-zinc-400">
             <span className="shrink-0">{eyebrow}</span>
             {threadTitle ? (
               <>
@@ -154,7 +154,7 @@ export function AssistantShell({
                   ·
                 </span>
                 <span
-                  className="truncate text-[11px] font-medium normal-case tracking-normal text-white/85 dark:text-zinc-300"
+                  className="truncate text-xs font-medium normal-case tracking-normal text-white/85 dark:text-zinc-300"
                   title={threadTitle}
                 >
                   {threadTitle}

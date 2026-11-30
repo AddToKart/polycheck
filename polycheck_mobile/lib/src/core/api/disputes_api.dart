@@ -1,4 +1,5 @@
 import '../models/attendance.dart';
+import '../models/list_filters.dart';
 import 'api_base.dart';
 import 'api_models.dart';
 
@@ -21,6 +22,14 @@ class DisputesApi extends ApiBase {
         .whereType<Map>()
         .map((item) => AttendanceRecord.fromJson(asMap(item)))
         .toList(growable: false);
+  }
+
+  /// The dispute review queue, filtered and paged by the server.
+  Future<FilteredPage<AttendanceRecord>> getDisputePage(
+    ListPageQuery query,
+  ) async {
+    final data = await getJson('/disputes/page', query: query.toQuery());
+    return FilteredPage.fromJson(asMap(data), AttendanceRecord.fromJson);
   }
 
   Future<AttendanceRecord> submitDispute({

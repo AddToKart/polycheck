@@ -13,10 +13,10 @@ const apiMock = vi.hoisted(() => ({
   logout: vi.fn(),
 }))
 
-const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+const navigation = await vi.hoisted(async () => (await import('@/test/navigation')).createNavigationMock('/faculty/reports'))
 
 vi.mock('@/lib/api-client', () => ({ api: apiMock }))
-vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
+vi.mock('next/navigation', () => navigation.module)
 vi.mock('@/components/layout/sidebar', () => ({
   Sidebar: () => <aside data-testid="sidebar" />,
 }))
@@ -96,6 +96,13 @@ const emptyReport: AttendanceReport = {
   summaries: [],
 }
 
+/** Section, subject and professor are under "More filters". */
+function chooseSection(value: string) {
+  fireEvent.click(screen.getByRole('button', { name: /More filters/ }))
+  fireEvent.change(screen.getByLabelText('Section'), { target: { value } })
+  fireEvent.click(screen.getByRole('button', { name: 'Show results' }))
+}
+
 function renderPage() {
   return render(
     <NotificationProvider>
@@ -106,6 +113,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  navigation.reset()
   URL.createObjectURL = vi.fn(() => 'blob:mock-url') as unknown as typeof URL.createObjectURL
   URL.revokeObjectURL = vi.fn()
   apiMock.getCurrentUser.mockReturnValue(superAdmin)
@@ -122,7 +130,7 @@ describe('Reports page (F4 class record export)', () => {
   it('omits the class record action until a section filter is chosen', async () => {
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Attendance Reports' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Export$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Class record' })).not.toBeInTheDocument()
   })
@@ -132,8 +140,8 @@ describe('Reports page (F4 class record export)', () => {
 
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Reports' })
-    fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'sec-1' } })
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
+    chooseSection('sec-1')
     await waitFor(() => expect(apiMock.getAttendanceReport).toHaveBeenCalledTimes(2))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Class record' }))
@@ -148,7 +156,7 @@ describe('Reports page (F4 class record export)', () => {
 
     // Selecting another section re-exports from the new section id.
     apiMock.downloadAssistantFile.mockClear()
-    fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'sec-2' } })
+    chooseSection('sec-2')
     await waitFor(() => expect(apiMock.getAttendanceReport).toHaveBeenCalledTimes(3))
     fireEvent.click(screen.getByRole('button', { name: 'Class record' }))
     await waitFor(() =>
@@ -163,8 +171,8 @@ describe('Reports page (F4 class record export)', () => {
 
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Reports' })
-    fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'sec-1' } })
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
+    chooseSection('sec-1')
 
     fireEvent.click(await screen.findByRole('button', { name: 'Class record' }))
 
@@ -189,7 +197,7 @@ describe('Reports page course filter and scope banner', () => {
 
   it('lets an institution admin filter by any catalog course and sends it to the report API', async () => {
     renderPage()
-    await screen.findByRole('heading', { name: 'Reports' })
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
 
     const select = screen.getByLabelText('Course')
     expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(
@@ -207,7 +215,7 @@ describe('Reports page course filter and scope banner', () => {
       head({ managedCourses: ['BSIT', 'BSHM'], courseScopeMode: 'course' }),
     )
     renderPage()
-    await screen.findByRole('heading', { name: 'Reports' })
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
 
     const select = screen.getByLabelText('Course')
     expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(['', 'BSHM', 'BSIT'])
@@ -218,7 +226,7 @@ describe('Reports page course filter and scope banner', () => {
   it('shows an all-courses head every course', async () => {
     apiMock.getCurrentUser.mockReturnValue(head({ managesAllCourses: true, courseScopeMode: 'course' }))
     renderPage()
-    await screen.findByRole('heading', { name: 'Reports' })
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
 
     expect(screen.getByLabelText('Course').querySelectorAll('option').length).toBeGreaterThan(8)
     expect(screen.getByText(/every course/)).toBeInTheDocument()
@@ -227,9 +235,36 @@ describe('Reports page course filter and scope banner', () => {
   it('keeps the department wording and hides the course filter while the server is in legacy mode', async () => {
     apiMock.getCurrentUser.mockReturnValue(head({ courseScopeMode: 'legacy' }))
     renderPage()
-    await screen.findByRole('heading', { name: 'Reports' })
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
 
     expect(screen.getByText('Department oversight')).toBeInTheDocument()
     expect(screen.queryByLabelText('Course')).not.toBeInTheDocument()
+  })
+})
+
+describe('Reports page filters', () => {
+  it('asks for the current term and keeps the department filter only where there are departments', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
+
+    await waitFor(() =>
+      expect(apiMock.getAttendanceReport).toHaveBeenCalledWith(expect.objectContaining({ term: 'current' })),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /More filters/ }))
+    expect(screen.queryByLabelText('Department')).not.toBeInTheDocument()
+  })
+
+  it('exports with the same filters that are on screen', async () => {
+    navigation.reset('course=BSIT&from=2026-11-02&to=2026-11-06')
+    renderPage()
+    await screen.findByRole('heading', { name: 'Attendance Reports' })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Export$/ }))
+
+    await waitFor(() =>
+      expect(apiMock.exportAttendanceCsv).toHaveBeenCalledWith(
+        expect.objectContaining({ course: 'BSIT', startDate: '2026-11-02', endDate: '2026-11-06', term: 'current' }),
+      ),
+    )
   })
 })

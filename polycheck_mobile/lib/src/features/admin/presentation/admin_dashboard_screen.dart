@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_providers.dart';
+import '../../../core/models/admin_monitoring.dart';
 import '../../../core/models/dashboard.dart';
+import '../../../core/models/room.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/providers/session_provider.dart';
 import '../../../core/theme/brand_theme.dart';
+import '../../../core/utils/audit_activity.dart';
+import '../../../core/utils/display_format.dart';
 import '../../../core/widgets/campus_card.dart';
 import '../../../core/widgets/campus_empty_state.dart';
 import '../../../core/widgets/theme_mode_toggle.dart';
@@ -26,6 +32,7 @@ class AdminDashboardScreen extends ConsumerStatefulWidget {
 
 class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   AdminOverview? _overview;
+  List<RoomStatusEntry>? _rooms;
   String? _error;
   bool _loading = true;
 
@@ -42,6 +49,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       _loading = true;
       _error = null;
     });
+    // Room status is extra: the page still works when it cannot load.
+    unawaited(_loadRooms());
     try {
       final overview = await ref.read(dashboardApiProvider).getAdminOverview();
       if (!mounted) return;
@@ -64,14 +73,25 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
   }
 
+  Future<void> _loadRooms() async {
+    try {
+      final rooms = await ref.read(roomsApiProvider).getRoomStatuses();
+      if (mounted) setState(() => _rooms = rooms);
+    } on Object catch (_) {
+      if (mounted) setState(() => _rooms = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(sessionProvider).user;
     final access = adminAccessFor(user);
 
     return AdminScaffold(
-      title: 'Administrator console',
-      subtitle: 'Institution-wide oversight and governance',
+      title: 'Monitoring',
+      subtitle: _overview?.monitoring == null
+          ? 'Classes, rooms and attendance today'
+          : formatDisplayDate(_overview!.monitoring!.date),
       section: AdminSection.dashboard,
       // This is the console's home: there is nothing to go back to.
       canBack: false,
@@ -96,17 +116,161 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           : RefreshIndicator(
               color: BrandTheme.of(context).maroon,
               onRefresh: _load,
-              child: _DashboardBody(overview: _overview, access: access),
+              child: _DashboardBody(
+                overview: _overview,
+                rooms: _rooms,
+                access: access,
+              ),
             ),
     );
   }
 }
 
 class _DashboardBody extends StatelessWidget {
-  const _DashboardBody({required this.overview, required this.access});
+  const _DashboardBody({
+    required this.overview,
+    required this.rooms,
+    required this.access,
+  });
 
   final AdminOverview? overview;
+  final List<RoomStatusEntry>? rooms;
   final AdminAccess access;
+
+  static const List<(String, String)> _attendanceRows = [
+    ('present', 'Present'),
+    ('late', 'Late'),
+    ('incomplete', 'Incomplete'),
+    ('absent', 'Absent'),
+    ('excused', 'Excused'),
+    ('pending', 'Not yet marked'),
+    ('disputed', 'Disputed'),
+  ];
+
+  /// What is happening today: classes, attendance, rooms and what is waiting.
+  List<Widget> _monitoring(BuildContext context, AdminOverview data) {
+    final today = data.monitoring;
+    final roomList = rooms;
+    int roomCount(RoomLiveStatus status) =>
+        roomList?.where((room) => room.status == status).length ?? 0;
+    final waiting =
+        data.counts.pendingDisputes +
+        (today?.pendingExcuses ?? 0) +
+        (today?.subjectsAwaitingApproval ?? 0);
+    final rate = today?.attendanceRate;
+    return <Widget>[
+      AdminStatGrid(
+        children: <Widget>[
+          AdminStatTile(
+            label: 'Classes now',
+            value: '${data.counts.activeSessions}',
+            icon: Icons.play_circle_outline,
+          ),
+          AdminStatTile(
+            label: 'Attendance today',
+            value: rate == null ? '—' : '$rate%',
+            icon: Icons.fact_check_outlined,
+          ),
+          AdminStatTile(
+            label: 'Rooms in use',
+            value: roomList == null
+                ? '—'
+                : '${roomCount(RoomLiveStatus.occupied)} of '
+                      '${roomList.length - roomCount(RoomLiveStatus.inactive)}',
+            icon: Icons.meeting_room_outlined,
+          ),
+          AdminStatTile(
+            label: 'To review',
+            value: '$waiting',
+            icon: Icons.inbox_outlined,
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      const AdminSectionLabel('Classes happening now'),
+      const SizedBox(height: 8),
+      if (today == null || today.liveClasses.isEmpty)
+        CampusCard(
+          child: Text(
+            today == null
+                ? 'No class is running right now.'
+                : 'No class is running right now. ${today.classesHeldToday} of '
+                      '${today.classesToday} classes created for today have started.',
+          ),
+        )
+      else
+        for (final live in today.liveClasses)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _LiveClassCard(
+              live: live,
+              onTap: () => context.push('/admin/sections/${live.sectionId}'),
+            ),
+          ),
+      if (today != null) ...<Widget>[
+        const SizedBox(height: 18),
+        const AdminSectionLabel('Attendance today'),
+        const SizedBox(height: 8),
+        CampusCard(
+          child: Column(
+            children: [
+              for (final (key, label) in _attendanceRows)
+                _FigureRow(
+                  label: label,
+                  value: '${today.attendanceToday[key] ?? 0}',
+                ),
+            ],
+          ),
+        ),
+      ],
+      if (roomList != null) ...<Widget>[
+        const SizedBox(height: 18),
+        const AdminSectionLabel('Rooms right now'),
+        const SizedBox(height: 8),
+        CampusCard(
+          child: Column(
+            children: [
+              for (final status in RoomLiveStatus.values)
+                _FigureRow(
+                  label: status.label,
+                  value: '${roomCount(status)}',
+                  onTap: access.canOpen(AdminSection.rooms)
+                      ? () => context.go(AdminSection.rooms.route)
+                      : null,
+                ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 18),
+      const AdminSectionLabel('Waiting for review'),
+      const SizedBox(height: 8),
+      CampusCard(
+        child: Column(
+          children: [
+            _FigureRow(
+              label: 'Disputes (professors review these)',
+              value: '${data.counts.pendingDisputes}',
+            ),
+            if (today != null) ...[
+              _FigureRow(
+                label: 'Excuse requests (professors review these)',
+                value: '${today.pendingExcuses}',
+              ),
+              _FigureRow(
+                label: 'Subjects to approve',
+                value: '${today.subjectsAwaitingApproval}',
+                onTap: access.canOpen(AdminSection.subjects)
+                    ? () => context.go(AdminSection.subjects.route)
+                    : null,
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 18),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,49 +287,21 @@ class _DashboardBody extends StatelessWidget {
     final health = data.health;
 
     return ListView(
+      key: const ValueKey<String>('admin-home'),
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: <Widget>[
-        CampusCard(
-          color: tokens.maroon,
-          borderColor: tokens.maroon,
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'POLYCHECK GOVERNANCE',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: tokens.mutedOnMaroon,
-                  letterSpacing: 1.2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                data.scope == AdminScopeKind.department
-                    ? 'Department scope'
-                    : 'Institution scope',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                data.scope == AdminScopeKind.department
-                    ? 'Counts are limited to ${data.department ?? 'your department'}.'
-                    : 'Live counts across every department and account.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: tokens.mutedOnMaroon,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
+        Text(
+          data.scope == AdminScopeKind.department
+              ? 'Department scope: ${data.department ?? 'your department'}'
+              : 'Institution scope',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: tokens.muted),
         ),
-        const SizedBox(height: 16),
-        const AdminSectionLabel('Accounts and activity'),
+        const SizedBox(height: 8),
+        ..._monitoring(context, data),
+        const AdminSectionLabel('Accounts'),
         const SizedBox(height: 8),
         AdminStatGrid(
           children: <Widget>[
@@ -180,18 +316,6 @@ class _DashboardBody extends StatelessWidget {
               value: '${counts.activeStudents}',
               caption: '${counts.disabledStudents} disabled',
               icon: Icons.groups_outlined,
-            ),
-            AdminStatTile(
-              label: 'Live sessions',
-              value: '${counts.activeSessions}',
-              caption: 'Currently active',
-              icon: Icons.play_circle_outline,
-            ),
-            AdminStatTile(
-              label: 'Pending disputes',
-              value: '${counts.pendingDisputes}',
-              caption: 'Waiting for review',
-              icon: Icons.gavel_outlined,
             ),
           ],
         ),
@@ -272,7 +396,7 @@ class _DashboardBody extends StatelessWidget {
           )
         else
           ...data.recentActivity
-              .take(8)
+              .take(5)
               .map(
                 (entry) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -296,25 +420,15 @@ class _DashboardBody extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                entry.actorName.isEmpty
-                                    ? 'Unknown account'
-                                    : entry.actorName,
+                                describeAuditAction(entry.action),
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(fontWeight: FontWeight.w600),
                               ),
                               Text(
-                                entry.action,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: tokens.maroon,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                              Text(
-                                '${entry.entityType}'
-                                '${entry.entityId == null ? '' : ' · ${entry.entityId}'}',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: tokens.muted),
+                                entry.actorName.isEmpty
+                                    ? 'Unknown account'
+                                    : entry.actorName,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                               Text(
                                 formatDateTimeLabel(entry.createdAt),
@@ -332,6 +446,92 @@ class _DashboardBody extends StatelessWidget {
         const SizedBox(height: 16),
         const ProfileSignOutTile(),
       ],
+    );
+  }
+}
+
+class _FigureRow extends StatelessWidget {
+  const _FigureRow({required this.label, required this.value, this.onTap});
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            Text(
+              value,
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, size: 18, color: tokens.muted),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveClassCard extends StatelessWidget {
+  const _LiveClassCard({required this.live, required this.onTap});
+
+  final AdminLiveClass live;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    final muted = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: tokens.muted);
+    return CampusCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            live.subjectName,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(
+            [
+              'Sec ${live.sectionName}',
+              if ((live.course ?? '').isNotEmpty) live.course!,
+              live.teacherName,
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Text(
+            '${formatTimeRange(live.startTime, live.endTime)} · '
+            '${live.online ? 'Online' : (live.room ?? 'No room recorded')}',
+            style: muted,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${live.checkedIn} of ${live.classSize} checked in',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
     );
   }
 }

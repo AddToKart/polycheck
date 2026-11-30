@@ -10,7 +10,8 @@ import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { AttendanceRecord, AttendanceStatus, Prisma } from '../prisma/client'
-import { adminRecordWhere } from '../common/admin-scope'
+import { adminRecordWhere, adminSectionWhere } from '../common/admin-scope'
+import { reviewPage, type ReviewPageFilter } from '../common/review-page'
 import { NotificationsService } from '../notifications/notifications.service'
 
 interface SubmitDisputeInput {
@@ -60,6 +61,24 @@ export class DisputesService {
       take: 200,
     })
     return records.map((record) => this.present(record))
+  }
+
+  /** The dispute queue for professors and administrators, filtered and paged by the server. */
+  page(user: RequestUser, query: ReviewPageFilter & { reason?: string }) {
+    if (user.role === 'student') throw new ForbiddenException('The dispute queue is for professors and administrators')
+    return reviewPage(this.prisma, query, {
+      sectionScope: {
+        ...(user.role === 'teacher' ? { teacherId: user.id } : adminSectionWhere(user)),
+        ...IN_ACTIVE_SUBJECT,
+      },
+      recordScope: user.role === 'teacher' ? { session: { teacherId: user.id } } : adminRecordWhere(user),
+      states: {
+        pending: { status: 'disputed', disputeResolved: false },
+        resolved: { disputeResolved: true },
+      },
+      extra: query.reason ? [{ disputeReason: query.reason }] : [],
+      present: (record: AttendanceRecord) => this.present(record),
+    })
   }
 
   async submit(user: RequestUser, dto: SubmitDisputeInput) {

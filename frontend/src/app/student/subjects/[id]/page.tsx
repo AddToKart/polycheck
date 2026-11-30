@@ -9,7 +9,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import type { Student, Section, Session, SectionRole, SessionPermission } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Sidebar } from '@/components/layout/sidebar'
@@ -110,10 +110,10 @@ export default function StudentSubjectDetailPage() {
   const isQac = studentRoles.some(r => r.role === 'qac')
   const sessionsLeft = permission ? Math.max(0, permission.sessionLimit - permission.sessionsUsed) : 0
   const permissionText = !permission
-    ? 'No active session permission. Ask your teacher to grant it.'
+    ? 'No active session permission. Ask your professor to grant it.'
     : sessionsLeft === 0
       ? `You have used all ${permission.sessionLimit} of your sessions. Ask your professor for another permission.`
-      : `You can create ${sessionsLeft} more session${sessionsLeft === 1 ? '' : 's'} until ${new Date(permission.expiresAt).toLocaleString()}.`
+      : `You can create ${sessionsLeft} more session${sessionsLeft === 1 ? '' : 's'} until ${formatDateTime(permission.expiresAt)}.`
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background">
@@ -188,32 +188,32 @@ export default function StudentSubjectDetailPage() {
                 <div className="flex items-start gap-3">
                   <User className="w-4 h-4 text-zinc-400 mt-0.5" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Instructor</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Instructor</p>
                     <p className="text-sm font-bold text-foreground">{section.teacherName}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <MapPin className="w-4 h-4 text-zinc-400 mt-0.5" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Room</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Room</p>
                     <p className="text-sm font-bold text-foreground">{section.room}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <GraduationCap className="w-4 h-4 text-zinc-400 mt-0.5" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Semester</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Semester</p>
                     <p className="text-sm font-bold text-foreground">{section.semester}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <Clock className="w-4 h-4 text-zinc-400 mt-0.5" />
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Schedule</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Schedule</p>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {section.schedule.map((sd, i) => (
                         <span key={i} className="text-xs bg-zinc-100 dark:bg-zinc-800 text-maroon dark:text-golden px-2 py-0.5 border border-zinc-200 dark:border-zinc-700">
-                          {sd.day} {sd.startTime}-{sd.endTime}{sd.room ? ` (${sd.room})` : ''}
+                          {sd.day} {formatTimeRange(sd.startTime, sd.endTime)}{sd.room ? ` (${sd.room})` : ''}
                         </span>
                       ))}
                     </div>
@@ -244,20 +244,20 @@ export default function StudentSubjectDetailPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                            {new Date(session.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                            {formatDisplayDate(session.date)}
                           </p>
-                          <p className="text-xs text-zinc-500">{session.startTime} - {session.endTime}{session.room ? ` · ${session.room}` : ''}</p>
+                          <p className="text-xs text-zinc-500">{formatTimeRange(session.startTime, session.endTime)}{session.room ? ` · ${session.room}` : ''}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           {session.isActive && <span className="w-2 h-2 bg-green-500 rounded-full" />}
                           {session.hostStudentId === user.id && (
-                            <span className="flex items-center gap-1 text-[10px] text-maroon dark:text-golden font-bold">
+                            <span className="flex items-center gap-1 text-xs text-maroon dark:text-golden font-bold">
                               <Crown className="w-3 h-3" /> You run this
                             </span>
                           )}
-                          <span className="text-[10px] text-zinc-400">{SESSION_STATUS_LABELS[deriveSessionStatus(session)]}</span>
+                          <span className="text-xs text-zinc-400">{SESSION_STATUS_LABELS[deriveSessionStatus(session)]}</span>
                           {isQac && (
-                            <span className="flex items-center gap-1 text-[10px] text-maroon dark:text-golden font-medium">
+                            <span className="flex items-center gap-1 text-xs text-maroon dark:text-golden font-medium">
                               <Camera className="w-3 h-3" /> Upload
                             </span>
                           )}

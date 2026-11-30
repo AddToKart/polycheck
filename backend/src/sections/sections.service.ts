@@ -6,20 +6,26 @@ import {
   ConflictException,
 } from '@nestjs/common'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
+import { listTerms, pickCurrentTerm, type TermList } from '@polycheck/shared'
+import { readChosenTerm } from '../common/section-filters'
+import { oversightSectionWhere } from '../common/course-scope'
 import { PrismaService } from '../prisma/prisma.service'
+import { assertProfessorsEditSchedules } from '../common/schedule-policy'
+import {
+  DEFAULT_ENROLLMENT_CODE_EXPIRY_DAYS,
+  enrollmentCodeExpiryAfter,
+  generateEnrollmentCode,
+} from '../common/enrollment-code'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { CreateSectionDto } from './dto/create-section.dto'
 import type { UpdateSectionDto } from './dto/update-section.dto'
 import { DayOfWeek, Prisma } from '../prisma/client'
 import { ErrorCode } from '../common/constants/error-codes'
-import { randomInt, timingSafeEqual } from 'crypto'
+import { timingSafeEqual } from 'crypto'
 import { adminCanAccessSection, adminEnrollmentWhere, adminSectionWhere } from '../common/admin-scope'
 import { lockSection, lockStudentSection } from '../common/student-section-lock'
 import { RoomsService } from '../rooms/rooms.service'
 import { SettingsService } from '../settings/settings.service'
-
-const DEFAULT_ENROLLMENT_CODE_EXPIRY_DAYS = 14
-const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 const sectionInclude = {
   subject: { select: { id: true, name: true, code: true, archivedAt: true } },
@@ -36,6 +42,26 @@ export class SectionsService {
     private readonly settings: SettingsService,
     private readonly rooms: RoomsService,
   ) {}
+
+  /** The terms found in the viewer's own classes, newest first. */
+  async terms(user: RequestUser): Promise<TermList> {
+    const scope: Prisma.SectionWhereInput =
+      user.role === 'super_admin'
+        ? adminSectionWhere(user)
+        : user.role === 'teacher'
+          ? (oversightSectionWhere(user) ?? { teacherId: user.id })
+          : { enrollments: { some: { studentId: user.id } } }
+    const [sections, chosenTerm] = await Promise.all([
+      this.prisma.section.findMany({
+        where: { ...scope, ...IN_ACTIVE_SUBJECT },
+        select: { semester: true },
+        distinct: ['semester'],
+      }),
+      readChosenTerm(this.prisma),
+    ])
+    const terms = listTerms(sections.map((section) => section.semester))
+    return { terms, currentTermKey: pickCurrentTerm(terms, chosenTerm)?.key ?? null }
+  }
 
   async findAll(user: RequestUser, subjectId?: string) {
     if (user.role === 'super_admin') {
@@ -104,6 +130,7 @@ export class SectionsService {
 
   async create(dto: CreateSectionDto, user: RequestUser) {
     if (user.role !== 'teacher') throw new ForbiddenException('Only teachers can create sections')
+    await assertProfessorsEditSchedules(this.prisma, user.role)
     // Verify the subject exists and this professor may use it
     const subject = await this.prisma.subject.findUnique({
       where: { id: dto.subjectId },
@@ -139,7 +166,7 @@ export class SectionsService {
         ...(defaultRoom ? { roomId: defaultRoom.id } : {}),
         semester,
         teacherId: user.id,
-        enrollmentCode: this.generateEnrollmentCode(),
+        enrollmentCode: generateEnrollmentCode(),
         enrollmentCodeExpiry,
         schedule: {
           create: schedule.map((s) => ({
@@ -176,6 +203,7 @@ export class SectionsService {
   }
 
   async update(id: string, dto: UpdateSectionDto, user: RequestUser) {
+    await assertProfessorsEditSchedules(this.prisma, user.role)
     const section = await this.findOne(id, user)
 
     if (user.role !== 'teacher' || section.teacherId !== user.id) {
@@ -228,6 +256,7 @@ export class SectionsService {
     if (user.role !== 'teacher' || section.teacherId !== user.id) {
       throw new ForbiddenException('You can only delete your own sections')
     }
+    await assertProfessorsEditSchedules(this.prisma, user.role)
 
     // Guard against deleting sections that have active session history
     const sessionCount = await this.prisma.session.count({ where: { sectionId: id } })
@@ -267,6 +296,9 @@ export class SectionsService {
             program: true,
             yearLevel: true,
             photoUrl: true,
+            // For the roster's account filter: invited, active or disabled.
+            isActive: true,
+            activationPending: true,
           },
         },
       },
@@ -440,7 +472,7 @@ export class SectionsService {
     if (!section) throw new NotFoundException('Section not found')
     if (section.teacherId !== teacherId) throw new ForbiddenException()
 
-    const newCode = this.generateEnrollmentCode()
+    const newCode = generateEnrollmentCode()
     const enrollmentCodeExpiry = await this.enrollmentCodeExpiry()
     await this.prisma.section.update({
       where: { id: sectionId },
@@ -502,19 +534,10 @@ export class SectionsService {
     })
   }
 
-  private generateEnrollmentCode(): string {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    let code = ''
-    for (let i = 0; i < 7; i++) {
-      code += chars[randomInt(chars.length)]
-    }
-    return code
-  }
-
   /** Institution-configured code lifetime, falling back to two weeks. */
   private async enrollmentCodeExpiry(): Promise<Date> {
     const days = await this.settings.getInteger('enrollment_code_expiry_days', DEFAULT_ENROLLMENT_CODE_EXPIRY_DAYS)
-    return new Date(Date.now() + days * MS_PER_DAY)
+    return enrollmentCodeExpiryAfter(days)
   }
 
   private async createEnrollment(studentId: string, sectionId: string, options: { clearTombstone?: boolean } = {}) {

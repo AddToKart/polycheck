@@ -26,8 +26,11 @@ test.describe('Dashboard filters', () => {
 
     await page.goto(`/faculty/attendance?subjectId=${section.subjectId}&sectionId=sec-001`)
     await expect(page.getByLabel('Attendance filters')).toBeVisible()
+    const inUse = page.getByRole('group', { name: 'Filters in use' })
+    await expect(inUse.getByRole('button', { name: /^Remove filter Subject/ })).toBeVisible()
+    await expect(inUse.getByRole('button', { name: /^Remove filter Section/ })).toBeVisible()
+    await page.getByRole('button', { name: /More filters/ }).click()
     await expect(page.locator('#attendance-subject')).toHaveValue(section.subjectId)
-    await expect(page.locator('#attendance-section')).toHaveValue('sec-001')
     await expect(page).toHaveURL(new RegExp(`subjectId=${section.subjectId}.*sectionId=sec-001`))
     assertNoErrors(errors)
   })

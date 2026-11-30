@@ -43,7 +43,7 @@ export const SecurityDisputeBadge = ({ reason }: { reason?: DisputeReason }) => 
   const Icon = badge.icon
   return (
     <div
-      className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badge.className}`}
+      className={`inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${badge.className}`}
     >
       <Icon className={`h-3 w-3 shrink-0 ${badge.iconClassName}`} />
       {badge.label}

@@ -45,7 +45,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
         if (active) setTeachers(nextTeachers)
       })
       .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Unable to load teacher accounts')
+        if (active) setError(cause instanceof Error ? cause.message : 'Unable to load professor accounts')
       })
       .finally(() => {
         if (active) setTeachersLoading(false)
@@ -63,7 +63,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
     let input: CreateAdminInput
     if (mode === 'promote') {
       if (!teacherId) {
-        setError('Select an existing teacher to promote.')
+        setError('Select an existing professor to promote.')
         return
       }
       input = { userId: teacherId }
@@ -96,7 +96,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
       onCreated(created)
       addNotification(
         'success',
-        mode === 'promote' ? 'Teacher promoted' : 'Super admin created',
+        mode === 'promote' ? 'Professor promoted' : 'Super admin created',
         `${created.fullName} now has institution administration access.`,
       )
       onOpenChange(false)
@@ -113,7 +113,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
         <DialogHeader>
           <DialogTitle>Add Super Admin</DialogTitle>
           <DialogDescription>
-            Provision an institution administrator by promoting an existing teacher or creating a fresh account.
+            Provision an institution administrator by promoting an existing professor or creating a fresh account.
             This action is audited.
           </DialogDescription>
         </DialogHeader>
@@ -129,7 +129,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
                 setMode('promote')
               }}
             >
-              Promote a teacher
+              Promote a professor
             </Button>
             <Button
               type="button"
@@ -149,7 +149,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
           {mode === 'promote' ? (
             <>
               <div className="space-y-2">
-                <Label htmlFor="admin-teacher">Teacher account</Label>
+                <Label htmlFor="admin-teacher">Professor account</Label>
                 <select
                   id="admin-teacher"
                   className="h-10 w-full border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900"
@@ -158,7 +158,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
                   disabled={teachersLoading}
                   required
                 >
-                  <option value="">{teachersLoading ? 'Loading teachers…' : 'Select a teacher'}</option>
+                  <option value="">{teachersLoading ? 'Loading professors…' : 'Select a professor'}</option>
                   {teachers.map((teacher) => (
                     <option key={teacher.id} value={teacher.id}>
                       {teacher.fullName}
@@ -168,7 +168,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
                 </select>
               </div>
               <p className="text-xs text-zinc-500">
-                The selected teacher keeps their department and gains institution administration access.
+                The selected professor keeps their department and gains institution administration access.
               </p>
               {selectedTeacher ? (
                 <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-800/50">

@@ -144,7 +144,7 @@ export function TableCheck({
                   </th>
                   {columns.map((column) => (
                     <th key={column} className="min-w-24 px-1 py-1 text-left align-top">
-                      <span className="block truncate px-1 text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
+                      <span className="block truncate px-1 text-xs font-bold text-zinc-700 dark:text-zinc-200">
                         {headingOf(table, column)}
                       </span>
                       <select
@@ -178,7 +178,7 @@ export function TableCheck({
                         className="sticky left-0 z-[5] border-r border-zinc-200 bg-white px-2 py-1 text-left font-medium text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900"
                       >
                         {rowIndex + 1}
-                        <span className="block w-24 break-words text-[11px] leading-tight text-zinc-700 dark:text-zinc-200 sm:w-32">
+                        <span className="block w-24 break-words text-xs leading-tight text-zinc-700 dark:text-zinc-200 sm:w-32">
                           {rowLabel(table, rowIndex)}
                         </span>
                       </th>
@@ -202,7 +202,7 @@ export function TableCheck({
                               }`}
                             />
                             {doubt && isUnclear && (
-                              <span className="block px-1 text-[10px] text-amber-700 dark:text-amber-400">
+                              <span className="block px-1 text-xs text-amber-700 dark:text-amber-400">
                                 read as “{doubt.readings[0] || 'blank'}” and “{doubt.readings[1] || 'blank'}”
                               </span>
                             )}

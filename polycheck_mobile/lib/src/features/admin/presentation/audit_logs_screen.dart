@@ -8,10 +8,11 @@ import '../../../core/api/api_models.dart';
 import '../../../core/models/api.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/brand_theme.dart';
-import '../../../core/utils/calendar_utils.dart';
+import '../../../core/utils/audit_activity.dart';
+import '../../../core/widgets/list_controls.dart';
+import '../../../core/widgets/paged_list.dart';
 import '../../../core/widgets/campus_card.dart';
 import '../../../core/widgets/campus_empty_state.dart';
-import '../../../core/widgets/campus_text_field.dart';
 import '../domain/admin_access.dart';
 import '../domain/ledger_banner.dart';
 import '../domain/server_metrics.dart';
@@ -30,6 +31,10 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
   AuditLogPage? _page;
   AuditOutcome? _outcome;
   String _query = '';
+  String _category = '';
+  String _role = '';
+  String _from = '';
+  String _to = '';
   int _pageNumber = 1;
   bool _loading = true;
   String? _error;
@@ -57,7 +62,6 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
       _loading = true;
       _error = null;
     });
-    final range = getRecentCampusDateRange(30);
     try {
       final page = await ref
           .read(auditApiProvider)
@@ -67,8 +71,10 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
               pageSize: 25,
               search: _query.isEmpty ? null : _query,
               outcome: _outcome?.wire,
-              startDate: range.startDate,
-              endDate: range.endDate,
+              startDate: _from.isEmpty ? null : _from,
+              endDate: _to.isEmpty ? null : _to,
+              category: _category.isEmpty ? null : _category,
+              actorRole: _role.isEmpty ? null : _role,
             ),
           );
       if (!mounted || requestId != _requestId) return;
@@ -85,17 +91,72 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
     }
   }
 
+  /// Any change to what is listed starts again from the first page.
+  void _change(VoidCallback change) {
+    setState(() {
+      change();
+      _pageNumber = 1;
+    });
+    _load();
+  }
+
   void _onSearchChanged(String value) {
+    setState(() => _query = value);
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
-      if (!mounted) return;
-      setState(() {
-        _query = value;
-        _pageNumber = 1;
-      });
-      _load();
+      if (mounted) _change(() {});
     });
   }
+
+  List<ListFilter> _filters() => [
+    ListFilter(
+      id: 'category',
+      label: 'Type',
+      allLabel: 'All activity',
+      value: _category,
+      options: [
+        for (final category in auditCategories)
+          ListOption(category.key, category.label),
+      ],
+      onChanged: (value) => _change(() => _category = value),
+    ),
+    ListFilter(
+      id: 'outcome',
+      label: 'Result',
+      allLabel: 'Any result',
+      value: _outcome?.wire ?? '',
+      options: [
+        for (final outcome in AuditOutcome.values)
+          ListOption(outcome.wire, _outcomeLabel(outcome)),
+      ],
+      onChanged: (value) => _change(
+        () => _outcome = AuditOutcome.values
+            .where((outcome) => outcome.wire == value)
+            .firstOrNull,
+      ),
+    ),
+    ListFilter(
+      id: 'role',
+      label: 'Role of the person',
+      allLabel: 'Anyone',
+      value: _role,
+      options: const [
+        ListOption('student', 'Student'),
+        ListOption('teacher', 'Professor'),
+        ListOption('super_admin', 'Administrator'),
+      ],
+      onChanged: (value) => _change(() => _role = value),
+    ),
+    dateFilter(
+      context,
+      from: _from,
+      to: _to,
+      onChanged: (from, to) => _change(() {
+        _from = from;
+        _to = to;
+      }),
+    ),
+  ];
 
   Future<void> _verifyLedger() async {
     setState(() => _ledger = const LedgerVerifyState.busy());
@@ -140,53 +201,19 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
             _LedgerBannerView(banner: banner),
             const SizedBox(height: 12),
           ],
-          CampusTextField(
-            controller: _search,
-            label: 'Search audit log',
-            hint: 'Action, entity, or actor',
-            prefixIcon: Icons.search,
-            onChanged: _onSearchChanged,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              AdminFilterChip(
-                label: 'All outcomes',
-                selected: _outcome == null,
-                onSelected: () {
-                  setState(() {
-                    _outcome = null;
-                    _pageNumber = 1;
-                  });
-                  _load();
-                },
-              ),
-              for (final outcome in AuditOutcome.values)
-                AdminFilterChip(
-                  label: switch (outcome) {
-                    AuditOutcome.initiated => 'Initiated',
-                    AuditOutcome.succeeded => 'Succeeded',
-                    AuditOutcome.failed => 'Failed',
-                  },
-                  selected: _outcome == outcome,
-                  onSelected: () {
-                    setState(() {
-                      _outcome = outcome;
-                      _pageNumber = 1;
-                    });
-                    _load();
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Showing the last 30 days · rollback-safe read-only view',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: BrandTheme.of(context).muted,
-            ),
+          ListControls(
+            query: _query,
+            searchHint: 'Person, action, or record ID',
+            onQueryChanged: _onSearchChanged,
+            filters: _filters,
+            onClear: () => _change(() {
+              _query = '';
+              _category = '';
+              _outcome = null;
+              _role = '';
+              _from = '';
+              _to = '';
+            }),
           ),
           const SizedBox(height: 10),
           if (_loading)
@@ -200,7 +227,7 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
             const CampusEmptyState(
               icon: Icons.history,
               title: 'No audited changes',
-              message: 'No activity matches this filter in the last 30 days.',
+              message: 'No activity matches these filters.',
             )
           else ...<Widget>[
             for (final entry in page.items)
@@ -242,6 +269,12 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
     );
   }
 }
+
+String _outcomeLabel(AuditOutcome outcome) => switch (outcome) {
+  AuditOutcome.initiated => 'Incomplete',
+  AuditOutcome.succeeded => 'Succeeded',
+  AuditOutcome.failed => 'Failed',
+};
 
 class _LedgerBannerView extends StatelessWidget {
   const _LedgerBannerView({required this.banner});
@@ -364,20 +397,21 @@ class _AuditRowState extends State<_AuditRow> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    AdminStatusChip(
-                      label: entry.action,
-                      active: false,
-                      positive: false,
+                    Text(
+                      describeAuditAction(entry.action),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      formatDateTimeLabel(entry.createdAt),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens.muted),
                     ),
                   ],
                 ),
               ),
               AdminStatusChip(
-                label: switch (entry.outcome) {
-                  AuditOutcome.initiated => 'Initiated',
-                  AuditOutcome.succeeded => 'Succeeded',
-                  AuditOutcome.failed => 'Failed',
-                },
+                label: _outcomeLabel(entry.outcome),
                 active: entry.outcome == AuditOutcome.succeeded,
                 positive: entry.outcome != AuditOutcome.failed,
               ),
@@ -393,6 +427,7 @@ class _AuditRowState extends State<_AuditRow> {
             const SizedBox(height: 10),
             Divider(color: tokens.borderSubtle, height: 1),
             const SizedBox(height: 8),
+            _DetailLine(label: 'Action', value: entry.action),
             _DetailLine(label: 'Entity', value: entry.entityType),
             _DetailLine(label: 'Entity ID', value: entry.entityId ?? '—'),
             _DetailLine(

@@ -1,5 +1,6 @@
 'use client'
 
+import { formatTimeRange } from '@polycheck/shared/utils'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -246,7 +247,7 @@ export default function CreateSessionPage() {
         })
         dates.push({
           dateStr,
-          label: `${dateLabel} (${sched.startTime} - ${sched.endTime})`,
+          label: `${dateLabel} (${formatTimeRange(sched.startTime, sched.endTime)})`,
           scheduleTime: `${sched.startTime} - ${sched.endTime}`,
           room: selectedSection.room || undefined,
         })
@@ -635,7 +636,7 @@ export default function CreateSessionPage() {
                       <Video className="h-4 w-4" /> Online
                     </button>
                   </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {mode === 'online'
                       ? 'Dual checkpoints: a start-of-class check-in and an end-of-class check-out.'
                       : 'Single QR check-in verified inside a campus geofence.'}
@@ -715,7 +716,7 @@ export default function CreateSessionPage() {
                     {hasScheduleSlots ? (
                       <div className="space-y-2">
                         <Label>Class meetings</Label>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
                           One row per meeting from the section schedule. Each row keeps its own time pair.
                         </p>
                         <div className="space-y-2">
@@ -818,7 +819,7 @@ export default function CreateSessionPage() {
                           ))}
                           <option value={CUSTOM_SLOT_VALUE}>Not a scheduled day (custom)</option>
                         </select>
-                        <p id="classMeetingHint" className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <p id="classMeetingHint" className="text-xs text-zinc-500 dark:text-zinc-400">
                           Choosing a meeting fills in its time and room and moves the date to its next
                           occurrence. Every field stays editable.
                         </p>

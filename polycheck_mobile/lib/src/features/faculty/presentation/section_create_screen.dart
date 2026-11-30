@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
+import '../data/schedule_mode.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/room_picker.dart';
 import 'widgets/subject_catalog_sheet.dart';
@@ -272,6 +273,13 @@ class _SectionCreateScreenState extends ConsumerState<SectionCreateScreen> {
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
     final subject = _subject;
+    if (ref.watch(scheduleAdminManagedProvider).value ?? false) {
+      return const FacultyScaffold(
+        title: 'New section',
+        showDefaultActions: false,
+        body: FacultyPageBody(child: ManagedByOfficeNotice()),
+      );
+    }
     return FacultyScaffold(
       title: 'New section',
       subtitle: subject == null ? null : '${subject.name} · ${subject.code}',

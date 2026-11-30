@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/polycheck_core.dart';
 import '../data/faculty_logic.dart';
-import '../data/record_list.dart';
 import 'widgets/faculty_shell.dart';
+import 'widgets/review_filters.dart';
 
 /// Statuses the override row may send, mirroring the backend
 /// `ResolveDisputeDto.newStatus` allowlist (`disputes.controller.ts`).
@@ -29,13 +29,18 @@ class FacultyDisputesScreen extends ConsumerStatefulWidget {
 }
 
 class _FacultyDisputesScreenState extends ConsumerState<FacultyDisputesScreen> {
-  bool _loading = true;
-  String? _error;
-  bool _resolvedTab = false;
-  String _sectionFilter = '';
-  List<AttendanceRecord> _records = const <AttendanceRecord>[];
+  late final PagedListController<AttendanceRecord> _list =
+      PagedListController<AttendanceRecord>(
+        fetch: (query) =>
+            ref.read(disputesApiProvider).getDisputePage(reviewRequest(query)),
+        failureMessage: 'Unable to load disputes.',
+      )..addListener(_redraw);
   List<Section> _sections = const <Section>[];
   List<Session> _sessions = const <Session>[];
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -43,48 +48,33 @@ class _FacultyDisputesScreenState extends ConsumerState<FacultyDisputesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    setState(() {
-      _loading = _records.isEmpty;
-      _error = null;
-    });
+    if (!mounted) return;
+    await Future.wait<void>(<Future<void>>[_list.reload(), _loadLabels()]);
+  }
+
+  /// Names for the classes behind the records. The queue still works without them.
+  Future<void> _loadLabels() async {
     try {
       final results = await Future.wait<Object>(<Future<Object>>[
-        ref.read(disputesApiProvider).getDisputedRecords(),
         ref.read(sectionsApiProvider).getSections(),
         ref.read(sessionsApiProvider).getSessions(),
       ]);
       if (!mounted) return;
       setState(() {
-        _records = results[0] as List<AttendanceRecord>;
-        _sections = results[1] as List<Section>;
-        _sessions = results[2] as List<Session>;
-        _loading = false;
+        _sections = results[0] as List<Section>;
+        _sessions = results[1] as List<Session>;
       });
-    } on ApiRequestError catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Unable to load disputes: $error';
-      });
+    } on Object catch (_) {
+      return;
     }
   }
-
-  String _query = '';
-  String _sort = '';
-  int _page = 1;
-
-  /// Any change to what is listed starts again from the first page.
-  void _change(VoidCallback change) => setState(() {
-    change();
-    _page = 1;
-  });
 
   String _sessionLabel(String sessionId) {
     for (final session in _sessions) {
@@ -98,103 +88,98 @@ class _FacultyDisputesScreenState extends ConsumerState<FacultyDisputesScreen> {
               section: section.first.section,
               course: section.first.course,
             );
-      return '${session.subjectName} · $heading · ${session.date}';
+      return '${session.subjectName} · $heading · ${formatDisplayDate(session.date)}';
     }
-    return sessionId;
+    return 'Class meeting';
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = BrandTheme.of(context);
-    final pending = _records
-        .where((record) => !record.disputeResolved)
-        .toList(growable: false);
-    final resolved = _records
-        .where((record) => record.disputeResolved)
-        .toList(growable: false);
-    final tabRows = _resolvedTab ? resolved : pending;
-    final sectionsById = <String, Section>{
-      for (final section in _sections) section.id: section,
-    };
-    final matched = sortRecords(
-      tabRows.where(
-        (record) =>
-            (_sectionFilter.isEmpty || record.sectionId == _sectionFilter) &&
-            recordMatches(
-              _query,
-              record,
-              sectionsById[record.sectionId],
-              _sessionLabel(record.sessionId),
-            ),
-      ),
-      _sort,
-    );
-    final page = ListPage<AttendanceRecord>(matched, _page);
-    final scoped = page.items;
-    final sessionLabels = <String, String>{
-      for (final record in scoped)
-        record.sessionId: _sessionLabel(record.sessionId),
-    };
-    final groups = groupDisputes(
-      scoped,
-      sectionsById: sectionsById,
-      sessionLabels: sessionLabels,
-    );
+    final query = _list.query;
+    final data = _list.data;
+    final records = _list.items;
+    final resolvedTab = query.state == 'resolved';
+    final pending = _list.count('pending');
+    final resolved = _list.count('resolved');
+    final filtering =
+        query.q.isNotEmpty ||
+        reviewFilters(context, _list).any((filter) => filter.isActive);
 
     return FacultyScaffold(
       title: 'Disputes',
-      subtitle: '${pending.length} pending · ${resolved.length} resolved',
-      body: _loading
+      subtitle: data == null
+          ? 'Records students asked to be checked'
+          : '$pending pending · $resolved resolved',
+      body: _list.loading
           ? const FacultyLoading(label: 'Loading disputes.')
-          : _error != null && _records.isEmpty
-          ? FacultyError(message: _error!, onRetry: _load)
+          : _list.error != null && data == null
+          ? FacultyError(message: _list.error!, onRetry: _load)
           : FacultyPageBody(
               refresh: _load,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FacultyTabs(
-                    labels: [
-                      'Pending (${pending.length})',
-                      'Resolved (${resolved.length})',
+                  StatusTabs(
+                    value: resolvedTab ? 'resolved' : 'pending',
+                    onChanged: (value) =>
+                        _list.apply(query.copyWith(state: value)),
+                    tabs: [
+                      StatusTab('pending', 'Pending', pending),
+                      StatusTab('resolved', 'Resolved', resolved),
                     ],
-                    selectedIndex: _resolvedTab ? 1 : 0,
-                    onSelected: (index) =>
-                        _change(() => _resolvedTab = index == 1),
                   ),
                   const SizedBox(height: 10),
                   ListControls(
-                    query: _query,
+                    query: query.q,
                     searchHint: 'Student, subject or section',
-                    onQueryChanged: (value) => _change(() => _query = value),
-                    filters: () => [
-                      ListFilter(
-                        id: 'section',
-                        label: 'Section',
-                        allLabel: 'All sections',
-                        value: _sectionFilter,
-                        options: sectionOptions(
-                          _records.map((record) => record.sectionId),
-                          sectionsById,
+                    onQueryChanged: (value) => _list.apply(
+                      _list.query.copyWith(q: value),
+                      typing: true,
+                    ),
+                    filters: () => reviewFilters(
+                      context,
+                      _list,
+                      extra: [
+                        ListFilter(
+                          id: 'reason',
+                          label: 'Reason',
+                          allLabel: 'Any reason',
+                          value: _list.query.reason,
+                          options: [
+                            for (final reason in DisputeReason.values)
+                              ListOption(
+                                reason.wire,
+                                disputeReasonLabel(reason),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              _list.apply(_list.query.copyWith(reason: value)),
                         ),
-                        onChanged: (value) =>
-                            _change(() => _sectionFilter = value),
-                      ),
-                    ],
-                    sort: _sort,
-                    sortOptions: recordSortOptions,
-                    onSortChanged: (value) => _change(() => _sort = value),
-                    onClear: () => _change(() {
-                      _query = '';
-                      _sectionFilter = '';
-                      _sort = '';
-                    }),
+                      ],
+                    ),
+                    sort: query.sort,
+                    sortOptions: reviewSortOptions,
+                    onSortChanged: (value) =>
+                        _list.apply(_list.query.copyWith(sort: value)),
+                    onClear: () => _list.apply(clearedReviewQuery(_list.query)),
                   ),
                   const SizedBox(height: 10),
-                  if (groups.isEmpty)
+                  if (_list.error != null) ...[
+                    FacultyError(message: _list.error!, onRetry: _load),
+                    const SizedBox(height: 10),
+                  ],
+                  if (records.isEmpty && filtering)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        'No dispute matches these filters.',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else if (records.isEmpty)
                     FacultyEmptyState(
                       icon: Icons.gavel_outlined,
-                      title: _resolvedTab
+                      title: resolvedTab
                           ? 'No resolved disputes yet'
                           : 'No pending disputes',
                       message:
@@ -202,60 +187,23 @@ class _FacultyDisputesScreenState extends ConsumerState<FacultyDisputesScreen> {
                           'appear here in real time after a scan syncs.',
                     )
                   else
-                    for (final group in groups) ...[
+                    for (final record in records)
                       Padding(
-                        padding: const EdgeInsets.only(top: 6, bottom: 6),
-                        child: Text(
-                          group.subjectName,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: tokens.muted,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                              ),
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: _DisputeCard(
+                          record: record,
+                          sessionLabel: _sessionLabel(record.sessionId),
+                          reasonLabel: disputeReasonLabel(record.disputeReason),
+                          reasonIcon: disputeReasonIcon(record.disputeReason),
+                          onTap: () => _openDetail(record),
                         ),
                       ),
-                      for (
-                        var index = 0;
-                        index < group.records.length;
-                        index += 1
-                      ) ...[
-                        if (index == 0 ||
-                            group.records[index].sessionId !=
-                                group.records[index - 1].sessionId)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4, bottom: 4),
-                            child: Text(
-                              _sessionLabel(group.records[index].sessionId),
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: tokens.muted,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: _DisputeCard(
-                            record: group.records[index],
-                            sessionLabel: _sessionLabel(
-                              group.records[index].sessionId,
-                            ),
-                            reasonLabel: disputeReasonLabel(
-                              group.records[index].disputeReason,
-                            ),
-                            reasonIcon: disputeReasonIcon(
-                              group.records[index].disputeReason,
-                            ),
-                            onTap: () => _openDetail(group.records[index]),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ListPager(
-                    page: page,
-                    onChanged: (value) => setState(() => _page = value),
-                  ),
+                  if (data != null)
+                    ListPager(
+                      page: serverPage(data),
+                      onChanged: (value) =>
+                          _list.apply(_list.query.copyWith(page: value)),
+                    ),
                 ],
               ),
             ),
@@ -429,8 +377,8 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
   }) async {
     final record = widget.record;
     final label = switch (resolution) {
-      DisputeResolution.accept => 'Accept as Present',
-      DisputeResolution.reject => 'Reject as Absent',
+      DisputeResolution.accept => 'Accept — Mark as Present',
+      DisputeResolution.reject => _rejectLabel(record),
       DisputeResolution.override =>
         'Override to ${attendanceStatusLabels[newStatus] ?? 'status'}',
     };
@@ -710,7 +658,7 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
                 if (!record.disputeResolved) ...[
                   const SizedBox(height: 12),
                   CampusButton(
-                    label: 'Accept as Present',
+                    label: 'Accept — Mark as Present',
                     icon: Icons.check,
                     loading: _resolving != null,
                     onPressed: _resolving == null
@@ -719,7 +667,7 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
                   ),
                   const SizedBox(height: 8),
                   CampusButton(
-                    label: 'Reject as Absent',
+                    label: _rejectLabel(record),
                     variant: CampusButtonVariant.destructive,
                     icon: Icons.close,
                     loading: _resolving != null,
@@ -770,6 +718,12 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
         ),
       ],
     );
+  }
+
+  /// Rejecting returns the record to what it was before the dispute.
+  String _rejectLabel(AttendanceRecord record) {
+    final restored = record.disputePreviousStatus ?? AttendanceStatus.absent;
+    return 'Reject — Restore to ${attendanceStatusLabels[restored] ?? restored.wire}';
   }
 
   String _describeDetail(RecordTimelineEventDetail detail) {

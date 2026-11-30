@@ -119,7 +119,7 @@ String networkTypeLabel(String? value) {
 String reportRoleLabel(UserRole role) {
   return switch (role) {
     UserRole.student => 'Student',
-    UserRole.teacher => 'Teacher',
+    UserRole.teacher => 'Professor',
     UserRole.superAdmin => 'Super admin',
   };
 }

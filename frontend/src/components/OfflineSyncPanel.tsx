@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw, CloudOff, Cloud } from 'lucide-react'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 import { api } from '@/lib/api-client'
 import {
   SYNC_REQUEST_EVENT,
@@ -17,7 +18,7 @@ function formatLastSync(value: string | null): string {
   if (!value) return 'Not synced yet'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Not synced yet'
-  return `Last sync ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  return `Last sync ${formatTimeOfDay(date)}`
 }
 
 function kindLabel(kind: OfflineQueueIssue['kind']): string {
@@ -192,6 +193,20 @@ export function OfflineSyncPanel({ className = '' }: { className?: string }) {
   const failed = issues.filter((issue) => issue.failed)
   const visibleIssues = issues.slice(0, 3)
 
+  // With nothing waiting there is nothing to do, so one quiet line is enough.
+  if (online && pending === 0 && issues.length === 0 && !lowStorage) {
+    return (
+      <section
+        aria-label="Offline sync status"
+        className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400 ${className}`}
+      >
+        <Cloud size={14} className="text-maroon dark:text-golden" aria-hidden="true" />
+        <p data-testid="offline-pending-count">All attendance evidence is synced.</p>
+        <span>· {formatLastSync(lastSyncAt)}</span>
+      </section>
+    )
+  }
+
   return (
     <section
       aria-label="Offline sync status"
@@ -202,7 +217,7 @@ export function OfflineSyncPanel({ className = '' }: { className?: string }) {
           {online ? (
             <Cloud size={16} className="text-maroon dark:text-golden" aria-hidden="true" />
           ) : (
-            <CloudOff size={16} className="text-golden" aria-hidden="true" />
+            <CloudOff size={16} className="text-maroon dark:text-golden" aria-hidden="true" />
           )}
           <p className="text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden">
             Offline sync

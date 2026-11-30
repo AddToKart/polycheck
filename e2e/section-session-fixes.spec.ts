@@ -92,8 +92,8 @@ test.describe('Session class-meeting selector', () => {
     // The two schedule entries become explicit class-meeting options.
     const classMeeting = page.getByLabel('Class meeting')
     await expect(classMeeting).toBeVisible()
-    await expect(classMeeting.locator('option').filter({ hasText: 'Mon 08:00–10:30' })).toHaveCount(1)
-    await expect(classMeeting.locator('option').filter({ hasText: 'Wed 09:00–12:30' })).toHaveCount(1)
+    await expect(classMeeting.locator('option').filter({ hasText: 'Mon 8:00 AM – 10:30 AM' })).toHaveCount(1)
+    await expect(classMeeting.locator('option').filter({ hasText: 'Wed 9:00 AM – 12:30 PM' })).toHaveCount(1)
 
     // Picking Wednesday refills the time fields with Wednesday's meeting times.
     await classMeeting.selectOption('1')
@@ -122,8 +122,8 @@ test.describe('Session class-meeting selector', () => {
     // The list is paginated and sorted by date, so scope it to the section the
     // spec just created (the 2027 rows do not land on page 1).
     await page.goto(`/faculty/sessions?sectionId=${section.id}`)
-    await expect(page.getByText('08:00 - 10:30').first()).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText('09:00 - 12:30').first()).toBeVisible()
+    await expect(page.getByText('8:00 AM – 10:30 AM').first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('9:00 AM – 12:30 PM').first()).toBeVisible()
 
     assertNoErrors(errors)
   })

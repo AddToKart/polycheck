@@ -96,7 +96,7 @@ export default function KioskTicker({ entries }: KioskTickerProps) {
               <span className="font-semibold">{entry.name}</span>
               <span className="text-zinc-300 tabular-nums">· {entry.time}</span>
               {entry.late ? (
-                <span className="border border-amber-200/70 bg-maroon px-1 py-0.5 text-[9px] font-bold uppercase tracking-widest text-white">
+                <span className="border border-amber-200/70 bg-maroon px-1 py-0.5 text-xs font-bold uppercase tracking-wider text-white">
                   Late
                 </span>
               ) : null}

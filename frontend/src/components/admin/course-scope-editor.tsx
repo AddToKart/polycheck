@@ -37,7 +37,7 @@ export function CourseScopeEditor({ value, onChange, subject }: CourseScopeEdito
       className="mt-3 border border-dashed border-zinc-300 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900/60"
       data-testid="course-scope-editor"
     >
-      <p className="text-[10px] font-bold uppercase tracking-wider text-maroon dark:text-golden">Course scope</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">Course scope</p>
       <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
         Controls {SUBJECT_COPY[subject]}. Courses come from the campus catalog.
       </p>
@@ -80,7 +80,7 @@ export function CourseScopeEditor({ value, onChange, subject }: CourseScopeEdito
                 />
                 <span>
                   <span className="font-semibold">{course.code}</span>
-                  <span className="block text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+                  <span className="block text-xs leading-tight text-zinc-500 dark:text-zinc-400">
                     {course.name}
                   </span>
                 </span>

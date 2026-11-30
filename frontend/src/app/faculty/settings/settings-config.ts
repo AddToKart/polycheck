@@ -84,6 +84,17 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
     caption: 'Printed as the approver on the monthly monitoring form. Leave empty for a blank line to write on.',
   },
   {
+    key: 'current_term',
+    tab: 'institution',
+    label: 'Current term',
+    type: 'text',
+    defaultValue: '',
+    optional: true,
+    placeholder: 'e.g. 1st Semester AY 2026-2027',
+    caption:
+      'Lists and reports start on this term. Leave empty to use the newest term that has classes.',
+  },
+  {
     key: 'default_geofence_radius_meters',
     tab: 'sessions',
     label: 'Default geofence radius (meters)',
@@ -91,7 +102,7 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
     defaultValue: '40',
     min: 10,
     max: 500,
-    caption: 'Session prefill — teachers can still adjust the radius before activating.',
+    caption: 'Session prefill — professors can still adjust the radius before activating.',
   },
   {
     key: 'default_qr_validity_minutes',
@@ -185,7 +196,7 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
     defaultValue: '',
     optional: true,
     placeholder: 'A model that can read images',
-    caption: 'Must accept pictures. Test its accuracy on made-up sheets before teachers rely on it.',
+    caption: 'Must accept pictures. Test its accuracy on made-up sheets before professors rely on it.',
   },
   {
     key: 'ai_vision_base_url',
@@ -210,12 +221,12 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
   {
     key: 'ai_daily_limit_teacher',
     tab: 'ai',
-    label: 'Per teacher',
+    label: 'Per professor',
     type: 'number',
     defaultValue: String(AI_DAILY_LIMIT_DEFAULTS.teacher),
     min: 0,
     max: AI_DAILY_LIMIT_MAX,
-    caption: '0 turns the assistant off for teachers.',
+    caption: '0 turns the assistant off for professors.',
   },
   {
     key: 'ai_daily_limit_super_admin',
@@ -271,11 +282,19 @@ export interface SettingSwitchDefinition {
 
 export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
   {
+    key: 'admin_managed_schedules',
+    tab: 'institution',
+    label: 'The office manages class schedules',
+    caption:
+      'On: schedules are uploaded on the Class Schedules page, and professors cannot add subjects or create, edit or delete sections. Upload and check the schedules before turning this on.',
+    defaultValue: 'false',
+  },
+  {
     key: 'allow_teacher_student_provisioning',
     tab: 'accounts',
-    label: 'Allow teacher student provisioning',
+    label: 'Allow professor student provisioning',
     caption:
-      'Let teachers auto-provision inactive student accounts when importing an enrollment list for a student without an account.',
+      'Let professors auto-provision inactive student accounts when importing an enrollment list for a student without an account.',
     defaultValue: 'false',
   },
   {
@@ -289,9 +308,9 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
   {
     key: 'allow_teacher_password_reset',
     tab: 'accounts',
-    label: 'Allow teacher password resets',
+    label: 'Allow professor password resets',
     caption:
-      'Let teachers issue temporary passwords to students enrolled in their own sections. Per-teacher overrides can restrict this further.',
+      'Let professors issue temporary passwords to students enrolled in their own sections. Per-professor overrides can restrict this further.',
     defaultValue: 'true',
   },
   {
@@ -299,7 +318,7 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     tab: 'accounts',
     label: 'Allow emergency device release',
     caption:
-      'Let teachers clear a student device binding and cooldown from the roster when a phone is lost, damaged, or borrowed.',
+      'Let professors clear a student device binding and cooldown from the roster when a phone is lost, damaged, or borrowed.',
     defaultValue: 'true',
   },
   {
@@ -313,8 +332,8 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
   {
     key: 'ai_assistant_teacher_enabled',
     tab: 'ai',
-    label: 'Available to teachers',
-    caption: 'Hides the assistant entry point for teachers and department administrators.',
+    label: 'Available to professors',
+    caption: 'Hides the assistant entry point for professors and department administrators.',
     defaultValue: 'true',
   },
   {
@@ -329,7 +348,7 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     tab: 'ai',
     label: 'AI reading of scanned and photographed sheets',
     caption:
-      'Lets teachers send a page of their attendance sheet to an AI provider while importing. Pages can show student names and numbers, so get your data protection officer’s approval first. The AI master switch must also be on.',
+      'Lets professors send a page of their attendance sheet to an AI provider while importing. Pages can show student names and numbers, so get your data protection officer’s approval first. The AI master switch must also be on.',
     defaultValue: 'false',
   },
   {
@@ -337,13 +356,16 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     tab: 'system',
     label: 'Maintenance mode',
     caption:
-      'Closes PolyCheck for students and non-designated teachers. Super admins and IT coordinators stay signed in; health probes remain open.',
+      'Closes PolyCheck for students and non-designated professors. Super admins and IT coordinators stay signed in; health probes remain open.',
     defaultValue: 'false',
   },
 ]
 
 export const TAB_SETTING_KEYS: Record<SettingsTabId, readonly string[]> = {
-  institution: SETTING_FIELDS.filter((field) => field.tab === 'institution').map((field) => field.key),
+  institution: [
+    ...SETTING_FIELDS.filter((field) => field.tab === 'institution').map((field) => field.key),
+    ...SETTING_SWITCHES.filter((item) => item.tab === 'institution').map((item) => item.key),
+  ],
   sessions: SETTING_FIELDS.filter((field) => field.tab === 'sessions').map((field) => field.key),
   accounts: [
     ...SETTING_SWITCHES.filter((item) => item.tab === 'accounts').map((item) => item.key),
@@ -441,9 +463,9 @@ export function describeAssistantStatus({
   const teachersEnabled = saved.ai_assistant_teacher_enabled !== 'false'
   const studentsEnabled = saved.ai_assistant_student_enabled !== 'false'
   if (!teachersEnabled && !studentsEnabled) {
-    return { tone: 'warning', message: 'Disabled for teachers and students.' }
+    return { tone: 'warning', message: 'Disabled for professors and students.' }
   }
-  if (!teachersEnabled) return { tone: 'warning', message: 'Disabled for teachers.' }
+  if (!teachersEnabled) return { tone: 'warning', message: 'Disabled for professors.' }
   if (!studentsEnabled) return { tone: 'warning', message: 'Disabled for students.' }
 
   if (capabilitiesLoading && !capabilities) {

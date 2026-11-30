@@ -39,6 +39,10 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
   String _subjectFilter = '';
   String _sectionFilter = '';
   String _period = '';
+  String _term = '';
+  String _course = '';
+  String _mode = '';
+  String? _chosenTermKey;
   String _sort = '';
   int _page = 1;
 
@@ -46,7 +50,30 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
   void initState() {
     super.initState();
     _sectionFilter = widget.sectionId ?? '';
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _loadCurrentTerm();
+    });
+  }
+
+  /// The term the administrator chose; without it the newest term with classes is used.
+  Future<void> _loadCurrentTerm() async {
+    try {
+      final terms = await ref.read(sectionsApiProvider).getTerms();
+      if (mounted) setState(() => _chosenTermKey = terms.currentTermKey);
+    } on Object catch (_) {
+      return;
+    }
+  }
+
+  List<Term> get _terms =>
+      listTerms(_sections.map((section) => section.semester));
+
+  String? get _currentTermKey {
+    final terms = _terms;
+    return terms.any((term) => term.key == _chosenTermKey)
+        ? _chosenTermKey
+        : pickCurrentTerm(terms)?.key;
   }
 
   Future<void> _load() async {
@@ -115,6 +142,9 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
     _subjectFilter = '';
     _sectionFilter = '';
     _period = '';
+    _term = '';
+    _course = '';
+    _mode = '';
     _sort = '';
   });
 
@@ -156,6 +186,16 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
           ),
     ]..sort((a, b) => a.label.compareTo(b.label));
     return [
+      termFilter(
+        terms: _terms,
+        currentTermKey: _currentTermKey,
+        value: _term,
+        startsOnCurrent: true,
+        onChanged: (value) => _change(() {
+          _term = value;
+          _sectionFilter = '';
+        }),
+      ),
       if (widget.subjectId == null)
         ListFilter(
           id: 'subject',
@@ -187,6 +227,34 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
         value: _period,
         options: sessionPeriodOptions,
         onChanged: (value) => _change(() => _period = value),
+      ),
+      ListFilter(
+        id: 'course',
+        label: 'Course',
+        allLabel: 'All courses',
+        value: _course,
+        options: [
+          for (final course in {
+            for (final section in _sections)
+              if ((section.course ?? '').isNotEmpty) section.course!,
+          })
+            ListOption(course, course),
+        ],
+        onChanged: (value) => _change(() {
+          _course = value;
+          _sectionFilter = '';
+        }),
+      ),
+      ListFilter(
+        id: 'mode',
+        label: 'Mode',
+        allLabel: 'Face to face and online',
+        value: _mode,
+        options: const [
+          ListOption('in_person', 'Face to face'),
+          ListOption('online', 'Online'),
+        ],
+        onChanged: (value) => _change(() => _mode = value),
       ),
     ];
   }
@@ -246,9 +314,22 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
       for (final section in _sections) section.id: section,
     };
     final today = formatCampusDate();
+    // An opened section is shown whatever its term is.
+    final termKey = shownTermKey(_term, _currentTermKey, _sectionFilter);
     final matched = _sessions
         .where((session) {
           final section = sectionById[session.sectionId];
+          if (termKey != null &&
+              section != null &&
+              section.semester.isNotEmpty &&
+              !isInTerm(section.semester, termKey)) {
+            return false;
+          }
+          if (_course.isNotEmpty && section?.course != _course) return false;
+          if (_mode.isNotEmpty &&
+              (session.mode == SessionMode.online) != (_mode == 'online')) {
+            return false;
+          }
           if (_subjectFilter.isNotEmpty &&
               section?.subjectId != _subjectFilter) {
             return false;
@@ -437,7 +518,7 @@ class _SessionCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${session.date} · '
+                  '${formatDisplayDate(session.date)} · '
                   '${formatTime(session.startTime)} – '
                   '${formatTime(session.endTime)}'
                   '${room.isEmpty ? '' : ' · $room'}',

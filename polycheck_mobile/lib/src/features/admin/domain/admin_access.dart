@@ -16,7 +16,7 @@ enum AdminSection {
   settings('/admin/settings', 'Institution settings'),
   auditLogs('/admin/audit-logs', 'Audit log'),
   serverStatus('/admin/server-status', 'Server status'),
-  systemReports('/admin/system-reports', 'System reports'),
+  systemReports('/admin/system-reports', 'Issue reports'),
   search('/admin/search', 'Global search'),
   subjects('/admin/subjects', 'Subjects'),
   rooms('/admin/rooms', 'Rooms');

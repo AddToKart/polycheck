@@ -123,7 +123,7 @@ export default function StudentCreateSessionPage() {
     try {
       const hasPerm = await api.checkSessionPermission(id, user.id)
       if (!hasPerm) {
-        setFormError('Your session creation permission has expired. Ask your teacher to grant a new one.')
+        setFormError('Your session creation permission has expired. Ask your professor to grant a new one.')
         return
       }
 

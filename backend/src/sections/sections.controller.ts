@@ -22,6 +22,11 @@ export class SectionsController {
     return this.sections.findAll(req.user, subjectId)
   }
 
+  @Get('terms')
+  terms(@Request() req: AuthenticatedRequest) {
+    return this.sections.terms(req.user)
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.sections.findOne(id, req.user)

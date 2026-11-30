@@ -1,3 +1,4 @@
+import { ReviewPageQueryDto } from '../common/dto/review-page-query.dto'
 import { Body, Controller, Get, Param, Post, Query, Request } from '@nestjs/common'
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -27,6 +28,10 @@ class ListDisputesQueryDto {
   @IsOptional() @IsString() @MaxLength(100) search?: string
 }
 
+class DisputePageQueryDto extends ReviewPageQueryDto {
+  @IsOptional() @IsString() @MaxLength(60) reason?: string
+}
+
 class ResolveDisputeDto {
   @IsIn(['accept', 'reject', 'override']) resolution!: 'accept' | 'reject' | 'override'
   @IsOptional() @IsIn(['present', 'late', 'absent', 'pending', 'disputed']) newStatus?: AttendanceStatus
@@ -39,6 +44,12 @@ export class DisputesController {
   @Get()
   findAll(@Request() req: AuthenticatedRequest, @Query() query?: ListDisputesQueryDto) {
     return this.disputes.findAll(req.user, query?.sessionId, query?.status, query?.search)
+  }
+
+  @Get('page')
+  @Roles('teacher', 'super_admin')
+  page(@Request() req: AuthenticatedRequest, @Query() query: DisputePageQueryDto) {
+    return this.disputes.page(req.user, query)
   }
 
   @Post()

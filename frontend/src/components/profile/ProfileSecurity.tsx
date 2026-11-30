@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import type { User } from '@polycheck/shared'
-import { cooldownRemainingMinutes, formatCooldownRemaining } from '@polycheck/shared/utils'
+import { cooldownRemainingMinutes, formatCooldownRemaining, formatDateTime } from '@polycheck/shared/utils'
 import { api } from '@/lib/api-client'
 import { useNotifications } from '@/lib/notifications'
 import { Button } from '@/components/ui/button'
@@ -130,12 +130,12 @@ export function DevicePanel({
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Bound mobile device</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Bound mobile device</p>
         {user.boundDeviceId ? (
           <div className="mt-2 space-y-1">
             <p className="font-mono text-sm text-foreground">Android device · …{user.boundDeviceId.slice(-6)}</p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Bound {user.deviceBoundAt ? new Date(user.deviceBoundAt).toLocaleString('en-PH') : 'recently'}
+              Bound {user.deviceBoundAt ? formatDateTime(user.deviceBoundAt) : 'recently'}
             </p>
           </div>
         ) : (

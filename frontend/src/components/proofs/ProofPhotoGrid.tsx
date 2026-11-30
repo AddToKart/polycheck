@@ -5,8 +5,9 @@ import { Trash2 } from 'lucide-react'
 import type { ProofOfClass } from '@polycheck/shared'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { proofImageUrl } from '@/lib/proof-photos'
+import { formatDateTime } from '@polycheck/shared/utils'
 
-const taken = (proof: ProofOfClass) => new Date(proof.uploadedAt).toLocaleString()
+const taken = (proof: ProofOfClass) => formatDateTime(proof.uploadedAt)
 
 /** Class photos as thumbnails; tapping one opens it full size. */
 export function ProofPhotoGrid({
@@ -41,14 +42,14 @@ export function ProofPhotoGrid({
               />
             </button>
             <p className="mt-2 truncate text-xs font-medium text-foreground">{proof.uploadedByStudentName}</p>
-            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{taken(proof)}</p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">{taken(proof)}</p>
             {proof.description ? (
-              <p className="mt-1 break-words text-[10px] italic text-zinc-500 dark:text-zinc-400">&quot;{proof.description}&quot;</p>
+              <p className="mt-1 break-words text-xs italic text-zinc-500 dark:text-zinc-400">&quot;{proof.description}&quot;</p>
             ) : null}
             {onDelete ? (
               <button
                 type="button"
-                className="mt-2 flex min-h-8 items-center gap-1 text-[10px] text-red-500 hover:text-red-700 disabled:opacity-50"
+                className="mt-2 flex min-h-8 items-center gap-1 text-xs text-red-500 hover:text-red-700 disabled:opacity-50"
                 disabled={isDeleting?.(proof)}
                 onClick={() => onDelete(proof)}
               >

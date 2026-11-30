@@ -38,7 +38,7 @@ interface MessageActionsProps {
 }
 
 const actionClass =
-  'inline-flex items-center gap-1 px-1.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/40 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-golden dark:focus-visible:ring-golden/40'
+  'inline-flex items-center gap-1 px-1.5 py-1 text-xs font-bold uppercase tracking-wider text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/40 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-golden dark:focus-visible:ring-golden/40'
 
 export function MessageActions({
   content,

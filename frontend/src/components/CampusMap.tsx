@@ -7,6 +7,7 @@ import { defaultCampus, type CampusConfig } from '@polycheck/shared/map'
 import type { Session, AttendanceRecord, AttendanceStatus } from '@polycheck/shared'
 import { MapPin } from 'lucide-react'
 import { brandColors } from '@/lib/colors'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 
 const STATUS_MARKER_COLORS: Record<string, string> = {
   present: brandColors.present,
@@ -133,15 +134,15 @@ function StudentPopoverCard({ studentName, studentId, studentProgram, status, ti
       <p className="text-sm font-bold text-maroon-dark dark:text-white">{studentName}</p>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{studentId}{studentProgram ? ` · ${studentProgram}` : ''}</p>
       <div className="flex items-center gap-2 mt-1.5">
-        <span className={`px-1.5 py-0.5 text-[10px] font-semibold rounded ${STATUS_TEXT_CLASSES[status] || ''}`}>
+        <span className={`px-1.5 py-0.5 text-xs font-semibold rounded ${STATUS_TEXT_CLASSES[status] || ''}`}>
           {status.charAt(0).toUpperCase() + status.slice(1)}
         </span>
-        <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
-          {new Date(timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+          {formatTimeOfDay(timestamp)}
         </span>
       </div>
       {deviceId && deviceId !== 'manual' && (
-        <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-1">Device: {deviceId}</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Device: {deviceId}</p>
       )}
     </div>
   )

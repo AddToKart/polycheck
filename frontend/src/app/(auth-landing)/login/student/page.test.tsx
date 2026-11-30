@@ -32,7 +32,7 @@ function fillCredentials() {
   fireEvent.change(screen.getByLabelText('Password'), {
     target: { value: 'strong-password' },
   })
-  fireEvent.click(screen.getByRole('button', { name: /authenticate/i }))
+  fireEvent.click(screen.getByRole('button', { name: /sign in/i }))
 }
 
 beforeEach(() => {

@@ -9,21 +9,15 @@ import '../common/student_app_bar_actions.dart';
 import 'student_dispute_dialog.dart';
 import 'student_excuse_dialog.dart';
 
-enum _DatePreset {
-  all('All time'),
-  last7('Last 7 days'),
-  last30('Last 30 days');
-
-  const _DatePreset(this.label);
-
-  final String label;
-
-  int? get days => switch (this) {
-    _DatePreset.all => null,
-    _DatePreset.last7 => 7,
-    _DatePreset.last30 => 30,
-  };
-}
+const List<AttendanceStatus> _historyStatuses = <AttendanceStatus>[
+  AttendanceStatus.present,
+  AttendanceStatus.late,
+  AttendanceStatus.incomplete,
+  AttendanceStatus.absent,
+  AttendanceStatus.excused,
+  AttendanceStatus.pending,
+  AttendanceStatus.disputed,
+];
 
 class StudentHistoryScreen extends ConsumerStatefulWidget {
   const StudentHistoryScreen({super.key});
@@ -35,7 +29,18 @@ class StudentHistoryScreen extends ConsumerStatefulWidget {
 
 class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
   AttendanceStatus? _status;
-  _DatePreset _preset = _DatePreset.all;
+  String _query = '';
+  String _term = '';
+  String _subjectId = '';
+  String _from = '';
+  String _to = '';
+  int _page = 1;
+
+  /// Any change to what is listed starts again from the first page.
+  void _change(VoidCallback change) => setState(() {
+    change();
+    _page = 1;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +54,19 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
     final sectionsById = <String, Section>{
       for (final section in sections) section.id: section,
     };
-    final filtered = _filterRecords(records);
+    // Everything but the status, so each status tab can show how many it holds.
+    final scoped = _scopedRecords(records, sectionsById, subjects);
+    final filtered = _status == null
+        ? scoped
+        : scoped.where((record) => record.status == _status).toList();
+    final page = ListPage<AttendanceRecord>(filtered, _page, size: 20);
+    final filtering =
+        _status != null ||
+        _query.isNotEmpty ||
+        _term.isNotEmpty ||
+        _subjectId.isNotEmpty ||
+        _from.isNotEmpty ||
+        _to.isNotEmpty;
 
     return Scaffold(
       appBar: CampusHeader(
@@ -68,64 +85,73 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: <Widget>[
-            Text(
-              'STATUS',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: tokens.muted,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
-              ),
-            ),
-            const SizedBox(height: 6),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  _FilterChip(
-                    label: 'All',
-                    selected: _status == null,
-                    onTap: () => setState(() => _status = null),
-                  ),
-                  for (final status in <AttendanceStatus>[
-                    AttendanceStatus.present,
-                    AttendanceStatus.late,
-                    AttendanceStatus.incomplete,
-                    AttendanceStatus.absent,
-                    AttendanceStatus.excused,
-                    AttendanceStatus.disputed,
-                  ])
-                    _FilterChip(
-                      label: attendanceStatusLabels[status]!,
-                      selected: _status == status,
-                      onTap: () => setState(() => _status = status),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'DATE RANGE',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: tokens.muted,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: <Widget>[
-                for (final preset in _DatePreset.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: _FilterChip(
-                      label: preset.label,
-                      selected: _preset == preset,
-                      onTap: () => setState(() => _preset = preset),
-                    ),
+            StatusTabs(
+              value: _status?.wire ?? '',
+              onChanged: (value) =>
+                  _change(() => _status = AttendanceStatus.tryParse(value)),
+              tabs: [
+                StatusTab('', 'All', scoped.length),
+                for (final status in _historyStatuses)
+                  StatusTab(
+                    status.wire,
+                    attendanceStatusLabels[status]!,
+                    scoped.where((record) => record.status == status).length,
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
+            ListControls(
+              query: _query,
+              searchHint: 'Subject or section',
+              onQueryChanged: (value) => _change(() => _query = value),
+              filters: () => [
+                ListFilter(
+                  id: 'term',
+                  label: 'Term',
+                  allLabel: 'All terms',
+                  value: _term,
+                  options: [
+                    for (final term in listTerms(
+                      sections.map((section) => section.semester),
+                    ))
+                      ListOption(term.key, term.label),
+                  ],
+                  onChanged: (value) => _change(() => _term = value),
+                ),
+                ListFilter(
+                  id: 'subject',
+                  label: 'Subject',
+                  allLabel: 'All subjects',
+                  value: _subjectId,
+                  options: [
+                    for (final id in {
+                      for (final section in sections) section.subjectId,
+                    })
+                      ListOption(id, subjects[id]?.name ?? 'Subject'),
+                  ],
+                  onChanged: (value) => _change(() => _subjectId = value),
+                ),
+                dateFilter(
+                  context,
+                  from: _from,
+                  to: _to,
+                  recentDays: true,
+                  onChanged: (from, to) => _change(() {
+                    _from = from;
+                    _to = to;
+                  }),
+                ),
+              ],
+              onClear: () => _change(() {
+                _status = null;
+                _query = '';
+                _term = '';
+                _subjectId = '';
+                _from = '';
+                _to = '';
+              }),
+            ),
+            const SizedBox(height: 12),
             if (attendanceAsync.isLoading && records.isEmpty)
               const CampusLoading(label: 'Loading attendance…')
             else if (filtered.isEmpty)
@@ -133,13 +159,13 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
                 child: CampusEmptyState(
                   icon: Icons.search_off,
                   title: 'No records in this view',
-                  message: _status != null || _preset != _DatePreset.all
+                  message: filtering
                       ? 'No records match the selected filters.'
                       : 'Your attendance records will appear after your first check-in.',
                 ),
               )
             else
-              for (final record in filtered) ...<Widget>[
+              for (final record in page.items) ...<Widget>[
                 _HistoryCard(
                   record: record,
                   section: sectionsById[record.sectionId],
@@ -154,28 +180,47 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
                 ),
                 const SizedBox(height: 10),
               ],
+            ListPager(
+              page: page,
+              onChanged: (value) => setState(() => _page = value),
+            ),
           ],
         ),
       ),
     );
   }
 
-  List<AttendanceRecord> _filterRecords(List<AttendanceRecord> records) {
-    final cutoffDays = _preset.days;
-    final cutoff = cutoffDays == null
-        ? null
-        : DateTime.now().toUtc().subtract(Duration(days: cutoffDays));
-    final filtered = <AttendanceRecord>[];
+  List<AttendanceRecord> _scopedRecords(
+    List<AttendanceRecord> records,
+    Map<String, Section> sectionsById,
+    Map<String, Subject> subjects,
+  ) {
+    final scoped = <AttendanceRecord>[];
     for (final record in records) {
-      if (_status != null && record.status != _status) continue;
-      if (cutoff != null) {
-        final at = DateTime.tryParse(record.timestamp);
-        if (at != null && at.toUtc().isBefore(cutoff)) continue;
+      final section = sectionsById[record.sectionId];
+      if (_term.isNotEmpty && parseTerm(section?.semester)?.key != _term) {
+        continue;
       }
-      filtered.add(record);
+      if (_subjectId.isNotEmpty && section?.subjectId != _subjectId) continue;
+      if (_from.isNotEmpty || _to.isNotEmpty) {
+        final at = DateTime.tryParse(record.timestamp);
+        if (at != null) {
+          final day = formatCampusDate(at);
+          if (_from.isNotEmpty && day.compareTo(_from) < 0) continue;
+          if (_to.isNotEmpty && day.compareTo(_to) > 0) continue;
+        }
+      }
+      if (!matchesQuery(_query, [
+        _subjectFor(record, sectionsById, subjects),
+        section?.section,
+        section?.course,
+      ])) {
+        continue;
+      }
+      scoped.add(record);
     }
-    filtered.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return filtered;
+    scoped.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return scoped;
   }
 
   String _subjectFor(
@@ -231,7 +276,7 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    'Imported by teacher',
+                    'Imported by professor',
                     style: Theme.of(
                       context,
                     ).textTheme.labelSmall?.copyWith(color: tokens.muted),
@@ -391,60 +436,6 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = BrandTheme.of(context);
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: label,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Material(
-          color: selected
-              ? (tokens.isDark ? tokens.gold : tokens.maroon)
-              : tokens.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
-            side: BorderSide(
-              color: selected
-                  ? (tokens.isDark ? tokens.gold : tokens.maroon)
-                  : tokens.borderSubtle,
-            ),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Text(
-                label.toUpperCase(),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: selected
-                      ? (tokens.isDark ? tokens.deepMaroon : Colors.white)
-                      : tokens.onSurface,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _HistoryCard extends StatelessWidget {
   const _HistoryCard({
     required this.record,
@@ -549,14 +540,4 @@ class _HistoryCard extends StatelessWidget {
   }
 }
 
-String _formatRecordTime(String raw) {
-  final parsed = DateTime.tryParse(raw)?.toLocal();
-  if (parsed == null) return raw;
-  final month = getMonthName(parsed.month - 1);
-  final shortMonth = month.length >= 3 ? month.substring(0, 3) : month;
-  final time = formatTime(
-    '${parsed.hour.toString().padLeft(2, '0')}:'
-    '${parsed.minute.toString().padLeft(2, '0')}',
-  );
-  return '$shortMonth ${parsed.day}, ${parsed.year} · $time';
-}
+String _formatRecordTime(String raw) => formatDateTime(raw);

@@ -2,39 +2,50 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  CheckCircle,
-  FileCheck2,
-  ImageOff,
-  Layers,
-  RefreshCw,
-  XCircle,
-} from 'lucide-react'
+import { CheckCircle, FileCheck2, ImageOff, RefreshCw, XCircle } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
-import type { AttendanceRecord, Section, Subject, User } from '@polycheck/shared'
+import type {
+  AttendanceRecord,
+  ExcusePageQuery,
+  ExcuseReason,
+  ReviewSort,
+  ReviewState,
+  Section,
+  Subject,
+  User,
+} from '@polycheck/shared'
+import { formatDateTime, formatDisplayDate, formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import ExcuseStatusBadge from '@/components/ExcuseStatusBadge'
-import { FilterBar, FilterDateRange, FilterSelect } from '@/components/FilterBar'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
+import { EMPTY_FACETS, activeFilters, sectionChoices, type FilterDefinition } from '@/lib/list-filters'
 import { EXCUSE_REASON_LABELS } from '@/lib/excuse'
 import { resolveEvidenceUrl } from '@/lib/evidence-url'
 import { useNotifications } from '@/lib/notifications'
 import { LoadingSpinner } from '@/lib/hooks'
 import { PaginationBar } from '@/components/ui/pagination-bar'
-import { SearchAndSort } from '@/components/ListControls'
-import { matchesQuery } from '@/lib/list-search'
 
-const EXCUSES_PER_PAGE = 10
+const EXCUSES_PER_PAGE = 20
 
+// A review queue starts on every term: work waiting from an earlier term must not be hidden.
 const FILTER_SCHEMA = {
+  state: { defaultValue: 'pending', allowed: ['pending', 'resolved'] },
+  term: { defaultValue: 'all' },
+  subjectId: { defaultValue: '' },
   sectionId: { defaultValue: '' },
+  reason: { defaultValue: '' },
+  evidence: { defaultValue: '', allowed: ['with', 'without'] },
   from: { defaultValue: '' },
   to: { defaultValue: '' },
   q: { defaultValue: '' },
   sort: { defaultValue: '', allowed: ['oldest', 'student'] },
+  page: { defaultValue: '' },
 } as const
 
 const SORT_OPTIONS = [
@@ -43,51 +54,33 @@ const SORT_OPTIONS = [
   { value: 'student', label: 'Student (A to Z)' },
 ]
 
-type ExcuseTab = 'pending' | 'resolved'
-
-interface StudentGroup {
-  studentId: string
-  studentName: string
-  records: AttendanceRecord[]
+/** The queue sends each record with the class meeting it belongs to. */
+type QueuedExcuse = AttendanceRecord & {
+  session?: { date: string; startTime: string; endTime: string; subjectName: string }
 }
 
-interface SectionGroup {
-  sectionId: string
-  sectionName: string
-  subjectName: string
-  students: StudentGroup[]
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) return value
-  return `${date.toLocaleDateString()} · ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-}
+const classTime = (record: QueuedExcuse) =>
+  record.session
+    ? `${formatDisplayDate(record.session.date)} · ${formatTimeRange(record.session.startTime, record.session.endTime)}`
+    : formatDateTime(record.timestamp)
 
 function ExcusesContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { sectionId, from, to } = filters.values
+  const { term, subjectId, sectionId, reason, evidence, from, to, q, sort } = filters.values
+  const state = filters.values.state as ReviewState
+  const pageNumber = Math.max(1, Number(filters.values.page) || 1)
+  const search = useSettled(q)
 
   const [user, setUser] = useState<User | null>(null)
   const [sections, setSections] = useState<Section[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
-  const [records, setRecords] = useState<AttendanceRecord[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
-  const [retryKey, setRetryKey] = useState(0)
-  const [tab, setTab] = useState<ExcuseTab>('pending')
-  const [selected, setSelected] = useState<AttendanceRecord | null>(null)
+  const [selected, setSelected] = useState<QueuedExcuse | null>(null)
   const [note, setNote] = useState('')
   const [deciding, setDeciding] = useState(false)
   const [decisionError, setDecisionError] = useState('')
   const [evidenceFailed, setEvidenceFailed] = useState(false)
-  const [page, setPage] = useState(1)
-
-  useEffect(() => {
-    setPage(1)
-  }, [tab, sectionId, from, to, filters.values.q, filters.values.sort])
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -108,118 +101,100 @@ function ExcusesContent() {
     void fetchOptions()
   }, [router])
 
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    setLoading(true)
-    setLoadError('')
-    void api
-      .listExcuses({
-        sectionId: sectionId || undefined,
-        startDate: from || undefined,
-        endDate: to || undefined,
-      })
-      .then((nextRecords) => {
-        if (active) setRecords(nextRecords.filter((record) => Boolean(record.excuseStatus)))
-      })
-      .catch((cause) => {
-        if (active) setLoadError(cause instanceof Error ? cause.message : 'The excuse queue could not load.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [user, sectionId, from, to, retryKey])
+  // The server filters, counts and pages the queue, so an old request is still found.
+  const query: ExcusePageQuery | null = user
+    ? {
+        state,
+        term,
+        subjectId,
+        sectionId,
+        reason: (reason || undefined) as ExcuseReason | undefined,
+        evidence: (evidence || undefined) as ExcusePageQuery['evidence'],
+        from,
+        to,
+        q: search,
+        sort: (sort || 'newest') as ReviewSort,
+        page: pageNumber,
+        pageSize: EXCUSES_PER_PAGE,
+      }
+    : null
+  const list = usePagedList(query, (next) => api.getExcusePage(next), 'The excuse queue could not load.')
+  const records = (list.data?.items ?? []) as QueuedExcuse[]
+  const facets = list.data?.facets ?? EMPTY_FACETS
+  const counts = list.data?.statusCounts
 
   const sectionMap = useMemo(() => new Map(sections.map((section) => [section.id, section])), [sections])
   const subjectMap = useMemo(() => new Map(subjects.map((subject) => [subject.id, subject])), [subjects])
 
-  const sectionOptions = useMemo(
-    () =>
-      sections
-        .map((section) => {
-          const subject = subjectMap.get(section.subjectId)
-          return {
-            value: section.id,
-            label: `Section ${section.section}${subject ? ` · ${subject.code}` : ''}`,
-          }
-        })
-        .sort((left, right) => left.label.localeCompare(right.label)),
-    [sections, subjectMap],
-  )
+  const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) =>
+    filters.setFilters({ ...patch, page: patch.page ?? '' })
+  const clearFilters = () =>
+    choose({ term: 'all', subjectId: '', sectionId: '', reason: '', evidence: '', from: '', to: '', q: '' })
 
-  const pendingCount = records.filter((record) => record.excuseStatus === 'requested').length
-  const resolvedCount = records.filter(
-    (record) => record.excuseStatus === 'approved' || record.excuseStatus === 'rejected',
-  ).length
+  const termChoice = term === 'all' ? null : term === 'current' ? facets.currentTermKey : term
+  const definitions: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'excuse-section',
+      label: 'Section',
+      main: true,
+      value: sectionId,
+      allLabel: 'All sections',
+      options: sectionChoices(facets, { subjectId }, termChoice),
+      onChange: (value) => choose({ sectionId: value }),
+    },
+    { kind: 'date', id: 'excuse-date', label: 'Date', main: true, from, to, onChange: (range) => choose(range) },
+    {
+      kind: 'select',
+      id: 'excuse-term',
+      label: 'Term',
+      value: term === 'all' ? '' : term,
+      allLabel: 'All terms',
+      options: facets.terms.map((item) => ({ value: item.key, label: item.label })),
+      onChange: (value) => choose({ term: value || 'all', sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'excuse-subject',
+      label: 'Subject',
+      value: subjectId,
+      allLabel: 'All subjects',
+      options: facets.subjects,
+      onChange: (value) => choose({ subjectId: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'excuse-reason',
+      label: 'Reason',
+      value: reason,
+      allLabel: 'Any reason',
+      options: Object.entries(EXCUSE_REASON_LABELS).map(([value, label]) => ({ value, label })),
+      onChange: (value) => choose({ reason: value }),
+    },
+    {
+      kind: 'select',
+      id: 'excuse-evidence',
+      label: 'Evidence',
+      value: evidence,
+      allLabel: 'With or without',
+      options: [
+        { value: 'with', label: 'With a photo' },
+        { value: 'without', label: 'Without a photo' },
+      ],
+      onChange: (value) => choose({ evidence: value }),
+    },
+  ]
+  const chips = activeFilters(definitions)
 
-  const { q, sort } = filters.values
-  const visibleRecords = useMemo(
-    () =>
-      records
-        .filter((record) =>
-          tab === 'pending' ? record.excuseStatus === 'requested' : record.excuseStatus !== 'requested',
-        )
-        .filter((record) => {
-          const section = sections.find((item) => item.id === record.sectionId)
-          const subject = subjects.find((item) => item.id === section?.subjectId)
-          return matchesQuery(q, [
-            record.studentName,
-            record.studentId,
-            section ? `Section ${section.section}` : undefined,
-            subject?.name,
-            subject?.code,
-          ])
-        })
-        .sort((left, right) => {
-          if (sort === 'student') return left.studentName.localeCompare(right.studentName)
-          const newest = new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime()
-          return sort === 'oldest' ? -newest : newest
-        }),
-    [records, tab, q, sort, sections, subjects],
-  )
+  const classLabel = (record: QueuedExcuse) => {
+    const section = sectionMap.get(record.sectionId)
+    const subject = section ? subjectMap.get(section.subjectId) : undefined
+    return [subject?.name ?? record.session?.subjectName, section ? formatSectionHeading(section) : undefined]
+      .filter(Boolean)
+      .join(' · ')
+  }
 
-  const totalPages = Math.max(1, Math.ceil(visibleRecords.length / EXCUSES_PER_PAGE))
-  const safePage = Math.min(page, totalPages)
-
-  const pagedRecords = useMemo(
-    () => visibleRecords.slice((safePage - 1) * EXCUSES_PER_PAGE, safePage * EXCUSES_PER_PAGE),
-    [visibleRecords, safePage],
-  )
-
-  const grouped = useMemo(() => {
-    const groups = new Map<string, SectionGroup>()
-    for (const record of pagedRecords) {
-      const section = sectionMap.get(record.sectionId)
-      const subject = section ? subjectMap.get(section.subjectId) : undefined
-      const sectionKey = record.sectionId
-      if (!groups.has(sectionKey)) {
-        groups.set(sectionKey, {
-          sectionId: record.sectionId,
-          sectionName: section ? `Section ${section.section}` : 'Unknown section',
-          subjectName: subject?.name ?? 'Unknown subject',
-          students: [],
-        })
-      }
-      const group = groups.get(sectionKey)!
-      let studentGroup = group.students.find((student) => student.studentId === record.studentId)
-      if (!studentGroup) {
-        studentGroup = { studentId: record.studentId, studentName: record.studentName, records: [] }
-        group.students.push(studentGroup)
-      }
-      studentGroup.records.push(record)
-    }
-    return [...groups.values()]
-      .map((group) => ({
-        ...group,
-        students: [...group.students].sort((left, right) => left.studentName.localeCompare(right.studentName)),
-      }))
-      .sort((left, right) => left.subjectName.localeCompare(right.subjectName))
-  }, [pagedRecords, sectionMap, subjectMap])
-
-  const openRecord = (record: AttendanceRecord) => {
+  const openRecord = (record: QueuedExcuse) => {
     setSelected(record)
     setNote('')
     setDecisionError('')
@@ -243,7 +218,7 @@ function ExcusesContent() {
         `${selected.studentName}'s excuse was ${decision === 'approve' ? 'approved' : 'rejected'}.`,
       )
       setSelected(null)
-      setRetryKey((key) => key + 1)
+      list.reload()
     } catch (cause) {
       setDecisionError(cause instanceof Error ? cause.message : 'The decision could not be saved.')
     } finally {
@@ -261,169 +236,111 @@ function ExcusesContent() {
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-zinc-100 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-white dark:bg-brand-black border-b border-zinc-300/80 dark:border-zinc-800">
-          <div className="min-w-0">
-            <h1 className="text-xl font-heading font-bold text-maroon-dark dark:text-golden">Excuse Requests</h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {isTeacher
-                ? `${pendingCount} awaiting review, ${resolvedCount} resolved`
-                : `${pendingCount} pending, ${resolvedCount} resolved · read-only oversight`}
-            </p>
-          </div>
-        </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-5xl mx-auto">
+          <PageHeader
+            title="Excuse Requests"
+            description={
+              counts
+                ? isTeacher
+                  ? `${counts.pending} awaiting review, ${counts.resolved} resolved`
+                  : `${counts.pending} pending, ${counts.resolved} resolved · read-only oversight`
+                : 'Requests to excuse an absence or a late mark.'
+            }
+          />
 
-        <div className="p-6 max-w-4xl mx-auto space-y-6">
-          <div className="flex flex-wrap border-b border-zinc-300 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={() => setTab('pending')}
-              aria-pressed={tab === 'pending'}
-              className={`px-6 py-3 text-sm font-semibold border-b-2 transition-colors duration-150 rounded-none focus:outline-none ${
-                tab === 'pending'
-                  ? 'border-maroon dark:border-golden text-maroon dark:text-golden'
-                  : 'border-transparent text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300'
-              }`}
-            >
-              Pending Requests ({pendingCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('resolved')}
-              aria-pressed={tab === 'resolved'}
-              className={`px-6 py-3 text-sm font-semibold border-b-2 transition-colors duration-150 rounded-none focus:outline-none ${
-                tab === 'resolved'
-                  ? 'border-maroon dark:border-golden text-maroon dark:text-golden'
-                  : 'border-transparent text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300'
-              }`}
-            >
-              Resolved History ({resolvedCount})
-            </button>
-          </div>
-
-          <FilterBar
-            onClear={filters.clearAll}
-            activeCount={filters.activeCount}
+          <StatusTabs
+            label="Excuse status"
+            className="mb-3"
+            value={state}
+            onChange={(value) => choose({ state: value })}
+            tabs={[
+              { value: 'pending', label: 'Pending', count: counts?.pending },
+              { value: 'resolved', label: 'Resolved', count: counts?.resolved },
+            ]}
+          />
+          <FilterToolbar
             label="Excuse filters"
-          >
-            <FilterSelect
-              id="excuse-section"
-              label="Section"
-              value={sectionId}
-              onChange={(value) => filters.setFilter('sectionId', value)}
-              options={sectionOptions}
-              allLabel="All sections"
-              className="min-w-[14rem] flex-1 max-sm:basis-full"
-            />
-            <FilterDateRange
-              idPrefix="excuse"
-              from={from}
-              to={to}
-              onFromChange={(value) => filters.setFilter('from', value)}
-              onToChange={(value) => filters.setFilter('to', value)}
-            />
-            <SearchAndSort
-              idPrefix="excuse"
-              query={q}
-              onQueryChange={(value) => filters.setFilter('q', value)}
-              placeholder="Student, ID or subject"
-              sort={sort}
-              onSortChange={(value) => filters.setFilter('sort', value)}
-              sortOptions={SORT_OPTIONS}
-            />
-          </FilterBar>
+            search={{
+              id: 'excuse-search',
+              value: q,
+              onChange: (value) => choose({ q: value }),
+              placeholder: 'Student name, number or subject',
+            }}
+            filters={definitions}
+            onClearAll={clearFilters}
+          />
+          <ResultsBar
+            shown={list.data?.total ?? 0}
+            noun="request"
+            busy={list.busy}
+            sort={{ id: 'excuse-sort', value: sort, options: SORT_OPTIONS, onChange: (value) => choose({ sort: value }) }}
+          />
 
-          {loading ? (
-            <LoadingSpinner className="py-16" />
-          ) : loadError ? (
-            <Card className="rounded-none dark:border-golden/15 dark:bg-surface-dark">
+          {list.error ? (
+            <Card className="rounded-none">
               <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
-                <p role="alert" className="text-sm text-red-600 dark:text-red-400">{loadError}</p>
-                <Button variant="outline" size="sm" onClick={() => setRetryKey((key) => key + 1)}>
+                <p role="alert" className="text-sm text-red-600 dark:text-red-400">{list.error}</p>
+                <Button variant="outline" size="sm" onClick={list.reload}>
                   <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
                   Retry
                 </Button>
               </CardContent>
             </Card>
-          ) : grouped.length === 0 ? (
-            <Card className="rounded-none dark:border-golden/15 dark:bg-surface-dark">
-              <CardContent className="p-12 text-center">
-                <FileCheck2 className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mx-auto mb-4" aria-hidden="true" />
-                <h2 className="text-lg font-heading font-bold dark:text-white mb-2">
-                  No {tab === 'pending' ? 'pending' : 'resolved'} excuses found
-                </h2>
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                  Try adjusting the section or date filters.
-                </p>
-              </CardContent>
-            </Card>
+          ) : list.loading ? (
+            <LoadingSpinner className="py-16" />
+          ) : records.length === 0 ? (
+            chips.length > 0 || q ? (
+              <NoMatches things="requests" active={chips} search={q} onClearAll={clearFilters} />
+            ) : (
+              <Card className="rounded-none">
+                <CardContent className="p-12 text-center">
+                  <FileCheck2 className="w-10 h-10 text-zinc-300 dark:text-zinc-600 mx-auto mb-3" aria-hidden="true" />
+                  <p className="text-lg font-heading font-bold">No {state} excuses</p>
+                </CardContent>
+              </Card>
+            )
           ) : (
-            <div className="space-y-4">
-              {grouped.map((group) => (
-                <Card
-                  key={group.sectionId}
-                  className="rounded-none border border-zinc-200 dark:border-golden/15 dark:bg-surface-dark overflow-hidden"
-                >
-                  <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 bg-zinc-50 px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900">
-                    <Layers className="w-5 h-5 shrink-0 text-maroon dark:text-golden" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-maroon-dark dark:text-golden uppercase tracking-wide">
-                        {group.subjectName}
-                      </h2>
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                        {group.sectionName} · {group.students.reduce((sum, student) => sum + student.records.length, 0)} request
-                        {group.students.reduce((sum, student) => sum + student.records.length, 0) === 1 ? '' : 's'}
+            <>
+              <ul className="divide-y divide-zinc-200 border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+                {records.map((record) => (
+                  <li key={record.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1 basis-64">
+                      <p className="break-words text-sm font-bold text-foreground">{record.studentName}</p>
+                      <p className="break-words text-sm text-zinc-700 dark:text-zinc-300">{classLabel(record)}</p>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">{classTime(record)}</p>
+                      <p className="mt-1 text-xs font-semibold text-maroon dark:text-golden">
+                        {record.excuseReason ? EXCUSE_REASON_LABELS[record.excuseReason] : 'Excuse'}
+                      </p>
+                      <p className="line-clamp-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        {record.excuseDescription ?? 'No description provided.'}
                       </p>
                     </div>
-                  </div>
-                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {group.students.map((student) => (
-                      <div key={student.studentId} className="p-4">
-                        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                          {student.studentName}
-                        </p>
-                        <div className="space-y-2">
-                          {student.records.map((record) => (
-                            <button
-                              key={record.id}
-                              type="button"
-                              onClick={() => openRecord(record)}
-                              className="flex w-full flex-wrap items-start justify-between gap-2 border border-zinc-200 px-3 py-2 text-left transition-colors hover:border-maroon/40 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-golden/30 dark:hover:bg-zinc-900"
-                              aria-label={`Review excuse request from ${record.studentName}`}
-                            >
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-foreground">
-                                  {record.excuseReason ? EXCUSE_REASON_LABELS[record.excuseReason] : 'Excuse'}
-                                </p>
-                                <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                                  {record.excuseDescription ?? 'No description provided.'}
-                                </p>
-                                <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                                  {formatDateTime(record.timestamp)}
-                                </p>
-                              </div>
-                              {record.excuseStatus ? <ExcuseStatusBadge status={record.excuseStatus} /> : null}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              ))}
-              {visibleRecords.length > 0 && (
-                <PaginationBar
-                  page={safePage}
-                  totalPages={totalPages}
-                  totalItems={visibleRecords.length}
-                  pageSize={EXCUSES_PER_PAGE}
-                  itemName="requests"
-                  onPageChange={setPage}
-                  showNumbers
-                  className="rounded-none border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm"
-                />
-              )}
-            </div>
+                    <div className="flex items-center gap-2">
+                      {record.excuseStatus ? <ExcuseStatusBadge status={record.excuseStatus} /> : null}
+                      <Button
+                        size="sm"
+                        variant={record.excuseStatus === 'requested' ? 'default' : 'outline'}
+                        className="max-md:min-h-11"
+                        onClick={() => openRecord(record)}
+                        aria-label={`Review excuse request from ${record.studentName}`}
+                      >
+                        {record.excuseStatus === 'requested' && isTeacher ? 'Review' : 'View'}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <PaginationBar
+                page={list.data?.page ?? 1}
+                totalPages={list.data?.totalPages ?? 1}
+                totalItems={list.data?.total ?? 0}
+                pageSize={EXCUSES_PER_PAGE}
+                itemName="requests"
+                onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
+                showNumbers
+              />
+            </>
           )}
         </div>
       </main>
@@ -457,7 +374,7 @@ function ExcusesContent() {
                 </div>
                 <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
                   <span className="shrink-0 sm:w-20 text-zinc-500 dark:text-zinc-400">Session</span>
-                  <span className="dark:text-zinc-300">{formatDateTime(selected.timestamp)}</span>
+                  <span className="dark:text-zinc-300">{classTime(selected)}</span>
                 </div>
                 <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
                   <span className="shrink-0 sm:w-20 text-zinc-500 dark:text-zinc-400">Reason</span>
@@ -505,7 +422,7 @@ function ExcusesContent() {
                       href={evidenceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[10px] font-bold uppercase tracking-widest text-maroon hover:underline dark:text-golden"
+                      className="text-xs font-bold uppercase tracking-wider text-maroon hover:underline dark:text-golden"
                     >
                       Open full size
                     </a>
@@ -566,7 +483,7 @@ function ExcusesContent() {
               ) : (
                 <div className="mb-4 border border-zinc-200 bg-zinc-100 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-brand-black dark:text-zinc-400">
                   {selected.excuseStatus === 'requested'
-                    ? 'Read-only oversight. The assigned teacher reviews this request.'
+                    ? 'Read-only oversight. The assigned professor reviews this request.'
                     : 'This request has been decided and logged in history.'}
                 </div>
               )}

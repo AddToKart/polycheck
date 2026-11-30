@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'admin_monitoring.dart';
 import 'api.dart';
 import 'support/wire_enum.dart';
 import 'user.dart';
@@ -206,6 +207,11 @@ abstract class AdminOverview with _$AdminOverview {
     required AdminOverviewCounts counts,
     required AdminOverviewHealth health,
     @Default(<AuditLogEntry>[]) List<AuditLogEntry> recentActivity,
+    @JsonKey(
+      fromJson: AdminMonitoring.fromJsonOrNull,
+      toJson: AdminMonitoring.toJsonOrNull,
+    )
+    AdminMonitoring? monitoring,
   }) = _AdminOverview;
 
   factory AdminOverview.fromJson(Map<String, dynamic> json) =>
@@ -227,6 +233,9 @@ abstract class AdminUserFilters with _$AdminUserFilters {
     String? q,
     String? department,
     AdminUserStatusFilter? status,
+    String? course,
+    int? yearLevel,
+    String? sectionId,
     int? limit,
     int? offset,
   }) = _AdminUserFilters;

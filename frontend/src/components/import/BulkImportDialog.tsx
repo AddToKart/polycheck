@@ -657,7 +657,7 @@ export function BulkImportDialog({ open, onOpenChange, mode, sectionId, onComple
           </DialogDescription>
         </DialogHeader>
 
-        <ol className="mt-4 flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-widest" aria-label="Import steps">
+        <ol className="mt-4 flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider" aria-label="Import steps">
           {steps.map((item, index) => (
             <li
               key={item.id}
@@ -1181,7 +1181,7 @@ function MissingAccountsNotice({ issues }: { issues: ImportIssue[] }) {
 function SummaryTile({ label, value }: { label: string; value: number }) {
   return (
     <div className="border border-zinc-200 px-3 py-2 dark:border-zinc-700">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">{label}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</p>
       <p className="mt-1 text-lg font-bold text-zinc-900 dark:text-zinc-100">{value.toLocaleString()}</p>
     </div>
   )

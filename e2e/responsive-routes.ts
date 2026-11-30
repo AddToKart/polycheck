@@ -59,6 +59,7 @@ export const SUPER_ADMIN_ROUTES: RouteCase[] = [
   { name: 'profile', path: '/profile', settleMs: 1200 },
   { name: 'users', path: '/faculty/users', settleMs: 1200 },
 
+  { name: 'class-schedules', path: '/faculty/class-schedules', settleMs: 1200 },
   { name: 'rooms', path: '/faculty/rooms' },
   { name: 'reports', path: '/faculty/reports', settleMs: 1500 },
   { name: 'audit-logs', path: '/faculty/audit-logs', settleMs: 1200 },

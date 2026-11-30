@@ -82,16 +82,16 @@ describe('slotLabel', () => {
   it('formats the day, time range and room', () => {
     expect(
       slotLabel({ day: 'Mon', startTime: '08:00', endTime: '10:30', room: 'CCIS Lab 3' }),
-    ).toBe('Mon 08:00–10:30 (CCIS Lab 3)')
+    ).toBe('Mon 8:00 AM – 10:30 AM (CCIS Lab 3)')
   })
 
   it('omits empty rooms', () => {
     expect(slotLabel({ day: 'Wed', startTime: '09:00', endTime: '12:30' })).toBe(
-      'Wed 09:00–12:30',
+      'Wed 9:00 AM – 12:30 PM',
     )
     expect(
       slotLabel({ day: 'Wed', startTime: '09:00', endTime: '12:30', room: '   ' }),
-    ).toBe('Wed 09:00–12:30')
+    ).toBe('Wed 9:00 AM – 12:30 PM')
   })
 })
 

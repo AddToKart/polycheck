@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { formatDisplayDate } from '@polycheck/shared/utils'
 
 /** Days, hours, minutes and seconds until a moment; never negative. */
 export function countdownParts(targetMs: number, nowMs: number) {
@@ -24,12 +25,7 @@ export function countdownParts(targetMs: number, nowMs: number) {
 }
 
 const day = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
+  formatDisplayDate(iso)
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
@@ -122,7 +118,7 @@ export function ArchivedSubjectDialog({
               </p>
             ) : left && lifecycle.evidencePurgeAt ? (
               <div className="bg-maroon p-4 text-white dark:bg-golden dark:text-maroon-dark">
-                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80">
+                <p className="text-xs font-bold uppercase tracking-wider opacity-80">
                   Evidence is permanently erased in
                 </p>
                 <p

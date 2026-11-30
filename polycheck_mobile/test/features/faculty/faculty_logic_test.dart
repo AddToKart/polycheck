@@ -152,35 +152,6 @@ void main() {
       ]);
     });
 
-    test('groups by section preserving first-seen order', () {
-      final rows = <StudentAtRisk>[
-        _risk(
-          id: '1',
-          name: 'A',
-          status: AttendanceStandingStatus.atRisk,
-          section: 'B',
-        ),
-        _risk(
-          id: '2',
-          name: 'B',
-          status: AttendanceStandingStatus.belowThreshold,
-          section: 'A',
-        ),
-        _risk(
-          id: '3',
-          name: 'C',
-          status: AttendanceStandingStatus.atRisk,
-          section: 'B',
-        ),
-      ];
-      final groups = groupAtRiskBySection(rows);
-      expect(groups.map((group) => group.sectionName).toList(), ['B', 'A']);
-      expect(groups.first.rows.map((row) => row.studentId).toList(), [
-        '1',
-        '3',
-      ]);
-    });
-
     test('referral eligibility and state machine', () {
       expect(
         canFileChedReferral(

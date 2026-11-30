@@ -40,6 +40,20 @@ describe('real API client', () => {
     vi.stubGlobal('fetch', vi.fn())
   })
 
+  it('adds no hidden date range when a screen chose a term', async () => {
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse({}))
+    const { api } = await import('./api-client')
+    const asked = () => new URL(String(vi.mocked(fetch).mock.calls.at(-1)![0])).searchParams
+
+    await api.getAttendanceReport({ term: 'current' })
+    expect(asked().get('startDate')).toBeNull()
+    expect(asked().get('endDate')).toBeNull()
+
+    // A caller without a term filter keeps the recent default.
+    await api.getAttendanceReport({})
+    expect(asked().get('startDate')).not.toBeNull()
+  })
+
   it('logs in with an HttpOnly-cookie request and persists only the public profile', async () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ accessToken: 'must-not-be-persisted', user: student }))
     const { api } = await import('./api-client')

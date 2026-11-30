@@ -145,7 +145,7 @@ class _FacultyStudentDetailScreenState
     final next = await showStatusChangeDialog(
       context,
       studentName: student.fullName,
-      subject: 'the class on ${session.date}',
+      subject: 'the class on ${formatDisplayDate(session.date)}',
       current: record?.status ?? AttendanceStatus.pending,
     );
     if (next == null || !mounted || _busy != null) return;
@@ -188,7 +188,7 @@ class _FacultyStudentDetailScreenState
       if (!mounted) return;
       CampusToast.showIn(
         context,
-        '${session.date} → ${attendanceStatusLabels[next]}',
+        '${formatDisplayDate(session.date)} → ${attendanceStatusLabels[next]}',
         tone: CampusToastTone.info,
       );
     } on ApiRequestError catch (error) {
@@ -608,7 +608,7 @@ class _SessionAttendanceRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${session.date} · ${formatTime(session.startTime)} – ${formatTime(session.endTime)}',
+                  '${formatDisplayDate(session.date)} · ${formatTimeRange(session.startTime, session.endTime)}',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
@@ -618,7 +618,7 @@ class _SessionAttendanceRow extends StatelessWidget {
                       ? 'No record yet · tap to add'
                       : '${attendanceStatusLabels[status]}'
                             '${record!.importId != null
-                                ? ' · imported by teacher'
+                                ? ' · imported by professor'
                                 : record!.manuallySet
                                 ? ' · manual'
                                 : ''}',

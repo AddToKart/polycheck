@@ -199,7 +199,7 @@ export const ScanQrViews = forwardRef<HTMLVideoElement, ScanQrViewsProps>(
                   style={{ animation: "scanLine 2s ease-in-out infinite" }}
                 />
               </div>
-              <p className="absolute bottom-4 text-[10px] font-bold uppercase tracking-widest text-white/80">
+              <p className="absolute bottom-4 text-xs font-bold uppercase tracking-wider text-white/80">
                 Point camera at the QR code
               </p>
             </div>
@@ -215,7 +215,7 @@ export const ScanQrViews = forwardRef<HTMLVideoElement, ScanQrViewsProps>(
           <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <MapPin className="w-3.5 h-3.5 text-maroon dark:text-golden shrink-0" />
-              <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 truncate">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 truncate">
                 GPS captured automatically on scan
               </p>
             </div>
@@ -224,7 +224,7 @@ export const ScanQrViews = forwardRef<HTMLVideoElement, ScanQrViewsProps>(
               variant="outline"
               size="sm"
               onClick={props.onToggleCamera}
-              className="text-[10px] h-7 px-2.5 font-bold uppercase tracking-widest text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800 shrink-0"
+              className="text-xs h-7 px-2.5 font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800 shrink-0"
             >
               <SwitchCamera className="w-3.5 h-3.5 mr-1.5 text-maroon dark:text-golden" />
               Flip Camera (
@@ -256,10 +256,10 @@ function UploadQrView(props: ScanQrViewsProps) {
       </SecurityNotice>
       {props.cameraError ? (
         <div className="px-3 py-2 text-xs border-l-2 border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-400 shrink-0">
-          <p className="font-bold text-[10px] uppercase tracking-wider">
+          <p className="font-bold text-xs uppercase tracking-wider">
             Camera unavailable
           </p>
-          <p className="text-[11px] mt-0.5">{props.cameraError}</p>
+          <p className="text-xs mt-0.5">{props.cameraError}</p>
         </div>
       ) : null}
       <div
@@ -294,10 +294,10 @@ function UploadQrView(props: ScanQrViewsProps) {
               alt="Uploaded QR"
               className="max-h-40 max-w-full object-contain border border-zinc-200 dark:border-zinc-700"
             />
-            <p className="text-[10px] font-mono text-zinc-400 truncate max-w-xs">
+            <p className="text-xs font-mono text-zinc-400 truncate max-w-xs">
               {props.uploadFileName}
             </p>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+            <p className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
               Tap to replace
             </p>
           </div>
@@ -313,11 +313,11 @@ function UploadQrView(props: ScanQrViewsProps) {
               <p className="text-xs text-zinc-500 mt-1">
                 Screenshot from group chat, photo, or any image with a QR code
               </p>
-              <p className="text-[10px] text-zinc-400 mt-1.5">
+              <p className="text-xs text-zinc-400 mt-1.5">
                 JPEG · PNG · WebP · BMP — max 10 MB
               </p>
             </div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+            <p className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
               Tap to browse or drag and drop
             </p>
           </div>
@@ -337,7 +337,7 @@ function UploadQrView(props: ScanQrViewsProps) {
           <QrCode className="w-4 h-4 mr-2" />
           Read QR &amp; Check In
         </Button>
-        <p className="text-[10px] text-zinc-400 text-center">
+        <p className="text-xs text-zinc-400 text-center">
           The QR token from the image is decoded locally — but your live GPS and
           the token&apos;s cryptographic signature are still verified by the
           server.
@@ -357,8 +357,8 @@ function ManualQrView(props: ScanQrViewsProps) {
       <div className="flex-1 flex flex-col justify-between gap-3">
         <div>
           <div className="flex items-center justify-between mb-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-              Teacher Token Code
+            <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+              Professor Token Code
             </p>
             <Button
               type="button"
@@ -375,7 +375,7 @@ function ManualQrView(props: ScanQrViewsProps) {
                   /* Clipboard access is optional. */
                 }
               }}
-              className="text-[10px] h-7 px-2 font-bold uppercase tracking-widest text-maroon dark:text-golden border-maroon/30 dark:border-golden/30 hover:bg-maroon/10 dark:hover:bg-golden/10"
+              className="text-xs h-7 px-2 font-bold uppercase tracking-wider text-maroon dark:text-golden border-maroon/30 dark:border-golden/30 hover:bg-maroon/10 dark:hover:bg-golden/10"
             >
               <Clipboard className="w-3 h-3 mr-1.5" />
               Paste Clipboard
@@ -385,7 +385,7 @@ function ManualQrView(props: ScanQrViewsProps) {
             <Input
               value={props.manualToken}
               onChange={(event) => props.setManualToken(event.target.value)}
-              placeholder="Paste or type the QR token from your teacher…"
+              placeholder="Paste or type the QR token from your professor…"
               className="rounded-none font-mono text-xs h-10 border-zinc-300 dark:border-zinc-700 focus:border-maroon dark:focus:border-golden"
               aria-label="QR token text field"
               autoComplete="off"
@@ -400,8 +400,8 @@ function ManualQrView(props: ScanQrViewsProps) {
             </Button>
           </form>
         </div>
-        <p className="text-[10px] text-zinc-400 mt-2 shrink-0">
-          Ask your teacher to copy and share the session QR token. It is a
+        <p className="text-xs text-zinc-400 mt-2 shrink-0">
+          Ask your professor to copy and share the session QR token. It is a
           signed code that verifies your attendance alongside your classroom GPS
           location.
         </p>
@@ -414,7 +414,7 @@ function SecurityNotice({ children }: { children: string }) {
   return (
     <div className="flex items-start gap-3 p-3 border border-maroon/30 dark:border-golden/20 bg-maroon/5 dark:bg-golden/5 shrink-0">
       <MapPin className="w-4 h-4 text-maroon dark:text-golden mt-0.5 shrink-0" />
-      <p className="text-[10px] font-bold uppercase tracking-wider text-maroon dark:text-golden leading-relaxed">
+      <p className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden leading-relaxed">
         {children}
       </p>
     </div>

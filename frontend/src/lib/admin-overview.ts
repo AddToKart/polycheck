@@ -92,12 +92,6 @@ export function formatRelativeTime(iso: string, now: number = Date.now()): strin
   )
 }
 
-export function formatActivityAction(action: string): string {
-  const normalized = action.replace(/[._-]+/g, ' ').trim()
-  if (!normalized) return 'Unknown action'
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1)
-}
-
 export function activityOutcomeLabel(outcome: AuditLogEntry['outcome']): string {
   if (outcome === 'initiated') return 'Incomplete'
   if (outcome === 'succeeded') return 'Succeeded'

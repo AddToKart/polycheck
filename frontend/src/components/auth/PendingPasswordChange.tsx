@@ -63,7 +63,7 @@ export function PendingPasswordChange({
   return (
     <section aria-labelledby="change-password-title" className="w-full">
       <div className="mb-6">
-        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
           Temporary password
         </p>
         <h2 id="change-password-title" className="text-3xl font-heading font-bold text-foreground">

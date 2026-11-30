@@ -161,8 +161,8 @@ describe('faculty create-session slot selector', () => {
 
     const options = Array.from(getClassMeeting().options).map((option) => option.textContent)
     expect(options).toEqual([
-      'Mon 08:00–10:30 (CCIS Lab 3)',
-      'Wed 09:00–12:30 (CCIS Lab 3)',
+      'Mon 8:00 AM – 10:30 AM (CCIS Lab 3)',
+      'Wed 9:00 AM – 12:30 PM (CCIS Lab 3)',
       'Not a scheduled day (custom)',
     ])
     // Default = the date's weekday when it matches, else the first slot.
@@ -275,7 +275,7 @@ describe('faculty create-session slot selector', () => {
     expect(screen.getByText('Discrete Structures')).toBeInTheDocument()
     expect(screen.getByText(/BSIT 3-B/)).toBeInTheDocument()
     expect(screen.getByText(/Prof\. Occupant/)).toBeInTheDocument()
-    expect(screen.getByText(/09:00–10:30/)).toBeInTheDocument()
+    expect(screen.getByText(/9:00 AM – 10:30 AM/)).toBeInTheDocument()
     await flushAvailabilityReport()
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
@@ -473,7 +473,7 @@ describe('faculty create-session slot selector', () => {
     await screen.findByLabelText('Class meeting')
 
     // Switch the date, superseding the in-flight check for the previous date.
-    fireEvent.change(getDateInput(), { target: { value: '2026-12-01' } })
+    fireEvent.change(getDateInput(), { target: { value: '2099-12-01' } })
 
     freshCheck.resolve([])
     await waitFor(() => expect(apiMock.getSessions).toHaveBeenCalledTimes(2))
@@ -485,7 +485,7 @@ describe('faculty create-session slot selector', () => {
         sectionId: section.id,
         subjectId: subject.id,
         subjectName: subject.name,
-        date: '2026-12-01',
+        date: '2099-12-01',
       } as never,
     ])
 

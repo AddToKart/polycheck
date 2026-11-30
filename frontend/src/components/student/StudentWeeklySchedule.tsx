@@ -70,9 +70,9 @@ export function StudentWeeklySchedule({ date, onDateChange, sections, sessions, 
   return (
     <>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6">
-        <div><p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">My Weekly Schedule</p><h2 className="text-xl font-heading font-bold text-foreground">{dateLabel}</h2></div>
+        <div><p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">My Weekly Schedule</p><h2 className="text-xl font-heading font-bold text-foreground">{dateLabel}</h2></div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => onDateChange(new Date())} className="text-[10px] font-bold uppercase tracking-widest rounded-none px-4">Today</Button>
+          <Button variant="outline" size="sm" onClick={() => onDateChange(new Date())} className="text-xs font-bold uppercase tracking-wider rounded-none px-4">Today</Button>
           <div className="flex items-center border border-zinc-300 dark:border-zinc-700">
             <Button variant="ghost" size="icon" onClick={() => moveWeek(-7)} className="rounded-none h-8 w-8 border-r border-zinc-300 dark:border-zinc-700"><ChevronLeft className="w-4 h-4" /></Button>
             <Button variant="ghost" size="icon" onClick={() => moveWeek(7)} className="rounded-none h-8 w-8"><ChevronRight className="w-4 h-4" /></Button>
@@ -85,7 +85,7 @@ export function StudentWeeklySchedule({ date, onDateChange, sections, sessions, 
       ) : (
         // md:contents drops the wrappers' boxes at md+ so the desktop grid sizing stays identical.
         <div className="md:contents">
-          <div className="mb-1.5 flex items-center justify-end gap-1 text-[9px] font-bold uppercase tracking-widest text-zinc-400 md:hidden">
+          <div className="mb-1.5 flex items-center justify-end gap-1 text-xs font-bold uppercase tracking-wider text-zinc-400 md:hidden">
             <ChevronRight className="h-3 w-3" aria-hidden="true" />
             Swipe to see the week
           </div>
@@ -98,9 +98,9 @@ export function StudentWeeklySchedule({ date, onDateChange, sections, sessions, 
                   const isToday = isSameDay(day, new Date())
                   return (
                     <div key={dayString} className={`rounded-none border ${isToday ? 'border-maroon dark:border-golden border-t-4 border-t-maroon dark:border-t-golden' : 'border-zinc-300 dark:border-zinc-800'} bg-white dark:bg-zinc-900`}>
-                      <div className={`p-3 border-b border-zinc-200 dark:border-zinc-700 ${isToday ? 'bg-maroon/5 dark:bg-golden/10' : 'bg-zinc-50 dark:bg-zinc-900/50'}`}><p className={`text-[10px] font-bold uppercase tracking-widest ${isToday ? 'text-maroon dark:text-golden' : 'text-zinc-500'}`}>{getDayName(index)}</p><p className={`text-lg font-heading font-bold mt-0.5 ${isToday ? 'text-maroon dark:text-golden' : 'text-foreground'}`}>{day.getDate()}</p><p className="text-[9px] text-zinc-400 uppercase tracking-wider mt-0.5">{getDayNameFull(index)}</p></div>
+                      <div className={`p-3 border-b border-zinc-200 dark:border-zinc-700 ${isToday ? 'bg-maroon/5 dark:bg-golden/10' : 'bg-zinc-50 dark:bg-zinc-900/50'}`}><p className={`text-xs font-bold uppercase tracking-wider ${isToday ? 'text-maroon dark:text-golden' : 'text-zinc-500'}`}>{getDayName(index)}</p><p className={`text-lg font-heading font-bold mt-0.5 ${isToday ? 'text-maroon dark:text-golden' : 'text-foreground'}`}>{day.getDate()}</p><p className="text-xs text-zinc-400 uppercase tracking-wider mt-0.5">{getDayNameFull(index)}</p></div>
                       <div className="p-2 space-y-2 min-h-[120px]">
-                        {events.length === 0 ? <p className="text-[10px] text-zinc-400 text-center py-4">No classes</p> : events.map((event) => <ScheduleEvent key={event.id} event={event} />)}
+                        {events.length === 0 ? <p className="text-xs text-zinc-400 text-center py-4">No classes</p> : events.map((event) => <ScheduleEvent key={event.id} event={event} />)}
                       </div>
                     </div>
                   )
@@ -126,11 +126,11 @@ function ScheduleEvent({ event }: { event: CalendarEvent }) {
   const statusLabel = event.studentStatus ? event.studentStatus.charAt(0).toUpperCase() + event.studentStatus.slice(1) : null
   return (
     <Link href={isGhost ? '#' : `/student/subjects/${event.sectionId}`} className={`block p-2 border-l-4 transition-colors ${borderColor} ${isGhost ? 'cursor-default' : ''}`}>
-      <p className={`text-[10px] font-bold truncate leading-tight ${textColor}`}>{isGhost ? 'No session yet' : event.subjectCode || event.subjectName}</p>
-      <p className="text-[9px] text-zinc-500 dark:text-zinc-400 mt-0.5">{formatTime(event.startTime)} - {formatTime(event.endTime)}</p>
-      {event.room ? <p className={`text-[9px] truncate ${isGhost ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{event.room}</p> : null}
-      {event.teacherName ? <p className={`text-[9px] truncate ${isGhost ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{event.teacherName}</p> : null}
-      {!isGhost && statusIcon && statusLabel ? <div className={`flex items-center gap-1 mt-1 text-[9px] font-bold uppercase tracking-widest ${textColor}`}>{statusIcon}{statusLabel}</div> : null}
+      <p className={`text-xs font-bold truncate leading-tight ${textColor}`}>{isGhost ? 'No session yet' : event.subjectCode || event.subjectName}</p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{formatTime(event.startTime)} - {formatTime(event.endTime)}</p>
+      {event.room ? <p className={`text-xs truncate ${isGhost ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{event.room}</p> : null}
+      {event.teacherName ? <p className={`text-xs truncate ${isGhost ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{event.teacherName}</p> : null}
+      {!isGhost && statusIcon && statusLabel ? <div className={`flex items-center gap-1 mt-1 text-xs font-bold uppercase tracking-wider ${textColor}`}>{statusIcon}{statusLabel}</div> : null}
     </Link>
   )
 }

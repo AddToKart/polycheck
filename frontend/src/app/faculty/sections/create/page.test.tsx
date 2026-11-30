@@ -78,7 +78,7 @@ async function fillRequiredFields() {
   fireEvent.change(await screen.findByLabelText('Section'), { target: { value: 'A' } })
   await fillRoomManually()
   fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-  await waitFor(() => expect(screen.getByText('09:00 - 10:30')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('9:00 AM – 10:30 AM')).toBeInTheDocument())
 }
 
 beforeEach(() => {
@@ -233,7 +233,7 @@ describe('Create Section room picker', () => {
     expect(await screen.findByLabelText('Room')).toHaveValue('room-1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(screen.getByText('09:00 - 10:30')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('9:00 AM – 10:30 AM')).toBeInTheDocument())
     fireEvent.change(screen.getByLabelText('Course'), { target: { value: 'BSIT' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create Section' }))
 

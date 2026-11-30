@@ -2,6 +2,7 @@
 
 import type { ReportCategory, ReportSeverity, ReportStatus, SystemReport, SystemReportStats } from '@polycheck/shared'
 import { REPORT_CATEGORIES, REPORT_CATEGORY_LABELS, REPORT_SEVERITIES, REPORT_SEVERITY_LABELS, REPORT_STATUSES, REPORT_STATUS_LABELS } from '@polycheck/shared'
+import { formatDateTime } from '@polycheck/shared/utils'
 
 export interface ReportStatsCard {
   key: string
@@ -37,7 +38,7 @@ export const SEVERITY_FILTER_OPTIONS: readonly { value: ReportSeverity | ''; lab
 export const ROLE_FILTER_OPTIONS: readonly { value: '' | 'student' | 'teacher'; label: string }[] = [
   { value: '', label: 'All roles' },
   { value: 'student', label: 'Students' },
-  { value: 'teacher', label: 'Teachers' },
+  { value: 'teacher', label: 'Professors' },
 ]
 
 export function statusBadgeClass(status: ReportStatus): string {
@@ -80,7 +81,7 @@ export function describeTelemetry(report: SystemReport): { label: string; value:
     ...(report.appVersion ? [{ label: 'App version', value: report.appVersion }] : []),
     ...(report.route ? [{ label: 'Current route', value: report.route }] : []),
     ...(report.networkType ? [{ label: 'Network', value: report.networkType }] : []),
-    ...(report.resolvedAt ? [{ label: 'Resolved', value: new Date(report.resolvedAt).toLocaleString('en-PH') }] : []),
+    ...(report.resolvedAt ? [{ label: 'Resolved', value: formatDateTime(report.resolvedAt) }] : []),
   ]
   return rows
 }

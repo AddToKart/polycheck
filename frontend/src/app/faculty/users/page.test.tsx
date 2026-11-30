@@ -16,13 +16,13 @@ const apiMock = vi.hoisted(() => ({
   resendPendingActivation: vi.fn(),
 }))
 
-const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+const navigation = await vi.hoisted(async () => (await import('@/test/navigation')).createNavigationMock('/faculty/users'))
 
 vi.mock('@/lib/api-client', () => ({
   api: apiMock,
   requestUserLogout: vi.fn().mockResolvedValue({ loggedOut: false }),
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
+vi.mock('next/navigation', () => navigation.module)
 vi.mock('@/components/layout/sidebar', () => ({
   Sidebar: () => <aside data-testid="sidebar" />,
 }))
@@ -61,6 +61,7 @@ const emptyPage: AdminUserPage = { data: [], total: 0, limit: 20, offset: 0, has
 describe('Users console revalidation churn (WEB-13)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    navigation.reset()
     // jsdom has no matchMedia; the desktop breakpoint decides which layout
     // mounts (only one should exist in the tree).
     vi.stubGlobal(
@@ -146,6 +147,7 @@ describe('Users console registrar scope', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    navigation.reset()
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
@@ -225,6 +227,7 @@ describe('Users console email activation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    navigation.reset()
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
@@ -271,16 +274,20 @@ describe('Users console email activation', () => {
 
   it('offers a per-row resend only for pending students and reports the result', async () => {
     await openStudents()
-    const resend = screen.getAllByRole('button', { name: /resend activation/i })
-    expect(resend).toHaveLength(2)
+    const openMenu = (name: string) => fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }))
+    // An active student has no activation to resend.
+    openMenu('Student 3')
+    expect(screen.queryByRole('button', { name: /resend activation/i })).not.toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
-    fireEvent.click(resend[0])
+    openMenu('Student 1')
+    fireEvent.click(await screen.findByRole('button', { name: /resend activation/i }))
     await waitFor(() => expect(apiMock.resendActivation).toHaveBeenCalledWith('1'))
   })
 
   it('filters to students awaiting activation and re-sends to all of them', async () => {
     await openStudents()
-    fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'pending' } })
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'pending' } })
 
     await waitFor(() =>
       expect(apiMock.getUsers).toHaveBeenLastCalledWith(
@@ -297,5 +304,47 @@ describe('Users console email activation', () => {
     render(<UsersPage />)
     await screen.findByText('User Management')
     expect(screen.queryByRole('option', { name: 'Awaiting activation' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Users console filters', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    )
+    apiMock.getCurrentUser.mockReturnValue(admin)
+    apiMock.getUsers.mockResolvedValue(emptyPage)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('sends course, year and section to the server from the page address', async () => {
+    navigation.reset('tab=student&course=BSIT&year=3&sectionId=sec-1&page=2')
+    render(<UsersPage />)
+
+    await waitFor(() =>
+      expect(apiMock.getUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'student', course: 'BSIT', yearLevel: 3, sectionId: 'sec-1', offset: 20 }),
+        expect.anything(),
+      ),
+    )
+    expect(await screen.findByRole('button', { name: 'Remove filter Course: BSIT' })).toBeInTheDocument()
+    expect(screen.getByText('No accounts match')).toBeInTheDocument()
+  })
+
+  it('drops student-only filters when another role is chosen', async () => {
+    navigation.reset('tab=student&course=BSIT')
+    render(<UsersPage />)
+    await screen.findByText('No accounts match')
+
+    fireEvent.click(screen.getByRole('button', { name: /^Professors/ }))
+
+    await waitFor(() => expect(navigation.search()).toBe(''))
+    expect(apiMock.getUsers.mock.calls.at(-1)?.[0]).not.toHaveProperty('course')
   })
 })

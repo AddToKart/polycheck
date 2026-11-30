@@ -16,7 +16,7 @@ test.describe('Account governance surfaces', () => {
     const errors = trackErrors(page)
     await page.goto('/faculty/settings?tab=accounts')
 
-    await expect(page.getByRole('switch', { name: 'Allow teacher password resets' })).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Allow professor password resets' })).toBeVisible()
     await expect(page.getByRole('switch', { name: 'Allow emergency device release' })).toBeVisible()
     await expect(page.getByLabel('Device change cooldown (hours)')).toBeVisible()
     assertNoErrors(errors)

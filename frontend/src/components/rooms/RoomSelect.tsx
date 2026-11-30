@@ -7,6 +7,7 @@ import { formatCampusDate } from '@polycheck/shared'
 import { api } from '@/lib/api-client'
 import { createLatestRequestGuard, runLatest } from '@/lib/latest-request'
 import { describeMutationError } from '@/lib/run-mutation'
+import { formatTimeRange } from '@polycheck/shared/utils'
 
 /**
  * Catalog room picker (W5). A `<select>` of the institution's active rooms
@@ -272,23 +273,23 @@ export function RoomSelect({
         </p>
       ) : null}
 
-      {hint && !manualMode ? <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</p> : null}
+      {hint && !manualMode ? <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p> : null}
 
       {manualMode && rooms && !customMatch && (value.room?.trim() ?? '') ? (
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Not in the room catalog — no availability check (the server still verifies on save).
         </p>
       ) : null}
 
       {availability.state === 'loading' ? (
-        <p className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400" aria-live="polite">
+        <p className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> Checking room availability…
         </p>
       ) : null}
 
       {availability.state === 'unknown' ? (
         <p
-          className="flex items-start gap-1.5 border border-dashed border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-[11px] text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-400"
+          className="flex items-start gap-1.5 border border-dashed border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-400"
           aria-live="polite"
         >
           <DoorClosed className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
@@ -317,7 +318,7 @@ export function RoomSelect({
                   {occupant.sectionLabel}
                   {occupant.teacherName ? ` · ${occupant.teacherName}` : ''}
                   {' · '}
-                  {occupant.startTime}–{occupant.endTime}
+                  {formatTimeRange(occupant.startTime, occupant.endTime)}
                   {occupant.live && date === today ? (
                     <span className="ml-1 font-bold">· Live now</span>
                   ) : null}

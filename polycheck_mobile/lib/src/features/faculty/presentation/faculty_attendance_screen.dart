@@ -37,9 +37,13 @@ class _FacultyAttendanceScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  /// A chosen term covers the whole term, so the dates are not sent with it.
+  String _term = '';
+
   AttendanceReportFilters get _filters => AttendanceReportFilters(
-    startDate: _startDate,
-    endDate: _endDate,
+    startDate: _term.isEmpty ? _startDate : null,
+    endDate: _term.isEmpty ? _endDate : null,
+    term: _term.isEmpty ? null : _term,
     subjectId: _subjectId.isEmpty ? null : _subjectId,
     sectionId: _sectionId.isEmpty ? null : _sectionId,
   );
@@ -88,6 +92,7 @@ class _FacultyAttendanceScreenState
     );
     if (picked == null) return;
     setState(() {
+      _term = '';
       if (isStart) {
         _startDate = formatDate(picked);
       } else {
@@ -211,6 +216,31 @@ class _FacultyAttendanceScreenState
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         FacultyDropdown<String>(
+                          label: 'Term',
+                          hint: 'Use the dates below',
+                          value: _term.isEmpty ? null : _term,
+                          items: [
+                            for (final term in listTerms(
+                              _sections.map((section) => section.semester),
+                            ))
+                              DropdownMenuItem<String>(
+                                value: term.key,
+                                child: Text(
+                                  term.label,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            setState(() {
+                              _term = value ?? '';
+                              _sectionId = '';
+                            });
+                            _load();
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        FacultyDropdown<String>(
                           label: 'Subject',
                           hint: 'All subjects',
                           value: _subjectId.isEmpty ? null : _subjectId,
@@ -273,7 +303,11 @@ class _FacultyAttendanceScreenState
                                   Icons.calendar_today_outlined,
                                   size: 14,
                                 ),
-                                label: Text('From $_startDate'),
+                                label: Text(
+                                  _term.isEmpty
+                                      ? 'From $_startDate'
+                                      : 'Whole term',
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(0, 44),
                                 ),
@@ -287,7 +321,9 @@ class _FacultyAttendanceScreenState
                                   Icons.calendar_today_outlined,
                                   size: 14,
                                 ),
-                                label: Text('To $_endDate'),
+                                label: Text(
+                                  _term.isEmpty ? 'To $_endDate' : 'Pick dates',
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(0, 44),
                                 ),

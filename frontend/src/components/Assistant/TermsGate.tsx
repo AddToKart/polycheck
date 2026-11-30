@@ -42,7 +42,7 @@ export function TermsGate({ provider, accepting, error, onAccept, onDecline }: T
           ) : null}
           {AI_TERMS_SECTIONS.map((section) => (
             <section key={section.heading} className="mt-4">
-              <h4 className="text-[11px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                 {section.heading}
               </h4>
               <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
@@ -79,7 +79,7 @@ export function TermsGate({ provider, accepting, error, onAccept, onDecline }: T
               variant="outline"
               onClick={onDecline}
               disabled={accepting}
-              className="min-h-11 rounded-none text-[11px] font-bold uppercase tracking-widest"
+              className="min-h-11 rounded-none text-xs font-bold uppercase tracking-wider"
             >
               Not now
             </Button>
@@ -88,7 +88,7 @@ export function TermsGate({ provider, accepting, error, onAccept, onDecline }: T
             type="button"
             onClick={onAccept}
             disabled={accepting}
-            className="min-h-11 flex-1 rounded-none bg-maroon text-[11px] font-bold uppercase tracking-widest text-golden hover:bg-maroon-dark sm:flex-none dark:bg-golden dark:text-maroon-dark dark:hover:bg-golden-dark"
+            className="min-h-11 flex-1 rounded-none bg-maroon text-xs font-bold uppercase tracking-wider text-golden hover:bg-maroon-dark sm:flex-none dark:bg-golden dark:text-maroon-dark dark:hover:bg-golden-dark"
           >
             {accepting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             {AI_TERMS_ACCEPT_LABEL}

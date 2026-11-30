@@ -400,6 +400,44 @@ describe('DashboardService', () => {
   })
 
   describe('admin overview', () => {
+    it('lists running classes with how many have checked in, and totals today', async () => {
+      const prisma = adminPrisma()
+      prisma.session.findMany.mockResolvedValue([
+        {
+          id: 'live-1',
+          sectionId: 'sec-1',
+          subjectName: 'Sample Subject',
+          room: 'Room 1',
+          startTime: '09:00',
+          endTime: '10:30',
+          mode: 'in_person',
+          section: { section: '4-1', course: 'BSIT', teacher: { fullName: 'Sample Professor' } },
+        },
+      ])
+      prisma.attendanceRecord.findMany.mockResolvedValue(
+        ['present', 'late', 'pending'].map((status) => ({
+          sessionId: 'live-1',
+          status,
+          checkInTime: null,
+          checkInStatus: null,
+          checkOutTime: null,
+          checkOutStatus: null,
+        })),
+      )
+      prisma.attendanceRecord.groupBy.mockResolvedValue([
+        { status: 'present', _count: { _all: 4 } },
+        { status: 'absent', _count: { _all: 1 } },
+      ])
+      const service = new DashboardService(prisma as never)
+
+      const { monitoring } = await service.adminOverview(institutionAdmin)
+
+      expect(monitoring?.liveClasses).toEqual([
+        expect.objectContaining({ sessionId: 'live-1', teacherName: 'Sample Professor', checkedIn: 2, classSize: 3 }),
+      ])
+      expect(monitoring?.attendanceToday).toEqual(expect.objectContaining({ present: 4, absent: 1, late: 0 }))
+    })
+
     const activity = [
       {
         id: 'log-1',
@@ -423,8 +461,13 @@ describe('DashboardService', () => {
           .mockResolvedValueOnce(100)
           .mockResolvedValueOnce(4),
       },
-      session: { count: jest.fn().mockResolvedValue(3) },
-      attendanceRecord: { count: jest.fn().mockResolvedValue(1) },
+      session: { count: jest.fn().mockResolvedValue(3), findMany: jest.fn().mockResolvedValue([]) },
+      attendanceRecord: {
+        count: jest.fn().mockResolvedValue(1),
+        findMany: jest.fn().mockResolvedValue([]),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
+      subject: { count: jest.fn().mockResolvedValue(2) },
       $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
     })
 
@@ -448,6 +491,7 @@ describe('DashboardService', () => {
         },
         health: expect.objectContaining({ status: 'ok', database: true, redis: true }),
         recentActivity: activity,
+        monitoring: expect.objectContaining({ liveClasses: [], subjectsAwaitingApproval: 2 }),
       })
       expect(result.health.timestamp).toEqual(expect.any(String))
       expect(auditLogs.list).toHaveBeenCalledWith(institutionAdmin, { page: 1, pageSize: 10 })

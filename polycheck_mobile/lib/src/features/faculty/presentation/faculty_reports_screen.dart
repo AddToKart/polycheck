@@ -42,9 +42,13 @@ class _FacultyReportsScreenState extends ConsumerState<FacultyReportsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  /// A chosen term covers the whole term, so the dates are not sent with it.
+  String _term = '';
+
   AttendanceReportFilters get _filters => AttendanceReportFilters(
-    startDate: _startDate,
-    endDate: _endDate,
+    startDate: _term.isEmpty ? _startDate : null,
+    endDate: _term.isEmpty ? _endDate : null,
+    term: _term.isEmpty ? null : _term,
     subjectId: _subjectId.isEmpty ? null : _subjectId,
     sectionId: _sectionId.isEmpty ? null : _sectionId,
     course: _course.isEmpty ? null : _course,
@@ -141,12 +145,22 @@ class _FacultyReportsScreenState extends ConsumerState<FacultyReportsScreen> {
     try {
       final records = await ref
           .read(attendanceApiProvider)
-          .getAttendanceRecords(startDate: _startDate, endDate: _endDate);
-      final scopedSections = _sectionId.isNotEmpty
-          ? _sections.where((section) => section.id == _sectionId)
-          : _subjectId.isNotEmpty
-          ? _sections.where((section) => section.subjectId == _subjectId)
-          : _sections;
+          .getAttendanceRecords(
+            startDate: _term.isEmpty ? _startDate : _report?.range.startDate,
+            endDate: _term.isEmpty ? _endDate : _report?.range.endDate,
+          );
+      final scopedSections =
+          (_sectionId.isNotEmpty
+                  ? _sections.where((section) => section.id == _sectionId)
+                  : _subjectId.isNotEmpty
+                  ? _sections.where(
+                      (section) => section.subjectId == _subjectId,
+                    )
+                  : _sections)
+              .where(
+                (section) => _term.isEmpty || isInTerm(section.semester, _term),
+              )
+              .toList(growable: false);
       final sectionIds = scopedSections.map((section) => section.id).toSet();
       final filtered = records
           .where((record) => sectionIds.contains(record.sectionId))
@@ -300,6 +314,31 @@ class _FacultyReportsScreenState extends ConsumerState<FacultyReportsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        FacultyDropdown<String>(
+                          label: 'Term',
+                          hint: 'Use the dates below',
+                          value: _term.isEmpty ? null : _term,
+                          items: [
+                            for (final term in listTerms(
+                              _sections.map((section) => section.semester),
+                            ))
+                              DropdownMenuItem<String>(
+                                value: term.key,
+                                child: Text(
+                                  term.label,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            setState(() {
+                              _term = value ?? '';
+                              _sectionId = '';
+                            });
+                            _load();
+                          },
+                        ),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
@@ -314,16 +353,21 @@ class _FacultyReportsScreenState extends ConsumerState<FacultyReportsScreen> {
                                     lastDate: DateTime(2035),
                                   );
                                   if (picked == null) return;
-                                  setState(
-                                    () => _startDate = formatDate(picked),
-                                  );
+                                  setState(() {
+                                    _term = '';
+                                    _startDate = formatDate(picked);
+                                  });
                                   await _load();
                                 },
                                 icon: const Icon(
                                   Icons.calendar_today_outlined,
                                   size: 14,
                                 ),
-                                label: Text('From $_startDate'),
+                                label: Text(
+                                  _term.isEmpty
+                                      ? 'From $_startDate'
+                                      : 'Whole term',
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(0, 44),
                                 ),
@@ -342,14 +386,19 @@ class _FacultyReportsScreenState extends ConsumerState<FacultyReportsScreen> {
                                     lastDate: DateTime(2035),
                                   );
                                   if (picked == null) return;
-                                  setState(() => _endDate = formatDate(picked));
+                                  setState(() {
+                                    _term = '';
+                                    _endDate = formatDate(picked);
+                                  });
                                   await _load();
                                 },
                                 icon: const Icon(
                                   Icons.calendar_today_outlined,
                                   size: 14,
                                 ),
-                                label: Text('To $_endDate'),
+                                label: Text(
+                                  _term.isEmpty ? 'To $_endDate' : 'Pick dates',
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(0, 44),
                                 ),
@@ -652,7 +701,7 @@ class _FacultyReportsScreenState extends ConsumerState<FacultyReportsScreen> {
                               DropdownMenuItem<String>(
                                 value: session.id,
                                 child: Text(
-                                  '${session.date} · '
+                                  '${formatDisplayDate(session.date)} · '
                                   '${formatTime(session.startTime)}',
                                   overflow: TextOverflow.ellipsis,
                                 ),

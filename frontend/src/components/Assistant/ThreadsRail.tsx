@@ -78,7 +78,7 @@ export function ThreadsRail({
   return (
     <div className={cn('flex h-full min-h-0 flex-col bg-background', className)}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-300 px-3 py-3 dark:border-zinc-800">
-        <h3 className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
           Conversations
         </h3>
         {onRequestClose ? (
@@ -96,7 +96,7 @@ export function ThreadsRail({
       <button
         type="button"
         onClick={onNewChat}
-        className="mx-3 mt-3 flex shrink-0 items-center justify-center gap-1.5 border border-maroon px-2 py-1.5 text-[10px] font-bold uppercase tracking-widest text-maroon transition-colors hover:bg-maroon hover:text-white dark:border-golden dark:text-golden dark:hover:bg-golden dark:hover:text-maroon-dark"
+        className="mx-3 mt-3 flex shrink-0 items-center justify-center gap-1.5 border border-maroon px-2 py-1.5 text-xs font-bold uppercase tracking-wider text-maroon transition-colors hover:bg-maroon hover:text-white dark:border-golden dark:text-golden dark:hover:bg-golden dark:hover:text-maroon-dark"
       >
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         New chat
@@ -109,7 +109,7 @@ export function ThreadsRail({
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-1 text-[10px] font-bold uppercase tracking-widest text-maroon underline-offset-2 hover:underline dark:text-golden"
+              className="mt-1 text-xs font-bold uppercase tracking-wider text-maroon underline-offset-2 hover:underline dark:text-golden"
             >
               Try again
             </button>
@@ -145,7 +145,7 @@ export function ThreadsRail({
                         type="button"
                         onClick={() => void handleDelete(thread.id)}
                         disabled={deletingId === thread.id}
-                        className="inline-flex items-center gap-1 border border-red-600 bg-red-600 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                        className="inline-flex items-center gap-1 border border-red-600 bg-red-600 px-2 py-1 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-red-700 disabled:opacity-60"
                       >
                         {deletingId === thread.id ? (
                           <Loader2
@@ -158,7 +158,7 @@ export function ThreadsRail({
                       <button
                         type="button"
                         onClick={() => setConfirmingId(null)}
-                        className="px-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500 hover:text-foreground dark:text-zinc-400"
+                        className="px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 hover:text-foreground dark:text-zinc-400"
                       >
                         Cancel
                       </button>
@@ -186,7 +186,7 @@ export function ThreadsRail({
                       <span className="block truncate text-xs font-semibold text-foreground">
                         {thread.title?.trim() || 'Untitled chat'}
                       </span>
-                      <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      <span className="mt-0.5 block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                         {formatRelativeTime(thread.updatedAt)}
                       </span>
                     </button>

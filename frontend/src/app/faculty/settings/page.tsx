@@ -42,6 +42,7 @@ import {
   type SettingFieldDefinition,
   type SettingsTabId,
 } from './settings-config'
+import { formatDateTime } from '@polycheck/shared/utils'
 
 interface TabFeedback {
   tone: 'success' | 'error'
@@ -265,7 +266,7 @@ function PrivacyTabPanel() {
           {/* Card 1 — What we store */}
           <section className="space-y-3">
             <div>
-              <h3 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                 What we store
               </h3>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -275,7 +276,7 @@ function PrivacyTabPanel() {
             </div>
             <div className="overflow-x-auto border border-zinc-200 dark:border-zinc-800">
               <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="border-b border-zinc-200 text-[10px] uppercase tracking-widest text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                <thead className="border-b border-zinc-200 text-xs uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
                   <tr>
                     <th scope="col" className="px-4 py-3">Data</th>
                     <th scope="col" className="px-4 py-3">Purpose</th>
@@ -303,31 +304,31 @@ function PrivacyTabPanel() {
 
           {/* Card 2 — Ephemeral telemetry (the live attestation) */}
           <section className="space-y-3 border border-zinc-200 p-4 dark:border-zinc-800">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
               Ephemeral telemetry
             </h3>
             <div data-testid="privacy-attestation" className="flex flex-wrap items-end gap-4">
-              <p className="text-4xl font-heading font-bold leading-none text-golden">0</p>
+              <p className="text-4xl font-heading font-bold leading-none text-present">0</p>
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
                   rows live beyond retention
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
                   {snapshot.ephemeral.lastRunAt
-                    ? `Verified by the nightly shred on ${new Date(snapshot.ephemeral.lastRunAt).toLocaleString('en-PH')}`
+                    ? `Verified by the nightly shred on ${formatDateTime(snapshot.ephemeral.lastRunAt)}`
                     : 'Verification pending — no shred run recorded on this instance yet.'}
                 </p>
               </div>
             </div>
             <dl className="grid grid-cols-1 gap-2 text-xs text-zinc-600 dark:text-zinc-300 sm:grid-cols-3">
               <div>
-                <dt className="text-[10px] uppercase tracking-widest text-zinc-400">
+                <dt className="text-xs uppercase tracking-wider text-zinc-400">
                   Retention window
                 </dt>
                 <dd className="mt-0.5 font-semibold">{snapshot.retentionDays} days</dd>
               </div>
               <div>
-                <dt className="text-[10px] uppercase tracking-widest text-zinc-400">
+                <dt className="text-xs uppercase tracking-wider text-zinc-400">
                   Records shredded (last run)
                 </dt>
                 <dd className="mt-0.5 font-semibold">
@@ -335,7 +336,7 @@ function PrivacyTabPanel() {
                 </dd>
               </div>
               <div>
-                <dt className="text-[10px] uppercase tracking-widest text-zinc-400">
+                <dt className="text-xs uppercase tracking-wider text-zinc-400">
                   Attempts shredded (last run)
                 </dt>
                 <dd className="mt-0.5 font-semibold">
@@ -351,7 +352,7 @@ function PrivacyTabPanel() {
 
           {/* Card 3 — Consent ledger */}
           <section className="space-y-3 border border-zinc-200 p-4 dark:border-zinc-800">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
               Consent ledger
             </h3>
             {coverage === null ? (
@@ -385,7 +386,7 @@ function PrivacyTabPanel() {
                 </p>
               </div>
             )}
-            <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+            <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
               Notice version {snapshot.consent.version}
             </p>
           </section>
@@ -728,7 +729,7 @@ function InstitutionSettingsPageInner() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => selectTab(tab.id)}
                   className={cn(
-                    'inline-flex shrink-0 snap-start items-center gap-2 border px-3 py-2 text-[10px] font-bold uppercase tracking-widest transition-colors',
+                    'inline-flex shrink-0 snap-start items-center gap-2 border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2',
                     selected
                       ? 'border-maroon bg-maroon text-white shadow-sm dark:border-golden dark:bg-golden dark:text-maroon-dark'
@@ -768,6 +769,17 @@ function InstitutionSettingsPageInner() {
                         value={values[field.key] ?? ''}
                         disabled={!canEdit || loading}
                         onChange={(value) => updateValue(field.key, value)}
+                      />
+                    ))}
+                    {SETTING_SWITCHES.filter((item) => item.tab === 'institution').map((item) => (
+                      <SettingSwitch
+                        key={item.key}
+                        id={item.key}
+                        label={item.label}
+                        caption={item.caption}
+                        checked={values[item.key] === 'true'}
+                        disabled={!canEdit || loading}
+                        onCheckedChange={(checked) => updateSwitch(item.key, checked)}
                       />
                     ))}
                     <BrandingLogoCard disabled={!canEdit || loading} />
@@ -821,7 +833,7 @@ function InstitutionSettingsPageInner() {
                   <div className="space-y-6">
                     <section className="space-y-4">
                       <div>
-                        <h2 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Availability
                         </h2>
                         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -885,7 +897,7 @@ function InstitutionSettingsPageInner() {
                         STATUS_TONE_CLASSES[status.tone],
                       )}
                     >
-                      <span className="text-[10px] font-bold uppercase tracking-widest">
+                      <span className="text-xs font-bold uppercase tracking-wider">
                         Assistant status
                       </span>
                       <p className="mt-1 leading-relaxed">{status.message}</p>
@@ -893,7 +905,7 @@ function InstitutionSettingsPageInner() {
 
                     <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
                       <div>
-                        <h2 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Daily message limits
                         </h2>
                         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -916,7 +928,7 @@ function InstitutionSettingsPageInner() {
 
                     <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
                       <div>
-                        <h2 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Configuration
                         </h2>
                         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -1013,7 +1025,7 @@ function InstitutionSettingsPageInner() {
 
                     <section className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
                       <div>
-                        <h2 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Reading attendance sheets
                         </h2>
                         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -1049,11 +1061,11 @@ function InstitutionSettingsPageInner() {
                   <div className="space-y-6">
                     <section className="space-y-4">
                       <div>
-                        <h2 className="text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                           Institutional maintenance
                         </h2>
                         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                          Closing the campus answers students and non-designated teachers with a polite
+                          Closing the campus answers students and non-designated professors with a polite
                           maintenance screen. Health probes stay open for Docker, Coolify, and Cloudflare,
                           and mobile devices keep their offline attendance queue.
                         </p>

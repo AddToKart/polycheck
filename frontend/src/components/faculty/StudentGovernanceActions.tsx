@@ -275,7 +275,7 @@ export function StudentGovernanceActions({
                 id="release-note"
                 value={note}
                 maxLength={280}
-                placeholder="Context the teacher wants on record"
+                placeholder="Context the professor wants on record"
                 onChange={(event) => setNote(event.target.value)}
               />
             </div>

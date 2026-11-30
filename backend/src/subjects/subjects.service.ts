@@ -7,6 +7,7 @@ import type { RequestUser } from '../auth/authenticated-principal'
 import { adminSectionWhere, adminSubjectWhere } from '../common/admin-scope'
 import { catalogText, NOT_STARTED_SESSION } from '../common/catalog'
 import { subjectsUsableBy } from '../common/subject-visibility'
+import { assertProfessorsEditSchedules } from '../common/schedule-policy'
 import { NotificationsService } from '../notifications/notifications.service'
 
 /** Institution-scope super admin predicate (same gate as institution settings). */
@@ -122,6 +123,7 @@ export class SubjectsService {
     if (user.role !== 'teacher' && !isCatalogAdmin(user)) {
       throw new ForbiddenException('Only teachers and the institution super admin can create subjects')
     }
+    await assertProfessorsEditSchedules(this.prisma, user.role)
     const data = { ...dto, name: catalogText(dto.name), code: catalogText(dto.code) }
     await this.assertCodeFree(data.code)
     // The administrator's subjects are shared at once. A professor's waits for approval; the professor can

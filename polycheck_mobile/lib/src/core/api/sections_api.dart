@@ -1,5 +1,6 @@
 import '../models/api.dart';
 import '../models/bulk_import.dart';
+import '../models/list_filters.dart';
 import '../models/section_role.dart';
 import '../models/subject.dart';
 import '../models/user.dart';
@@ -20,6 +21,18 @@ class SectionsApi extends ApiBase {
         .whereType<Map>()
         .map((item) => Section.fromJson(asMap(item)))
         .toList(growable: false);
+  }
+
+  /// The terms that exist in the viewer's classes, and the one screens start on.
+  Future<TermList> getTerms() async {
+    final data = await getJson('/sections/terms');
+    return TermList.fromJson(asMap(data));
+  }
+
+  /// True while the office manages schedules and professors see them read-only.
+  Future<bool> isScheduleAdminManaged() async {
+    final data = await getJson('/class-schedules/mode');
+    return asMap(data)['adminManaged'] == true;
   }
 
   Future<Section> getSection(String id) async {

@@ -80,6 +80,21 @@ import {
   type EnrollImportRow,
   type AdminOverview,
   type AdminUserFilters,
+  type AtRiskPage,
+  type AtRiskPageQuery,
+  type DisputePage,
+  type DisputePageQuery,
+  type ExcusePage,
+  type ExcusePageQuery,
+  type TermList,
+  type ProfessorSchedule,
+  type ScheduleClassInput,
+  type ScheduleMode,
+  type SchedulePreview,
+  type SchedulePreviewRequest,
+  type ScheduleProfessor,
+  type ScheduleSaveRequest,
+  type ScheduleSaveResult,
   type AdminUserPage,
   type AssignableRole,
   type CreateAdminInput,
@@ -337,6 +352,15 @@ export function isOwnLoginInFlight(now = Date.now()): boolean {
 
 function recentDateRange(days = 30) {
   return getRecentCampusDateRange(days);
+}
+
+/**
+ * Screens with a term filter mean what they show: "All dates" must not become the last 30 days.
+ * The server then covers the whole report range. Calls without a term keep the recent default.
+ */
+function reportQuery(filters: AttendanceReportFilters) {
+  const fallback = filters.term ? {} : recentDateRange();
+  return { ...fallback, ...filters };
 }
 
 function queryPath(
@@ -1564,11 +1588,11 @@ const apiBase = {
     filters: AttendanceReportFilters = {},
   ): Promise<AttendanceReport> {
     return get(
-      queryPath("/attendance/report", { ...recentDateRange(), ...filters }),
+      queryPath("/attendance/report", reportQuery(filters)),
     );
   },
   getDashboardOverview(
-    filters: Pick<AttendanceReportFilters, "startDate" | "endDate"> = {},
+    filters: Pick<AttendanceReportFilters, "startDate" | "endDate" | "term"> = {},
   ): Promise<DashboardOverview> {
     return get(queryPath("/dashboard/overview", filters));
   },
@@ -2024,6 +2048,53 @@ const apiBase = {
       { decision, note },
     );
   },
+  getScheduleMode(): Promise<ScheduleMode> {
+    return get("/class-schedules/mode");
+  },
+  getScheduleProfessors(term?: string): Promise<ScheduleProfessor[]> {
+    return get(queryPath("/class-schedules/professors", { term }));
+  },
+  getProfessorSchedule(teacherId: string, term?: string): Promise<ProfessorSchedule> {
+    return get(
+      queryPath(`/class-schedules/professors/${encodeURIComponent(teacherId)}`, { term }),
+    );
+  },
+  previewClassSchedule(request: SchedulePreviewRequest): Promise<SchedulePreview> {
+    return post("/class-schedules/preview", request);
+  },
+  saveClassSchedule(request: ScheduleSaveRequest): Promise<ScheduleSaveResult> {
+    return post("/class-schedules", request);
+  },
+  addScheduledClass(input: ScheduleClassInput): Promise<ScheduleSaveResult> {
+    return post("/class-schedules/classes", input);
+  },
+  editScheduledClass(sectionId: string, input: ScheduleClassInput): Promise<ScheduleSaveResult> {
+    return patch(`/class-schedules/classes/${encodeURIComponent(sectionId)}`, input);
+  },
+  removeScheduledClass(sectionId: string): Promise<{ message: string }> {
+    return del(`/class-schedules/classes/${encodeURIComponent(sectionId)}`);
+  },
+  getTerms(): Promise<TermList> {
+    return get("/sections/terms");
+  },
+  getAtRiskPage(
+    query: AtRiskPageQuery = {},
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AtRiskPage> {
+    return get(queryPath("/attendance/at-risk/page", { ...query }), options.signal);
+  },
+  getDisputePage(
+    query: DisputePageQuery = {},
+    options: { signal?: AbortSignal } = {},
+  ): Promise<DisputePage> {
+    return get(queryPath("/disputes/page", { ...query }), options.signal);
+  },
+  getExcusePage(
+    query: ExcusePageQuery = {},
+    options: { signal?: AbortSignal } = {},
+  ): Promise<ExcusePage> {
+    return get(queryPath("/attendance/excuses/page", { ...query }), options.signal);
+  },
   getAtRiskStudents(
     filters: { sectionId?: string; course?: string; limit?: number } = {},
   ): Promise<StudentAtRisk[]> {
@@ -2092,6 +2163,9 @@ const apiBase = {
         department: filters.department,
         status: filters.status,
         activation: filters.activation,
+        course: filters.course,
+        yearLevel: filters.yearLevel,
+        sectionId: filters.sectionId,
         limit:
           filters.limit === undefined
             ? undefined
@@ -2703,10 +2777,7 @@ const apiBase = {
   async exportAttendanceCsv(
     filters: AttendanceReportFilters = {},
   ): Promise<string> {
-    const path = queryPath("/reports/export", {
-      ...recentDateRange(),
-      ...filters,
-    });
+    const path = queryPath("/reports/export", reportQuery(filters));
     const res = await fetchWithTimeout(
       `${API_BASE}${path}`,
       { headers: await authHeaders(), credentials: "include" },

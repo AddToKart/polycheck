@@ -73,7 +73,7 @@ const Map<AssistantRole, AssistantRoleCopy> assistantRoleCopy = {
       'Master lists',
       'Attendance exports',
     ],
-    cant: ["Other teachers' classes", 'Institution-wide data'],
+    cant: ["Other professors' classes", 'Institution-wide data'],
   ),
   AssistantRole.student: AssistantRoleCopy(
     eyebrow: 'Student assistant',

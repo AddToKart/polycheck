@@ -111,6 +111,22 @@ function renderPage() {
   return render(<RoomsPage />)
 }
 
+/** Opens the row menus in order until the wanted action is found for the nth row that has it. */
+function chooseRowAction(action: string, index = 0) {
+  let seen = 0
+  for (const trigger of screen.getAllByRole('button', { name: /^More actions for / })) {
+    fireEvent.click(trigger)
+    const found = screen.queryByRole('button', { name: action })
+    if (found && seen === index) {
+      fireEvent.click(found)
+      return
+    }
+    if (found) seen += 1
+    fireEvent.click(trigger)
+  }
+  throw new Error(`No row offers "${action}"`)
+}
+
 describe('Rooms console', () => {
   it('redirects non-super-admins away', async () => {
     apiMock.getCurrentUser.mockReturnValue(teacher)
@@ -128,7 +144,7 @@ describe('Rooms console', () => {
     expect(screen.getByText('Room 205')).toBeInTheDocument()
     expect(screen.getByText('Laboratory Room · CCIS Building · 40 seats · 3 sections')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Free for the rest of today')).toBeInTheDocument())
-    for (const name of ['Room', 'Now', 'Details', 'Next booking']) {
+    for (const name of ['Room', 'Now', 'Details', 'Next class']) {
       expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
     }
   })
@@ -158,7 +174,7 @@ describe('Rooms console', () => {
     expect(await screen.findByText('09:00 AM – 12:00 PM, not started')).toBeInTheDocument()
     expect(screen.getByText('Prof. Reyes · Software Engineering · BSIT 3-1')).toBeInTheDocument()
     expect(screen.getByText('01:00 PM · Prof. Reyes')).toBeInTheDocument()
-    for (const name of ['Available (0)', 'Occupied (0)', 'Reserved (1)', 'Inactive (1)']) {
+    for (const name of ['Available 0', 'Occupied 0', 'Reserved 1', 'Inactive 1']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument()
     }
   })
@@ -236,7 +252,7 @@ describe('Rooms console', () => {
     renderPage()
     await screen.findByText('CCIS Lab 1')
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    chooseRowAction('Edit', 0)
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Room code'), { target: { value: 'CCIS Lab 1A' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
@@ -255,12 +271,12 @@ describe('Rooms console', () => {
     renderPage()
     await screen.findByText('CCIS Lab 1')
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Deactivate' })[0])
+    chooseRowAction('Deactivate', 0)
     await waitFor(() =>
       expect(apiMock.updateRoom).toHaveBeenCalledWith('room-1', { isActive: false }),
     )
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Activate' })[0])
+    chooseRowAction('Activate', 0)
     await waitFor(() =>
       expect(apiMock.updateRoom).toHaveBeenCalledWith('room-2', { isActive: true }),
     )
@@ -271,7 +287,7 @@ describe('Rooms console', () => {
     renderPage()
     await screen.findByText('CCIS Lab 1')
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    chooseRowAction('Delete', 0)
 
     expect(window.confirm).toHaveBeenCalled()
     await waitFor(() => expect(apiMock.deleteRoom).toHaveBeenCalledWith('room-1'))
@@ -284,7 +300,7 @@ describe('Rooms console', () => {
     renderPage()
     await screen.findByText('Room 205')
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1])
+    chooseRowAction('Delete', 1)
     await waitFor(() => expect(apiMock.deleteRoom).toHaveBeenCalledWith('room-2'))
     expect(await screen.findByText('CCIS Lab 1')).toBeInTheDocument()
   })

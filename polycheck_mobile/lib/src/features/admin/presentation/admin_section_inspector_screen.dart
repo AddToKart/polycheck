@@ -418,7 +418,7 @@ class _MeetingCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${session.date} · '
+                    '${formatDisplayDate(session.date)} · '
                     '${formatTime(session.startTime)} – '
                     '${formatTime(session.endTime)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(

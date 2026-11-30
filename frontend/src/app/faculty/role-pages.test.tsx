@@ -116,8 +116,8 @@ describe('Super Admin monitoring pages', () => {
   it('hydrates the reports page without changing hook order', async () => {
     render(<ReportsPage />)
 
-    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument()
-    expect(screen.getByText('No data matching filters.')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Attendance Reports' })).toBeInTheDocument()
+    expect(screen.getByText('No attendance data yet.')).toBeInTheDocument()
     await waitFor(() => expect(apiMock.getAttendanceReport).toHaveBeenCalled())
     expect(apiMock.getAttendanceRecords).not.toHaveBeenCalled()
   })

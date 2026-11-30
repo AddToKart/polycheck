@@ -3,6 +3,7 @@
 import type { RoomOverlapConflict } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
 interface RoomTakenDialogProps {
   roomCode: string
@@ -31,7 +32,7 @@ export function RoomTakenDialog({ roomCode, conflicts, onClose }: RoomTakenDialo
               className="border border-zinc-200 px-3 py-2 text-xs dark:border-zinc-700"
             >
               <p className="font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                {conflict.date} · {conflict.startTime}–{conflict.endTime}
+                {formatDisplayDate(conflict.date)} · {formatTimeRange(conflict.startTime, conflict.endTime)}
                 {conflict.live ? <span className="ml-1 text-maroon dark:text-golden">· Live</span> : null}
               </p>
               {conflict.subjectName || conflict.teacherName ? (

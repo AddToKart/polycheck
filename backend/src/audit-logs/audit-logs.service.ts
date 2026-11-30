@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import type { AuditOutcome } from '@polycheck/shared'
+import { auditCategory, type AuditOutcome } from '@polycheck/shared'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { adminUserWhere } from '../common/admin-scope'
 import { parseIsoDate } from '../common/utils/iso-date'
@@ -80,8 +80,13 @@ export class AuditLogsService {
         })
       : []
 
+    const category = auditCategory(query.category)
+
     return {
       ...(scopedActors ? { actorId: { in: scopedActors.map((actor) => actor.id) } } : {}),
+      ...(query.actorRole ? { actorRole: query.actorRole } : {}),
+      // In `AND` so it cannot replace the search's `OR`.
+      ...(category ? { AND: [{ OR: category.patterns.map((pattern) => ({ action: { contains: pattern } })) }] } : {}),
       ...(createdAt ? { createdAt } : {}),
       ...(query.action ? { action: { contains: query.action.trim(), mode: 'insensitive' } } : {}),
       ...(query.outcome ? { metadata: { path: ['outcome'], equals: query.outcome } } : {}),

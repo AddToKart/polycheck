@@ -30,10 +30,11 @@ import {
   Server,
   Sparkles,
   ClipboardCheck,
-  UserRound,
   Flag,
   Camera,
   DoorOpen,
+  TriangleAlert,
+  CalendarCog,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -45,14 +46,13 @@ import { BrandLogo } from '@/components/branding/BrandingProvider'
 
 type NavItem = { label: string; href: string; icon: any; group?: string }
 
-// Navigation for students
+// Navigation for students. Profile lives in the account row at the bottom.
 const studentNav: NavItem[] = [
   { label: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard },
   { label: 'My Subjects', href: '/student/dashboard?tab=subjects', icon: BookOpen },
   { label: 'Schedule', href: '/student/schedule', icon: Calendar },
   { label: 'Attendance History', href: '/student/dashboard?tab=attendance', icon: Clock },
   { label: 'Assistant', href: '/student/assistant', icon: Sparkles },
-  { label: 'Profile', href: '/profile', icon: UserRound },
 ]
 
 // Shown only to students a professor has made Quality Assurance Coordinator.
@@ -64,18 +64,17 @@ const withQac = (items: NavItem[]) => {
   return [...items.slice(0, at), qacNavItem, ...items.slice(at)]
 }
 
-// Navigation for standard teachers
+// Professors: what is happening today first, then the records, then the requests waiting on them.
 const teacherNav: NavItem[] = [
-  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard },
-  { label: 'My Subjects', href: '/faculty/subjects', icon: BookOpen },
-  { label: 'Class Sessions', href: '/faculty/sessions', icon: CalendarCheck },
-  { label: 'Attendance Log', href: '/faculty/attendance', icon: ClipboardList },
-  { label: 'Schedule', href: '/faculty/schedule', icon: Calendar },
-  { label: 'Disputes', href: '/faculty/disputes', icon: Gavel },
-  { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck },
-  { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles },
-  { label: 'Profile', href: '/profile', icon: UserRound },
-  { label: 'Search', href: '/faculty/search', icon: Search },
+  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Today' },
+  { label: 'Schedule', href: '/faculty/schedule', icon: Calendar, group: 'Today' },
+  { label: 'Class Sessions', href: '/faculty/sessions', icon: CalendarCheck, group: 'My classes' },
+  { label: 'My Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'My classes' },
+  { label: 'Attendance Log', href: '/faculty/attendance', icon: ClipboardList, group: 'My classes' },
+  { label: 'Disputes', href: '/faculty/disputes', icon: Gavel, group: 'Requests' },
+  { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck, group: 'Requests' },
+  { label: 'Search', href: '/faculty/search', icon: Search, group: 'Tools' },
+  { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools' },
 ]
 
 // Concurrent administrative designations append grouped suites below the
@@ -114,24 +113,22 @@ function buildTeacherNavigation(user: User): NavItem[] {
   return items
 }
 
-// Navigation for super admins — administration console only (SA1).
-// Classroom feeds (sessions, attendance, disputes, schedule) are
-// intentionally absent. Option A keeps those routes reachable via Global
-// Search results or deep links; they are never proactive surfaces.
-// The subject and room catalogs (W5) are the one classroom-adjacent pair the
-// super admin curates, so they ship as their own group.
+// Navigation for super admins, monitoring first: what is happening on campus, then the
+// records the office keeps (including the class schedules it uploads), then the system.
+// Classroom controls stay with professors; their pages are reached through search or links.
 const superAdminNav: NavItem[] = [
-  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard },
-  { label: 'User Management', href: '/faculty/users', icon: Users },
-  { label: 'System Reports', href: '/faculty/reports', icon: BarChart3 },
-  { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock },
-  { label: 'Server Status', href: '/faculty/server-status', icon: Server },
-  { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Academic Catalog' },
-  { label: 'Rooms', href: '/faculty/rooms', icon: DoorOpen, group: 'Academic Catalog' },
-  { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles },
-  { label: 'Institution Settings', href: '/faculty/settings', icon: Settings },
-  { label: 'Profile', href: '/profile', icon: UserRound },
-  { label: 'Global Search', href: '/faculty/search', icon: Search },
+  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Monitoring' },
+  { label: 'Attendance Reports', href: '/faculty/reports', icon: BarChart3, group: 'Monitoring' },
+  { label: 'Rooms', href: '/faculty/rooms', icon: DoorOpen, group: 'Monitoring' },
+  { label: 'At-Risk Students', href: '/faculty/at-risk', icon: TriangleAlert, group: 'Monitoring' },
+  { label: 'Class Schedules', href: '/faculty/class-schedules', icon: CalendarCog, group: 'Setup' },
+  { label: 'User Management', href: '/faculty/users', icon: Users, group: 'Setup' },
+  { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Setup' },
+  { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'System' },
+  { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'System' },
+  { label: 'Institution Settings', href: '/faculty/settings', icon: Settings, group: 'System' },
+  { label: 'Global Search', href: '/faculty/search', icon: Search, group: 'Tools' },
+  { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools' },
 ]
 
 interface SidebarProps {
@@ -153,7 +150,7 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
   const notificationCenter = useNotificationCenter(user.id)
   const isSuper = user.role === 'super_admin'
   const isQac = useIsQac(user.id, user.role === 'student')
-  const showSearch = !backHref && (user.role === 'teacher' || user.role === 'super_admin')
+  const showSearch = user.role === 'teacher' || user.role === 'super_admin'
   
   const items =
     user.role === 'student'
@@ -168,14 +165,14 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
 
   const sidebarContent = (
     <>
-      <div className="p-6 max-md:pt-[calc(1.5rem+env(safe-area-inset-top))] border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-maroon dark:bg-golden text-white dark:text-maroon-dark">
+      <div className="shrink-0 px-5 py-3.5 max-md:pt-[calc(1rem+env(safe-area-inset-top))] border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-maroon dark:bg-golden text-white dark:text-maroon-dark">
         <div>
           <Link href={homeHref} onClick={() => setIsOpen(false)}>
             <h1 className="text-2xl font-heading font-bold tracking-tight text-golden dark:text-maroon-dark">
               PolyCheck
             </h1>
           </Link>
-          <p className="text-[10px] uppercase tracking-widest text-white/70 dark:text-maroon-dark/80 mt-1">
+          <p className="text-xs uppercase tracking-wider text-white/70 dark:text-maroon-dark/80">
             {user.role === 'student' ? 'Student' : isSuper ? 'Super Admin' : 'Faculty'}
           </p>
         </div>
@@ -201,10 +198,10 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-4">
+      <nav className="scroll-shadows min-h-0 flex-1 overflow-y-auto py-2">
         {/* Global Search — faculty only */}
         {showSearch && (
-          <div className="px-4 mb-3">
+          <div className="px-4 mb-1">
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -227,7 +224,7 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
           </div>
         )}
         {backHref && backLabel && (
-          <div className="px-4 mb-4">
+          <div className="px-4 mt-2">
             <Button variant="outline" className="w-full justify-start gap-3 border-zinc-300 dark:border-zinc-700" asChild>
               <Link href={backHref} onClick={() => setIsOpen(false)}>
                 <ArrowLeft className="w-4 h-4 shrink-0" />
@@ -255,20 +252,20 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
             return (
               <Fragment key={item.href}>
                 {showGroup ? (
-                  <p className="px-6 pb-2 pt-6 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                  <p className="px-5 pb-0.5 pt-2.5 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                     {item.group}
                   </p>
                 ) : null}
                 <Link
                   href={item.href}
                   onClick={() => setIsOpen(false)}
-                  className={`flex items-center gap-4 px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all border-l-4 ${
+                  className={`flex min-h-8 items-center gap-3 px-5 py-1.5 text-sm font-semibold transition-colors border-l-4 max-md:min-h-11 ${
                     isActive
                       ? 'border-maroon dark:border-golden bg-zinc-100 dark:bg-zinc-900 text-maroon dark:text-golden'
-                      : 'border-transparent text-zinc-500 hover:text-foreground hover:bg-zinc-50 dark:hover:bg-zinc-900'
+                      : 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-foreground hover:bg-zinc-50 dark:hover:bg-zinc-900'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-maroon dark:text-golden' : ''}`} strokeWidth={isActive ? 2.5 : 1.5} />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-maroon dark:text-golden' : ''}`} strokeWidth={isActive ? 2.5 : 1.5} />
                   {item.label}
                 </Link>
               </Fragment>
@@ -277,48 +274,54 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
         </div>
       </nav>
 
-      <div className="p-6 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
-        <div className="flex items-center justify-between mb-6">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-            Appearance
-          </p>
+      <div className="shrink-0 space-y-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/50">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/profile"
+            onClick={() => setIsOpen(false)}
+            aria-label="Profile"
+            title="Profile"
+            className="flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/40 dark:focus-visible:ring-golden/40"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-maroon-dark bg-maroon font-heading text-sm font-bold text-golden">
+              {user.fullName
+                .split(' ')
+                .map((n) => n[0])
+                .join('')
+                .slice(0, 2)}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold text-foreground">{user.fullName}</span>
+              <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{user.email}</span>
+            </span>
+          </Link>
           <ThemeToggle />
         </div>
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 bg-maroon flex items-center justify-center text-golden font-heading font-bold text-sm shrink-0 border border-maroon-dark">
-            {user.fullName
-              .split(' ')
-              .map((n) => n[0])
-              .join('')
-              .slice(0, 2)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-foreground truncate">
-              {user.fullName}
-            </p>
-            <p className="text-xs text-zinc-500 truncate">{user.email}</p>
-          </div>
-        </div>
-        {canReport ? (
+        <div className="flex gap-2">
+          {canReport ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 justify-center gap-1.5 text-xs font-semibold text-maroon hover:bg-maroon hover:text-white dark:text-golden max-md:min-h-11"
+              aria-label="Report an Issue"
+              onClick={() => {
+                setReportOpen(true)
+              }}
+            >
+              <Flag className="h-3.5 w-3.5" />
+              Report issue
+            </Button>
+          ) : null}
           <Button
             variant="outline"
-            className="mb-3 w-full justify-center gap-2 text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden hover:bg-maroon hover:text-white"
-            onClick={() => {
-              setReportOpen(true)
-            }}
+            size="sm"
+            className="flex-1 justify-center gap-1.5 text-xs font-semibold text-zinc-600 transition-colors hover:border-maroon hover:bg-maroon hover:text-white dark:text-zinc-400 max-md:min-h-11"
+            onClick={onLogout}
           >
-            <Flag className="w-4 h-4" />
-            Report an Issue
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
           </Button>
-        ) : null}
-        <Button
-          variant="outline"
-          className="w-full justify-center gap-2 text-xs font-bold uppercase tracking-widest text-zinc-600 dark:text-zinc-400 hover:text-white hover:bg-maroon hover:border-maroon transition-colors"
-          onClick={onLogout}
-        >
-          <LogOut className="w-4 h-4" />
-          Disconnect
-        </Button>
+        </div>
       </div>
     </>
   )

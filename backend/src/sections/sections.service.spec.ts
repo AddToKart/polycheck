@@ -37,6 +37,7 @@ describe('SectionsService', () => {
 
   it('returns roster rows with the student role the shared contract expects', async () => {
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       enrollment: {
         findMany: jest.fn().mockResolvedValue([
@@ -69,6 +70,7 @@ describe('SectionsService', () => {
 
   it('does not disclose enrollment codes to students', async () => {
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       enrollment: { findUnique: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) },
     }
@@ -82,6 +84,7 @@ describe('SectionsService', () => {
   it('gives administrators the teacher contact details for the inspector', async () => {
     const teacher = { ...section, teacher: { ...section.teacher, email: 't1@example.edu.ph' } }
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: {
         findUnique: jest.fn().mockResolvedValue(teacher),
         findMany: jest.fn().mockResolvedValue([teacher]),
@@ -101,6 +104,7 @@ describe('SectionsService', () => {
   it('never sends another account email to teachers or students', async () => {
     const teacher = { ...section, teacher: { ...section.teacher, email: 't1@example.edu.ph' } }
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(teacher) },
       enrollment: { findUnique: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) },
     }
@@ -125,6 +129,7 @@ describe('SectionsService', () => {
 
     function prismaForCreate(created: unknown) {
       return {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         subject: {
           findUnique: jest.fn().mockResolvedValue({ approvedAt: new Date(), createdById: null, sections: [] }),
         },
@@ -181,6 +186,7 @@ describe('SectionsService', () => {
         section: { update: jest.fn().mockResolvedValue({ ...section, course: 'BSCS' }) },
       }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue(section) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
@@ -209,6 +215,7 @@ describe('SectionsService', () => {
         section: { update: jest.fn().mockResolvedValue(section) },
       }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue(section) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       }
@@ -227,6 +234,7 @@ describe('SectionsService', () => {
       section: { update: jest.fn().mockResolvedValue(section) },
     }
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     }
@@ -295,6 +303,7 @@ describe('SectionsService', () => {
       section: { update: jest.fn().mockResolvedValue({}) },
     }
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       user: { findUnique: jest.fn().mockResolvedValue({ id: 'student-2', role: 'student' }) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -333,6 +342,7 @@ describe('SectionsService', () => {
       section: { findUnique: jest.fn().mockResolvedValue(section), update: jest.fn().mockResolvedValue({}) },
     }
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     }
     const service = new SectionsService(prisma as never, settings as never, roomsService as never)
@@ -372,6 +382,7 @@ describe('SectionsService', () => {
 
   it('uses the institution enrollment-code expiry setting when resetting a code', async () => {
     const prisma = {
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: {
         findUnique: jest.fn().mockResolvedValue(section),
         update: jest.fn().mockResolvedValue(section),
@@ -399,6 +410,7 @@ describe('SectionsService', () => {
 
     it('rejects a removed student at BOTH student enroll-code routes with a typed 403', async () => {
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: {
           // enrollByCode looks up by code; enrollViaCode by id.
           findUnique: jest.fn().mockImplementation(async () => ({
@@ -426,6 +438,7 @@ describe('SectionsService', () => {
 
     it('does not consult the gate when the code itself is invalid or expired', async () => {
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: {
           findUnique: jest.fn().mockResolvedValue({
             ...section,
@@ -456,6 +469,7 @@ describe('SectionsService', () => {
         section: { update: jest.fn().mockResolvedValue({}) },
       }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCodeExpiry: null }) },
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -481,6 +495,7 @@ describe('SectionsService', () => {
         section: { update: jest.fn().mockResolvedValue({}) },
       }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue(section) },
         user: { findUnique: jest.fn().mockResolvedValue({ id: 'student-1', role: 'student' }) },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -512,6 +527,7 @@ describe('SectionsService', () => {
         section: { update: jest.fn().mockResolvedValue({}) },
       }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCodeExpiry: null }) },
         // Outer fast-path sees no tombstone; the transactional read does.
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -546,6 +562,7 @@ describe('SectionsService', () => {
         section: { update: jest.fn() },
       }
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCodeExpiry: null }) },
         enrollment: { findUnique: jest.fn().mockResolvedValue(null) },
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -564,6 +581,7 @@ describe('SectionsService', () => {
   describe('enrollment code comparison (BE-12)', () => {
     function serviceFor(code: string | null) {
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCode: code }) },
         enrollmentTombstone: { findFirst: jest.fn().mockResolvedValue(null) },
       }
@@ -572,6 +590,7 @@ describe('SectionsService', () => {
 
     it('accepts the exact code regardless of case and surrounding whitespace', async () => {
       const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: {
           findUnique: jest.fn().mockResolvedValue({
             ...section,

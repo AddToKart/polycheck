@@ -3,8 +3,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { GraduationCap, QrCode } from 'lucide-react'
-import type { AttendanceRecord, AttendanceStatus, Section, Session, Student, StudentDisputeReason, Subject } from '@polycheck/shared'
-import { formatCampusDate, generateStudentCalendarEvents } from '@polycheck/shared/utils'
+import type { AttendanceRecord, Section, Session, Student, StudentDisputeReason, Subject } from '@polycheck/shared'
+import { formatCampusDate, formatDisplayDate, generateStudentCalendarEvents, listTerms } from '@polycheck/shared/utils'
+import { PageHeader } from '@/components/list/ListParts'
+import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { sectionInTerm, type FilterDefinition } from '@/lib/list-filters'
 import { Sidebar } from '@/components/layout/sidebar'
 import { StudentAttendanceAudit } from '@/components/student/StudentAttendanceAudit'
 import { StudentDashboardOverview } from '@/components/student/StudentDashboardOverview'
@@ -29,6 +32,23 @@ const ScanQrModal = lazy(() => import('@/components/ScanQrModal'))
 const ATTENDANCE_PAGE_SIZE = 8
 type NavTab = 'dashboard' | 'subjects' | 'schedule' | 'attendance'
 
+const TAB_TITLES: Record<NavTab, string> = {
+  dashboard: 'Student Dashboard',
+  subjects: 'My Subjects',
+  schedule: 'My Schedule',
+  attendance: 'My Attendance',
+}
+
+const HISTORY_STATUSES = ['present', 'late', 'incomplete', 'absent', 'excused', 'pending', 'disputed'] as const
+
+const HISTORY_SCHEMA = {
+  status: { defaultValue: '', allowed: [...HISTORY_STATUSES] },
+  term: { defaultValue: '' },
+  subjectId: { defaultValue: '' },
+  from: { defaultValue: '' },
+  to: { defaultValue: '' },
+} as const
+
 function StudentDashboardContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -39,10 +59,9 @@ function StudentDashboardContent() {
   const [allSubjects, setAllSubjects] = useState<Subject[]>([])
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard')
   const [attendancePage, setAttendancePage] = useState(0)
-  const [attendanceFilter, setAttendanceFilter] = useState<'all' | AttendanceStatus>('all')
-  const [attendanceSubjectId, setAttendanceSubjectId] = useState('all')
-  const [attendanceFrom, setAttendanceFrom] = useState('')
-  const [attendanceTo, setAttendanceTo] = useState('')
+  // Kept in the address, so a link can open the history already filtered.
+  const history = useUrlFilters(HISTORY_SCHEMA)
+  const { status, term, subjectId, from, to } = history.values
   const [isIdModalOpen, setIsIdModalOpen] = useState(false)
   const [isIdFlipped, setIsIdFlipped] = useState(false)
   const [scheduleDate, setScheduleDate] = useState(new Date())
@@ -105,7 +124,7 @@ function StudentDashboardContent() {
     }
   }, [router, reloadKey])
 
-  useEffect(() => setAttendancePage(0), [activeTab, attendanceFilter, attendanceSubjectId, attendanceFrom, attendanceTo])
+  useEffect(() => setAttendancePage(0), [activeTab, status, term, subjectId, from, to])
 
   const subjectMap = useMemo(() => new Map(allSubjects.map((subject) => [subject.id, { name: subject.name, code: subject.code }])), [allSubjects])
   const sectionSubjectMap = useMemo(() => new Map(sections.map((section) => [section.id, section.subjectId])), [sections])
@@ -130,20 +149,65 @@ function StudentDashboardContent() {
       .sort((left, right) => left.startTime.localeCompare(right.startTime))
   }, [records, sections, sessions, subjectMap])
   const sortedRecords = useMemo(() => [...records].sort((left, right) => new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime()), [records])
-  const filteredRecords = useMemo(
+  const sectionTermMap = useMemo(() => new Map(sections.map((section) => [section.id, section.semester])), [sections])
+  // Everything but the status, so each status tab can show how many it holds.
+  const scopedRecords = useMemo(
     () =>
       sortedRecords.filter((record) => {
-        if (attendanceFilter !== 'all' && record.status !== attendanceFilter) return false
-        if (attendanceSubjectId !== 'all' && sectionSubjectMap.get(record.sectionId) !== attendanceSubjectId) return false
-        if (attendanceFrom || attendanceTo) {
+        if (term && !sectionInTerm(sectionTermMap.get(record.sectionId), term)) return false
+        if (subjectId && sectionSubjectMap.get(record.sectionId) !== subjectId) return false
+        if (from || to) {
           const recordDate = formatCampusDate(new Date(record.timestamp))
-          if (attendanceFrom && recordDate < attendanceFrom) return false
-          if (attendanceTo && recordDate > attendanceTo) return false
+          if (from && recordDate < from) return false
+          if (to && recordDate > to) return false
         }
         return true
       }),
-    [attendanceFilter, attendanceFrom, attendanceSubjectId, attendanceTo, sectionSubjectMap, sortedRecords],
+    [sortedRecords, term, subjectId, from, to, sectionTermMap, sectionSubjectMap],
   )
+  const filteredRecords = useMemo(
+    () => (status ? scopedRecords.filter((record) => record.status === status) : scopedRecords),
+    [scopedRecords, status],
+  )
+  const statusTabs = [
+    { value: 'all', label: 'All', count: scopedRecords.length },
+    ...HISTORY_STATUSES.map((value) => ({
+      value,
+      label: value.charAt(0).toUpperCase() + value.slice(1),
+      count: scopedRecords.filter((record) => record.status === value).length,
+    })),
+  ]
+  const historyFilters: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'student-history-term',
+      label: 'Term',
+      main: true,
+      value: term,
+      allLabel: 'All terms',
+      options: listTerms(sections.map((section) => section.semester)).map((item) => ({ value: item.key, label: item.label })),
+      onChange: (value) => history.setFilter('term', value),
+    },
+    {
+      kind: 'select',
+      id: 'student-history-subject',
+      label: 'Subject',
+      main: true,
+      value: subjectId,
+      allLabel: 'All subjects',
+      options: attendanceSubjectOptions,
+      onChange: (value) => history.setFilter('subjectId', value),
+    },
+    {
+      kind: 'date',
+      id: 'student-history-date',
+      label: 'Date',
+      main: true,
+      from,
+      to,
+      onChange: (range) => history.setFilters(range),
+    },
+  ]
   const attendancePageCount = Math.max(1, Math.ceil(filteredRecords.length / ATTENDANCE_PAGE_SIZE))
   const pagedRecords = useMemo(() => filteredRecords.slice(attendancePage * ATTENDANCE_PAGE_SIZE, (attendancePage + 1) * ATTENDANCE_PAGE_SIZE), [attendancePage, filteredRecords])
   const stats = useMemo(() => ({
@@ -176,12 +240,7 @@ function StudentDashboardContent() {
     setExcuseRecord(record)
   }
 
-  const clearAttendanceFilters = () => {
-    setAttendanceFilter('all')
-    setAttendanceSubjectId('all')
-    setAttendanceFrom('')
-    setAttendanceTo('')
-  }
+  const clearAttendanceFilters = () => history.clearAll()
 
   const refreshAttendance = async () => {
     if (!user) return
@@ -259,15 +318,22 @@ function StudentDashboardContent() {
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={{ ...user, email: user.email || '' }} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-6xl mx-auto">
-          <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-12 border-b border-zinc-300 dark:border-zinc-800 pb-8">
-            <div><p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">Student Portal</p><h1 className="text-4xl md:text-5xl font-heading font-bold text-foreground tracking-tight">{user.fullName}</h1></div>
-            <div className="mt-4 md:mt-0 flex max-md:flex-wrap gap-2">
-              <Button onClick={() => { setIsEnrollModalOpen(true); setEnrollError(''); setEnrollSuccess(false); setEnrollCode('') }} className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-10 px-6"><GraduationCap className="w-4 h-4 mr-2" />Enroll in Subject</Button>
-              <Button onClick={() => openScanner()} className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-10 px-6"><QrCode className="w-4 h-4 mr-2" />Scan Attendance QR</Button>
-            </div>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+          <PageHeader
+            title={TAB_TITLES[activeTab]}
+            description={`${user.fullName} · ${formatDisplayDate(formatCampusDate(), { weekday: true })}`}
+            actions={
+              <>
+                <Button onClick={() => openScanner()} className="rounded-none bg-maroon text-white hover:bg-maroon-dark font-bold h-11 px-6 max-sm:w-full">
+                  <QrCode className="w-4 h-4 mr-2" />Scan Attendance QR
+                </Button>
+                <Button variant="outline" onClick={() => { setIsEnrollModalOpen(true); setEnrollError(''); setEnrollSuccess(false); setEnrollCode('') }} className="rounded-none font-semibold h-11 px-4 max-sm:w-full">
+                  <GraduationCap className="w-4 h-4 mr-2" />Enroll in Subject
+                </Button>
+              </>
+            }
+          />
 
           {loadError ? (
             <div
@@ -277,7 +343,7 @@ function StudentDashboardContent() {
               <p>{loadError}</p>
               <button
                 type="button"
-                className="text-[10px] font-bold uppercase tracking-widest underline"
+                className="text-xs font-bold uppercase tracking-wider underline"
                 onClick={() => setReloadKey((key) => key + 1)}
               >
                 Retry
@@ -288,9 +354,9 @@ function StudentDashboardContent() {
           <StudentStandingBanner userId={user.id} />
 
           {activeTab === 'dashboard' ? (
-            <div className="mb-6 space-y-4">
+            <div className="mb-4 space-y-2">
               <IosInstallCallout />
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <OfflineReadinessChip />
               </div>
               <OfflineSyncPanel />
@@ -299,7 +365,7 @@ function StudentDashboardContent() {
           {activeTab === 'dashboard' ? <StudentDashboardOverview user={user} stats={stats} todayEvents={todayEvents} sessions={sessions} records={records} isIdOpen={isIdModalOpen} isIdFlipped={isIdFlipped} onOpenId={() => setIsIdModalOpen(true)} onCloseId={() => setIsIdModalOpen(false)} onFlipId={() => setIsIdFlipped((value) => !value)} onOpenSchedule={() => router.push('?tab=schedule')} onOpenScanner={openScanner} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} /> : null}
           {activeTab === 'subjects' ? <StudentSubjectsGrid sections={sections} subjectMap={subjectMap} /> : null}
           {activeTab === 'schedule' ? <StudentWeeklySchedule date={scheduleDate} onDateChange={setScheduleDate} sections={sections} sessions={sessions} records={records} subjectMap={subjectMap} /> : null}
-          {activeTab === 'attendance' ? <StudentAttendanceAudit records={pagedRecords} filteredCount={filteredRecords.length} filter={attendanceFilter} page={attendancePage} pageCount={attendancePageCount} pageSize={ATTENDANCE_PAGE_SIZE} onFilterChange={setAttendanceFilter} onPageChange={setAttendancePage} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} subjectOptions={attendanceSubjectOptions} subjectId={attendanceSubjectId} fromDate={attendanceFrom} toDate={attendanceTo} onSubjectChange={setAttendanceSubjectId} onFromDateChange={setAttendanceFrom} onToDateChange={setAttendanceTo} onClearFilters={clearAttendanceFilters} /> : null}
+          {activeTab === 'attendance' ? <StudentAttendanceAudit records={pagedRecords} filteredCount={filteredRecords.length} totalCount={records.length} status={status || 'all'} statusTabs={statusTabs} page={attendancePage} pageCount={attendancePageCount} pageSize={ATTENDANCE_PAGE_SIZE} filters={historyFilters} onStatusChange={(value) => history.setFilter('status', value === 'all' ? '' : value)} onPageChange={setAttendancePage} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} onClearFilters={clearAttendanceFilters} /> : null}
 
           <StudentDisputeDialog record={disputeRecord} reason={disputeReason} description={disputeDescription} feedback={disputeFeedback} subjectName={disputeRecord ? sectionSubjectName(disputeRecord.sectionId) : ''} submitting={disputeSubmitting} onClose={() => { setDisputeRecord(null); setDisputeFeedback(null) }} onReasonChange={setDisputeReason} onDescriptionChange={setDisputeDescription} onSubmit={() => void handleSubmitDispute()} />
           <StudentExcuseDialog record={excuseRecord} subjectName={excuseRecord ? sectionSubjectName(excuseRecord.sectionId) : ''} onClose={() => setExcuseRecord(null)} onSubmitted={() => { setExcuseRecord(null); void refreshAttendance() }} />

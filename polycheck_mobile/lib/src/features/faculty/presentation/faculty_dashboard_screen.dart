@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
 import '../data/faculty_logic.dart';
+import '../data/schedule_mode.dart';
 import 'widgets/faculty_shell.dart';
 
 /// Teacher dashboard: stat cards, today's schedule, subjects, at-risk preview.
@@ -26,6 +27,7 @@ class _FacultyDashboardScreenState
   List<Section> _sections = const <Section>[];
   List<CalendarEvent> _todayEvents = const <CalendarEvent>[];
   List<StudentAtRisk> _atRisk = const <StudentAtRisk>[];
+  int? _pendingExcuses;
 
   @override
   void initState() {
@@ -57,6 +59,12 @@ class _FacultyDashboardScreenState
       guarded(dashboardApi.getDashboardOverview),
       guarded(() => dashboardApi.getCalendarEvents(user.id, today, today)),
       guarded(() => attendanceApi.getAtRiskStudents(limit: 8)),
+      // Waiting requests from every term; one row is enough for the count.
+      guarded(
+        () => attendanceApi.getExcusePage(
+          const ListPageQuery(state: 'pending', term: 'all', pageSize: 1),
+        ),
+      ),
     ]);
     if (!mounted) return;
     final subjects = results[0] as List<Subject>?;
@@ -73,6 +81,8 @@ class _FacultyDashboardScreenState
       _todayEvents = (events ?? const <CalendarEvent>[]).toList(growable: false)
         ..sort((a, b) => a.startTime.compareTo(b.startTime));
       _atRisk = sortAtRiskRows(atRisk ?? const <StudentAtRisk>[]);
+      _pendingExcuses = (results[5] as FilteredPage<AttendanceRecord>?)
+          ?.statusCounts['pending'];
       _loading = false;
       if (overview == null && subjects == null && sections == null) {
         _error =
@@ -117,6 +127,7 @@ class _FacultyDashboardScreenState
     final session = ref.watch(sessionProvider);
     final user = session.user;
     final tokens = BrandTheme.of(context);
+    final managed = ref.watch(scheduleAdminManagedProvider).value ?? false;
 
     if (_loading) {
       return const FacultyScaffold(
@@ -178,42 +189,6 @@ class _FacultyDashboardScreenState
               ),
               const SizedBox(height: 12),
             ],
-            FacultyStatGrid(
-              wideColumns: 3,
-              children: [
-                FacultyStatCard(
-                  label: 'Subjects',
-                  value: '${counts?.subjects ?? _subjects.length}',
-                  icon: Icons.menu_book_outlined,
-                  onTap: () => context.go('/faculty/subjects'),
-                ),
-                FacultyStatCard(
-                  label: 'Sections',
-                  value: '${counts?.sections ?? _sections.length}',
-                  icon: Icons.groups_outlined,
-                  onTap: () => unawaited(_pickSection('Your sections')),
-                ),
-                FacultyStatCard(
-                  label: 'Students',
-                  value: '${counts?.students ?? 0}',
-                  icon: Icons.people_outline,
-                  onTap: () => unawaited(_pickSection('Students by section')),
-                ),
-                FacultyStatCard(
-                  label: 'Sessions today',
-                  value: '${counts?.sessionsToday ?? 0}',
-                  icon: Icons.event_available_outlined,
-                  onTap: () => context.go('/faculty/sessions'),
-                ),
-                FacultyStatCard(
-                  label: 'Pending disputes',
-                  value: '${counts?.pendingDisputes ?? 0}',
-                  icon: Icons.gavel_outlined,
-                  onTap: () => context.go('/faculty/disputes'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
             FacultySectionTitle(
               title: "Today's schedule",
               trailing: TextButton(
@@ -252,12 +227,27 @@ class _FacultyDashboardScreenState
                       if (event.type == CalendarEventType.session) {
                         context.push('/faculty/sessions/${event.id}');
                       } else {
-                        context.push('/faculty/sections/${event.sectionId}');
+                        context.push(
+                          '/faculty/sessions/create'
+                          '?sectionId=${Uri.encodeComponent(event.sectionId)}',
+                        );
                       }
                     },
                   ),
                 ),
               ),
+            const SizedBox(height: 20),
+            FacultySectionTitle(title: 'Waiting for you'),
+            _WaitingRow(
+              label: 'Disputes to review',
+              count: counts?.pendingDisputes,
+              onTap: () => context.go('/faculty/disputes'),
+            ),
+            _WaitingRow(
+              label: 'Excuse requests to review',
+              count: _pendingExcuses,
+              onTap: () => context.go('/faculty/excuses'),
+            ),
             const SizedBox(height: 20),
             FacultySectionTitle(
               title: 'Students to check on',
@@ -297,12 +287,51 @@ class _FacultyDashboardScreenState
                 ),
               ),
             const SizedBox(height: 20),
+            const SizedBox(height: 20),
+            FacultyStatGrid(
+              wideColumns: 3,
+              children: [
+                FacultyStatCard(
+                  label: 'Subjects',
+                  value: '${counts?.subjects ?? _subjects.length}',
+                  icon: Icons.menu_book_outlined,
+                  onTap: () => context.go('/faculty/subjects'),
+                ),
+                FacultyStatCard(
+                  label: 'Sections',
+                  value: '${counts?.sections ?? _sections.length}',
+                  icon: Icons.groups_outlined,
+                  onTap: () => unawaited(_pickSection('Your sections')),
+                ),
+                FacultyStatCard(
+                  label: 'Students',
+                  value: '${counts?.students ?? 0}',
+                  icon: Icons.people_outline,
+                  onTap: () => unawaited(_pickSection('Students by section')),
+                ),
+                FacultyStatCard(
+                  label: 'Sessions today',
+                  value: '${counts?.sessionsToday ?? 0}',
+                  icon: Icons.event_available_outlined,
+                  onTap: () => context.go('/faculty/sessions'),
+                ),
+                FacultyStatCard(
+                  label: 'Pending disputes',
+                  value: '${counts?.pendingDisputes ?? 0}',
+                  icon: Icons.gavel_outlined,
+                  onTap: () => context.go('/faculty/disputes'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
             FacultySectionTitle(
               title: 'My subjects',
-              trailing: TextButton(
-                onPressed: () => context.push('/faculty/subjects/create'),
-                child: const Text('New subject'),
-              ),
+              trailing: managed
+                  ? null
+                  : TextButton(
+                      onPressed: () => context.push('/faculty/subjects/create'),
+                      child: const Text('New subject'),
+                    ),
             ),
             if (_subjects.isEmpty)
               CampusCard(
@@ -310,26 +339,31 @@ class _FacultyDashboardScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'No subjects yet',
+                      managed ? 'No classes assigned yet' : 'No subjects yet',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Create a subject, then add a section to start tracking '
-                      'attendance.',
+                      managed
+                          ? 'Your administrator has not assigned classes yet.'
+                          : 'Create a subject, then add a section to start '
+                                'tracking attendance.',
                       style: Theme.of(
                         context,
                       ).textTheme.bodySmall?.copyWith(color: tokens.muted),
                     ),
-                    const SizedBox(height: 10),
-                    CampusButton(
-                      label: 'Create subject',
-                      expand: false,
-                      icon: Icons.add,
-                      onPressed: () => context.push('/faculty/subjects/create'),
-                    ),
+                    if (!managed) ...[
+                      const SizedBox(height: 10),
+                      CampusButton(
+                        label: 'Create subject',
+                        expand: false,
+                        icon: Icons.add,
+                        onPressed: () =>
+                            context.push('/faculty/subjects/create'),
+                      ),
+                    ],
                   ],
                 ),
               )
@@ -368,34 +402,6 @@ class _FacultyDashboardScreenState
                   ),
                 ),
               ),
-            const SizedBox(height: 20),
-            FacultySectionTitle(title: 'Shortcuts'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _ShortcutChip(
-                  label: 'Attendance',
-                  icon: Icons.fact_check_outlined,
-                  onTap: () => context.go('/faculty/attendance'),
-                ),
-                _ShortcutChip(
-                  label: 'Reports',
-                  icon: Icons.insights_outlined,
-                  onTap: () => context.go('/faculty/reports'),
-                ),
-                _ShortcutChip(
-                  label: 'Excuses',
-                  icon: Icons.event_note_outlined,
-                  onTap: () => context.go('/faculty/excuses'),
-                ),
-                _ShortcutChip(
-                  label: 'Sessions',
-                  icon: Icons.qr_code_2,
-                  onTap: () => context.go('/faculty/sessions'),
-                ),
-              ],
-            ),
           ],
         ),
       ),
@@ -470,51 +476,117 @@ class _TodayEventCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
     final active = event.status == CalendarEventStatus.active;
+    final completed = event.status == CalendarEventStatus.completed;
+    final moved = event.status == CalendarEventStatus.moved;
+    final state = active
+        ? 'In progress'
+        : completed
+        ? 'Ended'
+        : moved
+        ? 'Moved'
+        : 'Not started';
+    final action = active
+        ? 'Open class'
+        : completed
+        ? 'View record'
+        : 'Start class';
     return CampusCard(
-      onTap: onTap,
-      child: Row(
+      borderColor: active ? tokens.gold : null,
+      onTap: moved ? null : onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 4,
-            height: 44,
-            color: active ? tokens.gold : tokens.maroon,
+          Text(
+            event.subjectName.isEmpty ? event.title : event.subjectName,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  event.subjectName.isEmpty ? event.title : event.subjectName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${formatTime(event.startTime)} – ${formatTime(event.endTime)}'
-                  '${event.room == null || event.room!.isEmpty ? '' : ' · ${event.room}'}'
-                  '${event.sectionName.isEmpty ? '' : ' · Sec ${event.sectionName}'}',
-                  maxLines: 2,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.muted),
-                ),
-              ],
-            ),
+          const SizedBox(height: 2),
+          Text(
+            [
+              if (event.sectionName.isNotEmpty) 'Sec ${event.sectionName}',
+              if ((event.room ?? '').isNotEmpty) event.room!,
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (active)
-            FacultyPill(
-              label: 'LIVE',
-              background: tokens.gold,
-              foreground: tokens.deepMaroon,
-              border: tokens.gold,
-            )
-          else
-            Icon(Icons.chevron_right, color: tokens.muted),
+          Text(
+            formatTimeRange(event.startTime, event.endTime),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  state,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: tokens.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (!moved)
+                CampusButton(
+                  label: action,
+                  expand: false,
+                  variant: completed
+                      ? CampusButtonVariant.outline
+                      : CampusButtonVariant.primary,
+                  onPressed: onTap,
+                ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// One line of what is waiting for the professor.
+class _WaitingRow extends StatelessWidget {
+  const _WaitingRow({
+    required this.label,
+    required this.count,
+    required this.onTap,
+  });
+
+  final String label;
+  final int? count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: CampusCard(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              count?.toString() ?? '—',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right, color: tokens.muted),
+          ],
+        ),
       ),
     );
   }
@@ -572,32 +644,6 @@ class _AtRiskPreviewCard extends StatelessWidget {
             border: below ? tokens.maroon : tokens.borderSubtle,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ShortcutChip extends StatelessWidget {
-  const _ShortcutChip({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = BrandTheme.of(context);
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: tokens.isDark ? tokens.gold : tokens.maroon,
-        minimumSize: const Size(0, 44),
       ),
     );
   }

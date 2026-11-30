@@ -9,6 +9,8 @@ import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import type { Subject, User } from '@polycheck/shared'
 import { SubjectCatalogBrowser, useSubjectCatalog } from '@/components/subjects/SubjectCatalogBrowser'
 import { Sidebar } from '@/components/layout/sidebar'
+import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
+import { ManagedByOffice } from '@/components/schedules/ManagedByOffice'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,6 +30,7 @@ function CreateSubjectContent() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
   const isTeacher = user?.role === 'teacher'
+  const adminManaged = useScheduleMode(isTeacher)
 
   const [tab, setTab] = useState<Tab>('catalog')
   const [name, setName] = useState('')
@@ -88,6 +91,19 @@ function CreateSubjectContent() {
     void requestUserLogout().then((outcome) => {
       if (outcome.loggedOut) router.push('/')
     })
+  }
+
+  if (adminManaged) {
+    return (
+      <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
+        <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
+        <main className="min-w-0 flex-1 p-4 sm:p-8">
+          <div className="mx-auto max-w-2xl">
+            <ManagedByOffice />
+          </div>
+        </main>
+      </div>
+    )
   }
 
   return (

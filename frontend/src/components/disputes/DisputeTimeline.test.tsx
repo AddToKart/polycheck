@@ -55,7 +55,7 @@ function timelineFixture(overrides?: Partial<RecordTimeline>): RecordTimeline {
     ],
     recommendation: {
       verdict: 'accept',
-      rationale: 'Cryptographic proof confirms student presence at 08:01:41',
+      rationale: 'Cryptographic proof confirms student presence at 4:01:41 PM',
     },
     ...overrides,
   }
@@ -84,7 +84,7 @@ describe('DisputeTimeline', () => {
     const rows = await screen.findAllByTestId('timeline-event')
     expect(rows).toHaveLength(5)
     expect(rows[0]).toHaveTextContent('Attendance window opened (QR activated by teacher)')
-    expect(within(rows[0]).getByText('08:00:00')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('4:00:00 PM')).toBeInTheDocument()
     expect(within(rows[1]).getByText('ED25519 signature verified')).toBeInTheDocument()
     expect(within(rows[2]).getByText('21m inside geofence')).toBeInTheDocument()
     expect(within(rows[2]).getByText('Channel: camera')).toBeInTheDocument()
@@ -165,7 +165,7 @@ describe('DisputeTimeline', () => {
       timelineFixture({
         recommendation: {
           verdict: 'accept',
-          rationale: 'Cryptographic proof confirms student presence at 08:01:41',
+          rationale: 'Cryptographic proof confirms student presence at 4:01:41 PM',
         },
       }),
     )
@@ -173,7 +173,7 @@ describe('DisputeTimeline', () => {
 
     const chip = await screen.findByTestId('timeline-recommendation')
     expect(chip).toHaveTextContent(/recommendation:\s*accept dispute/i)
-    expect(chip).toHaveTextContent('Cryptographic proof confirms student presence at 08:01:41')
+    expect(chip).toHaveTextContent('Cryptographic proof confirms student presence at 4:01:41 PM')
     expect(chip).toHaveClass('bg-golden', 'text-maroon-dark')
   })
 

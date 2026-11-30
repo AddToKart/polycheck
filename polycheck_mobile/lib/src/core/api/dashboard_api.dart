@@ -11,10 +11,15 @@ class DashboardApi extends ApiBase {
   Future<DashboardOverview> getDashboardOverview({
     String? startDate,
     String? endDate,
+    String? term,
   }) async {
     final data = await getJson(
       '/dashboard/overview',
-      query: <String, dynamic>{'startDate': startDate, 'endDate': endDate},
+      query: <String, dynamic>{
+        'startDate': startDate,
+        'endDate': endDate,
+        'term': term,
+      },
     );
     return DashboardOverview.fromJson(asMap(data));
   }

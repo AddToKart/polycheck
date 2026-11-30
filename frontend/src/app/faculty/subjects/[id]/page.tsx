@@ -8,8 +8,9 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import type { User, Subject, Section } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
+import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { AttendanceReportExport } from '@/components/faculty/AttendanceReportExport'
@@ -22,6 +23,7 @@ export default function SubjectDetailPage() {
   const router = useRouter()
   const id = params.id as string
   const [user, setUser] = useState<User | null>(null)
+  const adminManaged = useScheduleMode(user?.role === 'teacher')
   const [subject, setSubject] = useState<Subject | null>(null)
   const [sections, setSections] = useState<Section[]>([])
   const [copiedId, setCopiedId] = useState('')
@@ -158,8 +160,8 @@ export default function SubjectDetailPage() {
               <Users className="w-4 h-4 text-maroon dark:text-golden" />
               Sections
             </h2>
-            {user.role === 'teacher' && (
-              <Button variant="default" size="sm" className="text-[10px] font-bold uppercase tracking-widest rounded-none h-9" asChild>
+            {user.role === 'teacher' && !adminManaged && (
+              <Button variant="default" size="sm" className="text-xs font-bold uppercase tracking-wider rounded-none h-9" asChild>
                 <Link href={`/faculty/sections/create?subjectId=${id}`}>
                   <Plus className="w-4 h-4 mr-1" /> Add Section
                 </Link>
@@ -170,7 +172,9 @@ export default function SubjectDetailPage() {
           {sections.length === 0 ? (
             <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50/50 dark:bg-zinc-900/20">
               <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SECTIONS FOUND</p>
-              <p className="text-xs uppercase tracking-widest text-zinc-500">Create a section to get started.</p>
+              <p className="text-xs uppercase tracking-widest text-zinc-500">
+                {adminManaged ? 'Your administrator has not assigned a section of this subject yet.' : 'Create a section to get started.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -178,10 +182,10 @@ export default function SubjectDetailPage() {
                 <Card key={section.id} className="rounded-none border-zinc-300/80 dark:border-zinc-800 border-l-4 border-l-maroon dark:border-l-golden hover:border-maroon dark:hover:border-golden transition-colors bg-zinc-50 dark:bg-zinc-900/50 flex flex-col h-full">
                   <CardHeader className="pb-4 pt-6 px-6">
                     <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-widest bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 px-2 py-1">
+                      <span className="text-xs font-bold uppercase tracking-wider bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 px-2 py-1">
                         {formatSectionHeading(section)}
                       </span>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                         {section.studentCount} enrolled
                       </span>
                     </div>
@@ -198,7 +202,7 @@ export default function SubjectDetailPage() {
                       <div className="flex justify-between gap-3 border-b border-zinc-300/60 dark:border-zinc-800 pb-2">
                         <span className="text-zinc-400">Schedule</span>
                         <span className="text-foreground text-right">
-                          {section.schedule.map((s) => `${s.day} ${s.startTime}-${s.endTime}${s.room ? ` (${s.room})` : ''}`).join(', ')}
+                          {section.schedule.map((s) => `${s.day} ${formatTimeRange(s.startTime, s.endTime)}${s.room ? ` (${s.room})` : ''}`).join(', ')}
                         </span>
                       </div>
                       <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
@@ -210,7 +214,7 @@ export default function SubjectDetailPage() {
                             className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500 transition-colors md:min-h-0 md:min-w-0"
                             title="Copy Code"
                           >
-                            {copiedId === section.id ? <span className="text-[10px] text-maroon dark:text-golden font-bold">COPIED</span> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedId === section.id ? <span className="text-xs text-maroon dark:text-golden font-bold">COPIED</span> : <Copy className="w-3.5 h-3.5" />}
                           </button>
                         </div>
                       </div>
@@ -220,7 +224,7 @@ export default function SubjectDetailPage() {
                       <Button
                         variant="default"
                         size="sm"
-                        className="flex-1 text-[10px] font-bold uppercase tracking-widest rounded-none h-10"
+                        className="flex-1 text-xs font-bold uppercase tracking-wider rounded-none h-10"
                         asChild
                       >
                         <Link href={`/faculty/sections/${section.id}`}>
@@ -230,7 +234,7 @@ export default function SubjectDetailPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="flex-1 text-[10px] font-bold uppercase tracking-widest rounded-none h-10"
+                        className="flex-1 text-xs font-bold uppercase tracking-wider rounded-none h-10"
                         asChild
                       >
                         <Link href={`/faculty/subjects/${id}/sessions?sectionId=${section.id}`}>
@@ -240,7 +244,7 @@ export default function SubjectDetailPage() {
                       </Button>
                     </div>
                     <div className="mt-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-800">
-                      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                         Attendance report
                       </p>
                       <AttendanceReportExport sectionId={section.id} label={formatSectionHeading(section)} />

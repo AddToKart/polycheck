@@ -139,18 +139,30 @@ describe('Sidebar designation suites', () => {
     expect(screen.getByRole('link', { name: 'Global Search' })).toBeInTheDocument()
   })
 
-  it('gives the super admin the Academic Catalog group (subjects + rooms)', () => {
+  it('groups the super-admin menu with monitoring first', () => {
     renderSidebar(superAdmin)
 
-    expect(screen.getByText('Academic Catalog')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Subjects' })).toHaveAttribute('href', '/faculty/subjects')
+    const headings = ['Monitoring', 'Setup', 'System', 'Tools'].map((name) => screen.getByText(name))
+    expect(headings[0].compareDocumentPosition(headings[1])).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(screen.getByRole('link', { name: 'Rooms' })).toHaveAttribute('href', '/faculty/rooms')
+    expect(screen.getByRole('link', { name: 'Subjects' })).toHaveAttribute('href', '/faculty/subjects')
+    expect(screen.getByRole('link', { name: 'Class Schedules' })).toHaveAttribute('href', '/faculty/class-schedules')
+    expect(screen.getByRole('link', { name: 'Attendance Reports' })).toHaveAttribute('href', '/faculty/reports')
   })
 
-  it('hides the Academic Catalog group from teachers', () => {
+  it('keeps profile, issue reporting and sign out in the account area', () => {
     renderSidebar(plainTeacher)
 
-    expect(screen.queryByText('Academic Catalog')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile')
+    expect(screen.getByRole('button', { name: 'Report an Issue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
+  it('hides the office pages from professors', () => {
+    renderSidebar(plainTeacher)
+
+    expect(screen.queryByText('Setup')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Rooms' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Class Schedules' })).not.toBeInTheDocument()
   })
 })

@@ -33,12 +33,19 @@ class _FakeDisputesApi extends DisputesApi {
 
   final List<AttendanceRecord> records;
 
+  ListPageQuery? asked;
+
   @override
-  Future<List<AttendanceRecord>> getDisputedRecords({
-    String? sessionId,
-    String? status,
-    String? search,
-  }) async => records;
+  Future<FilteredPage<AttendanceRecord>> getDisputePage(
+    ListPageQuery query,
+  ) async {
+    asked = query;
+    return FilteredPage<AttendanceRecord>(
+      items: records,
+      total: records.length,
+      statusCounts: <String, int>{'pending': records.length, 'resolved': 0},
+    );
+  }
 }
 
 class _FakeSectionsApi extends SectionsApi {
@@ -92,15 +99,16 @@ void main() {
   testWidgets('the dispute sheet renders present / late / absent only', (
     tester,
   ) async {
+    final disputes = _FakeDisputesApi(<AttendanceRecord>[
+      _disputedRecord().copyWith(disputePreviousStatus: AttendanceStatus.late),
+    ]);
     await tester.pumpWidget(
       ProviderScope(
         overrides: <Override>[
           sessionProvider.overrideWith(
             () => FakeSessionController(testFaculty),
           ),
-          disputesApiProvider.overrideWithValue(
-            _FakeDisputesApi(<AttendanceRecord>[_disputedRecord()]),
-          ),
+          disputesApiProvider.overrideWithValue(disputes),
           sectionsApiProvider.overrideWithValue(_FakeSectionsApi()),
           sessionsApiProvider.overrideWithValue(_FakeSessionsApi()),
           attendanceApiProvider.overrideWithValue(_FakeAttendanceApi()),
@@ -123,5 +131,10 @@ void main() {
     expect(find.text('Late'), findsOneWidget);
     expect(find.text('Absent'), findsOneWidget);
     expect(find.text('Excused'), findsNothing);
+    // Rejecting says what the record goes back to, and the queue spans every term.
+    expect(find.text('Reject — Restore to Late'), findsOneWidget);
+    expect(find.text('Accept — Mark as Present'), findsOneWidget);
+    expect(disputes.asked?.state, 'pending');
+    expect(disputes.asked?.term, 'all');
   });
 }

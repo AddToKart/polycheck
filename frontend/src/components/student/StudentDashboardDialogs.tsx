@@ -12,6 +12,7 @@ import {
   DISPUTE_DESCRIPTION_MIN_LENGTH,
   isDisputeDescriptionValid,
 } from '@/lib/student-dispute'
+import { formatDateTime } from '@polycheck/shared/utils'
 
 interface StudentDisputeDialogProps {
   record: AttendanceRecord | null
@@ -37,7 +38,7 @@ export function StudentDisputeDialog(props: StudentDisputeDialogProps) {
           <div className="space-y-4 mt-2">
             <div className="text-sm text-zinc-600 dark:text-zinc-400 space-y-1 pb-3 border-b border-zinc-200 dark:border-zinc-800">
               <p><span className="font-bold text-zinc-900 dark:text-zinc-100">Student:</span> {props.record.studentName}</p>
-              <p><span className="font-bold text-zinc-900 dark:text-zinc-100">Date:</span> {new Date(props.record.timestamp).toLocaleDateString()} at {new Date(props.record.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+              <p><span className="font-bold text-zinc-900 dark:text-zinc-100">Date:</span> {formatDateTime(props.record.timestamp)}</p>
               <p><span className="font-bold text-zinc-900 dark:text-zinc-100">Session:</span> {props.subjectName}</p>
               <p><span className="font-bold text-zinc-900 dark:text-zinc-100">Status:</span> <StatusBadge status={props.record.status} /></p>
             </div>
@@ -55,7 +56,7 @@ export function StudentDisputeDialog(props: StudentDisputeDialogProps) {
             <div>
               <div className="flex items-baseline justify-between gap-2 mb-1.5">
                 <label htmlFor="dispute-description" className="block text-xs font-bold uppercase tracking-widest text-zinc-500">Description</label>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                   {props.description.length}/{DISPUTE_DESCRIPTION_MAX_LENGTH}
                 </span>
               </div>
@@ -70,7 +71,7 @@ export function StudentDisputeDialog(props: StudentDisputeDialogProps) {
                 className="w-full rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-maroon focus:ring-2 focus:ring-maroon/30 outline-none transition-colors resize-none"
                 placeholder="Describe the issue..."
               />
-              <p id="dispute-description-hint" className={`mt-1 text-[10px] font-bold uppercase tracking-widest ${showLengthHint ? 'text-red-500' : 'text-zinc-400'}`}>
+              <p id="dispute-description-hint" className={`mt-1 text-xs font-bold uppercase tracking-wider ${showLengthHint ? 'text-red-500' : 'text-zinc-400'}`}>
                 At least {DISPUTE_DESCRIPTION_MIN_LENGTH} characters required
               </p>
             </div>

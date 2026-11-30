@@ -7,18 +7,14 @@ const apiMock = vi.hoisted(() => ({
   getSubjects: vi.fn(),
   getSections: vi.fn(),
   getSessions: vi.fn(),
-  getDisputedRecords: vi.fn(),
+  getDisputePage: vi.fn(),
   resolveDispute: vi.fn(),
 }))
 
-const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+const navigation = await vi.hoisted(async () => (await import('@/test/navigation')).createNavigationMock('/faculty/disputes'))
 
 vi.mock('@/lib/api-client', () => ({ api: apiMock, requestUserLogout: vi.fn() }))
-vi.mock('next/navigation', () => ({
-  useRouter: () => routerMock,
-  useSearchParams: () => new URLSearchParams(''),
-  usePathname: () => '/faculty/disputes',
-}))
+vi.mock('next/navigation', () => navigation.module)
 vi.mock('@/components/layout/sidebar', () => ({
   Sidebar: () => <aside data-testid="sidebar" />,
 }))
@@ -57,6 +53,28 @@ function dispute(
   }
 }
 
+/** What the server's queue returns for these records, split by tab. */
+function serve(...rounds: AttendanceRecord[][]) {
+  let call = 0
+  apiMock.getDisputePage.mockImplementation(async (query: { state: 'pending' | 'resolved' }) => {
+    const records = rounds[Math.min(call, rounds.length - 1)]
+    call += 1
+    const pending = records.filter((record) => !record.disputeResolved)
+    const resolved = records.filter((record) => record.disputeResolved)
+    const items = query.state === 'resolved' ? resolved : pending
+    return {
+      items,
+      total: items.length,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+      statusCounts: { pending: pending.length, resolved: resolved.length },
+      appliedTerm: null,
+      facets: { terms: [], currentTermKey: null, courses: [], subjects: [], sections: [], professors: [] },
+    }
+  })
+}
+
 function renderPage() {
   return render(
     <NotificationProvider>
@@ -65,19 +83,15 @@ function renderPage() {
   )
 }
 
-async function expandGroups() {
-  fireEvent.click(await screen.findByRole('button', { name: /Unknown Subject/ }))
-  fireEvent.click(await screen.findByRole('button', { name: /Unknown Section/ }))
-}
-
 describe('Disputes page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    navigation.reset()
     apiMock.getCurrentUser.mockReturnValue(teacher)
     apiMock.getSubjects.mockResolvedValue([])
     apiMock.getSections.mockResolvedValue([])
     apiMock.getSessions.mockResolvedValue([])
-    apiMock.getDisputedRecords.mockResolvedValue([
+    serve([
       dispute({ id: 'rec-1', studentName: 'Ada Student', disputeReason: 'missing_scan_evidence' }),
       dispute({
         id: 'rec-2',
@@ -92,7 +106,6 @@ describe('Disputes page', () => {
 
   it('labels missing_scan_evidence and renders an unknown reason without crashing', async () => {
     renderPage()
-    await expandGroups()
 
     expect(await screen.findByText('Missing Scan Evidence')).toBeInTheDocument()
     // ING-07 re-pin: an unknown wire value used to render the bare word
@@ -103,7 +116,7 @@ describe('Disputes page', () => {
   })
 
   it('renders a retryable error state when the dispute load fails', async () => {
-    apiMock.getDisputedRecords.mockRejectedValueOnce(new Error('Backend unavailable'))
+    apiMock.getDisputePage.mockRejectedValueOnce(new Error('Backend unavailable'))
     renderPage()
 
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument()
@@ -111,17 +124,16 @@ describe('Disputes page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
 
-    expect(await screen.findByRole('button', { name: /Unknown Subject/ })).toBeInTheDocument()
+    expect(await screen.findByText('Ada Student')).toBeInTheDocument()
   })
 
   it('resolves a dispute once and never double-fires', async () => {
     const gate = Promise.withResolvers<AttendanceRecord>()
     apiMock.resolveDispute.mockReturnValue(gate.promise)
     renderPage()
-    await expandGroups()
 
     fireEvent.click(await screen.findByRole('button', { name: /Review dispute from Ada Student/ }))
-    const accept = await screen.findByRole('button', { name: /Accept — Keep as Present/ })
+    const accept = await screen.findByRole('button', { name: /Accept — Mark as Present/ })
     fireEvent.click(accept)
     fireEvent.click(accept)
 
@@ -129,111 +141,85 @@ describe('Disputes page', () => {
     await waitFor(() => expect(accept).toBeDisabled())
 
     gate.resolve(dispute({ disputeResolved: true, status: 'present' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Accept — Keep as Present/ })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Accept — Mark as Present/ })).not.toBeInTheDocument())
   })
 
   it('surfaces a resolve failure and keeps the dispute open', async () => {
     apiMock.resolveDispute.mockRejectedValue(new Error('Dispute already resolved'))
     renderPage()
-    await expandGroups()
 
     fireEvent.click(await screen.findByRole('button', { name: /Review dispute from Ada Student/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /Accept — Keep as Present/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Accept — Mark as Present/ }))
 
     expect(await screen.findByText('Could not resolve dispute')).toBeInTheDocument()
     expect(screen.getByText('Dispute already resolved')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Accept — Keep as Present/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Accept — Mark as Present/ })).toBeEnabled()
   })
 
-  // ── WEB-04: the Resolved tab reads the same fetch ────────────────────────
+  // ── WEB-04: resolved disputes are reachable ──────────────────────────────
 
-  it('fetches both buckets so a resolved dispute appears in Resolved History', async () => {
-    apiMock.getDisputedRecords.mockResolvedValue([
+  it('shows resolved disputes on their own tab, with both counts', async () => {
+    serve([
       dispute({ id: 'rec-1', studentName: 'Ada Student' }),
-      dispute({
-        id: 'rec-old',
-        studentName: 'Rita Settled',
-        disputeResolved: true,
-        status: 'present',
-        timestamp: '2026-11-09T08:00:00.000Z',
-      }),
+      dispute({ id: 'rec-old', studentName: 'Rita Settled', disputeResolved: true, status: 'present' }),
     ])
-
     renderPage()
-    await expandGroups()
 
-    expect(apiMock.getDisputedRecords).toHaveBeenCalledWith(undefined, { status: 'all' })
-
-    // Header counts include the resolved record.
     expect(await screen.findByText('1 pending, 1 resolved')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pending Disputes (1)' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Resolved History (1)' })).toBeInTheDocument()
+    expect(apiMock.getDisputePage).toHaveBeenCalledWith(expect.objectContaining({ state: 'pending', term: 'all' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Resolved History (1)' }))
-    await expandGroups()
-    expect(screen.getByText('Rita Settled')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Resolved 1$/ }))
+
+    expect(await screen.findByText('Rita Settled')).toBeInTheDocument()
     expect(screen.queryByText('Ada Student')).not.toBeInTheDocument()
+  })
+
+  it('sends the filters from the page address to the server', async () => {
+    navigation.reset('sectionId=sec-9&reason=other&q=ada')
+    renderPage()
+
+    await waitFor(() =>
+      expect(apiMock.getDisputePage).toHaveBeenCalledWith(
+        expect.objectContaining({ sectionId: 'sec-9', reason: 'other', q: 'ada' }),
+      ),
+    )
+    expect(await screen.findByRole('button', { name: 'Remove filter Reason: Other' })).toBeInTheDocument()
   })
 
   // ── WEB-08: reject restores the authoritative pre-dispute status ─────────
 
-  it('reject patches state from the server response (late, not absent) and copies it', async () => {
-    const pending = dispute({
-      id: 'rec-late',
-      studentName: 'Late Larry',
-      timestamp: '2026-11-10T08:10:00.000Z',
-      disputePreviousStatus: 'late',
-    })
-    apiMock.getDisputedRecords.mockResolvedValue([pending])
-    apiMock.resolveDispute.mockResolvedValue({
-      ...pending,
-      status: 'late',
-      disputeResolved: true,
-    })
+  it('says that rejecting restores the earlier mark, and reports the status the server returns', async () => {
+    const pending = dispute({ id: 'rec-late', studentName: 'Late Larry', disputePreviousStatus: 'late' })
+    const settled = { ...pending, status: 'late' as const, disputeResolved: true }
+    serve([pending], [settled])
+    apiMock.resolveDispute.mockResolvedValue(settled)
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
-
     renderPage()
-    await expandGroups()
 
     fireEvent.click(await screen.findByRole('button', { name: /Review dispute from Late Larry/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /Reject — Mark as Absent/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject — Restore to Late' }))
 
-    // The confirmation describes the restored status, not a hardcoded Absent.
-    expect(confirmSpy).toHaveBeenCalledWith(
-      expect.stringContaining('restore their status to Late'),
-    )
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('restore their status to Late'))
     expect(apiMock.resolveDispute).toHaveBeenCalledWith('rec-late', 'reject', undefined)
-
-    // The toast derives from the authoritative returned status.
     expect(await screen.findByText(/rejected as Late/)).toBeInTheDocument()
 
-    // The row moved to Resolved History showing `late` (not absent).
-    expect(await screen.findByRole('button', { name: 'Resolved History (1)' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Resolved History (1)' }))
-    await expandGroups()
-    fireEvent.click(screen.getByRole('button', { name: /View dispute from Late Larry/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Resolved 1$/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /View dispute from Late Larry/ }))
     expect(await screen.findByText('RESOLVED AS LATE')).toBeInTheDocument()
     confirmSpy.mockRestore()
   })
 
-  it('reject falls back to absent for a legacy row without a stamped previous status', async () => {
+  it('restores to absent for an older record without a saved earlier mark', async () => {
     const pending = dispute({ id: 'rec-legacy', studentName: 'Old Timer' })
-    apiMock.getDisputedRecords.mockResolvedValue([pending])
-    apiMock.resolveDispute.mockResolvedValue({
-      ...pending,
-      status: 'absent',
-      disputeResolved: true,
-    })
+    serve([pending])
+    apiMock.resolveDispute.mockResolvedValue({ ...pending, status: 'absent', disputeResolved: true })
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
-
     renderPage()
-    await expandGroups()
-    fireEvent.click(await screen.findByRole('button', { name: /Review dispute from Old Timer/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /Reject — Mark as Absent/ }))
 
-    expect(confirmSpy).toHaveBeenCalledWith(
-      expect.stringContaining('restore their status to Absent'),
-    )
+    fireEvent.click(await screen.findByRole('button', { name: /Review dispute from Old Timer/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject — Restore to Absent' }))
+
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('restore their status to Absent'))
     expect(await screen.findByText(/rejected as Absent/)).toBeInTheDocument()
     confirmSpy.mockRestore()
   })

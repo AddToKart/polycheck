@@ -62,6 +62,25 @@ import type {
   UpdateUserInput,
 } from "./dashboard";
 import type {
+  AtRiskPage,
+  AtRiskPageQuery,
+  DisputePage,
+  DisputePageQuery,
+  ExcusePage,
+  ExcusePageQuery,
+  TermList,
+} from "./list-filters";
+import type {
+  ProfessorSchedule,
+  ScheduleClassInput,
+  ScheduleMode,
+  SchedulePreview,
+  SchedulePreviewRequest,
+  ScheduleProfessor,
+  ScheduleSaveRequest,
+  ScheduleSaveResult,
+} from "./class-schedule";
+import type {
   EnrollImportRequest,
   EnrollImportResult,
   EnrollImportRow,
@@ -419,6 +438,8 @@ export interface AttendanceReportFilters {
   department?: string;
   /** Course (program code) filter; narrows within the caller's scope, never widens it. */
   course?: string;
+  /** `current`, `all`, or a term key. */
+  term?: string;
 }
 
 export interface AttendanceReportSummary extends AttendanceSummary {
@@ -439,6 +460,10 @@ export interface AttendanceReport {
     incomplete: number;
   };
   summaries: AttendanceReportSummary[];
+  /** The term the report was limited to, or null. Older servers send nothing. */
+  appliedTerm?: string | null;
+  /** The institution's required attendance rate. */
+  thresholdPercent?: number;
 }
 
 export interface DashboardOverview {
@@ -451,6 +476,8 @@ export interface DashboardOverview {
     pendingDisputes: number;
   };
   trendRange: { startDate: string; endDate: string };
+  /** The term the trends cover, when a term was asked for. */
+  appliedTerm?: string | null;
   trends: Array<{
     date: string;
     present: number;
@@ -498,6 +525,9 @@ export interface AuditLogFilters {
   pageSize?: number;
   search?: string;
   action?: string;
+  /** A key of `AUDIT_CATEGORIES`. */
+  category?: string;
+  actorRole?: "student" | "teacher" | "super_admin";
   outcome?: AuditOutcome;
   startDate?: string;
   endDate?: string;
@@ -629,7 +659,7 @@ export interface ApiClient {
     filters?: AttendanceReportFilters,
   ): Promise<AttendanceReport>;
   getDashboardOverview(
-    filters?: Pick<AttendanceReportFilters, "startDate" | "endDate">,
+    filters?: Pick<AttendanceReportFilters, "startDate" | "endDate" | "term">,
   ): Promise<DashboardOverview>;
   getAdminOverview(): Promise<AdminOverview>;
   getServerStatus(): Promise<ServerStatusSnapshot>;
@@ -701,6 +731,25 @@ export interface ApiClient {
     decision: ExcuseDecision,
     note?: string,
   ): Promise<AttendanceRecord>;
+
+  // ── Class schedules uploaded by the office (re-evaluation plan, section 5) ──
+  getScheduleMode(): Promise<ScheduleMode>;
+  getScheduleProfessors(term?: string): Promise<ScheduleProfessor[]>;
+  getProfessorSchedule(teacherId: string, term?: string): Promise<ProfessorSchedule>;
+  previewClassSchedule(request: SchedulePreviewRequest): Promise<SchedulePreview>;
+  saveClassSchedule(request: ScheduleSaveRequest): Promise<ScheduleSaveResult>;
+  addScheduledClass(input: ScheduleClassInput): Promise<ScheduleSaveResult>;
+  editScheduledClass(
+    sectionId: string,
+    input: ScheduleClassInput,
+  ): Promise<ScheduleSaveResult>;
+  removeScheduledClass(sectionId: string): Promise<{ message: string }>;
+
+  // ── Filtered lists (re-evaluation plan, section 6) ──
+  getTerms(): Promise<TermList>;
+  getAtRiskPage(query?: AtRiskPageQuery): Promise<AtRiskPage>;
+  getDisputePage(query?: DisputePageQuery): Promise<DisputePage>;
+  getExcusePage(query?: ExcusePageQuery): Promise<ExcusePage>;
 
   // ── At-risk oversight (Wave 4) ──
   getAtRiskStudents(filters?: {

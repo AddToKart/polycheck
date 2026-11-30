@@ -29,6 +29,7 @@ import KioskCapacityRing from '@/components/kiosk/KioskCapacityRing'
 import KioskFinale from '@/components/kiosk/KioskFinale'
 import { isCheckedInStatus, verifiedDelta } from '@/components/kiosk/kiosk-verified'
 import { finaleCountsForFallback } from '@/components/kiosk/kiosk-finale-counts'
+import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
 /** Seeded ticker chips die ~6 s after load so the projector feels live. */
 const TICKER_SEED_LIFETIME_MS = 6_000
@@ -483,7 +484,7 @@ export default function SessionKioskPage() {
   if (error || !session || !user) {
     return (
       <main className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-maroon px-6 text-center">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-golden">Projector unavailable</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-golden">Projector unavailable</p>
         <h1 className="font-heading text-2xl font-bold text-white">{error ?? 'Session not found'}</h1>
         <div className="mt-2 flex gap-3">
           <button
@@ -532,19 +533,15 @@ export default function SessionKioskPage() {
           </h1>
           <p className="text-xs font-semibold uppercase tracking-widest text-zinc-200">
             {session.room ? `${session.room} · ` : ''}
-            {new Date(session.date).toLocaleDateString('en-US', {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })}{' '}
-            · {session.startTime}–{session.endTime} · {statusChip}
+            {formatDisplayDate(session.date)}{' '}
+            · {formatTimeRange(session.startTime, session.endTime)} · {statusChip}
             {finale && finale.source === 'ended' ? ' · server close' : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <span
             data-testid="kiosk-viewer-count"
-            className="border border-zinc-400/50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-200 tabular-nums"
+            className="border border-zinc-400/50 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-zinc-200 tabular-nums"
           >
             Projectors viewing: {kioskCount}
           </span>

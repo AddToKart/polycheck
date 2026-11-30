@@ -293,6 +293,8 @@ abstract class AttendanceRecord with _$AttendanceRecord {
     DisputeReason? disputeReason,
     @Default(false) bool disputeResolved,
     String? disputeDescription,
+    // What a rejected dispute goes back to; older records carry none.
+    AttendanceStatus? disputePreviousStatus,
     @Default(false) bool manuallySet,
 
     /// Set when a professor recorded this from their own sheet.

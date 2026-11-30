@@ -63,7 +63,7 @@ export function MaintenanceScreen({
         </div>
 
         <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-golden">Scheduled maintenance</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-golden">Scheduled maintenance</p>
           <h1
             ref={headingRef}
             tabIndex={-1}

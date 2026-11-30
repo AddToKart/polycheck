@@ -20,7 +20,7 @@ installSessionCleanup()
  * student as both officers and disposable classmates.
  */
 const STUDENT_NUMBER = '2024-00001-MN-0'
-const ORIGIN = { origin: 'http://localhost:3000' }
+const ORIGIN = { origin: process.env.E2E_WEB_ORIGIN ?? 'http://localhost:3000' }
 const CLASSMATE_PASSWORD = 'PolycheckE2e1!'
 const GATEWAY = 'http://localhost:4001'
 const AREA = { latitude: 14.8697, longitude: 120.9991, radiusMeters: 40 }

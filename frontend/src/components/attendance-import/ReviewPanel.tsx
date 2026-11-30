@@ -81,7 +81,7 @@ export function ReviewPanel({
       <section className={box} aria-label="What each mark means">
         <h2 className={heading}>What each mark means</h2>
         <p className="mb-3 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Blank cells are always skipped. Signs such as / or X mean different things to different teachers, so choose
+          Blank cells are always skipped. Signs such as / or X mean different things to different professors, so choose
           them yourself.
           {missing > 0 && <strong className="text-amber-700 dark:text-amber-400"> {missing} still need a meaning.</strong>}
         </p>
@@ -90,7 +90,7 @@ export function ReviewPanel({
             <label key={symbol} className="flex items-center gap-2 text-sm">
               <span className="w-24 shrink-0 truncate font-mono font-bold text-zinc-800 dark:text-zinc-100">
                 {symbol}
-                <span className="ml-1 text-[10px] font-normal text-zinc-400">×{count}</span>
+                <span className="ml-1 text-xs font-normal text-zinc-400">×{count}</span>
               </span>
               <select
                 aria-label={`Meaning of ${symbol}`}
@@ -328,7 +328,7 @@ export function ReviewPanel({
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
         {preview?.canSave && (
           <span className="mr-auto flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
-            <CheckCircle2 className="h-4 w-4" /> Ready. They will be labelled “Imported by teacher”.
+            <CheckCircle2 className="h-4 w-4" /> Ready. They will be labelled “Imported by professor”.
           </span>
         )}
         <Button type="button" disabled={!preview?.canSave || checking || saving} onClick={onSave}>

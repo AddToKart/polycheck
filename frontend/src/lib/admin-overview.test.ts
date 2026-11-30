@@ -4,7 +4,6 @@ import {
   activityOutcomeLabel,
   activityOutcomeTone,
   buildAccountSplits,
-  formatActivityAction,
   formatRelativeTime,
   summarizeAdminHealth,
 } from './admin-overview'
@@ -75,9 +74,7 @@ describe('admin overview helpers', () => {
     expect(formatRelativeTime('not-a-date', now)).toBe('Unknown time')
   })
 
-  it('humanizes audit actions and outcomes', () => {
-    expect(formatActivityAction('users.create')).toBe('Users create')
-    expect(formatActivityAction('attendance-status_update')).toBe('Attendance status update')
+  it('words activity outcomes', () => {
     expect(activityOutcomeLabel('initiated')).toBe('Incomplete')
     expect(activityOutcomeTone('succeeded')).toBe('success')
     expect(activityOutcomeTone('failed')).toBe('danger')

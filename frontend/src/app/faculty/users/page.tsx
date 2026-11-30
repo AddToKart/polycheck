@@ -1,17 +1,24 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { NoMatches, PageHeader, StatusTabs } from '@/components/list/ListParts'
+import { RowMenu, type RowAction } from '@/components/list/RowMenu'
+import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { useSettled } from '@/lib/hooks/use-paged-list'
+import { activeFilters, type FilterDefinition } from '@/lib/list-filters'
+import { campusCourseCodes, type Section } from '@polycheck/shared'
+import { formatSectionHeading } from '@polycheck/shared/utils'
 import {
   FileUp,
-  GraduationCap,
   Info,
   KeyRound,
+  Power,
   Mail,
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   ShieldPlus,
   UserCog,
 } from 'lucide-react'
@@ -53,7 +60,17 @@ import {
   type UserStatusFilter,
 } from '@/lib/admin-users'
 
-const FILTER_DEBOUNCE_MS = 300
+const FILTER_SCHEMA = {
+  tab: { defaultValue: 'teacher', allowed: ['teacher', 'student', 'super_admin'] },
+  q: { defaultValue: '' },
+  status: { defaultValue: '', allowed: ['active', 'inactive', 'pending'] },
+  course: { defaultValue: '' },
+  year: { defaultValue: '', allowed: ['1', '2', '3', '4', '5'] },
+  sectionId: { defaultValue: '' },
+  department: { defaultValue: '' },
+  page: { defaultValue: '' },
+} as const
+
 const DESKTOP_MEDIA_QUERY = '(min-width: 768px)'
 
 function subscribeToDesktopLayout(onChange: () => void) {
@@ -99,71 +116,54 @@ function UserRowActions({
 }) {
   if (!canManageUser(row)) {
     return (
-      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
         Managed by operations
       </span>
     )
   }
 
   const touchClass = touchTarget ? 'min-h-11' : undefined
+  const actions: RowAction[] = [
+    ...(actorRole === 'super_admin' && assignableRoleFor(row)
+      ? [{ label: 'Change role', icon: <UserCog />, onSelect: () => onChangeRole(row) }]
+      : []),
+    ...(row.activationPending && onResendActivation
+      ? [{ label: 'Resend activation', icon: <Mail />, disabled: busy, onSelect: () => onResendActivation(row) }]
+      : []),
+    { label: 'Reset password', icon: <KeyRound />, onSelect: () => onResetPassword(row) },
+    {
+      label: row.isActive ? 'Disable' : 'Enable',
+      icon: <Power />,
+      disabled: busy,
+      destructive: row.isActive,
+      onSelect: () => onToggleStatus(row),
+    },
+  ]
 
   return (
-    <div className={touchTarget ? 'flex flex-wrap gap-2' : 'flex flex-wrap justify-end gap-2'}>
+    <div className={touchTarget ? 'flex items-center gap-2' : 'flex items-center justify-end gap-2'}>
+      {busy ? <span className="text-xs text-zinc-500">Saving…</span> : null}
       <Button variant="outline" size="sm" className={touchClass} onClick={() => onEdit(row)}>
         <Pencil className="h-3.5 w-3.5" /> Edit
       </Button>
-      {actorRole === 'super_admin' && assignableRoleFor(row) ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className={touchClass}
-          onClick={() => onChangeRole(row)}
-        >
-          Change role
-        </Button>
-      ) : null}
-      {row.activationPending && onResendActivation ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className={touchClass}
-          disabled={busy}
-          onClick={() => onResendActivation(row)}
-        >
-          <Mail className="h-3.5 w-3.5" /> Resend activation
-        </Button>
-      ) : null}
-      <Button
-        variant="outline"
-        size="sm"
-        className={touchClass}
-        onClick={() => onResetPassword(row)}
-      >
-        <KeyRound className="h-3.5 w-3.5" /> Reset password
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className={touchClass}
-        disabled={busy}
-        onClick={() => onToggleStatus(row)}
-      >
-        {busy ? 'Saving…' : row.isActive ? 'Disable' : 'Enable'}
-      </Button>
+      <RowMenu label={`More actions for ${row.fullName}`} actions={actions} />
     </div>
   )
 }
 
-export default function UsersPage() {
+function UsersContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
   const [user, setUser] = useState<User | null>(null)
-  const [tab, setTab] = useState<UserRoleTab>('teacher')
-  const [searchInput, setSearchInput] = useState('')
-  const [departmentInput, setDepartmentInput] = useState('')
-  const [filters, setFilters] = useState({ q: '', department: '' })
-  const [status, setStatus] = useState<UserStatusFilter>('')
-  const [offset, setOffset] = useState(0)
+  const urlFilters = useUrlFilters(FILTER_SCHEMA)
+  const { q: searchInput, course, year, sectionId, department: departmentChoice } = urlFilters.values
+  const tab = urlFilters.values.tab as UserRoleTab
+  const status = urlFilters.values.status as UserStatusFilter
+  const offset = (Math.max(1, Number(urlFilters.values.page) || 1) - 1) * USER_PAGE_SIZE
+  // Typing waits a moment before asking the server.
+  const search = useSettled(searchInput)
+  const [sections, setSections] = useState<Section[]>([])
+  const [departments, setDepartments] = useState<string[]>([])
   const [page, setPage] = useState<AdminUserPage>(emptyUserPage)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -189,7 +189,6 @@ export default function UsersPage() {
     program: '',
     yearLevel: '1',
   })
-  const firstFilterRender = useRef(true)
   const desktopLayout = useDesktopLayout()
 
   const institutionAdmin = user
@@ -204,7 +203,7 @@ export default function UsersPage() {
     registrar && (user?.managesAllCourses === true || (user?.managedCourses?.length ?? 0) > 0),
   )
   const departmentPinned = departmentScoped || (registrar && !courseScopedRegistrar)
-  const effectiveDepartment = departmentPinned ? (user?.department ?? '') : filters.department
+  const effectiveDepartment = departmentPinned ? (user?.department ?? '') : tab === 'student' ? '' : departmentChoice
   // WEB-13: the fetch effects key on the account id, not the profile object —
   // `polycheck-auth-changed` can hand back an equivalent profile (same id) and
   // must not refetch the paginated table.
@@ -226,22 +225,26 @@ export default function UsersPage() {
     return () => window.removeEventListener('polycheck-auth-changed', syncUser)
   }, [router])
 
-  // Debounce text filters so each keystroke does not hit GET /users.
+  // The choices behind the Section and Department filters. Without them the list still works.
   useEffect(() => {
-    if (firstFilterRender.current) {
-      firstFilterRender.current = false
-      return
+    if (!userId) return
+    let active = true
+    Promise.resolve()
+      .then(() => api.getSections())
+      .then((result) => active && setSections(result))
+      .catch(() => undefined)
+    Promise.resolve()
+      .then(() => api.getTeachers())
+      .then((result) => {
+        if (!active) return
+        const names = result.flatMap((teacher) => (teacher.department ? [teacher.department] : []))
+        setDepartments([...new Set(names)].sort((left, right) => left.localeCompare(right)))
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
     }
-    const timer = window.setTimeout(() => {
-      setFilters((current) =>
-        current.q === searchInput && current.department === departmentInput
-          ? current
-          : { q: searchInput, department: departmentInput },
-      )
-      setOffset(0)
-    }, FILTER_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [searchInput, departmentInput])
+  }, [userId])
 
   useEffect(() => {
     if (!userId) return
@@ -251,7 +254,18 @@ export default function UsersPage() {
     setError('')
     api
       .getUsers(
-        buildUserFilters(tab, { q: filters.q, department: effectiveDepartment, status }, offset),
+        buildUserFilters(
+          tab,
+          {
+            q: search,
+            department: effectiveDepartment,
+            status: tab !== 'student' && status === 'pending' ? '' : status,
+            course,
+            yearLevel: Number(year) || undefined,
+            sectionId,
+          },
+          offset,
+        ),
         { signal: controller.signal },
       )
       .then((nextPage) => {
@@ -268,7 +282,7 @@ export default function UsersPage() {
       active = false
       controller.abort()
     }
-  }, [effectiveDepartment, filters.department, filters.q, offset, refreshToken, status, tab, userId])
+  }, [course, effectiveDepartment, offset, refreshToken, search, sectionId, status, tab, userId, year])
 
   useEffect(() => {
     if (!userId) return
@@ -300,10 +314,94 @@ export default function UsersPage() {
   }
 
   const selectTab = (nextTab: UserRoleTab) => {
-    setTab(nextTab)
-    setOffset(0)
+    // Course, year, section and department belong to one tab each.
+    urlFilters.setFilters({ tab: nextTab, page: '', course: '', year: '', sectionId: '', department: '', status: '' })
     setError('')
   }
+
+  /** A new choice starts again at the first page. */
+  const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) =>
+    urlFilters.setFilters({ ...patch, page: patch.page ?? '' })
+
+  const clearFilters = () => choose({ q: '', status: '', course: '', year: '', sectionId: '', department: '' })
+
+  const goToOffset = (next: number) => {
+    const wanted = Math.floor(next / USER_PAGE_SIZE) + 1
+    urlFilters.setFilter('page', wanted > 1 ? String(wanted) : '')
+  }
+
+  const studentTab = tab === 'student'
+  const definitions: FilterDefinition[] = [
+    ...(studentTab
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'user-course',
+            label: 'Course',
+            main: true,
+            value: course,
+            allLabel: 'All courses',
+            options: campusCourseCodes().map((value) => ({ value, label: value })),
+            onChange: (value: string) => choose({ course: value }),
+          },
+        ]
+      : []),
+    {
+      kind: 'select',
+      id: 'user-status',
+      label: 'Status',
+      main: true,
+      value: status,
+      allLabel: 'All statuses',
+      options: [
+        { value: 'active', label: 'Active' },
+        { value: 'inactive', label: 'Inactive (provisioned)' },
+        ...(studentTab ? [{ value: 'pending', label: 'Awaiting activation' }] : []),
+      ],
+      onChange: (value) => choose({ status: value }),
+    },
+    ...(studentTab
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'user-year',
+            label: 'Year level',
+            value: year,
+            allLabel: 'All year levels',
+            options: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: `Year ${value}` })),
+            onChange: (value: string) => choose({ year: value }),
+          },
+          {
+            kind: 'select' as const,
+            id: 'user-section',
+            label: 'Enrolled in section',
+            value: sectionId,
+            allLabel: 'Any section',
+            options: sections
+              .map((section) => ({
+                value: section.id,
+                label: `${formatSectionHeading(section)} · ${section.teacherName} · ${section.semester}`,
+              }))
+              .sort((left, right) => left.label.localeCompare(right.label)),
+            onChange: (value: string) => choose({ sectionId: value }),
+          },
+        ]
+      : []),
+    ...(!studentTab && !departmentPinned && departments.length > 0
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'user-department',
+            label: 'Department',
+            value: departmentChoice,
+            allLabel: 'All departments',
+            options: departments.map((value) => ({ value, label: value })),
+            onChange: (value: string) => choose({ department: value }),
+          },
+        ]
+      : []),
+  ]
+  const chips = activeFilters(definitions)
 
   const handleCreateTeacher = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -317,12 +415,12 @@ export default function UsersPage() {
       })
       setTeacherForm({ fullName: '', email: '', department: '' })
       setShowCreateTeacher(false)
-      setOffset(0)
+      goToOffset(0)
       refresh()
       const suffix = created.temporaryPassword
-        ? 'A temporary password was generated. Share it with the teacher in person.'
-        : 'The teacher can sign in with the temporary password.'
-      addNotification('success', 'Teacher account created', suffix)
+        ? 'A temporary password was generated. Share it with the professor in person.'
+        : 'The professor can sign in with the temporary password.'
+      addNotification('success', 'Professor account created', suffix)
       if (created.temporaryPassword) {
         setCredentials({
           role: 'teacher',
@@ -332,7 +430,7 @@ export default function UsersPage() {
         })
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to create teacher account')
+      setError(cause instanceof Error ? cause.message : 'Unable to create professor account')
     } finally {
       setSubmitting(false)
     }
@@ -352,7 +450,7 @@ export default function UsersPage() {
       })
       setStudentForm({ fullName: '', studentId: '', email: '', program: '', yearLevel: '1' })
       setShowCreateStudent(false)
-      setOffset(0)
+      goToOffset(0)
       refresh()
       addNotification(
         'success',
@@ -531,37 +629,34 @@ export default function UsersPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-6 md:p-8 max-w-7xl mx-auto">
-          <div className="flex flex-col gap-4 mb-8 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                Account administration
-              </p>
-              <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white">User Management</h1>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {tab === 'student' ? (
-                <Button variant="outline" onClick={() => setShowImportStudents(true)}>
-                  <FileUp className="w-4 h-4" />
-                  Import Students
-                </Button>
-              ) : null}
-
-              {institutionAdmin ? (
-                <Button variant="outline" onClick={() => setShowCreateAdmin(true)}>
-                  <ShieldPlus className="w-4 h-4" />
-                  Add Super Admin
-                </Button>
-              ) : null}
-              {tab !== 'super_admin' ? (
-                <Button onClick={openCreateDialog}>
-                  <Plus className="w-4 h-4" />
-                  Add {tab === 'teacher' ? 'Teacher' : 'Student'}
-                </Button>
-              ) : null}
-            </div>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+          <PageHeader
+            title="User Management"
+            description="Accounts for students, professors and administrators."
+            actions={
+              <>
+                {tab === 'student' ? (
+                  <Button variant="outline" onClick={() => setShowImportStudents(true)}>
+                    <FileUp className="w-4 h-4" />
+                    Import Students
+                  </Button>
+                ) : null}
+                {institutionAdmin ? (
+                  <Button variant="outline" onClick={() => setShowCreateAdmin(true)}>
+                    <ShieldPlus className="w-4 h-4" />
+                    Add Super Admin
+                  </Button>
+                ) : null}
+                {tab !== 'super_admin' ? (
+                  <Button onClick={openCreateDialog}>
+                    <Plus className="w-4 h-4" />
+                    Add {tab === 'teacher' ? 'Professor' : 'Student'}
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
 
           {departmentScoped || registrar ? (
             <div className="mb-4 flex items-start gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
@@ -593,78 +688,29 @@ export default function UsersPage() {
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2 mb-6" role="group" aria-label="Filter accounts by role">
-            {tabs.map((entry) => (
-              <Button
-                key={entry}
-                variant={tab === entry ? 'default' : 'outline'}
-                aria-pressed={tab === entry}
-                onClick={() => selectTab(entry)}
-              >
-                {entry === 'teacher' ? <UserCog className="w-4 h-4" /> : entry === 'student' ? <GraduationCap className="w-4 h-4" /> : <ShieldPlus className="w-4 h-4" />}
-                {roleTabLabel(entry)}
-              </Button>
-            ))}
-          </div>
+          <StatusTabs
+            className="mb-3"
+            label="Filter accounts by role"
+            value={tab}
+            onChange={(value) => selectTab(value as UserRoleTab)}
+            tabs={tabs.map((entry) => ({ value: entry, label: roleTabLabel(entry) }))}
+          />
 
-          <Card className="mb-4">
-            <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-4">
-              <div className="md:col-span-2">
-                <Label htmlFor="user-search">Search accounts</Label>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 mt-1 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                  <Input
-                    id="user-search"
-                    className="mt-2 pl-9"
-                    value={searchInput}
-                    onChange={(event) => setSearchInput(event.target.value)}
-                    placeholder="Name, email, or student ID"
-                  />
-                </div>
-              </div>
-              <div>
-                {departmentPinned ? (
-                  <>
-                    <p className="text-sm font-medium leading-none">Department</p>
-                    <div className="mt-2 flex h-10 items-center border border-dashed border-zinc-300 px-3 text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                      {user.department ?? 'Department scoped'}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Label htmlFor="user-department">Filter by department</Label>
-                    <Input
-                      id="user-department"
-                      className="mt-2"
-                      value={departmentInput}
-                      onChange={(event) => setDepartmentInput(event.target.value)}
-                      placeholder="e.g. CCIS"
-                    />
-                  </>
-                )}
-              </div>
-              <div>
-                <Label htmlFor="user-status">Filter by status</Label>
-                <select
-                  id="user-status"
-                  className="mt-2 h-10 w-full border border-zinc-300 bg-white px-3 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-                  value={status}
-                  onChange={(event) => {
-                    setStatus(event.target.value as UserStatusFilter)
-                    setOffset(0)
-                  }}
-                >
-                  <option value="">All statuses</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive (provisioned)</option>
-                  {tab === 'student' ? <option value="pending">Awaiting activation</option> : null}
-                </select>
-              </div>
-            </CardContent>
-          </Card>
+          <FilterToolbar
+            label="Account filters"
+            search={{
+              id: 'user-search',
+              label: 'Search accounts',
+              value: searchInput,
+              onChange: (value) => choose({ q: value }),
+              placeholder: 'Name, email, or student number',
+            }}
+            filters={definitions}
+            onClearAll={clearFilters}
+          />
 
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <p className="text-sm font-semibold text-foreground" role="status">
               {loading ? 'Loading accounts…' : userRangeLabel(page)}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -703,12 +749,14 @@ export default function UsersPage() {
                   <LoadingSpinner size="lg" />
                 </div>
               ) : page.data.length === 0 ? (
-                <div className="p-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                  No accounts match these filters.
-                </div>
+                chips.length > 0 || searchInput ? (
+                  <NoMatches things="accounts" active={chips} search={searchInput} onClearAll={clearFilters} />
+                ) : (
+                  <div className="p-12 text-center text-sm text-zinc-500 dark:text-zinc-400">No accounts here yet.</div>
+                )
               ) : desktopLayout ? (
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[860px] text-sm">
+                  <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-zinc-200 bg-zinc-50 text-left dark:border-zinc-800 dark:bg-zinc-800/50">
                         <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Name</th>
@@ -724,7 +772,6 @@ export default function UsersPage() {
                         {tab === 'student' ? null : (
                           <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Department</th>
                         )}
-                        <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Role</th>
                         <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Status</th>
                         <th className="px-5 py-3 text-right font-medium text-zinc-500 dark:text-zinc-400">Actions</th>
                       </tr>
@@ -738,9 +785,9 @@ export default function UsersPage() {
                           <td className="px-5 py-3 font-medium text-zinc-900 dark:text-zinc-100">{row.fullName}</td>
                           {tab === 'student' ? (
                             <>
-                              <td className="px-5 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">{row.studentId ?? '—'}</td>
+                              <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">{row.studentId ?? '—'}</td>
                               <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.program ?? '—'}</td>
-                              <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.yearLevel ? `Year ${row.yearLevel}` : '—'}</td>
+                              <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.yearLevel ?? '—'}</td>
                             </>
                           ) : (
                             <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.email ?? '—'}</td>
@@ -749,14 +796,11 @@ export default function UsersPage() {
                             <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.department ?? '—'}</td>
                           )}
                           <td className="px-5 py-3">
-                            <Badge variant="default">{roleLabel(row.role)}</Badge>
-                          </td>
-                          <td className="px-5 py-3">
                             <Badge variant={row.activationPending ? 'pending' : row.isActive ? 'active' : 'inactive'}>
                               {userStatusLabel(row)}
                             </Badge>
                             {activationMailLabel(row) ? (
-                              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{activationMailLabel(row)}</p>
+                              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{activationMailLabel(row)}</p>
                             ) : null}
                           </td>
                           <td className="px-5 py-3 text-right">
@@ -791,33 +835,33 @@ export default function UsersPage() {
                           </Badge>
                         </div>
                         {activationMailLabel(row) ? (
-                          <p className="basis-full text-[11px] text-zinc-500 dark:text-zinc-400">{activationMailLabel(row)}</p>
+                          <p className="basis-full text-xs text-zinc-500 dark:text-zinc-400">{activationMailLabel(row)}</p>
                         ) : null}
                       </div>
                       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                         {tab === 'student' ? (
                           <>
                             <div className="min-w-0">
-                              <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Student ID</dt>
+                              <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Student ID</dt>
                               <dd className="mt-0.5 break-all font-mono text-zinc-600 dark:text-zinc-400">{row.studentId ?? '—'}</dd>
                             </div>
                             <div className="min-w-0">
-                              <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Program</dt>
+                              <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Program</dt>
                               <dd className="mt-0.5 break-words text-zinc-600 dark:text-zinc-400">{row.program ?? '—'}</dd>
                             </div>
                             <div className="min-w-0">
-                              <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Year</dt>
+                              <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Year</dt>
                               <dd className="mt-0.5 text-zinc-600 dark:text-zinc-400">{row.yearLevel ? `Year ${row.yearLevel}` : '—'}</dd>
                             </div>
                           </>
                         ) : (
                           <>
                             <div className="col-span-2 min-w-0">
-                              <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Email</dt>
+                              <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Email</dt>
                               <dd className="mt-0.5 break-all text-zinc-600 dark:text-zinc-400">{row.email ?? '—'}</dd>
                             </div>
                             <div className="col-span-2 min-w-0">
-                              <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Department</dt>
+                              <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Department</dt>
                               <dd className="mt-0.5 break-words text-zinc-600 dark:text-zinc-400">{row.department ?? '—'}</dd>
                             </div>
                           </>
@@ -845,7 +889,7 @@ export default function UsersPage() {
                     variant="outline"
                     size="sm"
                     disabled={offset === 0 || loading}
-                    onClick={() => setOffset(Math.max(0, offset - USER_PAGE_SIZE))}
+                    onClick={() => goToOffset(Math.max(0, offset - USER_PAGE_SIZE))}
                   >
                     Previous
                   </Button>
@@ -856,7 +900,7 @@ export default function UsersPage() {
                     variant="outline"
                     size="sm"
                     disabled={!page.hasMore || loading}
-                    onClick={() => setOffset(offset + USER_PAGE_SIZE)}
+                    onClick={() => goToOffset(offset + USER_PAGE_SIZE)}
                   >
                     Next
                   </Button>
@@ -870,7 +914,7 @@ export default function UsersPage() {
       <Dialog open={showCreateTeacher} onOpenChange={setShowCreateTeacher}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create teacher account</DialogTitle>
+            <DialogTitle>Create professor account</DialogTitle>
             <DialogDescription>
               A secure temporary password is generated automatically and shown once after creation.
             </DialogDescription>
@@ -889,12 +933,12 @@ export default function UsersPage() {
               <Input id="teacher-department" value={teacherForm.department} onChange={(e) => setTeacherForm((form) => ({ ...form, department: e.target.value }))} />
             </div>
             <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-              The teacher must change the temporary password on first sign-in.
+              The professor must change the temporary password on first sign-in.
             </p>
             {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
             <div className="flex justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => setShowCreateTeacher(false)}>Cancel</Button>
-              <Button type="submit" disabled={submitting}>{submitting ? 'Creating…' : 'Create Teacher'}</Button>
+              <Button type="submit" disabled={submitting}>{submitting ? 'Creating…' : 'Create Professor'}</Button>
             </div>
           </form>
         </DialogContent>
@@ -992,12 +1036,7 @@ export default function UsersPage() {
         onOpenChange={setShowCreateAdmin}
         onCreated={() => {
           setShowCreateAdmin(false)
-          setSearchInput('')
-          setDepartmentInput('')
-          setFilters({ q: '', department: '' })
-          setStatus('')
-          setTab('super_admin')
-          setOffset(0)
+          selectTab('super_admin')
           refresh()
         }}
       />
@@ -1009,5 +1048,13 @@ export default function UsersPage() {
         onCompleted={refresh}
       />
     </div>
+  )
+}
+
+export default function UsersPage() {
+  return (
+    <Suspense fallback={null}>
+      <UsersContent />
+    </Suspense>
   )
 }

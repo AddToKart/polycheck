@@ -4,6 +4,7 @@
 /// and work against these immutable, JSON-compatible contract classes.
 library;
 
+export 'admin_monitoring.dart';
 export 'ai.dart';
 export 'api.dart';
 export 'at_risk.dart';
@@ -11,6 +12,7 @@ export 'attendance.dart';
 export 'bulk_import.dart';
 export 'dashboard.dart';
 export 'device_integrity.dart';
+export 'list_filters.dart';
 export 'maintenance.dart';
 export 'monitoring_form.dart';
 export 'notification.dart';

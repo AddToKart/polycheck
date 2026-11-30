@@ -1,5 +1,13 @@
+import { semestersForTerm } from '../common/section-filters'
 import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common'
-import type { AdminOverview, AdminOverviewHealth, AuditLogEntry, DashboardOverview } from '@polycheck/shared'
+import type {
+  AdminMonitoring,
+  AdminOverview,
+  AdminOverviewHealth,
+  AuditLogEntry,
+  DashboardOverview,
+} from '@polycheck/shared'
+import { hasCheckedIn } from '@polycheck/shared/utils'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
@@ -10,6 +18,7 @@ import {
   adminScope,
   adminSectionWhere,
   adminSessionWhere,
+  adminSubjectWhere,
   adminUserWhere,
 } from '../common/admin-scope'
 import { oversightSectionWhere } from '../common/course-scope'
@@ -25,6 +34,7 @@ const EXPORT_RESULT_LIMIT = 25_000
 const EXPORT_BATCH_SIZE = 1_000
 const REPORT_RANGE_DAYS = 366
 const DASHBOARD_RANGE_DAYS = 90
+const LIVE_CLASS_LIMIT = 12
 const CAMPUS_TIME_ZONE = 'Asia/Manila'
 
 const campusDateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -47,6 +57,8 @@ type ReportFilters = {
   sectionId?: string
   sessionId?: string
   department?: string
+  course?: string
+  term?: string
 }
 
 const calendarSessionSelect = {
@@ -96,7 +108,11 @@ export class DashboardService {
           where: this.recordCountWhere(user, { status: 'disputed', disputeResolved: false }),
         }),
       ])
-    const [health, recentActivity] = await Promise.all([this.adminHealth(), this.adminRecentActivity(user)])
+    const [health, recentActivity, monitoring] = await Promise.all([
+      this.adminHealth(),
+      this.adminRecentActivity(user),
+      this.adminMonitoring(user),
+    ])
 
     return {
       scope: scope.kind === 'unrestricted' ? 'institution' : 'department',
@@ -111,6 +127,110 @@ export class DashboardService {
       },
       health,
       recentActivity,
+      monitoring,
+    }
+  }
+
+  private async adminMonitoring(user: RequestUser): Promise<AdminMonitoring> {
+    const date = campusDate()
+    const today = this.sessionCountWhere(user, { date, section: IN_ACTIVE_SUBJECT })
+    const subjectScope = adminSubjectWhere(user)
+    const [live, classesToday, classesHeldToday, todayGroups, pendingExcuses, subjectsAwaitingApproval] =
+      await Promise.all([
+        this.prisma.session.findMany({
+          where: this.sessionCountWhere(user, { isActive: true, endedAt: null, section: IN_ACTIVE_SUBJECT }),
+          select: {
+            id: true,
+            sectionId: true,
+            subjectName: true,
+            room: true,
+            startTime: true,
+            endTime: true,
+            mode: true,
+            section: { select: { section: true, course: true, teacher: { select: { fullName: true } } } },
+          },
+          orderBy: [{ date: 'desc' }, { startTime: 'desc' }, { id: 'asc' }],
+          take: LIVE_CLASS_LIMIT,
+        }),
+        this.prisma.session.count({ where: today }),
+        this.prisma.session.count({
+          where: { AND: [today, { OR: [{ isActive: true }, { endedAt: { not: null } }] }] },
+        }),
+        this.prisma.attendanceRecord.groupBy({
+          by: ['status'],
+          where: this.recordCountWhere(user, { session: { date } }),
+          _count: { _all: true },
+        }),
+        this.prisma.attendanceRecord.count({
+          where: this.recordCountWhere(user, { excuseStatus: 'requested' }),
+        }),
+        this.prisma.subject.count({
+          where: { AND: [subjectScope ?? {}, { approvedAt: null, archivedAt: null }] },
+        }),
+      ])
+    // Starting a class writes a row for every student, so the rows are the class list.
+    const rows =
+      live.length === 0
+        ? []
+        : await this.prisma.attendanceRecord.findMany({
+            where: { sessionId: { in: live.map((session) => session.id) } },
+            select: {
+              sessionId: true,
+              status: true,
+              checkInTime: true,
+              checkInStatus: true,
+              checkOutTime: true,
+              checkOutStatus: true,
+            },
+          })
+    const attendanceToday = {
+      present: 0,
+      late: 0,
+      incomplete: 0,
+      absent: 0,
+      excused: 0,
+      pending: 0,
+      disputed: 0,
+    }
+    for (const group of todayGroups) attendanceToday[group.status] += group._count._all
+
+    return {
+      date,
+      liveClasses: live.map((session) => {
+        const classRows = rows.filter((row) => row.sessionId === session.id)
+        const online = session.mode === 'online'
+        return {
+          sessionId: session.id,
+          sectionId: session.sectionId,
+          subjectName: session.subjectName,
+          sectionName: session.section.section,
+          course: session.section.course ?? undefined,
+          teacherName: session.section.teacher.fullName,
+          room: online ? undefined : (session.room ?? undefined),
+          startTime: session.startTime,
+          endTime: session.endTime,
+          mode: session.mode,
+          checkedIn: classRows.filter((row) =>
+            hasCheckedIn(
+              {
+                status: row.status,
+                checkInTime: row.checkInTime?.toISOString(),
+                checkInStatus: row.checkInStatus ?? undefined,
+                checkOutTime: row.checkOutTime?.toISOString(),
+                checkOutStatus: row.checkOutStatus ?? undefined,
+              },
+              online,
+              'start',
+            ),
+          ).length,
+          classSize: classRows.length,
+        }
+      }),
+      classesToday,
+      classesHeldToday,
+      attendanceToday,
+      pendingExcuses,
+      subjectsAwaitingApproval,
     }
   }
 
@@ -162,9 +282,15 @@ export class DashboardService {
 
   async overview(
     user: RequestUser,
-    requested: Pick<ReportFilters, 'startDate' | 'endDate'> = {},
+    requested: Pick<ReportFilters, 'startDate' | 'endDate' | 'term'> = {},
   ): Promise<DashboardOverview> {
-    const range = this.resolveDateRange(requested.startDate, requested.endDate, DASHBOARD_RANGE_DAYS, 7)
+    // A term covers its own sections' classes, however long ago they started.
+    const term = requested.term
+      ? await semestersForTerm(this.prisma, requested.term, this.sectionScope(user))
+      : { appliedTerm: null, semesters: null }
+    let range = term.semesters
+      ? { startDate: campusDate(), endDate: campusDate() }
+      : this.resolveDateRange(requested.startDate, requested.endDate, DASHBOARD_RANGE_DAYS, 7)
     const sessionScope = this.sessionScope(user)
     const recordScope = await this.recordScope(user)
     const [counts, sessionsToday, pendingDisputes, recentAttendance, recentDisputes, trendSessions] = await Promise.all(
@@ -197,7 +323,14 @@ export class DashboardService {
           take: 5,
         }),
         this.prisma.session.findMany({
-          where: { AND: [sessionScope, { date: { gte: range.startDate, lte: range.endDate } }] },
+          where: {
+            AND: [
+              sessionScope,
+              term.semesters
+                ? { section: { semester: { in: term.semesters } }, date: { lte: range.endDate } }
+                : { date: { gte: range.startDate, lte: range.endDate } },
+            ],
+          },
           select: { id: true, date: true },
         }),
       ],
@@ -218,7 +351,14 @@ export class DashboardService {
       incomplete: number
     }
     const trends = new Map<string, TrendBucket>()
-    for (const date of this.dateSequence(range.startDate, range.endDate)) {
+    if (term.semesters && trendSessions.length > 0) {
+      range = { ...range, startDate: trendSessions.map((session) => session.date).sort()[0] }
+    }
+    // A term can span many months, so it lists only the days that had classes.
+    const days = term.semesters
+      ? [...new Set(trendSessions.map((session) => session.date))].sort()
+      : this.dateSequence(range.startDate, range.endDate)
+    for (const date of days) {
       trends.set(date, { date, present: 0, late: 0, absent: 0, disputed: 0, excused: 0, incomplete: 0 })
     }
     for (const group of trendGroups) {
@@ -231,6 +371,7 @@ export class DashboardService {
     return {
       counts: { ...counts, sessionsToday, pendingDisputes },
       trendRange: range,
+      appliedTerm: term.appliedTerm,
       trends: [...trends.values()],
       recentAttendance: recentAttendance.map(({ session, timestamp, ...record }) => ({
         ...record,
@@ -246,8 +387,10 @@ export class DashboardService {
   }
 
   async exportCsv(user: RequestUser, filters: ReportFilters = {}) {
-    const range = this.resolveDateRange(filters.startDate, filters.endDate, REPORT_RANGE_DAYS, 30)
-    const where = await this.filteredRecordScope(user, filters, range)
+    const term = await semestersForTerm(this.prisma, filters.term, IN_ACTIVE_SUBJECT)
+    const defaultDays = filters.term ? REPORT_RANGE_DAYS : 30
+    const range = this.resolveDateRange(filters.startDate, filters.endDate, REPORT_RANGE_DAYS, defaultDays)
+    const where = await this.filteredRecordScope(user, filters, range, term.semesters)
     const total = await this.prisma.attendanceRecord.count({ where })
     if (total > EXPORT_RESULT_LIMIT) {
       throw new BadRequestException(
@@ -447,6 +590,7 @@ export class DashboardService {
     user: RequestUser,
     filters: ReportFilters,
     range: { startDate: string; endDate: string },
+    semesters: string[] | null = null,
   ): Promise<Prisma.AttendanceRecordWhereInput> {
     if (user.role === 'teacher' && filters.teacherId && filters.teacherId !== user.id) {
       throw new ForbiddenException('Teachers can only export their own attendance')
@@ -468,6 +612,10 @@ export class DashboardService {
           ? [{ section: { teacher: { department: { equals: department, mode: 'insensitive' as const } } } }]
           : []),
         ...(oversight ? [{ section: oversight }] : []),
+        ...(filters.course?.trim()
+          ? [{ section: { course: { equals: filters.course.trim(), mode: 'insensitive' as const } } }]
+          : []),
+        ...(semesters ? [{ section: { semester: { in: semesters } } }] : []),
       ],
     }
     return {

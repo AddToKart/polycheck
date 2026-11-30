@@ -6,7 +6,7 @@ const int userPageSize = 20;
 const int maxUserPageSize = 100;
 
 enum UserRoleTab {
-  teacher('teacher', 'Teachers'),
+  teacher('teacher', 'Professors'),
   student('student', 'Students'),
   superAdmin('super_admin', 'Super Admins');
 
@@ -30,22 +30,40 @@ enum UserRoleTab {
 }
 
 class UserFilterState {
-  const UserFilterState({this.q = '', this.department = '', this.status});
+  const UserFilterState({
+    this.q = '',
+    this.department = '',
+    this.status,
+    this.course = '',
+    this.yearLevel = '',
+    this.sectionId = '',
+  });
 
   final String q;
   final String department;
   final AdminUserStatusFilter? status;
+
+  /// These three apply to students only.
+  final String course;
+  final String yearLevel;
+  final String sectionId;
 
   UserFilterState copyWith({
     String? q,
     String? department,
     AdminUserStatusFilter? status,
     bool clearStatus = false,
+    String? course,
+    String? yearLevel,
+    String? sectionId,
   }) {
     return UserFilterState(
       q: q ?? this.q,
       department: department ?? this.department,
       status: clearStatus ? null : (status ?? this.status),
+      course: course ?? this.course,
+      yearLevel: yearLevel ?? this.yearLevel,
+      sectionId: sectionId ?? this.sectionId,
     );
   }
 }
@@ -71,12 +89,18 @@ AdminUserFilters buildUserFilters(
   final cappedLimit = limit.clamp(1, maxUserPageSize);
   final query = filters.q.trim();
   final pinned = departmentPin?.trim() ?? '';
+  final students = tab == UserRoleTab.student;
   final department = pinned.isNotEmpty ? pinned : filters.department.trim();
   return AdminUserFilters(
     role: tab.roleFilter,
     q: query.isEmpty ? null : query,
     department: department.isEmpty ? null : department,
     status: filters.status,
+    course: students && filters.course.isNotEmpty ? filters.course : null,
+    yearLevel: students ? int.tryParse(filters.yearLevel) : null,
+    sectionId: students && filters.sectionId.isNotEmpty
+        ? filters.sectionId
+        : null,
     limit: cappedLimit,
     offset: offset < 0 ? 0 : offset,
   );
@@ -157,18 +181,18 @@ RoleChangeCopy roleChangeCopy(User target, AssignableRole nextRole) {
       title: 'Change to Student',
       consequence:
           '${target.fullName} will lose teaching access. The change is blocked '
-          'while this teacher still has sections assigned, so reassign or '
+          'while this professor still has sections assigned, so reassign or '
           'remove those sections first.',
       confirmLabel: 'Change to Student',
     );
   }
   return RoleChangeCopy(
-    title: 'Change to Teacher',
+    title: 'Change to Professor',
     consequence:
         '${target.fullName} will gain teaching access and keep their '
         'enrollment history. A department is required before this student can '
-        'become a teacher.',
-    confirmLabel: 'Change to Teacher',
+        'become a professor.',
+    confirmLabel: 'Change to Professor',
   );
 }
 
@@ -415,7 +439,7 @@ String userRangeLabel(AdminUserPage page) {
 String userRoleLabel(UserRole role) {
   return switch (role) {
     UserRole.superAdmin => 'Super Admin',
-    UserRole.teacher => 'Teacher',
+    UserRole.teacher => 'Professor',
     UserRole.student => 'Student',
   };
 }

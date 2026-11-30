@@ -1,11 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Download, FileText, Filter, Loader2 } from 'lucide-react'
+import { Download, FileText, Loader2 } from 'lucide-react'
 import { PaginationBar } from '@/components/ui/pagination-bar'
-
-const REPORTS_PAGE_SIZE = 10
 import { api, requestUserLogout } from '@/lib/api-client'
 import { brandColors } from '@/lib/colors'
 import { isInstitutionAdmin } from '@/lib/admin-users'
@@ -15,22 +13,45 @@ import {
   oversightCourses,
   campusCourseCodes,
   campusCourseName,
-  getRecentCampusDateRange,
   type User,
   type Subject,
   type Section,
   type Teacher,
   type AttendanceReport,
+  type AttendanceReportFilters,
 } from '@polycheck/shared'
+import { formatSectionHeading, listTerms } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { PageHeader, SummaryStrip } from '@/components/list/ListParts'
 import { useNotifications } from '@/lib/notifications'
 import { ErrorDisplay } from '@/lib/hooks'
+import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { useTerms } from '@/lib/hooks/use-terms'
+import {
+  activeFilters,
+  effectiveTermKey,
+  sectionInTerm,
+  termOptions,
+  termQuery,
+  type FilterDefinition,
+} from '@/lib/list-filters'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 
-const { startDate: defaultStartDate, endDate: defaultEndDate } = getRecentCampusDateRange(30)
+const REPORTS_PAGE_SIZE = 10
+
+const FILTER_SCHEMA = {
+  term: { defaultValue: '' },
+  course: { defaultValue: '' },
+  from: { defaultValue: '' },
+  to: { defaultValue: '' },
+  subjectId: { defaultValue: '' },
+  sectionId: { defaultValue: '' },
+  teacherId: { defaultValue: '' },
+  department: { defaultValue: '' },
+} as const
 
 /** F4 (WF-LD1): the official class record is generated server-side (pdfkit). */
 function triggerBrowserDownload(blob: Blob, filename: string) {
@@ -49,20 +70,25 @@ function safeFileSegment(value: string): string {
   return value.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
 }
 
-export default function ReportsPage() {
+function ReportsContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
   const [user, setUser] = useState<User | null>(null)
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [sections, setSections] = useState<Section[]>([])
   const [teachers, setTeachers] = useState<Teacher[]>([])
-  const [selectedSubject, setSelectedSubject] = useState('')
-  const [selectedSection, setSelectedSection] = useState('')
-  const [selectedDepartment, setSelectedDepartment] = useState('')
-  const [selectedCourse, setSelectedCourse] = useState('')
-  const [selectedTeacher, setSelectedTeacher] = useState('')
-  const [dateFrom, setDateFrom] = useState(defaultStartDate)
-  const [dateTo, setDateTo] = useState(defaultEndDate)
+  const filters = useUrlFilters(FILTER_SCHEMA)
+  const {
+    term,
+    course: selectedCourse,
+    from,
+    to,
+    subjectId: selectedSubject,
+    sectionId: selectedSection,
+    teacherId: selectedTeacher,
+    department: selectedDepartment,
+  } = filters.values
+  const { terms, currentTermKey } = useTerms()
   const [page, setPage] = useState(1)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadRetry, setLoadRetry] = useState(0)
@@ -73,7 +99,7 @@ export default function ReportsPage() {
 
   useEffect(() => {
     setPage(1)
-  }, [selectedSubject, selectedSection, selectedDepartment, selectedCourse, selectedTeacher, dateFrom, dateTo])
+  }, [term, selectedSubject, selectedSection, selectedDepartment, selectedCourse, selectedTeacher, from, to])
   const [report, setReport] = useState<AttendanceReport | null>(null)
 
   useEffect(() => {
@@ -110,19 +136,26 @@ export default function ReportsPage() {
     }
   }, [router, loadRetry])
 
+  // The server applies these to every record, and the export uses exactly the same ones.
+  const request: AttendanceReportFilters = {
+    // An empty choice is the current term; a chosen section is shown whatever its term.
+    term: term || (selectedSection ? 'all' : termQuery(term)),
+    startDate: from || undefined,
+    endDate: to || undefined,
+    teacherId: selectedTeacher || undefined,
+    subjectId: selectedSubject || undefined,
+    sectionId: selectedSection || undefined,
+    department: selectedDepartment || undefined,
+    course: selectedCourse || undefined,
+  }
+  const requestKey = JSON.stringify(request)
+
   useEffect(() => {
-    if (!user || !dateFrom || !dateTo) return
+    if (!user) return
     let active = true
     setReportError(null)
-    void api.getAttendanceReport({
-      startDate: dateFrom,
-      endDate: dateTo,
-      teacherId: selectedTeacher || undefined,
-      subjectId: selectedSubject || undefined,
-      sectionId: selectedSection || undefined,
-      department: selectedDepartment || undefined,
-      course: selectedCourse || undefined,
-    })
+    void api
+      .getAttendanceReport(JSON.parse(requestKey) as AttendanceReportFilters)
       .then((nextReport) => {
         if (active) setReport(nextReport)
       })
@@ -134,31 +167,30 @@ export default function ReportsPage() {
     return () => {
       active = false
     }
-  }, [
-    user,
-    selectedSubject,
-    selectedSection,
-    selectedDepartment,
-    selectedCourse,
-    selectedTeacher,
-    dateFrom,
-    dateTo,
-    reportRetry,
-  ])
+  }, [user, requestKey, reportRetry])
+
+  const termChoices = terms.length > 0 ? terms : listTerms(sections.map((section) => section.semester))
+  const termKey = effectiveTermKey(term, currentTermKey, selectedSection)
+  const termName = termChoices.find((item) => item.key === termKey)?.label ?? null
 
   const sectionOptions = useMemo(
     () =>
       sections
-        .filter((section) => !selectedSubject || section.subjectId === selectedSubject)
+        .filter(
+          (section) =>
+            sectionInTerm(section.semester, termKey) &&
+            (!selectedSubject || section.subjectId === selectedSubject) &&
+            (!selectedCourse || section.course === selectedCourse),
+        )
         .map((section) => {
           const subject = subjects.find((item) => item.id === section.subjectId)
           return {
             value: section.id,
-            label: `Section ${section.section}${subject ? ` · ${subject.code}` : ''}`,
+            label: `${formatSectionHeading(section)}${subject ? ` · ${subject.code}` : ''}`,
           }
         })
         .sort((left, right) => left.label.localeCompare(right.label)),
-    [sections, selectedSubject, subjects],
+    [sections, termKey, selectedSubject, selectedCourse, subjects],
   )
 
   const departmentOptions = useMemo(() => {
@@ -190,20 +222,86 @@ export default function ReportsPage() {
     ? isInstitutionAdmin({ role: user.role, scope: (user as User & { scope?: string | null }).scope })
     : false
 
-  const hasFilters =
-    Boolean(selectedSubject || selectedSection || selectedDepartment || selectedCourse || selectedTeacher) ||
-    dateFrom !== defaultStartDate ||
-    dateTo !== defaultEndDate
-
-  const clearFilters = () => {
-    setSelectedSubject('')
-    setSelectedSection('')
-    setSelectedDepartment('')
-    setSelectedCourse('')
-    setSelectedTeacher('')
-    setDateFrom(defaultStartDate)
-    setDateTo(defaultEndDate)
-  }
+  const definitions: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'report-term',
+      label: 'Term',
+      main: true,
+      value: term,
+      options: termOptions(termChoices, currentTermKey ?? termChoices[0]?.key ?? null),
+      onChange: (value) => filters.setFilters({ term: value, sectionId: '' }),
+    },
+    ...(canFilterCourse
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'report-course',
+            label: 'Course',
+            main: true,
+            value: selectedCourse,
+            allLabel: 'All courses',
+            options: courseOptions.map((value) => ({ value, label: `${value} — ${campusCourseName(value)}` })),
+            onChange: (value: string) => filters.setFilters({ course: value, sectionId: '' }),
+          },
+        ]
+      : []),
+    {
+      kind: 'date',
+      id: 'report-date',
+      label: 'Date',
+      main: true,
+      from,
+      to,
+      onChange: (range) => filters.setFilters(range),
+    },
+    {
+      kind: 'select',
+      id: 'report-subject',
+      label: 'Subject',
+      value: selectedSubject,
+      allLabel: 'All subjects',
+      options: subjects.map((subject) => ({ value: subject.id, label: `${subject.name} (${subject.code})` })),
+      onChange: (value) => filters.setFilters({ subjectId: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'report-section',
+      label: 'Section',
+      value: selectedSection,
+      allLabel: 'All sections',
+      options: sectionOptions,
+      onChange: (value) => filters.setFilter('sectionId', value),
+    },
+    ...(teachers.length > 0
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'report-teacher',
+            label: 'Professor',
+            value: selectedTeacher,
+            allLabel: 'All professors',
+            options: teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName })),
+            onChange: (value: string) => filters.setFilter('teacherId', value),
+          },
+        ]
+      : []),
+    // Only worth showing where accounts really are split into departments.
+    ...(canFilterDepartment && departmentOptions.length > 1
+      ? [
+          {
+            kind: 'select' as const,
+            id: 'report-department',
+            label: 'Department',
+            value: selectedDepartment,
+            allLabel: 'All departments',
+            options: departmentOptions.map((value) => ({ value, label: value })),
+            onChange: (value: string) => filters.setFilter('department', value),
+          },
+        ]
+      : []),
+  ]
+  const chips = activeFilters(definitions)
 
   const filteredSummaries = useMemo(() => report?.summaries ?? [], [report])
   const totalPages = Math.max(1, Math.ceil(filteredSummaries.length / REPORTS_PAGE_SIZE))
@@ -232,31 +330,24 @@ export default function ReportsPage() {
   const incompletePct = total.total > 0 ? Math.round((total.incomplete / total.total) * 100) : 0
 
   const handleExport = async () => {
-    await run(
-      'export',
-      () =>
-        api.exportAttendanceCsv({
-          startDate: dateFrom,
-          endDate: dateTo,
-          teacherId: selectedTeacher || undefined,
-          subjectId: selectedSubject || undefined,
-          sectionId: selectedSection || undefined,
-          department: selectedDepartment || undefined,
-          course: selectedCourse || undefined,
-        }),
-      {
-        errorTitle: 'Export failed',
-        onSuccess: (csv) => {
-          const blob = new Blob([csv], { type: 'text/csv' })
-          const url = URL.createObjectURL(blob)
-          const a = document.createElement('a')
-          a.href = url
-          a.download = `attendance-report-${formatCampusDate()}.csv`
-          a.click()
-          URL.revokeObjectURL(url)
-        },
+    await run('export', () => api.exportAttendanceCsv(request), {
+      errorTitle: 'Export failed',
+      onSuccess: (csv) => {
+        // Every matching record, followed by the filters used to get them.
+        const used = [
+          `Term: ${termName ?? 'All terms'}`,
+          ...chips.filter((chip) => chip.key !== 'report-term').map((chip) => chip.label),
+        ]
+        const quote = (value: string) => `"${value.replaceAll('"', '""')}"`
+        const blob = new Blob([`${csv}\n\n${['Filters used', ...used].map(quote).join('\n')}`], { type: 'text/csv' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `attendance-report-${formatCampusDate()}.csv`
+        a.click()
+        URL.revokeObjectURL(url)
       },
-    )
+    })
   }
 
   // F4: the class record is only meaningful for one specific section.
@@ -294,6 +385,11 @@ export default function ReportsPage() {
     }
   }
 
+  const sectionDetail = (id: string) => {
+    const section = sections.find((item) => item.id === id)
+    return section ? `${formatSectionHeading(section)}${section.teacherName ? ` · ${section.teacherName}` : ''}` : ''
+  }
+
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
       if (outcome.loggedOut) router.push('/')
@@ -321,38 +417,37 @@ export default function ReportsPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-6xl mx-auto">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-            <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white">Reports</h1>
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedSection ? (
-                <Button
-                  variant="outline"
-                  onClick={() => void handleClassRecordExport()}
-                  disabled={classRecordLoading}
-                >
-                  {classRecordLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <FileText className="w-4 h-4" />
-                  )}
-                  Class record
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+          <PageHeader
+            title="Attendance Reports"
+            description="Totals and exports across the classes you oversee."
+            actions={
+              <>
+                {selectedSection ? (
+                  <Button variant="outline" onClick={() => void handleClassRecordExport()} disabled={classRecordLoading}>
+                    {classRecordLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
+                    ) : (
+                      <FileText className="w-4 h-4" />
+                    )}
+                    Class record
+                  </Button>
+                ) : null}
+                <Button onClick={() => void handleExport()} disabled={exporting}>
+                  {exporting ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <Download className="w-4 h-4" />}
+                  Export
                 </Button>
-              ) : null}
-              <Button onClick={() => void handleExport()} disabled={exporting}>
-                {exporting ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <Download className="w-4 h-4" />}
-                Export
-              </Button>
-            </div>
-          </div>
+              </>
+            }
+          />
 
           {user.role === 'teacher' && user.isDepartmentHead ? (
             <div
               role="note"
               className="mb-6 border-l-4 border-maroon bg-white px-4 py-3 text-sm text-zinc-700 shadow-sm dark:border-golden dark:bg-zinc-900 dark:text-zinc-300"
             >
-              <span className="font-bold uppercase tracking-widest text-[10px] text-maroon dark:text-golden">
+              <span className="font-bold uppercase tracking-wider text-xs text-maroon dark:text-golden">
                 {courseScopeActive ? 'Course oversight' : 'Department oversight'}
               </span>
               <p className="mt-1">
@@ -384,150 +479,27 @@ export default function ReportsPage() {
             </div>
           ) : null}
 
-          <Card className="mb-8">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-zinc-800 dark:text-zinc-100">
-                <Filter className="w-4 h-4" />
-                Filters
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="report-subject" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Subject</label>
-                  <select
-                    id="report-subject"
-                    value={selectedSubject}
-                    onChange={(e) => { setSelectedSubject(e.target.value); setSelectedSection('') }}
-                    className="w-full h-10 rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 focus:border-maroon focus:ring-2 focus:ring-maroon/30 outline-none transition-colors"
-                  >
-                    <option value="">All Subjects</option>
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="report-section" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Section</label>
-                  <select
-                    id="report-section"
-                    value={selectedSection}
-                    onChange={(e) => setSelectedSection(e.target.value)}
-                    className="w-full h-10 rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 focus:border-maroon focus:ring-2 focus:ring-maroon/30 outline-none transition-colors"
-                  >
-                    <option value="">All Sections</option>
-                    {sectionOptions.map((section) => (
-                      <option key={section.value} value={section.value}>{section.label}</option>
-                    ))}
-                  </select>
-                </div>
-                {canFilterCourse ? (
-                  <div>
-                    <label htmlFor="report-course" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Course</label>
-                    <select
-                      id="report-course"
-                      value={selectedCourse}
-                      onChange={(e) => setSelectedCourse(e.target.value)}
-                      className="w-full h-10 rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 focus:border-maroon focus:ring-2 focus:ring-maroon/30 outline-none transition-colors"
-                    >
-                      <option value="">All Courses</option>
-                      {courseOptions.map((course) => (
-                        <option key={course} value={course}>{course} — {campusCourseName(course)}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-                {canFilterDepartment && departmentOptions.length > 0 ? (
-                  <div>
-                    <label htmlFor="report-department" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Department</label>
-                    <select
-                      id="report-department"
-                      value={selectedDepartment}
-                      onChange={(e) => setSelectedDepartment(e.target.value)}
-                      className="w-full h-10 rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 focus:border-maroon focus:ring-2 focus:ring-maroon/30 outline-none transition-colors"
-                    >
-                      <option value="">All Departments</option>
-                      {departmentOptions.map((department) => (
-                        <option key={department} value={department}>{department}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-                <div>
-                  <label htmlFor="report-teacher" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Teacher</label>
-                  <select
-                    id="report-teacher"
-                    value={selectedTeacher}
-                    onChange={(e) => setSelectedTeacher(e.target.value)}
-                    className="w-full h-10 rounded-none border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 focus:border-maroon focus:ring-2 focus:ring-maroon/30 outline-none transition-colors"
-                  >
-                    <option value="">All Teachers</option>
-                    {teachers.map((t) => (
-                      <option key={t.id} value={t.id}>{t.fullName}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="report-from" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">From</label>
-                  <Input id="report-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-                </div>
-                <div>
-                  <label htmlFor="report-to" className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">To</label>
-                  <Input id="report-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                </div>
-              </div>
-              <div className="mt-4 flex justify-end">
-                <Button variant="ghost" size="sm" onClick={clearFilters} disabled={!hasFilters}>
-                  Clear filters
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <FilterToolbar
+            className="mb-4"
+            label="Report filters"
+            filters={definitions}
+            onClearAll={filters.clearAll}
+          />
 
-          {/* Phones get 3-up; the md reset keeps the existing tablet layout (3-up) unchanged. */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-7 gap-4 mb-8">
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Total Records</p>
-                <p className="text-3xl font-bold text-maroon dark:text-golden">{report?.totals.totalRecords ?? 0}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Present %</p>
-                <p className="text-3xl font-bold text-golden">{presentPct}%</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Late %</p>
-                <p className="text-3xl font-bold text-maroon dark:text-red-300">{latePct}%</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Absent %</p>
-                <p className="text-3xl font-bold text-maroon-dark dark:text-red-400">{absentPct}%</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Pending %</p>
-                <p className="text-3xl font-bold text-zinc-500 dark:text-zinc-400">{pendingPct}%</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Disputed %</p>
-                <p className="text-3xl font-bold text-amber-600 dark:text-amber-400">{disputedPct}%</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-1">Excused %</p>
-                <p className="text-3xl font-bold text-golden-dark">{excusedPct}%</p>
-              </CardContent>
-            </Card>
+          <div className="mb-6">
+            <SummaryStrip
+              label="Totals for these filters"
+              figures={[
+                { label: 'Total records', value: report?.totals.totalRecords ?? 0, tone: 'text-maroon dark:text-golden' },
+                { label: 'Present %', value: `${presentPct}%`, tone: 'text-present' },
+                { label: 'Late %', value: `${latePct}%`, tone: 'text-maroon dark:text-red-300' },
+                { label: 'Incomplete %', value: `${incompletePct}%`, tone: 'text-maroon-dark dark:text-golden' },
+                { label: 'Absent %', value: `${absentPct}%`, tone: 'text-maroon-dark dark:text-red-400' },
+                { label: 'Pending %', value: `${pendingPct}%`, tone: 'text-zinc-600 dark:text-zinc-400' },
+                { label: 'Disputed %', value: `${disputedPct}%`, tone: 'text-amber-700 dark:text-amber-400' },
+                { label: 'Excused %', value: `${excusedPct}%`, tone: 'text-golden-ink dark:text-golden-dark' },
+              ]}
+            />
           </div>
 
           {/* Charts */}
@@ -586,17 +558,17 @@ export default function ReportsPage() {
                       </>
                     )}
                     <text x="70" y="70" textAnchor="middle" dominantBaseline="middle" className="text-lg font-bold fill-zinc-900 dark:fill-zinc-100">{total.total}</text>
-                    <text x="70" y="86" textAnchor="middle" dominantBaseline="middle" className="text-[8px] fill-zinc-500 uppercase tracking-widest">total</text>
+                    <text x="70" y="86" textAnchor="middle" dominantBaseline="middle" className="text-xs fill-zinc-500 uppercase tracking-wider">total</text>
                   </svg>
                   <div className="space-y-3">
                     {[
-                      { label: 'Present', count: total.present, pct: presentPct, color: brandColors.golden, textColor: 'text-golden' },
+                      { label: 'Present', count: total.present, pct: presentPct, color: brandColors.golden, textColor: 'text-maroon-dark dark:text-golden' },
                       { label: 'Late', count: total.late, pct: latePct, color: brandColors.maroon, textColor: 'text-maroon dark:text-red-300' },
                       { label: 'Incomplete', count: total.incomplete, pct: incompletePct, color: brandColors.chartIncomplete, textColor: 'text-maroon-dark dark:text-golden' },
                       { label: 'Absent', count: total.absent, pct: absentPct, color: brandColors.maroonDark, textColor: 'text-maroon-dark dark:text-red-400' },
                       { label: 'Pending', count: total.pending, pct: pendingPct, color: brandColors.chartPending, textColor: 'text-zinc-500 dark:text-zinc-400' },
                       { label: 'Disputed', count: total.disputed, pct: disputedPct, color: brandColors.chartDisputed, textColor: 'text-amber-600 dark:text-amber-400' },
-                      { label: 'Excused', count: total.excused, pct: excusedPct, color: brandColors.goldenDark, textColor: 'text-golden-dark' },
+                      { label: 'Excused', count: total.excused, pct: excusedPct, color: brandColors.goldenDark, textColor: 'text-golden-ink dark:text-golden-dark' },
                     ].map((item) => (
                       <div key={item.label} className="flex items-center gap-3">
                         <div className="w-3 h-3 shrink-0" style={{ backgroundColor: item.color }} />
@@ -615,7 +587,7 @@ export default function ReportsPage() {
             <Card>
               <CardContent className="p-6">
                 <p className="text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2">Attendance Rate</p>
-                <p className="text-4xl font-heading font-bold text-golden mb-4">{presentPct}%</p>
+                <p className="text-4xl font-heading font-bold text-present mb-4">{presentPct}%</p>
                 <div className="w-full h-6 bg-zinc-200 dark:bg-zinc-800 relative overflow-hidden">
                   <div
                     className="h-full bg-golden transition-all duration-700 ease-out"
@@ -631,7 +603,7 @@ export default function ReportsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-zinc-800 dark:text-zinc-100">Attendance Summary by Subject</CardTitle>
+              <CardTitle className="text-zinc-800 dark:text-zinc-100">Attendance Summary by Section</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -652,7 +624,12 @@ export default function ReportsPage() {
                   <tbody>
                     {pagedSummaries.map((s) => (
                       <tr key={s.sectionId} className="border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-                        <td className="px-6 py-3 text-zinc-900 dark:text-zinc-100 font-medium">{s.subjectName}</td>
+                        <td className="px-6 py-3 text-zinc-900 dark:text-zinc-100 font-medium">
+                          {s.subjectName}
+                          {sectionDetail(s.sectionId) ? (
+                            <span className="block text-xs font-normal text-zinc-500 dark:text-zinc-400">{sectionDetail(s.sectionId)}</span>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3 text-center text-zinc-600 dark:text-zinc-400">{s.totalSessions}</td>
                         <td className="px-4 py-3 text-center">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-golden text-maroon-dark">{s.present}</span>
@@ -679,8 +656,10 @@ export default function ReportsPage() {
                     ))}
                     {filteredSummaries.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-6 py-8 text-center text-zinc-400 dark:text-zinc-500">
-                          No data matching filters.
+                        <td colSpan={9} className="px-6 py-8 text-center text-zinc-500 dark:text-zinc-400">
+                          {chips.length > 0 || termName
+                            ? `No data matching filters: ${[...chips.map((chip) => chip.label), ...(termName ? [`Term: ${termName}`] : [])].join(' · ')}.`
+                            : 'No attendance data yet.'}
                         </td>
                       </tr>
                     )}
@@ -703,5 +682,13 @@ export default function ReportsPage() {
         </div>
       </main>
     </div>
+  )
+}
+
+export default function ReportsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ReportsContent />
+    </Suspense>
   )
 }

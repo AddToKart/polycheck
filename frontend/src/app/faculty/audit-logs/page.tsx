@@ -1,20 +1,38 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileClock, Loader2, RefreshCw, Search, ShieldCheck } from 'lucide-react'
-import { getRecentCampusDateRange, type AuditLogPage, type AuditOutcome, type LedgerVerifyResult, type User } from '@polycheck/shared'
+import { Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
+import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, LedgerVerifyResult, User } from '@polycheck/shared'
+import { AUDIT_CATEGORIES, describeAuditAction, formatDateTime } from '@polycheck/shared/utils'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { NoMatches, PageHeader, ResultsBar } from '@/components/list/ListParts'
+import { PaginationBar } from '@/components/ui/pagination-bar'
+import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
+import { activeFilters, type FilterDefinition } from '@/lib/list-filters'
 import { LoadingSpinner } from '@/lib/hooks'
 
-const initialRange = getRecentCampusDateRange(30)
-const emptyPage: AuditLogPage = { items: [], total: 0, page: 1, pageSize: 25, totalPages: 0 }
+const PAGE_SIZE = 25
+const emptyPage: AuditLogPage = { items: [], total: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 0 }
+
+const FILTER_SCHEMA = {
+  q: { defaultValue: '' },
+  category: { defaultValue: '', allowed: AUDIT_CATEGORIES.map((item) => item.key) },
+  outcome: { defaultValue: '', allowed: ['succeeded', 'failed', 'initiated'] },
+  role: { defaultValue: '', allowed: ['student', 'teacher', 'super_admin'] },
+  from: { defaultValue: '' },
+  to: { defaultValue: '' },
+  page: { defaultValue: '' },
+} as const
+
+const ROLE_LABELS: Record<string, string> = { student: 'Student', teacher: 'Professor', super_admin: 'Administrator', system: 'System' }
+const OUTCOME_LABELS: Record<AuditOutcome, string> = { succeeded: 'Succeeded', failed: 'Failed', initiated: 'Incomplete' }
 
 const outcomeStyle: Record<AuditOutcome, string> = {
   succeeded: 'border-green-300 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300',
@@ -32,17 +50,36 @@ const LEDGER_BREAK_REASONS: Record<
   anchor_mismatch: 'published daily anchor no longer matches the chain',
 }
 
-export default function AuditLogsPage() {
+/** The technical record behind a plain-language entry, kept for auditing. */
+function Details({ entry }: { entry: AuditLogEntry }) {
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="cursor-pointer font-semibold text-zinc-600 hover:text-maroon dark:text-zinc-400 dark:hover:text-golden">
+        Details
+      </summary>
+      <dl className="mt-1 space-y-0.5 font-mono text-zinc-600 dark:text-zinc-400">
+        {[
+          ['Action', entry.action],
+          ['Record', `${entry.entityType} ${entry.entityId ?? ''}`.trim()],
+          ['Address', entry.ipAddress ?? '—'],
+        ].map(([label, value]) => (
+          <div key={label} className="flex gap-2">
+            <dt className="shrink-0 font-sans font-semibold">{label}</dt>
+            <dd className="min-w-0 break-all">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+function AuditLogsContent() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
-  const [logs, setLogs] = useState<AuditLogPage>(emptyPage)
-  const [search, setSearch] = useState('')
-  const [outcome, setOutcome] = useState<AuditOutcome | ''>('')
-  const [startDate, setStartDate] = useState(initialRange.startDate)
-  const [endDate, setEndDate] = useState(initialRange.endDate)
-  const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const filters = useUrlFilters(FILTER_SCHEMA)
+  const { q, category, outcome, role, from, to } = filters.values
+  const pageNumber = Math.max(1, Number(filters.values.page) || 1)
+  const search = useSettled(q)
 
   // Ledger integrity verify (F9, WF-LD11) — read-only re-scan of the chains.
   const [verifying, setVerifying] = useState(false)
@@ -58,28 +95,57 @@ export default function AuditLogsPage() {
     setUser(current)
   }, [router])
 
-  const load = useCallback(async () => {
-    if (!user) return
-    setLoading(true)
-    setError('')
-    try {
-      setLogs(await api.getAuditLogs({
-        page,
-        pageSize: 25,
+  const query: AuditLogFilters | null = user
+    ? {
+        page: pageNumber,
+        pageSize: PAGE_SIZE,
         search: search.trim() || undefined,
-        outcome: outcome || undefined,
-        startDate,
-        endDate,
-      }))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load the audit log')
-    } finally {
-      setLoading(false)
-    }
-  }, [endDate, outcome, page, search, startDate, user])
+        category: category || undefined,
+        outcome: (outcome || undefined) as AuditOutcome | undefined,
+        actorRole: (role || undefined) as AuditLogFilters['actorRole'],
+        startDate: from || undefined,
+        endDate: to || undefined,
+      }
+    : null
+  const list = usePagedList(query, (next) => api.getAuditLogs(next), 'Unable to load the audit log')
+  const logs = list.data ?? emptyPage
 
-  useEffect(() => { void load() }, [load])
-  useEffect(() => { setPage(1) }, [search, outcome, startDate, endDate])
+  const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) =>
+    filters.setFilters({ ...patch, page: patch.page ?? '' })
+
+  const definitions: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'audit-category',
+      label: 'Type',
+      main: true,
+      value: category,
+      allLabel: 'All activity',
+      options: AUDIT_CATEGORIES.map((item) => ({ value: item.key, label: item.label })),
+      onChange: (value) => choose({ category: value }),
+    },
+    { kind: 'date', id: 'audit-date', label: 'Date', main: true, from, to, onChange: (range) => choose(range) },
+    {
+      kind: 'select',
+      id: 'audit-outcome',
+      label: 'Result',
+      main: true,
+      value: outcome,
+      allLabel: 'Any result',
+      options: Object.entries(OUTCOME_LABELS).map(([value, label]) => ({ value, label })),
+      onChange: (value) => choose({ outcome: value }),
+    },
+    {
+      kind: 'select',
+      id: 'audit-role',
+      label: 'Role of the person',
+      value: role,
+      allLabel: 'Anyone',
+      options: (['student', 'teacher', 'super_admin'] as const).map((value) => ({ value, label: ROLE_LABELS[value] })),
+      onChange: (value) => choose({ role: value }),
+    },
+  ]
+  const chips = activeFilters(definitions)
 
   const runLedgerVerify = useCallback(async () => {
     setVerifying(true)
@@ -106,32 +172,33 @@ export default function AuditLogsPage() {
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-7xl p-6 md:p-10">
-          <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">Governance & accountability</p>
-              <h1 className="flex items-center gap-3 text-3xl font-heading font-bold text-maroon dark:text-white"><FileClock className="h-7 w-7" /> Audit Log</h1>
-              <p className="mt-2 text-sm text-zinc-500">Trace account, classroom, and settings changes within your administrative scope.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => void runLedgerVerify()}
-                disabled={verifying}
-                data-testid="verify-ledger-button"
-                className="border-maroon/50 text-maroon hover:bg-maroon/10 dark:border-golden/50 dark:text-golden dark:hover:bg-golden/10"
-              >
-                {verifying ? (
-                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" />
-                )}
-                {verifying ? 'Scanning…' : 'Verify Ledger Integrity'}
-              </Button>
-              <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</Button>
-            </div>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl p-4 sm:p-6">
+          <PageHeader
+            title="Audit Log"
+            description="Who did what across accounts, classes and settings in your scope."
+            actions={
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => void runLedgerVerify()}
+                  disabled={verifying}
+                  data-testid="verify-ledger-button"
+                  className="border-maroon/50 text-maroon hover:bg-maroon/10 dark:border-golden/50 dark:text-golden dark:hover:bg-golden/10"
+                >
+                  {verifying ? (
+                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
+                  {verifying ? 'Scanning…' : 'Verify Ledger Integrity'}
+                </Button>
+                <Button variant="outline" onClick={list.reload} disabled={list.busy}>
+                  <RefreshCw className={`h-4 w-4 ${list.busy ? 'animate-spin' : ''}`} /> Refresh
+                </Button>
+              </>
+            }
+          />
 
           {ledgerResult ? (
             ledgerStatus === 'verified' ? (
@@ -169,90 +236,64 @@ export default function AuditLogsPage() {
             </div>
           ) : null}
 
-          <Card className="mb-6">
-            <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-5">
-              <div className="relative md:col-span-2">
-                <Label htmlFor="audit-search">Search</Label>
-                <Search className="absolute bottom-3 left-3 h-4 w-4 text-zinc-400" />
-                <Input id="audit-search" className="mt-2 pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Actor, action, or record ID" />
-              </div>
-              <div>
-                <Label htmlFor="audit-outcome">Outcome</Label>
-                <select id="audit-outcome" className="mt-2 h-10 w-full border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900" value={outcome} onChange={(event) => setOutcome(event.target.value as AuditOutcome | '')}>
-                  <option value="">All outcomes</option>
-                  <option value="succeeded">Succeeded</option>
-                  <option value="failed">Failed</option>
-                  <option value="initiated">Incomplete</option>
-                </select>
-              </div>
-              <div><Label htmlFor="audit-from">From</Label><Input id="audit-from" className="mt-2" type="date" value={startDate} max={endDate} onChange={(event) => setStartDate(event.target.value)} /></div>
-              <div><Label htmlFor="audit-to">To</Label><Input id="audit-to" className="mt-2" type="date" value={endDate} min={startDate} onChange={(event) => setEndDate(event.target.value)} /></div>
-            </CardContent>
-          </Card>
+          <FilterToolbar
+            label="Audit filters"
+            search={{ id: 'audit-search', value: q, onChange: (value) => choose({ q: value }), placeholder: 'Person, action, or record ID' }}
+            filters={definitions}
+            onClearAll={filters.clearAll}
+          />
+          <ResultsBar shown={logs.total} noun="audited change" busy={list.busy} />
 
-          {error ? <div role="alert" className="mb-5 border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{error}</div> : null}
+          {list.error ? <div role="alert" className="mb-5 border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{list.error}</div> : null}
           <Card>
             <CardContent className="p-0">
-              {loading ? <div className="flex min-h-64 items-center justify-center"><LoadingSpinner size="lg" /></div> : logs.items.length === 0 ? (
-                <div className="p-12 text-center text-sm text-zinc-500">No audited changes match these filters.</div>
+              {list.loading ? (
+                <div className="flex min-h-64 items-center justify-center"><LoadingSpinner size="lg" /></div>
+              ) : logs.items.length === 0 ? (
+                chips.length > 0 || q ? (
+                  <NoMatches things="changes" active={chips} search={q} onClearAll={filters.clearAll} />
+                ) : (
+                  <div className="p-12 text-center text-sm text-zinc-500">No audited changes yet.</div>
+                )
               ) : (
-                <>
-                  <div className="hidden overflow-x-auto md:block">
-                    <table className="w-full min-w-[900px] text-sm">
-                      <thead><tr className="border-b bg-zinc-100/80 text-left text-xs uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900"><th className="px-5 py-3">Date & time</th><th className="px-5 py-3">Actor</th><th className="px-5 py-3">Action</th><th className="px-5 py-3">Resource</th><th className="px-5 py-3">Outcome</th><th className="px-5 py-3">Source</th></tr></thead>
-                      <tbody>{logs.items.map((entry) => (
-                        <tr key={entry.id} className="border-b border-zinc-100 align-top dark:border-zinc-800">
-                          <td className="whitespace-nowrap px-5 py-4 text-zinc-600 dark:text-zinc-300">{new Date(entry.createdAt).toLocaleString('en-PH')}</td>
-                          <td className="px-5 py-4"><p className="font-semibold text-zinc-900 dark:text-white">{entry.actorName}</p><p className="mt-1 text-xs uppercase tracking-wider text-zinc-400">{entry.actorRole.replace('_', ' ')}</p></td>
-                          <td className="px-5 py-4 font-mono text-xs text-zinc-700 dark:text-zinc-200">{entry.action}</td>
-                          <td className="px-5 py-4"><p className="capitalize text-zinc-700 dark:text-zinc-200">{entry.entityType.replaceAll('-', ' ')}</p><p className="mt-1 max-w-48 truncate font-mono text-xs text-zinc-400" title={entry.entityId}>{entry.entityId ?? '—'}</p></td>
-                          <td className="px-5 py-4"><Badge variant="outline" className={outcomeStyle[entry.outcome]}>{entry.outcome === 'initiated' ? 'Incomplete' : entry.outcome}</Badge></td>
-                          <td className="px-5 py-4 font-mono text-xs text-zinc-500">{entry.ipAddress ?? '—'}</td>
-                        </tr>
-                      ))}</tbody>
-                    </table>
-                  </div>
-                  <div className="divide-y divide-zinc-100 md:hidden dark:divide-zinc-800">
-                    {logs.items.map((entry) => (
-                      <div key={entry.id} className="space-y-3 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="min-w-0 break-words font-mono text-xs text-zinc-700 dark:text-zinc-200">{entry.action}</p>
-                          <Badge variant="outline" className={`shrink-0 ${outcomeStyle[entry.outcome]}`}>
-                            {entry.outcome === 'initiated' ? 'Incomplete' : entry.outcome}
-                          </Badge>
-                        </div>
-                        <div>
-                          <p className="break-words text-sm font-semibold text-zinc-900 dark:text-white">{entry.actorName}</p>
-                          <p className="mt-0.5 text-[10px] uppercase tracking-wider text-zinc-400">{entry.actorRole.replace('_', ' ')}</p>
-                        </div>
-                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                          <div className="col-span-2">
-                            <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Date &amp; time</dt>
-                            <dd className="mt-0.5 text-zinc-600 dark:text-zinc-300">{new Date(entry.createdAt).toLocaleString('en-PH')}</dd>
-                          </div>
-                          <div className="min-w-0">
-                            <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Resource</dt>
-                            <dd className="mt-0.5 capitalize text-zinc-700 dark:text-zinc-200">{entry.entityType.replaceAll('-', ' ')}</dd>
-                            <dd className="mt-0.5 break-all font-mono text-[11px] text-zinc-400" title={entry.entityId}>{entry.entityId ?? '—'}</dd>
-                          </div>
-                          <div className="min-w-0">
-                            <dt className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Source</dt>
-                            <dd className="mt-0.5 break-all font-mono text-[11px] text-zinc-500">{entry.ipAddress ?? '—'}</dd>
-                          </div>
-                        </dl>
+                <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {logs.items.map((entry) => (
+                    <li key={entry.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3">
+                      <div className="min-w-0 flex-1 basis-64">
+                        <p className="break-words text-sm font-semibold text-foreground">{describeAuditAction(entry.action)}</p>
+                        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+                          {entry.actorName} · {ROLE_LABELS[entry.actorRole] ?? entry.actorRole}
+                        </p>
+                        <Details entry={entry} />
                       </div>
-                    ))}
-                  </div>
-                </>
+                      <div className="flex items-center gap-3">
+                        <time dateTime={entry.createdAt} className="text-xs text-zinc-600 dark:text-zinc-400">{formatDateTime(entry.createdAt)}</time>
+                        <Badge variant="outline" className={outcomeStyle[entry.outcome]}>{OUTCOME_LABELS[entry.outcome]}</Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-5 py-4 text-sm dark:border-zinc-800">
-                <span className="text-zinc-500">{logs.total.toLocaleString()} audited change{logs.total === 1 ? '' : 's'}</span>
-                <div className="flex flex-wrap items-center gap-3"><Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</Button><span className="text-xs text-zinc-500">Page {logs.totalPages ? logs.page : 0} of {logs.totalPages}</span><Button variant="outline" size="sm" disabled={page >= logs.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
-              </div>
+              <PaginationBar
+                page={logs.page}
+                totalPages={logs.totalPages}
+                totalItems={logs.total}
+                pageSize={PAGE_SIZE}
+                itemName="changes"
+                onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
+              />
             </CardContent>
           </Card>
         </div>
       </main>
     </div>
+  )
+}
+
+export default function AuditLogsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AuditLogsContent />
+    </Suspense>
   )
 }

@@ -295,7 +295,7 @@ export default function MonitoringFormPage() {
                               </p>
                               <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-300">{attendanceLine(item)}</p>
                               <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                <span className="border border-maroon/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-maroon dark:border-golden/40 dark:text-golden">
+                                <span className="border border-maroon/40 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon dark:border-golden/40 dark:text-golden">
                                   {(item.online ?? item.mode === 'online') ? 'Online delivery' : 'Face to face'}
                                 </span>
                                 {(item.online ?? item.mode === 'online') ? (

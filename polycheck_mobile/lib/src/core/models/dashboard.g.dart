@@ -58,6 +58,7 @@ _AdminOverview _$AdminOverviewFromJson(
           ?.map((e) => AuditLogEntry.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <AuditLogEntry>[],
+  monitoring: AdminMonitoring.fromJsonOrNull(json['monitoring']),
 );
 
 Map<String, dynamic> _$AdminOverviewToJson(_AdminOverview instance) =>
@@ -67,6 +68,7 @@ Map<String, dynamic> _$AdminOverviewToJson(_AdminOverview instance) =>
       'counts': instance.counts.toJson(),
       'health': instance.health.toJson(),
       'recentActivity': instance.recentActivity.map((e) => e.toJson()).toList(),
+      'monitoring': AdminMonitoring.toJsonOrNull(instance.monitoring),
     };
 
 _AdminUserFilters _$AdminUserFiltersFromJson(Map<String, dynamic> json) =>
@@ -81,6 +83,9 @@ _AdminUserFilters _$AdminUserFiltersFromJson(Map<String, dynamic> json) =>
         json['status'],
         const AdminUserStatusFilterConverter().fromJson,
       ),
+      course: json['course'] as String?,
+      yearLevel: (json['yearLevel'] as num?)?.toInt(),
+      sectionId: json['sectionId'] as String?,
       limit: (json['limit'] as num?)?.toInt(),
       offset: (json['offset'] as num?)?.toInt(),
     );
@@ -97,6 +102,9 @@ Map<String, dynamic> _$AdminUserFiltersToJson(_AdminUserFilters instance) =>
         instance.status,
         const AdminUserStatusFilterConverter().toJson,
       ),
+      'course': instance.course,
+      'yearLevel': instance.yearLevel,
+      'sectionId': instance.sectionId,
       'limit': instance.limit,
       'offset': instance.offset,
     };

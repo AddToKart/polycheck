@@ -1,5 +1,6 @@
 import '../models/at_risk.dart';
 import '../models/attendance.dart';
+import '../models/list_filters.dart';
 import '../models/standing.dart';
 import '../utils/calendar_utils.dart';
 import 'api_base.dart';
@@ -194,6 +195,26 @@ class AttendanceApi extends ApiBase {
         .whereType<Map>()
         .map((item) => StudentAtRisk.fromJson(asMap(item)))
         .toList(growable: false);
+  }
+
+  /// The searched, filtered and paged at-risk list, so older matches are never lost.
+  Future<FilteredPage<StudentAtRisk>> getAtRiskPage(ListPageQuery query) async {
+    final data = await getJson(
+      '/attendance/at-risk/page',
+      query: query.toQuery(),
+    );
+    return FilteredPage.fromJson(asMap(data), StudentAtRisk.fromJson);
+  }
+
+  /// The excuse review queue, filtered and paged by the server.
+  Future<FilteredPage<AttendanceRecord>> getExcusePage(
+    ListPageQuery query,
+  ) async {
+    final data = await getJson(
+      '/attendance/excuses/page',
+      query: query.toQuery(),
+    );
+    return FilteredPage.fromJson(asMap(data), AttendanceRecord.fromJson);
   }
 
   Future<AtRiskReferral> generateAtRiskReferral({

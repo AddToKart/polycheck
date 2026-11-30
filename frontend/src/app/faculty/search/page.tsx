@@ -7,7 +7,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { createLatestRequestGuard, runLatest } from '@/lib/latest-request'
 import type { User, Student, Subject, Section, Session } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatDisplayDate, formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Input } from '@/components/ui/input'
 import { Search, Users, BookOpen, CalendarCheck, X } from 'lucide-react'
@@ -135,7 +135,7 @@ function SearchPageInner() {
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl p-4 sm:p-8">
           <div className="mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Search</p>
+            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">Search</p>
             <h1 className="text-3xl font-heading font-bold text-foreground mb-6">Global Search</h1>
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
@@ -168,7 +168,7 @@ function SearchPageInner() {
               <p>{searchError}</p>
               <button
                 type="button"
-                className="text-[10px] font-bold uppercase tracking-widest underline"
+                className="text-xs font-bold uppercase tracking-wider underline"
                 onClick={() => void runSearch(query)}
               >
                 Retry
@@ -180,7 +180,7 @@ function SearchPageInner() {
               <p>{subjectsError}</p>
               <button
                 type="button"
-                className="text-[10px] font-bold uppercase tracking-widest underline"
+                className="text-xs font-bold uppercase tracking-wider underline"
                 onClick={() => setSubjectsRetry((key) => key + 1)}
               >
                 Retry
@@ -188,7 +188,7 @@ function SearchPageInner() {
             </div>
           ) : null}
           {searched && query && (
-            <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 mb-6">
+            <p className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-6">
               {totalResults === 0 ? `No results for "${query}"` : `${totalResults} result${totalResults !== 1 ? 's' : ''} for "${query}"`}
             </p>
           )}
@@ -207,7 +207,7 @@ function SearchPageInner() {
             <section className="mb-8">
               <div className="flex items-center gap-2 mb-3 pb-2 border-b border-zinc-200 dark:border-zinc-800">
                 <Users className="w-4 h-4 text-maroon dark:text-golden" />
-                <h2 className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Students ({results.students.length})</h2>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500">Students ({results.students.length})</h2>
               </div>
               <div className="space-y-1">
                 {results.students.map((s) => (
@@ -236,7 +236,7 @@ function SearchPageInner() {
             <section className="mb-8">
               <div className="flex items-center gap-2 mb-3 pb-2 border-b border-zinc-200 dark:border-zinc-800">
                 <BookOpen className="w-4 h-4 text-maroon dark:text-golden" />
-                <h2 className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Sections ({results.sections.length})</h2>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500">Sections ({results.sections.length})</h2>
               </div>
               <div className="space-y-1">
                 {results.sections.map((sec) => {
@@ -270,7 +270,7 @@ function SearchPageInner() {
             <section className="mb-8">
               <div className="flex items-center gap-2 mb-3 pb-2 border-b border-zinc-200 dark:border-zinc-800">
                 <CalendarCheck className="w-4 h-4 text-maroon dark:text-golden" />
-                <h2 className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Sessions ({results.sessions.length})</h2>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500">Sessions ({results.sessions.length})</h2>
               </div>
               <div className="space-y-1">
                 {results.sessions.map((sess) => (
@@ -287,9 +287,9 @@ function SearchPageInner() {
                         {sess.subjectName}
                       </p>
                       <p className="break-words text-xs text-zinc-400">
-                        {sess.date} · {sess.startTime}–{sess.endTime}{sess.room ? ` · ${sess.room}` : ''}
+                        {formatDisplayDate(sess.date)} · {formatTimeRange(sess.startTime, sess.endTime)}{sess.room ? ` · ${sess.room}` : ''}
                         {sess.isActive && (
-                          <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-green-600 dark:text-green-400 uppercase tracking-widest">
+                          <span className="ml-2 inline-flex items-center gap-1 text-xs font-bold text-green-600 dark:text-green-400 uppercase tracking-wider">
                             <span className="w-1.5 h-1.5 bg-green-500 rounded-full inline-block" />
                             Active
                           </span>

@@ -352,7 +352,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                             Icons.report_gmailerrorred_outlined,
                             size: 16,
                           ),
-                          label: const Text('System reports'),
+                          label: const Text('Issue reports'),
                         ),
                     ],
                   ),

@@ -4,6 +4,7 @@ import type { Prisma } from '../prisma/client'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { DisputeRecommendation, QRTokenPayload, RecordTimeline, RecordTimelineEvent } from '@polycheck/shared'
 import { decodeTokenPayload } from '@polycheck/shared'
+import { formatTimeOfDay } from '@polycheck/shared/utils'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
 import { AttendanceScopeService } from './attendance-scope.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -78,10 +79,6 @@ function maskDeviceId(deviceId: string | null | undefined) {
 
 function isAcceptedAttempt(attempt: ScanAttempt | null | undefined) {
   return Boolean(attempt && OUTCOME_ACCEPTED.has(attempt.outcome))
-}
-
-function clockOf(timestamp: string) {
-  return timestamp.slice(11, 19)
 }
 
 function primaryAttempt(record: ForensicsRecord): ScanAttempt | null {
@@ -371,7 +368,7 @@ export class AttendanceForensicsService {
     ) {
       return {
         verdict: 'accept',
-        rationale: `Cryptographic proof confirms student presence at ${clockOf(primary.timestamp.toISOString())}`,
+        rationale: `Cryptographic proof confirms student presence at ${formatTimeOfDay(primary.timestamp, { seconds: true })}`,
       }
     }
     if (signals.length === 0) {

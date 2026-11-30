@@ -167,8 +167,8 @@ void main() {
   ) async {
     final api = await _pumpDetail(tester);
 
-    expect(find.textContaining('2026-11-12'), findsOneWidget);
-    await tester.tap(find.textContaining('2026-11-12'));
+    expect(find.textContaining('Nov 12, 2026'), findsOneWidget);
+    await tester.tap(find.textContaining('Nov 12, 2026'));
     await tester.pump();
     await tester.pump();
 
@@ -181,8 +181,8 @@ void main() {
   ) async {
     final api = await _pumpDetail(tester);
 
-    expect(find.textContaining('2026-11-11'), findsOneWidget);
-    await tester.tap(find.textContaining('2026-11-11'));
+    expect(find.textContaining('Nov 11, 2026'), findsOneWidget);
+    await tester.tap(find.textContaining('Nov 11, 2026'));
     await tester.pump();
     await tester.pump();
 

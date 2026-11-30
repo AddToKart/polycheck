@@ -3,33 +3,39 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ArrowLeft, ArrowRight, FileDown, FileText, Layers, X } from 'lucide-react'
+import { Plus, ArrowLeft, ArrowRight, CalendarClock, ClipboardList, FileDown, FileText, Layers, X } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Session, Subject, Section } from '@polycheck/shared'
-import { formatSectionHeading } from '@polycheck/shared/utils'
+import { formatDisplayDate, formatSectionHeading, formatTimeRange, listTerms } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { FilterBar, FilterChipGroup, FilterDateRange, FilterField, FilterSelect } from '@/components/FilterBar'
-import { Input } from '@/components/ui/input'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
+import { RowMenu, type RowAction } from '@/components/list/RowMenu'
 import { RescheduleSessionDialog } from '@/components/faculty/RescheduleSessionDialog'
 import { canReschedule, SESSION_SORT_OPTIONS, sortSessions } from '@/lib/session-list'
 import { matchesQuery } from '@/lib/list-search'
+import { activeFilters, effectiveTermKey, sectionInTerm, termOptions, type FilterDefinition } from '@/lib/list-filters'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { useTerms } from '@/lib/hooks/use-terms'
 import { createSessionHref, sectionContextHref } from '@/lib/section-context'
-import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
-import { downloadSessionAttendance } from '@/lib/download'
-import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
+import { deriveSessionStatus, SESSION_STATUS_LABELS, type SessionListStatus } from '@/lib/session-status'
+import { downloadClassMonitoringForm, downloadSessionAttendance } from '@/lib/download'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 
 const PAGE_SIZES = ['10', '25', '50']
 
 const FILTER_SCHEMA = {
+  term: { defaultValue: '' },
   subjectId: { defaultValue: '' },
   sectionId: { defaultValue: '' },
+  course: { defaultValue: '' },
+  mode: { defaultValue: '', allowed: ['in_person', 'online'] },
+  room: { defaultValue: '' },
   status: { defaultValue: '', allowed: ['active', 'scheduled', 'completed', 'rescheduled'] },
   from: { defaultValue: '' },
   to: { defaultValue: '' },
@@ -38,8 +44,9 @@ const FILTER_SCHEMA = {
   size: { defaultValue: '', allowed: ['25', '50'] },
 } as const
 
-const shortDate = (date: string) =>
-  new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+const STATUS_ORDER: SessionListStatus[] = ['active', 'scheduled', 'completed', 'rescheduled']
+
+const shortDate = (date: string) => formatDisplayDate(date, { year: false })
 
 const STATUS_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, string> = {
   active: 'bg-golden text-maroon-dark',
@@ -52,7 +59,8 @@ function SessionsContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { subjectId, sectionId, status, from, to, q, sort, size } = filters.values
+  const { term, subjectId, sectionId, course, mode, room, status, from, to, q, sort, size } = filters.values
+  const { terms, currentTermKey, ready: termsReady } = useTerms()
   const pageSize = Number(size || PAGE_SIZES[0])
   const { addNotification } = useNotifications()
   const [rescheduling, setRescheduling] = useState<Session | null>(null)
@@ -62,11 +70,12 @@ function SessionsContent() {
   const [allSubjects, setAllSubjects] = useState<Subject[]>([])
   const [allSections, setAllSections] = useState<Section[]>([])
   const [error, setError] = useState('')
+  const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState(1)
 
   useEffect(() => {
     setPage(1)
-  }, [subjectId, sectionId, status, from, to, q, sort, size])
+  }, [term, subjectId, sectionId, course, mode, room, status, from, to, q, sort, size])
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -87,6 +96,8 @@ function SessionsContent() {
         setAllSections(sections)
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Sessions could not load.')
+      } finally {
+        setLoaded(true)
       }
     }
     void fetchData()
@@ -94,30 +105,51 @@ function SessionsContent() {
 
   const sectionMap = useMemo(() => new Map(allSections.map((section) => [section.id, section])), [allSections])
 
-  const filteredSessions = useMemo(
+  // The server's term list follows the administrator's choice; without it, the sections' own
+  // semester names still give the choices.
+  const termChoices = terms.length > 0 ? terms : listTerms(allSections.map((section) => section.semester))
+  const termKey = effectiveTermKey(term, currentTermKey, sectionId)
+  const termName = termChoices.find((item) => item.key === termKey)?.label ?? null
+
+  /** Everything except the status tab, so each tab can show how many it holds. */
+  const matching = useMemo(
     () =>
-      sortSessions(
-        sessions.filter((session) => {
-          const section = sectionMap.get(session.sectionId)
-          if (subjectId && section?.subjectId !== subjectId) return false
-          if (sectionId && session.sectionId !== sectionId) return false
-          if (status && deriveSessionStatus(session) !== status) return false
-          if (from && session.date < from) return false
-          if (to && session.date > to) return false
-          if (!q) return true
-          const subject = section ? allSubjects.find((item) => item.id === section.subjectId) : undefined
-          return matchesQuery(q, [
-            session.subjectName,
-            subject?.code,
-            section ? formatSectionHeading(section) : undefined,
-            session.room,
-            session.date,
-            shortDate(session.date),
-          ])
-        }),
-        sort,
-      ),
-    [sessions, sectionMap, allSubjects, subjectId, sectionId, status, from, to, q, sort],
+      sessions.filter((session) => {
+        const section = sectionMap.get(session.sectionId)
+        if (termKey && section && !sectionInTerm(section.semester, termKey)) return false
+        if (subjectId && section?.subjectId !== subjectId) return false
+        if (sectionId && session.sectionId !== sectionId) return false
+        if (course && section?.course !== course) return false
+        if (mode && session.mode !== mode) return false
+        if (room && session.room !== room) return false
+        if (from && session.date < from) return false
+        if (to && session.date > to) return false
+        if (!q) return true
+        const subject = section ? allSubjects.find((item) => item.id === section.subjectId) : undefined
+        return matchesQuery(q, [
+          session.subjectName,
+          subject?.code,
+          section ? formatSectionHeading(section) : undefined,
+          session.room,
+          session.date,
+          shortDate(session.date),
+        ])
+      }),
+    [sessions, sectionMap, allSubjects, termKey, subjectId, sectionId, course, mode, room, from, to, q],
+  )
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const session of matching) {
+      const key = deriveSessionStatus(session)
+      counts[key] = (counts[key] ?? 0) + 1
+    }
+    return counts
+  }, [matching])
+
+  const filteredSessions = useMemo(
+    () => sortSessions(status ? matching.filter((session) => deriveSessionStatus(session) === status) : matching, sort),
+    [matching, status, sort],
   )
 
   const totalPages = Math.max(1, Math.ceil(filteredSessions.length / pageSize))
@@ -144,25 +176,38 @@ function SessionsContent() {
     [pagedSessions, allSubjects, sectionMap],
   )
 
+  const termSections = useMemo(
+    () => allSections.filter((section) => sectionInTerm(section.semester, termKey)),
+    [allSections, termKey],
+  )
+
   const subjectOptions = useMemo(
-    () => allSubjects.map((subject) => ({ value: subject.id, label: `${subject.name} (${subject.code})` })),
-    [allSubjects],
+    () =>
+      allSubjects
+        .filter((subject) => termSections.length === 0 || termSections.some((section) => section.subjectId === subject.id))
+        .map((subject) => ({ value: subject.id, label: `${subject.name} (${subject.code})` })),
+    [allSubjects, termSections],
   )
 
   const sectionOptions = useMemo(
     () =>
-      allSections
-        .filter((section) => !subjectId || section.subjectId === subjectId)
+      termSections
+        .filter((section) => (!subjectId || section.subjectId === subjectId) && (!course || section.course === course))
         .map((section) => {
           const subject = allSubjects.find((item) => item.id === section.subjectId)
           return {
             value: section.id,
-            label: `Section ${section.section}${subject ? ` · ${subject.code}` : ''}`,
+            label: `${formatSectionHeading(section)}${subject ? ` · ${subject.code}` : ''}`,
           }
         })
         .sort((left, right) => left.label.localeCompare(right.label)),
-    [allSections, allSubjects, subjectId],
+    [termSections, allSubjects, subjectId, course],
   )
+
+  const distinct = (values: Array<string | undefined>) =>
+    [...new Set(values.filter((value): value is string => Boolean(value)))]
+      .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
+      .map((value) => ({ value, label: value }))
 
   const activeSection = sectionId ? sectionMap.get(sectionId) : undefined
   const activeSubject = activeSection
@@ -176,12 +221,121 @@ function SessionsContent() {
     return `${formatSectionHeading(sec)}${sec.room ? ` \u2014 ${sec.room}` : ''}`
   }
 
-  const handleSubjectChange = (value: string) => {
-    filters.setFilters({ subjectId: value, sectionId: '' })
-  }
+  const definitions: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'session-term',
+      label: 'Term',
+      main: true,
+      value: term,
+      options: termOptions(termChoices, currentTermKey ?? termChoices[0]?.key ?? null),
+      onChange: (value) => filters.setFilters({ term: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'session-section',
+      label: 'Section',
+      main: true,
+      value: sectionId,
+      allLabel: 'All sections',
+      options: sectionOptions,
+      onChange: (value) => filters.setFilter('sectionId', value),
+    },
+    {
+      kind: 'date',
+      id: 'session-date',
+      label: 'Date',
+      main: true,
+      from,
+      to,
+      onChange: (range) => filters.setFilters(range),
+    },
+    {
+      kind: 'select',
+      id: 'session-subject',
+      label: 'Subject',
+      value: subjectId,
+      allLabel: 'All subjects',
+      options: subjectOptions,
+      onChange: (value) => filters.setFilters({ subjectId: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'session-course',
+      label: 'Course',
+      value: course,
+      allLabel: 'All courses',
+      options: distinct(termSections.map((section) => section.course)),
+      onChange: (value) => filters.setFilters({ course: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'session-mode',
+      label: 'Mode',
+      value: mode,
+      allLabel: 'Face to face and online',
+      options: [
+        { value: 'in_person', label: 'Face to face' },
+        { value: 'online', label: 'Online' },
+      ],
+      onChange: (value) => filters.setFilter('mode', value),
+    },
+    {
+      kind: 'select',
+      id: 'session-room',
+      label: 'Room',
+      value: room,
+      allLabel: 'All rooms',
+      options: distinct(sessions.map((session) => session.room)),
+      onChange: (value) => filters.setFilter('room', value),
+    },
+  ]
+  const chips = activeFilters(definitions)
 
   const handleActivate = (sessionId: string) => {
     router.push(`/faculty/sessions/${sessionId}`)
+  }
+
+  const handleClassForm = async (session: Session) => {
+    if (exportingKey) return
+    setExportingKey(`${session.id}:form`)
+    try {
+      await downloadClassMonitoringForm(session.id, session.date)
+      addNotification('success', 'Monitoring form downloaded', 'The Class Monitoring Form PDF has been saved.')
+    } catch (error) {
+      addNotification('error', 'Download failed', describeMutationError(error))
+    } finally {
+      setExportingKey(null)
+    }
+  }
+
+  /** The actions beside a row's one main button. */
+  const rowActions = (session: Session, sessionStatus: SessionListStatus): RowAction[] => {
+    if (sessionStatus === 'completed') {
+      return [
+        {
+          label: 'Export attendance CSV',
+          icon: <FileDown />,
+          disabled: Boolean(exportingKey),
+          onSelect: () => void handleExportSession(session, 'csv'),
+        },
+        {
+          label: 'Export attendance PDF',
+          icon: <FileText />,
+          disabled: Boolean(exportingKey),
+          onSelect: () => void handleExportSession(session, 'pdf'),
+        },
+        {
+          label: 'Class monitoring form',
+          icon: <ClipboardList />,
+          disabled: Boolean(exportingKey),
+          onSelect: () => void handleClassForm(session),
+        },
+      ]
+    }
+    return user?.role === 'teacher' && canReschedule(session)
+      ? [{ label: 'Reschedule', icon: <CalendarClock />, onSelect: () => setRescheduling(session) }]
+      : []
   }
 
   const handleExportSession = async (session: Session, format: 'csv' | 'pdf') => {
@@ -210,39 +364,33 @@ function SessionsContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-5xl mx-auto">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
-            <div className="min-w-0">
-              <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white">Sessions</h1>
-              <p className="text-zinc-500 dark:text-zinc-400 mt-1">
-                {filteredSessions.length === sessions.length
-                  ? `${sessions.length} session${sessions.length !== 1 ? 's' : ''}`
-                  : `${filteredSessions.length} of ${sessions.length} sessions`}
-              </p>
-            </div>
-            {user.role === 'teacher' && (
-              <Button asChild>
-                <Link href={createSessionHref(sectionId)}>
-                  <Plus className="w-4 h-4" />
-                  New Session
-                </Link>
-              </Button>
-            )}
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+          <PageHeader
+            title="Sessions"
+            description="Class meetings and their attendance."
+            actions={
+              user.role === 'teacher' ? (
+                <Button asChild>
+                  <Link href={createSessionHref(sectionId)}>
+                    <Plus className="w-4 h-4" />
+                    New Session
+                  </Link>
+                </Button>
+              ) : null
+            }
+          />
 
           {sectionId ? (
             <section
               aria-label="Active section context"
-              className="mb-6 flex flex-col gap-3 border border-maroon/30 bg-maroon/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-golden/30 dark:bg-golden/5"
+              className="mb-4 flex flex-col gap-3 border border-maroon/30 bg-maroon/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-golden/30 dark:bg-golden/5"
             >
               <div className="flex items-start gap-3">
                 <Layers className="mt-0.5 h-4 w-4 shrink-0 text-maroon dark:text-golden" aria-hidden="true" />
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                    Section context
-                  </p>
-                  <p className="mt-1 text-sm font-bold text-foreground">
+                  <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Section context</p>
+                  <p className="mt-0.5 text-sm font-bold text-foreground">
                     {activeSubject ? `${activeSubject.name} (${activeSubject.code})` : 'Unknown subject'}
                     {activeSection ? ` · Section ${activeSection.section}` : ''}
                     {activeSection?.room ? ` · ${activeSection.room}` : ''}
@@ -258,7 +406,7 @@ function SessionsContent() {
                 {activeSection ? (
                   <Link
                     href={`/faculty/sections/${activeSection.id}`}
-                    className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 transition-colors hover:text-maroon dark:text-zinc-400 dark:hover:text-golden"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 transition-colors hover:text-maroon dark:text-zinc-400 dark:hover:text-golden"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     Section detail
@@ -266,7 +414,7 @@ function SessionsContent() {
                 ) : null}
                 <Link
                   href={clearSectionHref}
-                  className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-maroon transition-colors hover:underline dark:text-golden"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-maroon transition-colors hover:underline dark:text-golden"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   Clear section
@@ -275,77 +423,45 @@ function SessionsContent() {
             </section>
           ) : null}
 
-          <FilterBar
-            className="mb-8"
-            onClear={filters.clearAll}
-            activeCount={filters.activeCount}
+          <StatusTabs
+            label="Session status"
+            className="mb-3"
+            value={status}
+            onChange={(value) => filters.setFilter('status', value)}
+            tabs={[
+              { value: '', label: 'All', count: loaded ? matching.length : undefined },
+              ...STATUS_ORDER.map((key) => ({
+                value: key,
+                label: SESSION_STATUS_LABELS[key],
+                count: loaded ? (statusCounts[key] ?? 0) : undefined,
+              })),
+            ]}
+          />
+
+          <FilterToolbar
             label="Session filters"
-          >
-            <FilterSelect
-              id="session-subject"
-              label="Subject"
-              value={subjectId}
-              onChange={handleSubjectChange}
-              options={subjectOptions}
-              allLabel="All subjects"
-              className="min-w-[12rem] flex-1 max-sm:basis-full"
-            />
-            <FilterSelect
-              id="session-section"
-              label="Section"
-              value={sectionId}
-              onChange={(value) => filters.setFilter('sectionId', value)}
-              options={sectionOptions}
-              allLabel="All sections"
-              className="min-w-[12rem] flex-1 max-sm:basis-full"
-            />
-            <FilterChipGroup
-              label="Status"
-              value={status}
-              onChange={(value) => filters.setFilter('status', value)}
-              options={[
-                { value: '', label: 'All' },
-                { value: 'active', label: 'Active' },
-                { value: 'scheduled', label: 'Scheduled' },
-                { value: 'completed', label: 'Completed' },
-                { value: 'rescheduled', label: 'Rescheduled' },
-              ]}
-              className="min-w-[14rem] flex-1 max-sm:basis-full"
-            />
-            <FilterDateRange
-              idPrefix="session"
-              from={from}
-              to={to}
-              onFromChange={(value) => filters.setFilter('from', value)}
-              onToChange={(value) => filters.setFilter('to', value)}
-            />
-            <FilterField id="session-search" label="Search" className="min-w-[12rem] flex-1">
-              <Input
-                id="session-search"
-                type="search"
-                value={q}
-                onChange={(event) => filters.setFilter('q', event.target.value)}
-                placeholder="Subject, section, room or date"
-                className="h-9 rounded-none"
-              />
-            </FilterField>
-            <FilterSelect
-              id="session-sort"
-              label="Sort by"
-              value={sort}
-              onChange={(value) => filters.setFilter('sort', value)}
-              options={SESSION_SORT_OPTIONS.map((option) => ({ ...option }))}
-              className="min-w-[11rem]"
-            />
-            <FilterSelect
-              id="session-page-size"
-              label="Per page"
-              value={size || PAGE_SIZES[0]}
-              onChange={(value) => filters.setFilter('size', value === PAGE_SIZES[0] ? '' : value)}
-              options={PAGE_SIZES.map((value) => ({ value, label: value }))}
-              className="min-w-[6rem]"
-            />
-          </FilterBar>
+            search={{
+              id: 'session-search',
+              value: q,
+              onChange: (value) => filters.setFilter('q', value),
+              placeholder: 'Subject, section, room or date',
+            }}
+            filters={definitions}
+            onClearAll={filters.clearAll}
+          />
+
+          <ResultsBar
+            shown={filteredSessions.length}
+            total={sessions.length}
+            noun="session"
+            busy={!loaded || !termsReady}
+            sort={{
+              id: 'session-sort',
+              value: sort,
+              options: SESSION_SORT_OPTIONS,
+              onChange: (value) => filters.setFilter('sort', value),
+            }}
+          />
 
           {error ? (
             <div role="alert" className="mb-6 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
@@ -405,12 +521,7 @@ function SessionsContent() {
                                   }}
                                 >
                                   <td className="px-3 py-3 sm:px-6 text-zinc-900 dark:text-zinc-100">
-                                    {new Date(session.date).toLocaleDateString('en-US', {
-                                      weekday: 'short',
-                                      year: 'numeric',
-                                      month: 'short',
-                                      day: 'numeric',
-                                    })}
+                                    {formatDisplayDate(session.date)}
                                     {session.isRescheduled && session.rescheduledFromDate ? (
                                       <span className="mt-0.5 block text-xs font-medium text-maroon dark:text-golden">
                                         Rescheduled from {shortDate(session.rescheduledFromDate)}
@@ -418,8 +529,8 @@ function SessionsContent() {
                                       </span>
                                     ) : null}
                                   </td>
-                                  <td className="px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400">
-                                    {session.startTime} - {session.endTime}
+                                  <td className="whitespace-nowrap px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400">
+                                    {formatTimeRange(session.startTime, session.endTime)}
                                   </td>
                                   <td className="px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400 text-xs">
                                     {session.room || '\u2014'}
@@ -430,65 +541,22 @@ function SessionsContent() {
                                     </Badge>
                                   </td>
                                   <td className="px-3 py-3 sm:px-6 text-right">
-                                    <div className="flex flex-wrap justify-end gap-2">
-                                    {user.role === 'teacher' && canReschedule(session) && (
+                                    <div className="flex items-center justify-end gap-2">
                                       <Button
                                         size="sm"
-                                        variant="outline"
-                                        aria-label={`Reschedule session on ${session.date}`}
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          setRescheduling(session)
-                                        }}
-                                        onKeyDown={(e) => e.stopPropagation()}
-                                      >
-                                        Reschedule
-                                      </Button>
-                                    )}
-                                    {user.role === 'teacher' && !session.isActive && sessionStatus !== 'completed' && (
-                                      <Button
-                                        size="sm"
+                                        variant={user.role === 'teacher' && sessionStatus !== 'completed' && !session.isActive ? 'default' : 'outline'}
                                         onClick={(e) => {
                                           e.stopPropagation()
                                           handleActivate(session.id)
                                         }}
+                                        onKeyDown={(e) => e.stopPropagation()}
                                       >
-                                        Activate
+                                        {user.role === 'teacher' && !session.isActive && sessionStatus !== 'completed' ? 'Activate' : 'Open'}
                                       </Button>
-                                    )}
-                                    {sessionStatus === 'completed' && (
-                                      <>
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          aria-label={`Export attendance CSV for ${session.date}`}
-                                          disabled={Boolean(exportingKey)}
-                                          onClick={(e) => {
-                                            e.stopPropagation()
-                                            void handleExportSession(session, 'csv')
-                                          }}
-                                          onKeyDown={(e) => e.stopPropagation()}
-                                        >
-                                          <FileDown className="w-3.5 h-3.5" />
-                                          CSV
-                                        </Button>
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          aria-label={`Export attendance PDF for ${session.date}`}
-                                          disabled={Boolean(exportingKey)}
-                                          onClick={(e) => {
-                                            e.stopPropagation()
-                                            void handleExportSession(session, 'pdf')
-                                          }}
-                                          onKeyDown={(e) => e.stopPropagation()}
-                                        >
-                                          <FileText className="w-3.5 h-3.5" />
-                                          PDF
-                                        </Button>
-                                        <ClassFormButton sessionId={session.id} label={session.date} text="Form" />
-                                      </>
-                                    )}
+                                      <RowMenu
+                                        label={`More actions for the session on ${session.date}`}
+                                        actions={rowActions(session, sessionStatus)}
+                                      />
                                     </div>
                                   </td>
                                 </tr>
@@ -504,43 +572,50 @@ function SessionsContent() {
             })}
 
           {filteredSessions.length > 0 && (
-            <PaginationBar
-              page={safePage}
-              totalPages={totalPages}
-              totalItems={filteredSessions.length}
-              pageSize={pageSize}
-              itemName="sessions"
-              onPageChange={setPage}
-              showNumbers
-              className="mb-8 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-            />
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <PaginationBar
+                page={safePage}
+                totalPages={totalPages}
+                totalItems={filteredSessions.length}
+                pageSize={pageSize}
+                itemName="sessions"
+                onPageChange={setPage}
+                showNumbers
+                className="flex-1 border-t-0"
+              />
+              <label htmlFor="session-page-size" className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                Per page
+                <select
+                  id="session-page-size"
+                  value={size || PAGE_SIZES[0]}
+                  onChange={(event) => filters.setFilter('size', event.target.value === PAGE_SIZES[0] ? '' : event.target.value)}
+                  className="h-9 border border-zinc-300 bg-white px-2 text-sm text-foreground dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  {PAGE_SIZES.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
 
-          {sessions.length === 0 ? (
-            <div className="text-center py-16 text-zinc-400 dark:text-zinc-500">
-              <p className="text-lg mb-2">No sessions found</p>
+          {!loaded || filteredSessions.length > 0 ? null : sessions.length === 0 ? (
+            <div className="text-center py-16 text-zinc-500 dark:text-zinc-400">
+              <p className="text-lg mb-2">No sessions yet</p>
               <p className="text-sm">Sessions will appear here once subjects have scheduled meetings.</p>
             </div>
-          ) : filteredSessions.length === 0 ? (
-            <div className="border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
-              <p className="text-lg font-heading font-bold text-foreground">
-                {sectionId ? 'No sessions match this section and filters' : 'No sessions match these filters'}
-              </p>
-              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                Adjust the search, subject, section, status, or dates.
-              </p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                {sectionId ? (
-                  <Button variant="outline" asChild>
-                    <Link href={clearSectionHref}>Clear section</Link>
-                  </Button>
-                ) : null}
-                <Button variant="outline" onClick={filters.clearAll}>
-                  Clear filters
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          ) : (
+            <NoMatches
+              things="sessions"
+              active={chips}
+              search={q}
+              term={termName}
+              onClearAll={filters.clearAll}
+              onAllTerms={() => filters.setFilter('term', 'all')}
+            />
+          )}
         </div>
       </main>
       {rescheduling ? (

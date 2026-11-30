@@ -1,3 +1,4 @@
+import '../../../core/utils/term.dart';
 import '../../../core/api/api_models.dart';
 import '../../../core/models/ai.dart';
 import '../../../core/models/privacy.dart';
@@ -89,6 +90,18 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
     caption: 'Used as the header on generated master-list exports.',
   ),
   SettingFieldDef(
+    key: 'current_term',
+    tab: SettingsTab.institution,
+    label: 'Current term',
+    type: SettingFieldType.text,
+    defaultValue: '',
+    optional: true,
+    placeholder: 'e.g. 1st Semester AY 2026-2027',
+    caption:
+        'Lists open on this term. Leave empty to use the newest term that has '
+        'classes.',
+  ),
+  SettingFieldDef(
     key: 'form_academic_head_name',
     tab: SettingsTab.institution,
     label: 'Head of Academic Programs (name)',
@@ -121,7 +134,7 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
     min: 10,
     max: 500,
     caption:
-        'Session prefill — teachers can still adjust the radius before '
+        'Session prefill — professors can still adjust the radius before '
         'activating.',
   ),
   SettingFieldDef(
@@ -214,7 +227,7 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
     placeholder: 'A model that can read images',
     caption:
         'Must accept pictures. Test its accuracy on made-up sheets before '
-        'teachers rely on it.',
+        'professors rely on it.',
   ),
   SettingFieldDef(
     key: 'ai_vision_base_url',
@@ -241,12 +254,12 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
   SettingFieldDef(
     key: 'ai_daily_limit_teacher',
     tab: SettingsTab.ai,
-    label: 'Messages per day: each teacher',
+    label: 'Messages per day: each professor',
     type: SettingFieldType.number,
     defaultValue: '$aiDailyLimitTeacherDefault',
     min: 0,
     max: aiDailyLimitMax,
-    caption: '0 turns the assistant off for teachers.',
+    caption: '0 turns the assistant off for professors.',
   ),
   SettingFieldDef(
     key: 'ai_daily_limit_super_admin',
@@ -301,19 +314,19 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
   SettingSwitchDef(
     key: 'allow_teacher_student_provisioning',
     tab: SettingsTab.accounts,
-    label: 'Allow teacher student provisioning',
+    label: 'Allow professor student provisioning',
     caption:
-        'Let teachers auto-provision inactive student accounts when importing '
+        'Let professors auto-provision inactive student accounts when importing '
         'an enrollment list for a student without an account.',
     defaultValue: false,
   ),
   SettingSwitchDef(
     key: 'allow_teacher_password_reset',
     tab: SettingsTab.accounts,
-    label: 'Allow teacher password resets',
+    label: 'Allow professor password resets',
     caption:
-        'Let teachers issue temporary passwords to students enrolled in their '
-        'own sections. Per-teacher overrides can restrict this further.',
+        'Let professors issue temporary passwords to students enrolled in their '
+        'own sections. Per-professor overrides can restrict this further.',
     defaultValue: true,
   ),
   SettingSwitchDef(
@@ -321,7 +334,7 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
     tab: SettingsTab.accounts,
     label: 'Allow emergency device release',
     caption:
-        'Let teachers clear a student device binding and cooldown from the '
+        'Let professors clear a student device binding and cooldown from the '
         'roster when a phone is lost, damaged, or borrowed.',
     defaultValue: true,
   ),
@@ -337,9 +350,9 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
   SettingSwitchDef(
     key: 'ai_assistant_teacher_enabled',
     tab: SettingsTab.ai,
-    label: 'Available to teachers',
+    label: 'Available to professors',
     caption:
-        'Hides the assistant entry point for teachers and department '
+        'Hides the assistant entry point for professors and department '
         'administrators.',
     defaultValue: true,
   ),
@@ -355,7 +368,7 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
     tab: SettingsTab.ai,
     label: 'AI reading of scanned and photographed sheets',
     caption:
-        'Lets teachers send a page of their attendance sheet to an AI provider '
+        'Lets professors send a page of their attendance sheet to an AI provider '
         'while importing. Pages can show student names and numbers, so get your '
         'data protection officer’s approval first. The AI master switch must '
         'also be on.',
@@ -366,7 +379,7 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
     tab: SettingsTab.system,
     label: 'Maintenance mode',
     caption:
-        'Closes PolyCheck for students and non-designated teachers. Super '
+        'Closes PolyCheck for students and non-designated professors. Super '
         'admins and IT coordinators stay signed in; health probes remain open.',
     defaultValue: false,
   ),
@@ -489,6 +502,13 @@ String? _validateTextValue(String key, String value) {
     case 'institution_name':
       if (value.length < 2 || value.length > 150) {
         return 'Institution name must be 2–150 characters.';
+      }
+      return null;
+    case 'current_term':
+      if (value.isNotEmpty &&
+          (parseTerm(value)?.key.startsWith('other:') ?? true)) {
+        return 'Write the semester and school year, such as '
+            '1st Semester AY 2026-2027.';
       }
       return null;
     case 'form_academic_head_name':
@@ -654,13 +674,13 @@ AssistantStatus describeAssistantStatus({
   if (!teachersEnabled && !studentsEnabled) {
     return const AssistantStatus(
       tone: AssistantStatusTone.warning,
-      message: 'Disabled for teachers and students.',
+      message: 'Disabled for professors and students.',
     );
   }
   if (!teachersEnabled) {
     return const AssistantStatus(
       tone: AssistantStatusTone.warning,
-      message: 'Disabled for teachers.',
+      message: 'Disabled for professors.',
     );
   }
   if (!studentsEnabled) {

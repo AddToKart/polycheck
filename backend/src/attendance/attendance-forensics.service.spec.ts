@@ -271,7 +271,7 @@ describe('AttendanceForensicsService recommendation matrix', () => {
 
     expect(timeline.recommendation).toEqual({
       verdict: 'accept',
-      rationale: 'Cryptographic proof confirms student presence at 01:01:00',
+      rationale: 'Cryptographic proof confirms student presence at 9:01:00 AM',
     })
   })
 
@@ -311,7 +311,7 @@ describe('AttendanceForensicsService recommendation matrix', () => {
 
     expect(timeline.recommendation).toEqual({
       verdict: 'accept',
-      rationale: 'Cryptographic proof confirms student presence at 01:01:00',
+      rationale: 'Cryptographic proof confirms student presence at 9:01:00 AM',
     })
   })
 

@@ -805,6 +805,47 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - **Professor-created subjects wait for approval** (`Subject.approvedAt`); only the creator sees or uses them until `POST /subjects/:id/approve`. Use `subjectsUsableBy` for any teacher-facing subject query. This replaces "never blocked" above. Existing subjects were backfilled as approved.
   - Migration `20261130180000_room_reservations_subject_approval` must run before the new server serves traffic.
 
+- **Re-evaluation changes: monitoring first, office-managed schedules, filters and UI (2026-12-01,
+  `plan/admin-schedule-flow-plan.md`):** built on branch `feat/monitoring-reevaluation`.
+  - **Class schedules:** the institution administrator uploads one professor's template
+    (`/faculty/class-schedules`, website only; `scripts/make-class-schedule-template.py`). The server previews,
+    then saves exactly what was previewed, one term at a time under an advisory lock. Setting
+    `admin_managed_schedules` (default **off**) makes professors read-only on website and app, enforced by the
+    server (`403 schedules_managed_by_admin`). This replaces the older "super admins must not create sections"
+    rules for this one console. Migration `20261201090000_admin_managed_schedules` lets two courses share a
+    section name.
+  - **Homes show monitoring first.** The admin home (`AdminOverview.monitoring`, new and optional) shows running
+    classes, today's attendance, rooms and waiting requests. It replaces the earlier "no classroom feeds for
+    admins" rule; admins still change nothing in a class. Professor: today's classes, waiting requests,
+    students to check on. Student: scan, today, standing.
+  - **Lists:** one filter pattern (status tabs, search, up to three filters, More filters, removable chips).
+    Capped lists are filtered by the server through new `/page` endpoints (`/attendance/at-risk/page`,
+    `/disputes/page`, `/attendance/excuses/page`, `/sections/terms`); the old array endpoints stay for
+    installed apps. Terms come from the free-text `Section.semester` through `parseTerm` (shared
+    `utils/term.ts`, Dart `core/utils/term.dart`) and the `current_term` setting. Review queues start on all
+    terms. Shared parts: web `components/list/`, app `core/widgets/paged_list.dart`.
+  - **Wording and display:** one date format (`utils/display-format.ts`, Dart mirror); activity is described in
+    plain words (`utils/audit-activity.ts`; the Dart copy is generated from it) with the raw action under
+    Details; "Professor", "Attendance Reports", "Issue Reports", "Sign out". DM Sans and Lora now actually load.
+  - **Faults fixed:** At-Risk stopped at 50 rows; dispute history times were 8 hours behind; "This semester"
+    asked for 120 days against the server's 90-day limit and silently failed; Reject now names the status it
+    restores; Issue Reports' "Load more" replaced the list instead of adding to it.
+  - Section uniqueness now includes the course, plus a partial index (not expressible in Prisma, keep it) for
+    sections without one. Upgrade tested on a database holding classes: applies, reruns harmlessly, loses no
+    rows, still refuses duplicates. This supersedes "upgrade of a database that already holds data ... not
+    tested" below, for the schema change only (not tested with a copy of the live data).
+  - **Rule: a screen with a term filter sends no hidden date range.** `getAttendanceReport` and
+    `exportAttendanceCsv` add the 30-day default only when no `term` is given, and the server covers 366 days
+    when one is (including `all`). With the old default, "All dates" showed an empty term.
+  - **Current term:** unset, lists open on the newest term that has classes. Set **Current term** before
+    uploading next term's schedules, or every list moves to the new term at once.
+  - **Verification (2026-12-01):** shared 297, backend 1,823 (1 skipped), web 843, Flutter 1,087. Local
+    Docker: all migrations apply to an empty database; a schedule upload walk-through passed 13/13, including
+    two simultaneous saves. Chromium E2E 142 passed, 7 skipped (email, assistant and excuse journeys; the
+    excuse request and approval were checked by hand). Firefox, WebKit, a real phone and an upgrade of a
+    database that already holds data were not tested. Screenshots (made-up data, new screens only):
+    `documentation/screenshots/reevaluation-after/`.
+
 ### Blocked
 - (none)
 

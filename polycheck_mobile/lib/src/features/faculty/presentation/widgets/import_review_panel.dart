@@ -84,7 +84,7 @@ class _ImportReviewPanelState extends State<ImportReviewPanel> {
       children: <Widget>[
         _title('What each mark means'),
         Text(
-          'Blank cells are always skipped. Signs such as / or X mean different things to different teachers, so choose them yourself.'
+          'Blank cells are always skipped. Signs such as / or X mean different things to different professors, so choose them yourself.'
           '${missing > 0 ? ' $missing still need a meaning.' : ''}',
           style: muted,
         ),
@@ -150,7 +150,7 @@ class _ImportReviewPanelState extends State<ImportReviewPanel> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Ready. They will be labelled "Imported by teacher".',
+              'Ready. They will be labelled "Imported by professor".',
               style: text.bodySmall,
             ),
           ),
@@ -207,7 +207,7 @@ class _ImportReviewPanelState extends State<ImportReviewPanel> {
         ),
       ),
       for (final meeting in choosing) ...<Widget>[
-        _title('Which class on ${meeting.date}?'),
+        _title('Which class on ${formatDisplayDate(meeting.date)}?'),
         Wrap(
           spacing: 8,
           children: <Widget>[

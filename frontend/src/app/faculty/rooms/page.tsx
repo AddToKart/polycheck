@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, DoorOpen, Loader2, Pencil, Plus, Power, Trash2 } from 'lucide-react'
+import { CalendarDays, Loader2, Pencil, Plus, Power, Trash2 } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
@@ -17,7 +17,9 @@ import { formatTime } from '@/lib/calendar-utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { FilterBar, FilterChipGroup, FilterField } from '@/components/FilterBar'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { PageHeader, StatusTabs } from '@/components/list/ListParts'
+import { RowMenu } from '@/components/list/RowMenu'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { matchesQuery } from '@/lib/list-search'
 
@@ -49,6 +51,7 @@ const STATUS_REFRESH_MS = 60_000
 
 const FILTER_SCHEMA = {
   status: { defaultValue: '', allowed: ['available', 'occupied', 'reserved', 'inactive'] },
+  building: { defaultValue: '' },
   q: { defaultValue: '' },
 } as const
 
@@ -69,7 +72,7 @@ function StatusPill({ status }: { status: RoomLiveStatus | undefined }) {
   if (!status) return <span className="text-zinc-400">—</span>
   return (
     <span
-      className={`inline-block whitespace-nowrap px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${ROOM_STATUS_STYLES[status]}`}
+      className={`inline-block whitespace-nowrap px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${ROOM_STATUS_STYLES[status]}`}
     >
       {ROOM_STATUS_LABELS[status]}
     </span>
@@ -108,36 +111,18 @@ function RoomRowActions({
   const touchClass = touchTarget ? 'min-h-11' : ''
   const toggleLabel = room.isActive ? 'Deactivate' : 'Activate'
   return (
-    <div className={touchTarget ? 'flex flex-wrap gap-2' : 'flex justify-end gap-1.5'}>
+    <div className={touchTarget ? 'flex items-center gap-2' : 'flex items-center justify-end gap-2'}>
       <Button variant="outline" size="sm" className={touchClass} onClick={() => onSchedule(room)}>
         <CalendarDays className="h-3.5 w-3.5" /> Schedule
       </Button>
-      <Button variant="outline" size="sm" className={touchClass} onClick={() => onEdit(room)}>
-        <Pencil className="h-3.5 w-3.5" /> Edit
-      </Button>
-      {/* On the desktop table these two are icons, so the row stays on one line. */}
-      <Button
-        variant="outline"
-        size="sm"
-        className={touchClass}
-        disabled={busy}
-        aria-label={toggleLabel}
-        title={toggleLabel}
-        onClick={() => onToggleActive(room)}
-      >
-        <Power className="h-3.5 w-3.5" aria-hidden="true" /> {touchTarget ? toggleLabel : null}
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className={`${touchClass} border-red-700 text-red-700 hover:bg-red-50 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950/40`}
-        disabled={busy}
-        aria-label="Delete"
-        title="Delete"
-        onClick={() => onDelete(room)}
-      >
-        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {touchTarget ? 'Delete' : null}
-      </Button>
+      <RowMenu
+        label={`More actions for ${room.code}`}
+        actions={[
+          { label: 'Edit', icon: <Pencil />, onSelect: () => onEdit(room) },
+          { label: toggleLabel, icon: <Power />, disabled: busy, onSelect: () => onToggleActive(room) },
+          { label: 'Delete', icon: <Trash2 />, disabled: busy, destructive: true, onSelect: () => onDelete(room) },
+        ]}
+      />
     </div>
   )
 }
@@ -145,7 +130,7 @@ function RoomRowActions({
 function RoomsContent() {
   const router = useRouter()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { status, q } = filters.values
+  const { status, building, q } = filters.values
   const [user, setUser] = useState<User | null>(null)
   const [rooms, setRooms] = useState<Room[]>([])
   const [statuses, setStatuses] = useState<Map<string, RoomStatusEntry>>(new Map())
@@ -239,21 +224,28 @@ function RoomsContent() {
   const visible = useMemo(
     () =>
       rooms
-        .filter((room) => (!status || statusOf(room) === status) && matchesQuery(q, [room.code, room.name, room.building]))
+        .filter(
+          (room) =>
+            (!status || statusOf(room) === status) &&
+            (!building || room.building === building) &&
+            matchesQuery(q, [room.code, room.name, room.building]),
+        )
         .sort((left, right) => byCode.compare(left.code, right.code)),
-    [rooms, status, q, statusOf],
+    [rooms, status, building, q, statusOf],
   )
 
   // A new filter starts at the first page; a refresh keeps the current one.
   useEffect(() => {
     setPage(1)
-  }, [status, q])
+  }, [status, building, q])
 
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const shown = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   if (!user) return null
+
+  const buildings = [...new Set(rooms.flatMap((room) => (room.building ? [room.building] : [])))].sort(byCode.compare)
 
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
@@ -371,27 +363,27 @@ function RoomsContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-6 md:p-8 max-w-7xl mx-auto">
-          <div className="flex flex-col gap-4 mb-8 md:flex-row md:items-center md:justify-between">
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                Institution catalog
-              </p>
-              <h1 className="text-3xl font-heading font-bold text-maroon dark:text-white flex items-center gap-3">
-                <DoorOpen className="h-7 w-7" aria-hidden="true" />
-                Rooms
-              </h1>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                What every room is doing right now. A reserved time cannot be booked by another professor; open a
-                room’s schedule to cancel a wrong or unused reservation.
-              </p>
-            </div>
-            <Button onClick={openCreate} className="w-full md:w-auto">
-              <Plus className="w-4 h-4" />
-              New room
-            </Button>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+          <PageHeader
+            title="Rooms"
+            description="What every room is doing right now."
+            actions={
+              <Button onClick={openCreate}>
+                <Plus className="w-4 h-4" />
+                New room
+              </Button>
+            }
+          />
+          <details className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+            <summary className="cursor-pointer text-xs font-semibold hover:text-maroon dark:hover:text-golden">
+              About reserved times
+            </summary>
+            <p className="mt-1">
+              A time a professor reserved cannot be booked by another professor. Open a room’s schedule to cancel a
+              wrong or unused reservation.
+            </p>
+          </details>
 
           {error ? (
             <div className="mb-6">
@@ -399,35 +391,47 @@ function RoomsContent() {
             </div>
           ) : null}
 
-          <FilterBar
-            className="mb-6"
-            onClear={() => filters.setFilters({ status: '', q: '' })}
-            activeCount={[status, q].filter(Boolean).length}
+          <StatusTabs
+            label="Right now"
+            className="mb-3"
+            value={status}
+            onChange={(value) => filters.setFilter('status', value)}
+            tabs={[
+              { value: '', label: 'All', count: rooms.length },
+              ...STATUS_FILTERS.map((value) => ({
+                value,
+                label: ROOM_STATUS_LABELS[value],
+                count: rooms.filter((room) => statusOf(room) === value).length,
+              })),
+            ]}
+          />
+          <FilterToolbar
+            className="mb-4"
             label="Room filters"
-          >
-            <FilterChipGroup
-              label="Right now"
-              value={status}
-              onChange={(value) => filters.setFilter('status', value)}
-              options={[
-                { value: '', label: `All (${rooms.length})` },
-                ...STATUS_FILTERS.map((value) => ({
-                  value,
-                  label: `${ROOM_STATUS_LABELS[value]} (${rooms.filter((room) => statusOf(room) === value).length})`,
-                })),
-              ]}
-            />
-            <FilterField id="room-search" label="Search" className="min-w-[12rem] flex-1">
-              <Input
-                id="room-search"
-                type="search"
-                value={q}
-                onChange={(event) => filters.setFilter('q', event.target.value)}
-                placeholder="Code, name, or building"
-                className="h-9 rounded-none"
-              />
-            </FilterField>
-          </FilterBar>
+            search={{
+              id: 'room-search',
+              value: q,
+              onChange: (value) => filters.setFilter('q', value),
+              placeholder: 'Code, name, or building',
+            }}
+            filters={
+              buildings.length > 0
+                ? [
+                    {
+                      kind: 'select',
+                      id: 'room-building-filter',
+                      label: 'Building',
+                      main: true,
+                      value: building,
+                      allLabel: 'All buildings',
+                      options: buildings.map((value) => ({ value, label: value })),
+                      onChange: (value) => filters.setFilter('building', value),
+                    },
+                  ]
+                : []
+            }
+            onClearAll={() => filters.setFilters({ status: '', building: '', q: '' })}
+          />
 
           {statusError ? (
             <p role="status" className="mb-4 border border-zinc-300 px-4 py-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
@@ -464,7 +468,7 @@ function RoomsContent() {
                   <table className="w-full min-w-[900px] text-sm">
                     <thead>
                       <tr className="border-b border-zinc-200 bg-zinc-50 text-left dark:border-zinc-800 dark:bg-zinc-800/50">
-                        {['Room', 'Now', 'Details', 'Next booking'].map((heading) => (
+                        {['Room', 'Now', 'Details', 'Next class'].map((heading) => (
                           <th key={heading} className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">
                             {heading}
                           </th>
@@ -520,7 +524,7 @@ function RoomsContent() {
                       {room.isActive && statuses.has(room.id) ? (
                         <div className="break-words text-xs text-zinc-600 dark:text-zinc-300">
                           <StatusDetail entry={statuses.get(room.id)} />
-                          <p className="mt-1 text-zinc-500">Next booking: {nextLabel(statuses.get(room.id))}</p>
+                          <p className="mt-1 text-zinc-500">Next class: {nextLabel(statuses.get(room.id))}</p>
                         </div>
                       ) : null}
                       <RoomRowActions
@@ -569,7 +573,7 @@ function RoomsContent() {
           <DialogHeader>
             <DialogTitle>{editTarget ? `Edit ${editTarget.code}` : 'New room'}</DialogTitle>
             <DialogDescription>
-              The code is what teachers see in the pickers; occupancy is tracked per room code.
+              The code is what professors see in the pickers; occupancy is tracked per room code.
             </DialogDescription>
           </DialogHeader>
           <form className="mt-5 space-y-4" onSubmit={saveRoom}>

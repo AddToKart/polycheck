@@ -140,7 +140,7 @@ function ChatMessageRow({
           ) : null}
 
           {!isUser && stopped && message.content ? (
-            <p className="mt-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1.5 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Stopped — retry?
             </p>
           ) : null}
@@ -162,7 +162,7 @@ function ChatMessageRow({
         >
           <time
             dateTime={message.createdAt}
-            className="text-[10px] font-medium tabular-nums text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 dark:text-zinc-400"
+            className="text-xs font-medium tabular-nums text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 dark:text-zinc-400"
           >
             {time}
           </time>
@@ -848,7 +848,7 @@ export function AssistantChat({
       <div className="flex flex-1 items-center justify-center px-6" aria-busy="true" aria-live="polite">
         <div className="flex flex-col items-center gap-3 text-center">
           <Sparkles className="h-5 w-5 text-maroon dark:text-golden" aria-hidden="true" />
-          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
             Loading assistant…
           </p>
         </div>
@@ -869,7 +869,7 @@ export function AssistantChat({
           variant="outline"
           size="sm"
           onClick={() => setRetryToken((value) => value + 1)}
-          className="mt-4 text-[10px] font-bold uppercase tracking-widest"
+          className="mt-4 text-xs font-bold uppercase tracking-wider"
         >
           Try again
         </Button>
@@ -888,7 +888,7 @@ export function AssistantChat({
         {user?.role === 'super_admin' ? (
           <Link
             href="/faculty/settings"
-            className="mt-4 text-[10px] font-bold uppercase tracking-widest text-maroon hover:underline dark:text-golden"
+            className="mt-4 text-xs font-bold uppercase tracking-wider text-maroon hover:underline dark:text-golden"
           >
             Open Institution Settings
           </Link>
@@ -936,7 +936,7 @@ export function AssistantChat({
                     className="my-3 flex items-center gap-2"
                   >
                     <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" aria-hidden="true" />
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                       {row.label}
                     </span>
                     <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" aria-hidden="true" />
@@ -987,12 +987,12 @@ export function AssistantChat({
             <button
               type="button"
               onClick={jumpToLatest}
-              className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 border border-maroon bg-white px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-maroon shadow-md transition-colors hover:bg-maroon hover:text-white dark:border-golden dark:bg-surface-dark dark:text-golden dark:hover:bg-golden dark:hover:text-maroon-dark"
+              className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 border border-maroon bg-white px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider text-maroon shadow-md transition-colors hover:bg-maroon hover:text-white dark:border-golden dark:bg-surface-dark dark:text-golden dark:hover:bg-golden dark:hover:text-maroon-dark"
             >
               Jump to latest
               <ArrowDown className="h-3 w-3" aria-hidden="true" />
               {unread > 0 ? (
-                <span className="ml-0.5 border border-current px-1 text-[9px] leading-4">{unread}</span>
+                <span className="ml-0.5 border border-current px-1 text-xs leading-4">{unread}</span>
               ) : null}
             </button>
           ) : null}
@@ -1068,7 +1068,7 @@ export function AssistantChat({
             </div>
             <div
               id={`${composerId}-hint`}
-              className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400"
+              className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
             >
               <span>Enter to send · Shift+Enter for a new line</span>
               <span className="flex items-center gap-2">

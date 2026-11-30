@@ -282,7 +282,7 @@ describe('Institution Settings tabs', () => {
     render(<InstitutionSettingsPage />)
 
     const provisioning = await screen.findByRole('switch', {
-      name: 'Allow teacher student provisioning',
+      name: 'Allow professor student provisioning',
     })
     expect(provisioning).toHaveAttribute('aria-checked', 'false')
 
@@ -307,7 +307,7 @@ describe('Institution Settings tabs', () => {
     render(<InstitutionSettingsPage />)
 
     const master = await screen.findByRole('switch', { name: 'AI assistant enabled' })
-    const teachers = screen.getByRole('switch', { name: 'Available to teachers' })
+    const teachers = screen.getByRole('switch', { name: 'Available to professors' })
     const students = screen.getByRole('switch', { name: 'Available to students' })
     expect(master).toHaveAttribute('aria-checked', 'true')
     expect(teachers).toBeEnabled()
@@ -350,7 +350,7 @@ describe('Institution Settings tabs', () => {
     ).toBeInTheDocument()
 
     const provisioning = await screen.findByRole('switch', {
-      name: 'Allow teacher student provisioning',
+      name: 'Allow professor student provisioning',
     })
     expect(provisioning).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()

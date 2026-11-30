@@ -25,7 +25,7 @@ Future<void> showCreateAccountSheet(
 }) {
   return showCampusBottomSheet<void>(
     context,
-    title: role == UserRole.teacher ? 'Create teacher' : 'Create student',
+    title: role == UserRole.teacher ? 'Create professor' : 'Create student',
     child: CreateAccountSheet(
       role: role,
       onChanged: onChanged,
@@ -332,7 +332,7 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
         if (selected == null) {
           setState(() {
             _busy = false;
-            _error = 'Select the teacher account to promote.';
+            _error = 'Select the professor account to promote.';
           });
           return;
         }
@@ -425,7 +425,7 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Text(
-          'Institution-scope administrators can promote an existing teacher '
+          'Institution-scope administrators can promote an existing professor '
           'or create a fresh protected account. Every change is audited.',
           style: Theme.of(
             context,
@@ -436,7 +436,7 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
           segments: const <ButtonSegment<AdminMode>>[
             ButtonSegment<AdminMode>(
               value: AdminMode.promote,
-              label: Text('Promote teacher'),
+              label: Text('Promote professor'),
               icon: Icon(Icons.upgrade, size: 16),
             ),
             ButtonSegment<AdminMode>(
@@ -462,7 +462,7 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
         if (_mode == AdminMode.promote) ...<Widget>[
           CampusTextField(
             controller: _search,
-            label: 'Search teachers',
+            label: 'Search professors',
             prefixIcon: Icons.search,
             enabled: !_busy,
             onChanged: (_) => setState(() {}),
@@ -479,11 +479,11 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
           else if (teachers == null)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: CampusLoading(label: 'Loading teachers…', compact: true),
+              child: CampusLoading(label: 'Loading professors…', compact: true),
             )
           else if (filtered == null || filtered.isEmpty)
             Text(
-              'No teacher matches that search.',
+              'No professor matches that search.',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: tokens.muted),

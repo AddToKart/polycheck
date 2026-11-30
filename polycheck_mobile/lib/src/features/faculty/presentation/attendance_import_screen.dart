@@ -953,7 +953,7 @@ class _AttendanceImportScreenState
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
-          Text('$_saved. These marks are labelled "Imported by teacher".'),
+          Text('$_saved. These marks are labelled "Imported by professor".'),
           const SizedBox(height: 14),
           CampusButton(
             label: 'Back to the section',

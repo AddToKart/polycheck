@@ -67,17 +67,19 @@ test.describe('Super Admin user management', () => {
     const row = page.getByRole('row').filter({ hasText: teacher.email })
     await expect(row).toBeVisible()
 
-    await page.getByLabel('Filter by status', { exact: true }).selectOption('inactive')
-    await expect(page.getByText('No accounts match these filters.')).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('inactive')
+    await expect(page.getByText('No accounts match')).toBeVisible()
 
-    await page.getByLabel('Filter by status', { exact: true }).selectOption('active')
+    await page.getByLabel('Status', { exact: true }).selectOption('active')
     await expect(row).toBeVisible()
 
-    await page.getByLabel('Filter by department', { exact: true }).fill('CCIS')
+    await page.getByRole('button', { name: /More filters/ }).click()
+    await page.getByLabel('Department', { exact: true }).selectOption('CCIS')
+    await page.getByRole('button', { name: 'Show results' }).click()
     await expect(row).toBeVisible()
 
     await search.fill(`no-such-user-${suffix}`)
-    await expect(page.getByText('No accounts match these filters.')).toBeVisible()
+    await expect(page.getByText('No accounts match')).toBeVisible()
     assertNoErrors(errors)
   })
 
@@ -113,10 +115,11 @@ test.describe('Super Admin user management', () => {
     const row = page.getByRole('row').filter({ hasText: student.studentId })
     await expect(row).toBeVisible()
 
-    await row.getByRole('button', { name: 'Change role' }).click()
-    await expect(page.getByRole('heading', { name: 'Change to Teacher' })).toBeVisible()
+    await row.getByRole('button', { name: /More actions for/ }).click()
+    await page.getByRole('button', { name: 'Change role' }).click()
+    await expect(page.getByRole('heading', { name: 'Change to Professor' })).toBeVisible()
     await expect(page.getByText(/A department is required/i)).toBeVisible()
-    await page.getByRole('button', { name: 'Change to Teacher' }).click()
+    await page.getByRole('button', { name: 'Change to Professor' }).click()
     await expect(page.getByText('Role updated')).toBeVisible()
     assertNoErrors(errors)
   })

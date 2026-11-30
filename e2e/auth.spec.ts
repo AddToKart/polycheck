@@ -63,7 +63,7 @@ test.describe('Auth & Session', () => {
       await page.goto('/login/faculty')
       await page.getByLabel('Email Address').fill('jmdelacruz@example.edu.ph')
       await page.getByLabel('Password').fill('WrongPassword123!')
-      const authenticate = page.getByRole('button', { name: /Authenticate/i })
+      const authenticate = page.getByRole('button', { name: /^Sign in$/i })
       await expect(authenticate).toBeEnabled()
       const loginResponse = page
         .waitForResponse(
@@ -89,7 +89,7 @@ test.describe('Auth & Session', () => {
 
   test('logout returns to landing page', async ({ page }) => {
     await loginFaculty(page)
-    await page.getByRole('button', { name: /Disconnect/i }).click()
+    await page.getByRole('button', { name: /^Sign out$/i }).click()
     await expect(page).toHaveURL((url) => url.pathname === '/', { timeout: 20_000 })
     // Next's route announcer also carries the page title; target the heading.
     await expect(page.getByRole('heading', { name: 'PolyCheck.' })).toBeVisible()
@@ -126,7 +126,7 @@ test.describe('Auth & Session', () => {
       (r) => r.url().includes('/api/auth/login/faculty') && r.request().method() === 'POST',
       { timeout: 20_000 },
     )
-    await page.getByRole('button', { name: /Authenticate/i }).click()
+    await page.getByRole('button', { name: /^Sign in$/i }).click()
     const response = await loginResponse
     // The bounce can navigate away before the body is readable; status alone proves the server accepted the credentials.
     let responseText = ''
@@ -213,8 +213,8 @@ test.describe('Auth & Session', () => {
   test('super admin login reaches admin dashboard', async ({ page }) => {
     const errors = trackErrors(page)
     await loginFaculty(page, 'mcreyes@example.edu.ph')
-    await expect(page.getByText('System Administration')).toBeVisible()
-    await expect(page.getByText('Super Administrator')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Monitoring' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Classes happening now' })).toBeVisible()
     assertNoErrors(errors)
   })
 
@@ -225,14 +225,17 @@ test.describe('Auth & Session', () => {
     const navLinks = page.locator('aside nav').getByRole('link')
     await expect(navLinks).toHaveText([
       'Dashboard',
+      'Attendance Reports',
+      'Rooms',
+      'At-Risk Students',
+      'Class Schedules',
       'User Management',
-      'System Reports',
+      'Subjects',
       'Audit Log',
       'Server Status',
-      'Assistant',
       'Institution Settings',
-      'Profile',
       'Global Search',
+      'Assistant',
     ])
     for (const classroomLabel of [
       'Subject Directory',
@@ -241,7 +244,7 @@ test.describe('Auth & Session', () => {
       'Dispute Monitoring',
       'Schedule',
     ]) {
-      await expect(navLinks.filter({ hasText: classroomLabel })).toHaveCount(0)
+      await expect(navLinks.filter({ hasText: new RegExp(`^\\s*${classroomLabel}\\s*$`) })).toHaveCount(0)
     }
     assertNoErrors(errors)
   })

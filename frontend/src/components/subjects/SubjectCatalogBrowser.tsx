@@ -53,7 +53,7 @@ export function SubjectTags({ subject }: { subject: Subject }) {
       {tags.map((tag) => (
         <span
           key={tag}
-          className="border border-maroon/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-maroon dark:border-golden/40 dark:text-golden"
+          className="border border-maroon/40 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon dark:border-golden/40 dark:text-golden"
         >
           {tag}
         </span>
@@ -63,7 +63,7 @@ export function SubjectTags({ subject }: { subject: Subject }) {
 }
 
 const CHIP =
-  'inline-flex min-h-11 items-center border px-3 text-[11px] font-bold uppercase tracking-widest transition-colors sm:min-h-9'
+  'inline-flex min-h-11 items-center border px-3 text-xs font-bold uppercase tracking-wider transition-colors sm:min-h-9'
 const CHIP_ON = 'border-maroon bg-maroon text-white dark:border-golden dark:bg-golden dark:text-maroon-dark'
 const CHIP_OFF =
   'border-zinc-300 bg-white text-zinc-600 hover:border-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
@@ -170,8 +170,8 @@ export function SubjectCatalogBrowser({
             <caption className="sr-only">Subjects in the catalog</caption>
             <thead className="max-sm:sr-only">
               <tr className="border-b border-zinc-200 bg-zinc-50 text-left dark:border-zinc-800 dark:bg-zinc-800/50">
-                <th className="w-36 px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500">Code</th>
-                <th className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500">Subject</th>
+                <th className="w-36 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-zinc-500">Code</th>
+                <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-zinc-500">Subject</th>
                 <th className="w-48 px-4 py-2.5">
                   <span className="sr-only">Action</span>
                 </th>

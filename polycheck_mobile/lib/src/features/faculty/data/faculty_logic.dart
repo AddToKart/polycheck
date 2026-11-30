@@ -211,28 +211,6 @@ bool canFileChedReferral(StudentAtRisk row) {
       row.status == AttendanceStandingStatus.atRisk;
 }
 
-/// Groups at-risk rows by section id, preserving the first-seen order.
-List<({String sectionId, String sectionName, List<StudentAtRisk> rows})>
-groupAtRiskBySection(Iterable<StudentAtRisk> rows) {
-  final order = <String>[];
-  final groups = <String, List<StudentAtRisk>>{};
-  for (final row in rows) {
-    if (!groups.containsKey(row.sectionId)) {
-      order.add(row.sectionId);
-      groups[row.sectionId] = <StudentAtRisk>[];
-    }
-    groups[row.sectionId]!.add(row);
-  }
-  return [
-    for (final id in order)
-      (
-        sectionId: id,
-        sectionName: groups[id]!.first.sectionName,
-        rows: sortAtRiskRows(groups[id]!),
-      ),
-  ];
-}
-
 /// Next referral state in the CHED queue (`generated → acknowledged →
 /// counseling_scheduled → resolved`). Returns null at the terminal state.
 ReferralStatus? nextReferralStatus(ReferralStatus status) {
@@ -288,60 +266,6 @@ double? attendanceRatePercent({
 String formatRatePercent(double? rate) {
   if (rate == null) return '—';
   return '${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 1)}%';
-}
-
-// ── Dispute grouping ──
-
-class DisputeGroup {
-  DisputeGroup({
-    required this.sectionId,
-    required this.subjectName,
-    required this.records,
-  });
-
-  final String sectionId;
-  final String subjectName;
-  final List<AttendanceRecord> records;
-}
-
-/// Groups dispute rows by section then session, newest session first.
-List<DisputeGroup> groupDisputes(
-  Iterable<AttendanceRecord> records, {
-  Map<String, Section> sectionsById = const {},
-  Map<String, String> sessionLabels = const {},
-}) {
-  final groups = <String, List<AttendanceRecord>>{};
-  for (final record in records) {
-    groups
-        .putIfAbsent(record.sectionId, () => <AttendanceRecord>[])
-        .add(record);
-  }
-  final result = <DisputeGroup>[];
-  for (final entry in groups.entries) {
-    final section = sectionsById[entry.key];
-    final sorted = entry.value.toList(growable: false)
-      ..sort((a, b) {
-        final session = (sessionLabels[b.sessionId] ?? b.sessionId).compareTo(
-          sessionLabels[a.sessionId] ?? a.sessionId,
-        );
-        if (session != 0) return session;
-        return b.timestamp.compareTo(a.timestamp);
-      });
-    result.add(
-      DisputeGroup(
-        sectionId: entry.key,
-        subjectName: section == null
-            ? entry.key
-            : formatSectionHeading(
-                section: section.section,
-                course: section.course,
-              ),
-        records: sorted,
-      ),
-    );
-  }
-  result.sort((a, b) => a.subjectName.compareTo(b.subjectName));
-  return result;
 }
 
 // ── Donut chart segments ──
@@ -402,24 +326,7 @@ const Map<ExcuseStatus, String> excuseStatusLabels = {
 
 // ── Misc formatters ──
 
-String formatCampusDateTimeLabel(String? iso) {
-  final parsed = iso == null ? null : DateTime.tryParse(iso);
-  if (parsed == null) return iso ?? '';
-  final local = parsed.toLocal();
-  final date = formatDate(local);
-  final hh = local.hour.toString().padLeft(2, '0');
-  final mm = local.minute.toString().padLeft(2, '0');
-  return '$date $hh:$mm';
-}
-
-String formatDateTimeLabel(String? iso) {
-  final parsed = iso == null ? null : DateTime.tryParse(iso);
-  if (parsed == null) return iso ?? '';
-  final local = parsed.toLocal();
-  final hh = local.hour.toString().padLeft(2, '0');
-  final mm = local.minute.toString().padLeft(2, '0');
-  return '${formatDate(local)} ${formatTime('$hh:$mm')}';
-}
+String formatDateTimeLabel(String? iso) => formatDateTime(iso);
 
 /// `MM:SS` (or `H:MM:SS` past an hour) for a positive remaining duration.
 String formatCountdown(Duration remaining) {

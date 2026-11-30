@@ -87,7 +87,8 @@ class _SessionRoomCardState extends ConsumerState<SessionRoomCard> {
     final text = Theme.of(context).textTheme;
     final session = widget.session;
     final room = session.room ?? 'The room';
-    final time = '${session.date}, ${session.startTime}–${session.endTime}';
+    final time =
+        '${formatDisplayDate(session.date)}, ${formatTimeRange(session.startTime, session.endTime)}';
     final released = session.roomReleasedAt != null;
     final reserved = session.roomReserved && !released;
     final started =

@@ -20,9 +20,9 @@ test.describe('System issue & feedback reporting', () => {
     await loginFaculty(page, ADMIN_EMAIL)
     await page.goto('/faculty/system-reports')
 
-    await expect(page.getByRole('heading', { name: 'System Reports' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Issue Reports' })).toBeVisible()
     await expect(page.getByTestId('stat-total')).toBeVisible()
-    await expect(page.getByLabel('Filter by status')).toBeVisible()
+    await expect(page.getByLabel('Status', { exact: true })).toBeVisible()
     assertNoErrors(errors)
   })
 

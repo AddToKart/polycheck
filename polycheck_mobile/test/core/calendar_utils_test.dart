@@ -49,15 +49,15 @@ void main() {
 
   group('formatTime', () {
     test('formats 12-hour clock times', () {
-      expect(formatTime('08:30'), '08:30 AM');
-      expect(formatTime('13:05'), '01:05 PM');
+      expect(formatTime('08:30'), '8:30 AM');
+      expect(formatTime('13:05'), '1:05 PM');
       expect(formatTime('00:00'), '12:00 AM');
       expect(formatTime('12:00'), '12:00 PM');
     });
 
     test('ignores seconds beyond the first two parts', () {
-      expect(formatTime('09:00:00'), '09:00 AM');
-      expect(formatTime('17:45:30'), '05:45 PM');
+      expect(formatTime('09:00:00'), '9:00 AM');
+      expect(formatTime('17:45:30'), '5:45 PM');
     });
 
     test('returns the input unchanged for non-time strings', () {

@@ -297,7 +297,7 @@ model Section {
   atRiskReferrals      AtRiskReferral[]
   attendanceImports    AttendanceImport[]
 
-  @@unique([subjectId, section, semester, teacherId])
+  @@unique([subjectId, section, semester, teacherId, course])
   @@index([teacherId])
   @@index([subjectId])
   @@index([enrollmentCode])

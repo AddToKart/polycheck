@@ -5,68 +5,91 @@ import { useRouter } from 'next/navigation'
 import { api, requestUserLogout } from '@/lib/api-client'
 import {
   formatCampusDate,
-  formatSectionHeading,
-  getRecentCampusDateRange,
   type AttendanceReport,
+  type AttendanceReportFilters,
   type Section,
   type Subject,
   type User,
 } from '@polycheck/shared'
+import { formatSectionHeading, listTerms } from '@polycheck/shared/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import StatusBadge from '@/components/StatusBadge'
 import { Sidebar } from '@/components/layout/sidebar'
-import {
-  FilterBar,
-  FilterDateRange,
-  FilterSelect,
-} from '@/components/FilterBar'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { NoMatches, PageHeader, ResultsBar, SummaryStrip } from '@/components/list/ListParts'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
+import { useTerms } from '@/lib/hooks/use-terms'
+import { useSettled } from '@/lib/hooks/use-paged-list'
+import {
+  activeFilters,
+  effectiveTermKey,
+  sectionInTerm,
+  termOptions,
+  termQuery,
+  type FilterDefinition,
+} from '@/lib/list-filters'
 import { useNotifications } from '@/lib/notifications'
 import { Download, ChevronRight, RefreshCw } from 'lucide-react'
 import { PaginationBar } from '@/components/ui/pagination-bar'
-import { SearchAndSort } from '@/components/ListControls'
 import { matchesQuery } from '@/lib/list-search'
 
 const ATTENDANCE_PAGE_SIZE = 10
 
-const { startDate: defaultFromDate, endDate: defaultToDate } = getRecentCampusDateRange(30)
+const MARKS = ['present', 'late', 'incomplete', 'absent', 'excused', 'pending', 'disputed'] as const
+type Mark = (typeof MARKS)[number]
+
+const MARK_LABELS: Record<Mark, string> = {
+  present: 'Present',
+  late: 'Late',
+  incomplete: 'Incomplete',
+  absent: 'Absent',
+  excused: 'Excused',
+  pending: 'Pending',
+  disputed: 'Disputed',
+}
+
+const MARK_TONES: Record<Mark, string> = {
+  present: 'text-present',
+  late: 'text-maroon dark:text-red-300',
+  incomplete: 'text-maroon-dark dark:text-golden',
+  absent: 'text-maroon-dark dark:text-red-400',
+  excused: 'text-golden-ink dark:text-golden-dark',
+  pending: 'text-zinc-600 dark:text-zinc-400',
+  disputed: 'text-amber-700 dark:text-amber-400',
+}
 
 const FILTER_SCHEMA = {
+  term: { defaultValue: '' },
   subjectId: { defaultValue: '' },
   sectionId: { defaultValue: '' },
-  from: { defaultValue: defaultFromDate },
-  to: { defaultValue: defaultToDate },
+  course: { defaultValue: '' },
+  mark: { defaultValue: '', allowed: MARKS },
+  rate: { defaultValue: '', allowed: ['below'] },
+  from: { defaultValue: '' },
+  to: { defaultValue: '' },
   q: { defaultValue: '' },
   sort: { defaultValue: '', allowed: ['rate', 'absences', 'subject'] },
 } as const
 
 const SORT_OPTIONS = [
-  { value: '', label: 'Report order' },
+  { value: '', label: 'Subject order' },
   { value: 'rate', label: 'Lowest attendance first' },
   { value: 'absences', label: 'Most absences first' },
   { value: 'subject', label: 'Subject (A to Z)' },
 ]
 
 /** Share of counted marks that were present or late; sections with none sort last. */
-function attendedShare(summary: { present: number; late: number; absent: number; incomplete: number }) {
-  const counted = summary.present + summary.late + summary.absent + summary.incomplete
+function attendedShare(summary: { present: number; late: number; absent: number; incomplete?: number }) {
+  const counted = summary.present + summary.late + summary.absent + (summary.incomplete ?? 0)
   return counted === 0 ? Number.POSITIVE_INFINITY : (summary.present + summary.late) / counted
 }
-
-const DATE_PRESETS = [
-  { key: 'today', label: 'Today' },
-  { key: '7d', label: 'Last 7 days' },
-  { key: '30d', label: 'Last 30 days' },
-] as const
-
-type DatePresetKey = (typeof DATE_PRESETS)[number]['key']
 
 function AttendanceOverviewContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { subjectId, sectionId, from: fromDate, to: toDate } = filters.values
+  const { term, subjectId, sectionId, course, mark, rate, from, to, q, sort } = filters.values
+  const { terms, currentTermKey } = useTerms()
 
   const [user, setUser] = useState<User | null>(null)
   const [subjects, setSubjects] = useState<Subject[]>([])
@@ -79,7 +102,7 @@ function AttendanceOverviewContent() {
 
   useEffect(() => {
     setPage(1)
-  }, [subjectId, sectionId, fromDate, toDate])
+  }, [term, subjectId, sectionId, course, mark, rate, from, to, q, sort])
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -100,18 +123,27 @@ function AttendanceOverviewContent() {
     void fetchOptions()
   }, [router])
 
+  const request = useMemo<AttendanceReportFilters>(
+    () => ({
+      // An empty choice is the current term; a chosen section is shown whatever its term.
+      term: term || (sectionId ? 'all' : termQuery(term)),
+      startDate: from || undefined,
+      endDate: to || undefined,
+      subjectId: subjectId || undefined,
+      sectionId: sectionId || undefined,
+      course: course || undefined,
+    }),
+    [term, from, to, subjectId, sectionId, course],
+  )
+  const requestKey = useSettled(JSON.stringify(request), 150)
+
   useEffect(() => {
-    if (!user || !fromDate || !toDate) return
+    if (!user) return
     let active = true
     setLoading(true)
     setError('')
     void api
-      .getAttendanceReport({
-        startDate: fromDate,
-        endDate: toDate,
-        subjectId: subjectId || undefined,
-        sectionId: sectionId || undefined,
-      })
+      .getAttendanceReport(JSON.parse(requestKey) as AttendanceReportFilters)
       .then((nextReport) => {
         if (active) setReport(nextReport)
       })
@@ -124,43 +156,56 @@ function AttendanceOverviewContent() {
     return () => {
       active = false
     }
-  }, [user, fromDate, toDate, subjectId, sectionId, retryKey])
+  }, [user, requestKey, retryKey])
 
   const subjectMap = useMemo(() => new Map(subjects.map((subject) => [subject.id, subject])), [subjects])
   const sectionMap = useMemo(() => new Map(sections.map((section) => [section.id, section])), [sections])
 
+  const termChoices = terms.length > 0 ? terms : listTerms(sections.map((section) => section.semester))
+  const termKey = effectiveTermKey(term, currentTermKey, sectionId)
+  const termName = termChoices.find((item) => item.key === termKey)?.label ?? null
+  const termSections = useMemo(
+    () => sections.filter((section) => sectionInTerm(section.semester, termKey)),
+    [sections, termKey],
+  )
+
   const subjectOptions = useMemo(
-    () => subjects.map((subject) => ({ value: subject.id, label: `${subject.name} (${subject.code})` })),
-    [subjects],
+    () =>
+      subjects
+        .filter((subject) => termSections.length === 0 || termSections.some((section) => section.subjectId === subject.id))
+        .map((subject) => ({ value: subject.id, label: `${subject.name} (${subject.code})` })),
+    [subjects, termSections],
   )
 
   const sectionOptions = useMemo(
     () =>
-      sections
-        .filter((section) => !subjectId || section.subjectId === subjectId)
+      termSections
+        .filter((section) => (!subjectId || section.subjectId === subjectId) && (!course || section.course === course))
         .map((section) => {
           const subject = subjectMap.get(section.subjectId)
           return {
             value: section.id,
-            label: `Section ${section.section}${subject ? ` · ${subject.code}` : ''}`,
+            label: `${formatSectionHeading(section)}${subject ? ` · ${subject.code}` : ''}`,
           }
         })
         .sort((left, right) => left.label.localeCompare(right.label)),
-    [sections, subjectId, subjectMap],
+    [termSections, subjectId, course, subjectMap],
   )
 
-  const presetRanges = useMemo<Record<DatePresetKey, { startDate: string; endDate: string }>>(
-    () => ({
-      today: { startDate: formatCampusDate(), endDate: formatCampusDate() },
-      '7d': getRecentCampusDateRange(7),
-      '30d': getRecentCampusDateRange(30),
-    }),
-    [],
+  const courseOptions = useMemo(
+    () =>
+      [...new Set(termSections.flatMap((section) => (section.course ? [section.course] : [])))]
+        .sort()
+        .map((value) => ({ value, label: value })),
+    [termSections],
   )
 
-  const { q, sort } = filters.values
+  const threshold = report?.thresholdPercent ?? 75
   const summaries = useMemo(() => {
     const matched = (report?.summaries ?? []).filter((summary) => {
+      if (mark && !(summary[mark as Mark] ?? 0)) return false
+      const share = attendedShare(summary)
+      if (rate === 'below' && !(share * 100 < threshold)) return false
       const section = sections.find((item) => item.id === summary.sectionId)
       const subject = subjects.find((item) => item.id === section?.subjectId)
       return matchesQuery(q, [
@@ -173,10 +218,7 @@ function AttendanceOverviewContent() {
     if (sort === 'absences') return [...matched].sort((a, b) => b.absent - a.absent)
     if (sort === 'subject') return [...matched].sort((a, b) => a.subjectName.localeCompare(b.subjectName))
     return matched
-  }, [report, q, sort, sections, subjects])
-  useEffect(() => {
-    setPage(1)
-  }, [q, sort])
+  }, [report, mark, rate, threshold, q, sort, sections, subjects])
   const totalPages = Math.max(1, Math.ceil(summaries.length / ATTENDANCE_PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
   const pagedSummaries = useMemo(
@@ -197,26 +239,84 @@ function AttendanceOverviewContent() {
     incomplete: 0,
   }
 
-  const handleSubjectChange = (value: string) => {
-    filters.setFilters({ subjectId: value, sectionId: '' })
-  }
-
-  const handlePreset = (key: DatePresetKey) => {
-    const range = presetRanges[key]
-    filters.setFilters({ from: range.startDate, to: range.endDate })
-  }
-
-  const reportFilters = {
-    startDate: fromDate,
-    endDate: toDate,
-    subjectId: subjectId || undefined,
-    sectionId: sectionId || undefined,
-  }
+  const definitions: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'attendance-term',
+      label: 'Term',
+      main: true,
+      value: term,
+      options: termOptions(termChoices, currentTermKey ?? termChoices[0]?.key ?? null),
+      onChange: (value) => filters.setFilters({ term: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'attendance-section',
+      label: 'Section',
+      main: true,
+      value: sectionId,
+      allLabel: 'All sections',
+      options: sectionOptions,
+      onChange: (value) => filters.setFilter('sectionId', value),
+    },
+    {
+      kind: 'date',
+      id: 'attendance-date',
+      label: 'Date',
+      main: true,
+      from,
+      to,
+      onChange: (range) => filters.setFilters(range),
+    },
+    {
+      kind: 'select',
+      id: 'attendance-subject',
+      label: 'Subject',
+      value: subjectId,
+      allLabel: 'All subjects',
+      options: subjectOptions,
+      onChange: (value) => filters.setFilters({ subjectId: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'attendance-course',
+      label: 'Course',
+      value: course,
+      allLabel: 'All courses',
+      options: courseOptions,
+      onChange: (value) => filters.setFilters({ course: value, sectionId: '' }),
+    },
+    {
+      kind: 'select',
+      id: 'attendance-mark',
+      label: 'Has marks of',
+      value: mark,
+      allLabel: 'Any mark',
+      options: MARKS.map((value) => ({ value, label: MARK_LABELS[value] })),
+      onChange: (value) => filters.setFilter('mark', value),
+    },
+    {
+      kind: 'select',
+      id: 'attendance-rate',
+      label: 'Attendance rate',
+      value: rate,
+      allLabel: 'Any rate',
+      options: [{ value: 'below', label: `Sections below ${threshold}%` }],
+      onChange: (value) => filters.setFilter('rate', value),
+    },
+  ]
+  const chips = activeFilters(definitions)
 
   const handleExport = async () => {
     try {
-      const csv = await api.exportAttendanceCsv(reportFilters)
-      const blob = new Blob([csv], { type: 'text/csv' })
+      // Every record matching the term, class and date filters, followed by the filters used.
+      const csv = await api.exportAttendanceCsv({ ...request, startDate: request.startDate, endDate: request.endDate })
+      const used = [
+        `Term: ${termName ?? 'All terms'}`,
+        ...chips.filter((chip) => !['attendance-term', 'attendance-mark', 'attendance-rate'].includes(chip.key)).map((chip) => chip.label),
+      ]
+      const quote = (value: string) => `"${value.replaceAll('"', '""')}"`
+      const blob = new Blob([`${csv}\n\n${['Filters used', ...used].map(quote).join('\n')}`], { type: 'text/csv' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -238,107 +338,40 @@ function AttendanceOverviewContent() {
     })
   }
 
-  const statCards = [
-    { label: 'Total Sessions', value: totals.totalSessions, color: 'text-foreground' },
-    { label: 'Present', value: totals.present, color: 'text-golden' },
-    { label: 'Late', value: totals.late, color: 'text-maroon dark:text-red-300' },
-    { label: 'Incomplete', value: totals.incomplete ?? 0, color: 'text-maroon-dark dark:text-golden' },
-    { label: 'Absent', value: totals.absent, color: 'text-maroon-dark dark:text-red-400' },
-    { label: 'Excused', value: totals.excused ?? 0, color: 'text-maroon dark:text-golden' },
-    { label: 'Pending', value: totals.pending, color: 'text-zinc-500 dark:text-zinc-400' },
-    { label: 'Disputed', value: totals.disputed, color: 'text-amber-600 dark:text-amber-400' },
-  ]
-
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8 max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Attendance</p>
-              <h1 className="text-3xl font-heading font-bold text-foreground">Attendance Overview</h1>
-            </div>
-            <Button onClick={handleExport} variant="outline" className="rounded-none text-xs font-bold uppercase tracking-widest">
-              <Download className="w-4 h-4 mr-2" />
-              Export CSV
-            </Button>
-          </div>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+          <PageHeader
+            title="Attendance Overview"
+            description="Marks by class section."
+            actions={
+              <Button onClick={handleExport} variant="outline">
+                <Download className="w-4 h-4" />
+                Export CSV
+              </Button>
+            }
+          />
 
-          <FilterBar
-            className="mb-8"
-            onClear={filters.clearAll}
-            activeCount={filters.activeCount}
+          <FilterToolbar
+            className="mb-3"
             label="Attendance filters"
-          >
-            <FilterSelect
-              id="attendance-subject"
-              label="Subject"
-              value={subjectId}
-              onChange={handleSubjectChange}
-              options={subjectOptions}
-              allLabel="All subjects"
-              className="min-w-[13rem] flex-1 max-sm:basis-full"
-            />
-            <FilterSelect
-              id="attendance-section"
-              label="Section"
-              value={sectionId}
-              onChange={(value) => filters.setFilter('sectionId', value)}
-              options={sectionOptions}
-              allLabel="All sections"
-              className="min-w-[13rem] flex-1 max-sm:basis-full"
-            />
-            <div className="min-w-[13rem] space-y-1 max-sm:basis-full">
-              <span className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                Quick range
-              </span>
-              <div role="group" aria-label="Date range presets" className="flex flex-wrap gap-1.5">
-                {DATE_PRESETS.map((preset) => {
-                  const range = presetRanges[preset.key]
-                  const active = fromDate === range.startDate && toDate === range.endDate
-                  return (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handlePreset(preset.key)}
-                      className={`h-9 rounded-none border px-3 text-[10px] font-bold uppercase tracking-widest transition-colors ${
-                        active
-                          ? 'border-maroon bg-maroon text-white dark:border-golden dark:bg-golden dark:text-maroon-dark'
-                          : 'border-zinc-300 bg-white text-zinc-500 hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-            <FilterDateRange
-              idPrefix="attendance"
-              from={fromDate}
-              to={toDate}
-              onFromChange={(value) => filters.setFilter('from', value)}
-              onToChange={(value) => filters.setFilter('to', value)}
-            />
-            <SearchAndSort
-              idPrefix="attendance"
-              query={q}
-              onQueryChange={(value) => filters.setFilter('q', value)}
-              placeholder="Subject or section"
-              sort={sort}
-              onSortChange={(value) => filters.setFilter('sort', value)}
-              sortOptions={SORT_OPTIONS}
-            />
-          </FilterBar>
+            search={{
+              id: 'attendance-search',
+              value: q,
+              onChange: (value) => filters.setFilter('q', value),
+              placeholder: 'Subject or section',
+            }}
+            filters={definitions}
+            onClearAll={filters.clearAll}
+          />
 
           {error ? (
             <div
               role="alert"
-              className="mb-6 flex flex-col gap-3 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+              className="mb-3 flex flex-col gap-3 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
             >
               <span>{error}</span>
               <Button variant="outline" size="sm" onClick={() => setRetryKey((key) => key + 1)}>
@@ -348,46 +381,51 @@ function AttendanceOverviewContent() {
             </div>
           ) : null}
 
-          {/* Stat Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-0 border border-zinc-300 dark:border-zinc-800 mb-8">
-            {statCards.map((card, index) => (
-              <div
-                key={card.label}
-                className={`p-5 border-zinc-300 dark:border-zinc-800 ${
-                  index !== 0 ? 'border-l' : ''
-                } ${index > 3 ? 'border-t lg:border-t-0' : ''}`}
-              >
-                <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 mb-3">{card.label}</p>
-                <p className={`text-3xl font-heading font-bold ${card.color}`}>{card.value}</p>
-              </div>
-            ))}
-          </div>
+          <SummaryStrip
+            label="Totals for these filters"
+            figures={[
+              { label: 'Sessions', value: totals.totalSessions },
+              ...MARKS.map((key) => ({
+                label: MARK_LABELS[key],
+                value: totals[key] ?? 0,
+                tone: MARK_TONES[key],
+                selected: mark === key,
+                onSelect: () => filters.setFilter('mark', mark === key ? '' : key),
+              })),
+            ]}
+          />
+
+          <ResultsBar
+            shown={summaries.length}
+            total={report?.summaries.length}
+            noun="section"
+            busy={loading}
+            sort={{
+              id: 'attendance-sort',
+              value: sort,
+              options: SORT_OPTIONS,
+              onChange: (value) => filters.setFilter('sort', value),
+            }}
+          />
 
           {/* By Subject Table */}
-          <div className="border border-zinc-300 dark:border-zinc-800">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                By Subject · Click to view students
-              </p>
-              {loading ? (
-                <span role="status" className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                  Updating…
-                </span>
-              ) : null}
-            </div>
+          <div className="border border-zinc-300 bg-white dark:border-zinc-800 dark:bg-zinc-900/40">
+            <p className="px-6 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+              By section. Choose a row to see its students.
+            </p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/20">
-                    <th className="text-left px-6 py-3 text-[10px] font-bold uppercase tracking-widest text-zinc-400">Subject</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-zinc-400">Sessions</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-golden">Present</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-red-300">Late</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-maroon-dark dark:text-golden">Incomplete</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-maroon-dark dark:text-red-400">Absent</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-maroon dark:text-golden">Excused</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">Pending</th>
-                    <th className="text-center px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400">Disputed</th>
+                    <th className="text-left px-6 py-3 text-xs font-bold uppercase tracking-wider text-zinc-400">Subject</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-zinc-400">Sessions</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-maroon-dark dark:text-golden">Present</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-maroon dark:text-red-300">Late</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-maroon-dark dark:text-golden">Incomplete</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-maroon-dark dark:text-red-400">Absent</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">Excused</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Pending</th>
+                    <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Disputed</th>
                     <th className="px-4 py-3"></th>
                   </tr>
                 </thead>
@@ -449,19 +487,26 @@ function AttendanceOverviewContent() {
                       </tr>
                     )
                   })}
-                  {summaries.length === 0 && (
+                  {summaries.length === 0 && (loading || !(chips.length > 0 || q || termName)) && (
                     <tr>
-                      <td colSpan={9} className="px-6 py-12 text-center">
-                        <span className="inline-flex items-center gap-2 text-xs font-bold text-zinc-400 uppercase tracking-widest">
-                          {loading ? 'Loading attendance data…' : 'No attendance data available.'}
-                          {!loading ? <StatusBadge status="pending" /> : null}
-                        </span>
+                      <td colSpan={9} className="px-6 py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                        {loading ? 'Loading attendance data…' : 'No attendance data available.'}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
+            {!loading && summaries.length === 0 && (chips.length > 0 || q || termName) ? (
+              <NoMatches
+                things="sections"
+                active={chips}
+                search={q}
+                term={termName}
+                onClearAll={filters.clearAll}
+                onAllTerms={() => filters.setFilter('term', 'all')}
+              />
+            ) : null}
             {summaries.length > 0 && (
               <PaginationBar
                 page={safePage}

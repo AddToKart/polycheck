@@ -307,7 +307,7 @@ void main() {
 
       for (final label in <String>[
         'Server status',
-        'System reports',
+        'Issue reports',
         'Global search',
         'Subjects',
         'Rooms',

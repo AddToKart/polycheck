@@ -8,6 +8,7 @@ import { describeMutationError } from '@/lib/run-mutation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
 /** The professor's hold on the class's room. Closing attendance never changes it; these buttons do. */
 export function SessionRoomCard({ session, onChanged }: { session: Session; onChanged: (session: Session) => void }) {
@@ -19,7 +20,7 @@ export function SessionRoomCard({ session, onChanged }: { session: Session; onCh
   if (session.mode === 'online' || !session.roomId || isClassTimeOver(session)) return null
 
   const room = session.room ?? 'The room'
-  const time = `${session.date}, ${session.startTime}–${session.endTime}`
+  const time = `${formatDisplayDate(session.date)}, ${formatTimeRange(session.startTime, session.endTime)}`
   const released = Boolean(session.roomReleasedAt)
   const reserved = Boolean(session.roomReserved) && !released
   const started = Boolean(session.isActive || session.autoEndAt || session.endedAt)
