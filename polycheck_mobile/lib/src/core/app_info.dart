@@ -5,7 +5,7 @@
 /// labelled correctly.
 const String appVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.1.10',
+  defaultValue: '1.2.0',
 );
 
 String get appVersionLabel => 'Version $appVersion';
