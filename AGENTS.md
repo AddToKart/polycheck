@@ -925,6 +925,22 @@ import { haversineDistance } from '@polycheck/shared/utils'
     `loadMyStanding()`. `staleTimes` in `next.config.ts` reuses visited routes.
   - App: the student home waits for its first answers before it can say the day is clear.
 
+- **Section documents (2026-12-01, website and app):**
+  - **One attendance grid** (`docs/register-grid.ts`): one row per student, one column per class, online
+    classes shaded; it splits only past about 37 classes. Never print one row per student per class again
+    (a 45-student, 34-class term took 41 pages). Layouts and the default live in
+    `shared/types/attendance-export.ts`.
+  - **Class record** columns are weeks, class dates, or week and date; PDF, Word or CSV. Week 1 is the week of
+    the first class and weeks stretch to the last marked class (limit 53). Do not drop classes outside 18 weeks.
+  - **Class photos** are chosen class by class (`GET /docs/proof-photos/sessions`, `?sessionIds=`, limit 100).
+    An online class's photos are its **proof of meeting**, printed with its platform and link.
+  - **Who adds proof:** the professor on the class day or any time later (`canProfessorAddProof`), 4 at a
+    time with no total; QAC officers only during class plus 15 minutes, 4 per class.
+  - **Monthly form:** meeting links and platforms are typed on the class list and saved together;
+    `GET /monitoring-form/sections/:id/csv?month=` is its spreadsheet. The campus PDF layout is unchanged.
+  - Every spreadsheet goes through `common/utils/spreadsheet.ts` (BOM, formula-safe). Master list, class
+    record and monthly list all offer CSV. No database migration.
+
 ### Blocked
 - (none)
 
