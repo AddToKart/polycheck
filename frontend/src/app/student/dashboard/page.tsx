@@ -372,7 +372,7 @@ function StudentDashboardContent() {
             </div>
           ) : null}
           {!loaded && !loadError ? (
-            <div role="status">
+            <div role="status" data-tour-loading>
               <span className="sr-only">Loading</span>
               <RowsSkeleton rows={4} />
             </div>

@@ -105,6 +105,41 @@ describe('AppTourProvider', () => {
     }
   })
 
+  it('waits for the dashboard before starting and highlights a control that mounts later', async () => {
+    const view = render(
+      <AppTourProvider user={student}><div data-tour-loading>Loading dashboard</div></AppTourProvider>,
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    view.rerender(<AppTourProvider user={student}><p>Dashboard</p></AppTourProvider>)
+    await screen.findByRole('dialog', { name: 'Your attendance workspace' })
+    view.rerender(<AppTourProvider user={student}><div data-tour-loading>Loading controls</div></AppTourProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('Finding this control…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Skip tour' })).toBeEnabled()
+
+    view.rerender(
+      <AppTourProvider user={student}>
+        <button data-tour="student-scan" ref={(element) => {
+          if (element) element.getBoundingClientRect = () => new DOMRect(25, 160, 200, 40)
+        }}>Scan</button>
+      </AppTourProvider>,
+    )
+    await waitFor(() => expect(document.querySelector('[data-tour-spotlight]')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+  })
+
+  it('offers a way to continue when a required control never appears', async () => {
+    render(<AppTourProvider user={student}><p>Dashboard</p></AppTourProvider>)
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText(/This control isn’t available right now/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('dialog')).not.toHaveAccessibleName('Check in with the class QR')
+  })
+
   it('does not start for a super admin', async () => {
     render(
       <AppTourProvider user={{ ...student, id: 'admin-1', role: 'super_admin' }}>

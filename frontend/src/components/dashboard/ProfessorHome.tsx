@@ -197,7 +197,9 @@ export function ProfessorHome({ user }: { user: User }) {
   const periodRate = countedRecords > 0 ? Math.round(((periodTotals.present + periodTotals.late) / countedRecords) * 100) : 0
 
   // Wait for the figures too, so the page never shows zeros that are not real.
-  if ((loading && !sectionsKnown) || (!overview && !overviewFailed)) return <LoadingSpinner size="lg" />
+  if ((loading && !sectionsKnown) || (!overview && !overviewFailed)) {
+    return <div data-tour-loading><LoadingSpinner size="lg" /></div>
+  }
 
   // ── Empty state when teacher has no sections yet ──
   if (sections.length === 0) {

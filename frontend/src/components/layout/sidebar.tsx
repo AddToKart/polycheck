@@ -405,7 +405,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
             onClick={() => setIsOpen(false)}
           />
           {/* Slide-out Menu Panel */}
-          <aside className="relative w-64 bg-background border-r border-zinc-300 dark:border-zinc-800 flex flex-col h-full z-50 overflow-hidden pb-[env(safe-area-inset-bottom)] animate-in slide-in-from-left duration-200">
+          <aside data-tour-drawer className="relative w-64 bg-background border-r border-zinc-300 dark:border-zinc-800 flex flex-col h-full z-50 overflow-hidden pb-[env(safe-area-inset-bottom)] motion-safe:animate-in motion-safe:slide-in-from-left duration-200">
             {sidebarContent}
           </aside>
         </div>

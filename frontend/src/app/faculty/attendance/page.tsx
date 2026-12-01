@@ -407,7 +407,7 @@ function AttendanceOverviewContent() {
           ) : null}
 
           {firstLoad ? (
-            <div role="status" className="mb-4 space-y-4">
+            <div role="status" data-tour-loading className="mb-4 space-y-4">
               <span className="sr-only">Loading</span>
               <FiguresSkeleton />
               <RowsSkeleton rows={5} />

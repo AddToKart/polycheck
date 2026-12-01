@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowRight, Check, Compass } from 'lucide-react'
 import type { User } from '@polycheck/shared'
 import { Button } from '@/components/ui/button'
@@ -24,6 +25,7 @@ import {
   type TourStep,
 } from './tour-content'
 import { readTourOutcome, writeTourOutcome, type TourOutcome } from './tour-storage'
+import styles from './tour-motion.module.css'
 
 interface TourContextValue {
   replay: () => void
@@ -36,10 +38,9 @@ export const useAppTour = () => useContext(TourContext)
 const isTourRole = (role: User['role']): role is TourRole =>
   role === 'student' || role === 'teacher'
 
-const wait = (milliseconds: number) =>
-  new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds))
-
 const replayHash = '#guided-tour'
+const loadingSelector = '[data-tour-loading]'
+const maxStepWait = 2800
 
 const visibleTarget = (targetId: string): HTMLElement | null => {
   const candidates = document.querySelectorAll<HTMLElement>(`[data-tour="${targetId}"]`)
@@ -60,13 +61,6 @@ const visibleTarget = (targetId: string): HTMLElement | null => {
 
 const needsNavigationMenu = (targetId: string) =>
   targetId.startsWith('nav-') || targetId === 'account-profile' || targetId === 'report-issue'
-
-const openMobileNavigation = async (targetId: string) => {
-  if (window.innerWidth >= 768 || !needsNavigationMenu(targetId) || visibleTarget(targetId)) return
-  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Open navigation menu"]')
-  trigger?.click()
-  await wait(240)
-}
 
 const closeMobileNavigation = () => {
   const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Close menu"]')
@@ -96,7 +90,7 @@ const paddedRect = (element: HTMLElement): SpotlightRect => {
 /** Used until the card has been measured. */
 const FALLBACK_CARD_HEIGHT = 260
 
-const cardPosition = (rect: SpotlightRect | null, cardHeight: number): CSSProperties => {
+const cardPosition = (rect: SpotlightRect | null, cardHeight: number, waiting: boolean): CSSProperties => {
   const viewportWidth = window.innerWidth
   const viewportHeight = window.innerHeight
   const width = Math.min(380, viewportWidth - 24)
@@ -104,8 +98,7 @@ const cardPosition = (rect: SpotlightRect | null, cardHeight: number): CSSProper
     return {
       width,
       left: Math.max(12, (viewportWidth - width) / 2),
-      top: '50%',
-      transform: 'translateY(-50%)',
+      top: waiting ? Math.max(12, viewportHeight - cardHeight - 12) : Math.max(12, (viewportHeight - cardHeight) / 2),
     }
   }
 
@@ -154,78 +147,169 @@ function GuidedTour({
   const router = useRouter()
   const pathname = usePathname()
   const [index, setIndex] = useState(0)
-  const [spotlight, setSpotlight] = useState<{ stepId: string; rect: SpotlightRect } | null>(null)
+  const [resolution, setResolution] = useState<{ stepId: string; rect: SpotlightRect | null } | null>(null)
   const nextButtonRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
   const direction = useRef(1)
+  const requestedRoute = useRef<string | null>(null)
   const [cardHeight, setCardHeight] = useState(FALLBACK_CARD_HEIGHT)
-  // Each step has different text and a resize moves the spotlight, so measure again for both.
-  useLayoutEffect(() => {
-    const height = dialogRef.current?.offsetHeight
-    if (height) setCardHeight(height)
-  }, [index, spotlight])
   const step = steps[index]
-  const rect = spotlight?.stepId === step.id ? spotlight.rect : null
+  const result = resolution?.stepId === step.id ? resolution : null
+  const rect = result?.rect ?? null
   const destination = step.route ?? home
+  const waiting = !result && (pathname !== destination || Boolean(step.target))
+  const unavailable = Boolean(result && !rect && step.target)
+  let statusText = `Step ${index + 1} of ${steps.length}`
+  if (waiting) statusText = pathname !== destination ? 'Opening the next page…' : 'Finding this control…'
+  if (unavailable) statusText = 'This control isn’t available right now. You can continue the tour.'
+
+  useLayoutEffect(() => {
+    const card = dialogRef.current
+    if (!card) return
+    const measure = () => {
+      if (card.offsetHeight) setCardHeight(card.offsetHeight)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [index, waiting, unavailable])
 
   useEffect(() => {
-    if (pathname !== destination) {
+    if (pathname !== destination && requestedRoute.current !== step.id) {
+      requestedRoute.current = step.id
       router.replace(destination, { scroll: false })
+    }
+    if (pathname === destination) requestedRoute.current = null
+  }, [destination, pathname, router, step.id])
+
+  useLayoutEffect(() => {
+    const setUnavailable = () => setResolution({ stepId: step.id, rect: null })
+    if (pathname !== destination) {
+      const timeout = window.setTimeout(setUnavailable, maxStepWait)
+      return () => window.clearTimeout(timeout)
+    }
+    const targetId = step.target
+    if (!targetId) {
+      closeMobileNavigation()
       return
     }
-    let cancelled = false
-    let observer: ResizeObserver | undefined
-    let refresh: (() => void) | undefined
 
-    const prepare = async () => {
-      if (!step.target) return
-      if (!needsNavigationMenu(step.target)) closeMobileNavigation()
-      await openMobileNavigation(step.target)
-      if (cancelled) return
-      let element = visibleTarget(step.target)
-      for (let attempt = 0; !element && attempt < 8 && !cancelled; attempt += 1) {
-        await wait(100)
-        element = visibleTarget(step.target)
+    const useDrawer = needsNavigationMenu(targetId)
+    if (!useDrawer) closeMobileNavigation()
+    let target: HTMLElement | null = null
+    let frame = 0
+    let missingTimer: number | undefined
+    let timeout: number | undefined
+    let expired = false
+    const startWait = () => {
+      if (expired || timeout !== undefined) return
+      timeout = window.setTimeout(() => {
+        timeout = undefined
+        expired = true
+        setUnavailable()
+      }, maxStepWait)
+    }
+    const queue = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    const sizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue)
+    const update = () => {
+      frame = 0
+      const drawer = document.querySelector<HTMLElement>('[data-tour-drawer]')
+      if (useDrawer && window.innerWidth < 768 && !drawer) {
+        document.querySelector<HTMLButtonElement>('[aria-label="Open navigation menu"]')?.click()
       }
-      if (cancelled) return
-      if (!element) {
-        if (step.optional) setIndex((current) => current + direction.current)
+      const element = visibleTarget(targetId)
+      const loading = document.querySelector(loadingSelector)
+      if (!element || (loading && !useDrawer)) {
+        if (target) {
+          sizeObserver?.unobserve(target)
+          target = null
+          setResolution(null)
+        }
+        startWait()
+        // A settled page can omit controls based on the user's role or setup.
+        if (!loading && !expired && missingTimer === undefined) {
+          missingTimer = window.setTimeout(() => {
+            missingTimer = undefined
+            if (!expired && !visibleTarget(targetId) && !document.querySelector(loadingSelector)) {
+              if (step.optional) {
+                setResolution(null)
+                setIndex((current) => current + direction.current)
+              } else {
+                window.clearTimeout(timeout)
+                timeout = undefined
+                expired = true
+                setUnavailable()
+              }
+            }
+          }, 450)
+        }
         return
       }
-      element.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' })
-      makeRoomForCard(element, dialogRef.current?.offsetHeight ?? 0)
-      const target = element
-      refresh = () => {
-        const current = visibleTarget(step.target!)
-        const bounds = current ? paddedRect(current) : null
-        setSpotlight(bounds?.width && bounds.height ? { stepId: step.id, rect: bounds } : null)
+      // The drawer reports a bounding box while it is still sliding in.
+      if (drawer?.contains(element) && drawer.getAnimations?.().some((animation) => animation.playState === 'running')) {
+        startWait()
+        queue()
+        return
       }
-      refresh()
-      window.addEventListener('resize', refresh)
-      window.addEventListener('scroll', refresh, true)
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(refresh)
-        observer.observe(target)
+      if (target !== element) {
+        if (target) sizeObserver?.unobserve(target)
+        target = element
+        sizeObserver?.observe(target)
+        element.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' })
+        makeRoomForCard(element, dialogRef.current?.offsetHeight ?? 0)
       }
+      const bounds = paddedRect(element)
+      if (!bounds.width || !bounds.height) {
+        startWait()
+        return
+      }
+      window.clearTimeout(missingTimer)
+      missingTimer = undefined
+      window.clearTimeout(timeout)
+      timeout = undefined
+      expired = false
+      setResolution((previous) => (
+        previous?.stepId === step.id && previous.rect?.top === bounds.top &&
+        previous.rect.left === bounds.left && previous.rect.width === bounds.width &&
+        previous.rect.height === bounds.height
+      ) ? previous : { stepId: step.id, rect: bounds })
     }
 
-    void prepare()
+    const surface = document.querySelector('[data-tour-surface]')
+    const observer = new MutationObserver(queue)
+    if (surface) observer.observe(surface, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-tour-loading'] })
+    if (surface instanceof HTMLElement && surface.firstElementChild) sizeObserver?.observe(surface.firstElementChild)
+    window.addEventListener('resize', queue)
+    window.addEventListener('scroll', queue, { capture: true, passive: true })
+    update()
     return () => {
-      cancelled = true
-      observer?.disconnect()
-      if (refresh) {
-        window.removeEventListener('resize', refresh)
-        window.removeEventListener('scroll', refresh, true)
-      }
+      observer.disconnect()
+      sizeObserver?.disconnect()
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(missingTimer)
+      window.clearTimeout(timeout)
+      window.removeEventListener('resize', queue)
+      window.removeEventListener('scroll', queue, true)
     }
-  }, [destination, pathname, router, step])
+  }, [destination, pathname, step])
 
   useEffect(() => {
-    nextButtonRef.current?.focus()
+    if (nextButtonRef.current?.disabled) dialogRef.current?.focus({ preventScroll: true })
+    else nextButtonRef.current?.focus({ preventScroll: true })
+  }, [index])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onExit('skipped')
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onExit('skipped')
+      }
       if (event.key !== 'Tab') return
-      const controls = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button')
+      const controls = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
       if (!controls?.length) return
       const first = controls[0]
       const last = controls[controls.length - 1]
@@ -238,25 +322,28 @@ function GuidedTour({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [index, onExit])
+  }, [onExit])
 
   const finishOrAdvance = () => {
+    if (waiting) return
     if (index === steps.length - 1) {
       onExit('completed')
       return
     }
     direction.current = 1
+    setResolution(null)
     setIndex((current) => current + 1)
   }
 
-  return (
-    <div className="fixed inset-0 z-[80]" aria-live="polite">
-      <svg className="absolute inset-0 size-full" aria-hidden="true">
+  return createPortal(
+    <div className="fixed inset-0 z-[80]" data-tour-phase={waiting ? 'waiting' : unavailable ? 'unavailable' : 'ready'}>
+      <svg className={`absolute inset-0 size-full ${styles.scrim}`} aria-hidden="true">
         <defs>
           <mask id={maskId}>
             <rect width="100%" height="100%" fill="white" />
             {rect ? (
               <rect
+                className={styles.aperture}
                 x={rect.left}
                 y={rect.top}
                 width={rect.width}
@@ -271,7 +358,8 @@ function GuidedTour({
 
       {rect ? (
         <div
-          className="pointer-events-none fixed border-2 border-golden shadow-[0_8px_32px_rgba(0,0,0,0.38)] transition-[top,left,width,height] duration-200 motion-reduce:transition-none"
+          className={`pointer-events-none fixed border-2 border-golden shadow-[0_8px_32px_rgba(0,0,0,0.38)] ${styles.aperture}`}
+          data-tour-spotlight
           style={rect}
           aria-hidden="true"
         />
@@ -280,11 +368,12 @@ function GuidedTour({
       <section
         ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby="polycheck-tour-title"
         aria-describedby="polycheck-tour-description"
-        className="fixed max-h-[calc(100dvh-24px)] overflow-y-auto border border-golden bg-white shadow-[0_18px_50px_rgba(0,0,0,0.32)] dark:bg-zinc-950"
-        style={cardPosition(rect, cardHeight)}
+        className={`fixed flex max-h-[calc(100dvh-24px)] flex-col border border-golden bg-white shadow-[0_18px_50px_rgba(0,0,0,0.32)] outline-none dark:bg-zinc-950 ${styles.card}`}
+        style={cardPosition(rect, cardHeight, waiting)}
       >
         <div className="flex items-center justify-between border-b border-zinc-200 bg-maroon px-4 py-3 text-white dark:border-zinc-800 dark:bg-golden dark:text-maroon-dark">
           <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
@@ -295,37 +384,47 @@ function GuidedTour({
             {index + 1} / {steps.length}
           </span>
         </div>
-        <div className="p-4 sm:p-5">
-          <h2 id="polycheck-tour-title" className="font-heading text-xl font-bold text-foreground">
-            {step.title}
-          </h2>
-          <p id="polycheck-tour-description" className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
-            {step.description}
+        <div className="h-0.5 shrink-0 bg-maroon/10 dark:bg-golden/15" aria-hidden="true">
+          <div className={`h-full origin-left bg-golden ${styles.progress}`} style={{ transform: `scaleX(${(index + 1) / steps.length})` }} />
+        </div>
+        <div className="min-h-0 overflow-y-auto px-4 pt-4 sm:px-5 sm:pt-5">
+          <div key={step.id} className={styles.copy}>
+            <h2 id="polycheck-tour-title" className="font-heading text-xl font-bold text-foreground">
+              {step.title}
+            </h2>
+            <p id="polycheck-tour-description" className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+              {step.description}
+            </p>
+          </div>
+          <p role="status" className={waiting || unavailable ? 'mt-2 text-xs leading-5 text-zinc-600 dark:text-zinc-300' : 'sr-only'}>
+            {statusText}
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => onExit('skipped')}>
-              Skip tour
-            </Button>
-            <div className="flex items-center gap-2">
-              {index > 0 ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => {
-                  direction.current = -1
-                  setIndex((current) => current - 1)
-                }}>
-                  <ArrowLeft aria-hidden="true" />
-                  Back
-                </Button>
-              ) : null}
-              <Button ref={nextButtonRef} type="button" size="sm" onClick={finishOrAdvance}>
-                {index === steps.length - 1 ? <Check aria-hidden="true" /> : null}
-                {index === steps.length - 1 ? 'Finish' : 'Next'}
-                {index === steps.length - 1 ? null : <ArrowRight aria-hidden="true" />}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
+          <Button type="button" variant="ghost" size="sm" onClick={() => onExit('skipped')}>
+            Skip tour
+          </Button>
+          <div className="flex items-center gap-2">
+            {index > 0 ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => {
+                direction.current = -1
+                setResolution(null)
+                setIndex((current) => current - 1)
+              }}>
+                <ArrowLeft aria-hidden="true" />
+                Back
               </Button>
-            </div>
+            ) : null}
+            <Button ref={nextButtonRef} type="button" size="sm" disabled={waiting} onClick={finishOrAdvance}>
+              {index === steps.length - 1 ? <Check aria-hidden="true" /> : null}
+              {index === steps.length - 1 ? 'Finish' : 'Next'}
+              {index === steps.length - 1 ? null : <ArrowRight aria-hidden="true" />}
+            </Button>
           </div>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -353,7 +452,7 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
     const accountKey = `${role}:${user.id}`
     if (checkedAccountRef.current === accountKey && window.location.hash !== replayHash) return
     const consider = () => {
-      if (document.getElementById('privacy-consent-title')) return
+      if (document.getElementById('privacy-consent-title') || document.querySelector(loadingSelector)) return
       const replay = window.location.hash === replayHash
       const tab = new URLSearchParams(window.location.search).get('tab')
       if (!replay && tab && tab !== 'dashboard') return
@@ -373,12 +472,10 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
       }
     }
     const observer = new MutationObserver(consider)
-    const timer = window.setTimeout(() => {
-      observer.observe(document.body, { childList: true, subtree: true })
-      consider()
-    }, 360)
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tour-loading'] })
+    const frame = window.requestAnimationFrame(consider)
     return () => {
-      window.clearTimeout(timer)
+      window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
   }, [active, home, pathname, requestStart, role, user.id, user.mustChangePassword])
@@ -399,7 +496,7 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
 
   return (
     <TourContext.Provider value={value}>
-      <div className="contents" inert={active}>{children}</div>
+      <div className="contents" data-tour-surface inert={active}>{children}</div>
       {active && home ? <GuidedTour steps={steps} home={home} onExit={exit} /> : null}
     </TourContext.Provider>
   )

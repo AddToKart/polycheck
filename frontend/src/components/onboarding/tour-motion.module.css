@@ -1,0 +1,47 @@
+.scrim {
+  animation: scrim-in 160ms ease-out both;
+  transition: opacity 160ms ease-out;
+}
+
+[data-tour-phase='waiting'] .scrim {
+  opacity: 0.62;
+}
+
+.card {
+  animation: card-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: top 180ms cubic-bezier(0.16, 1, 0.3, 1), left 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aperture {
+  animation: reveal-control 180ms ease-out both;
+}
+
+.copy {
+  animation: card-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.progress {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes scrim-in {
+  from { fill-opacity: 0; }
+  to { fill-opacity: 1; }
+}
+
+@keyframes card-in {
+  from { opacity: 0.5; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes reveal-control {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim, .card, .aperture, .copy, .progress {
+    animation: none;
+    transition: none;
+  }
+}

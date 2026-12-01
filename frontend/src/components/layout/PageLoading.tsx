@@ -7,7 +7,7 @@ import { FiguresSkeleton, FinderMark, RowsSkeleton } from '@/components/visual/v
 export function PageLoading() {
   return (
     <main className="min-w-0 flex-1">
-      <div role="status" className="page-shell page-shell-still">
+      <div role="status" data-tour-loading className="page-shell page-shell-still">
         <span className="sr-only">Loading</span>
         <div aria-hidden="true" className="masthead mb-5 flex items-center gap-4 border-b-[3px] border-golden px-4 py-4 sm:px-6 sm:py-6">
           <FinderMark className="-right-16 -top-24 -z-10 h-72 w-72 max-sm:-right-24 max-sm:opacity-70" />

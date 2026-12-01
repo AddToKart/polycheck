@@ -600,7 +600,7 @@ function SessionsContent() {
           )}
 
           {!loaded && !error ? (
-            <div role="status">
+            <div role="status" data-tour-loading>
               <span className="sr-only">Loading</span>
               <RowsSkeleton rows={5} />
             </div>
