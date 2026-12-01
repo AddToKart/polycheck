@@ -214,3 +214,48 @@ Future<bool> verifyToken(String token, String publicKey) async {
     return false;
   }
 }
+
+/// Proof attached by the attendance API after validating the teacher-signed QR.
+({String teacherToken, int keyVersion, String signature})?
+parseActivatedQrProof(String token) {
+  final parts = token.split('.');
+  final signatureFormat = RegExp(r'^[A-Za-z0-9_-]{86}$');
+  if (parts.length != 4 ||
+      parts[0].isEmpty ||
+      !signatureFormat.hasMatch(parts[1]) ||
+      !RegExp(r'^(0|[1-9][0-9]{0,9})$').hasMatch(parts[2]) ||
+      !signatureFormat.hasMatch(parts[3])) {
+    return null;
+  }
+  final keyVersion = int.parse(parts[2]);
+  if (keyVersion > 2147483647) return null;
+  return (
+    teacherToken: parts.take(2).join('.'),
+    keyVersion: keyVersion,
+    signature: parts[3],
+  );
+}
+
+Future<bool> verifyActivatedQrProof(
+  String token,
+  String issuerPublicKey,
+) async {
+  final proof = parseActivatedQrProof(token);
+  if (proof == null) return false;
+  try {
+    final teacherToken = proof.teacherToken;
+    final keyVersion = proof.keyVersion;
+    return await Ed25519().verify(
+      utf8.encode('polycheck:activated-qr:v1:$teacherToken.$keyVersion'),
+      signature: Signature(
+        decodeBase64Url(proof.signature),
+        publicKey: SimplePublicKey(
+          decodeBase64Url(issuerPublicKey),
+          type: KeyPairType.ed25519,
+        ),
+      ),
+    );
+  } on Object {
+    return false;
+  }
+}

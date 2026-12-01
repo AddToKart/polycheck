@@ -98,7 +98,10 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
   /// Section attendance report over a chosen range: per-date rows and each
   /// student's attendance calculations, as CSV or PDF.
   Future<void> _openAttendanceReport(Section section) async {
-    final choice = await showAttendanceReportSheet(context);
+    final choice = await showAttendanceReportSheet(
+      context,
+      sectionId: section.id,
+    );
     if (choice == null || !mounted) return;
     try {
       final download = await ref
@@ -107,6 +110,7 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
             section.id,
             format: choice.format,
             range: choice.range,
+            options: choice.options,
           );
       if (!mounted) return;
       await shareDownload(context, download);

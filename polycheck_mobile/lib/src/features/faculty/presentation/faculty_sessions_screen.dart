@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/database/session_cache.dart';
 import '../../../core/polycheck_core.dart';
 import '../data/session_list.dart';
 import 'widgets/attendance_report_sheet.dart';
@@ -81,31 +82,42 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
       _loading = _sessions.isEmpty;
       _error = null;
     });
+    final user = ref.read(sessionProvider).user;
+    final database = ref.read(appDatabaseProvider);
     try {
       final subjectsApi = ref.read(subjectsApiProvider);
       final sectionsApi = ref.read(sectionsApiProvider);
       final sessionsApi = ref.read(sessionsApiProvider);
+      final sections = await sectionsApi.getSections();
+      final sessions = await sessionsApi.getSessions();
+      if (user != null && user.role == UserRole.teacher) {
+        try {
+          await database.replaceSections(user.id, sections);
+          await database.upsertSessions(user.id, sessions);
+        } on Object catch (error) {
+          debugPrint('Unable to cache professor sessions: $error');
+        }
+      }
       final subject = widget.subjectId == null
           ? null
           : await subjectsApi.getSubject(widget.subjectId!);
-      final sections = await sectionsApi.getSections(
-        subjectId: widget.subjectId,
-      );
-      final sessions = await sessionsApi.getSessions();
       if (!mounted) return;
-      final sectionIds = sections.map((section) => section.id).toSet();
-      final scoped = widget.subjectId == null
-          ? sessions
-          : sessions
-                .where((session) => sectionIds.contains(session.sectionId))
-                .toList(growable: false);
-      setState(() {
-        _sessions = scoped;
-        _sections = sections;
-        _subject = subject;
-        _loading = false;
-      });
+      _showSessions(sections, sessions, subject);
     } on ApiRequestError catch (error) {
+      if (error.isNetworkFailure && user?.role == UserRole.teacher) {
+        final sections = (await database.watchSections(user!.id).first)
+            .where((section) => section.teacherId == user.id)
+            .toList();
+        final sessions = (await readCachedSessions(
+          database,
+          user.id,
+        )).where((session) => session.teacherId == user.id).toList();
+        if (!mounted) return;
+        if (sessions.isNotEmpty) {
+          _showSessions(sections, sessions, _subject);
+          return;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -118,6 +130,30 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
         _error = 'Unable to load sessions: $error';
       });
     }
+  }
+
+  void _showSessions(
+    List<Section> sections,
+    List<Session> sessions,
+    Subject? subject,
+  ) {
+    final scopedSections = widget.subjectId == null
+        ? sections
+        : sections
+              .where((section) => section.subjectId == widget.subjectId)
+              .toList();
+    final sectionIds = scopedSections.map((section) => section.id).toSet();
+    setState(() {
+      _sessions = widget.subjectId == null
+          ? sessions
+          : sessions
+                .where((session) => sectionIds.contains(session.sectionId))
+                .toList();
+      _sections = scopedSections;
+      _subject = subject;
+      _loading = false;
+      _error = null;
+    });
   }
 
   /// New session, already set to the section or subject being looked at.

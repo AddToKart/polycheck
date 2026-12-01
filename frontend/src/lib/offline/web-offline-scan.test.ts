@@ -1,7 +1,8 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AttendanceRecord, Session } from '@polycheck/shared'
 import type { QRTokenPayload } from '@polycheck/shared'
-import { createSigningKeyPair, signQRToken } from '@polycheck/shared/utils'
+import { activatedQrProofMessage, createSigningKeyPair, hashMeetingPin, signQRToken } from '@polycheck/shared/utils'
 
 vi.mock('../api-config', () => ({ API_BASE: 'https://api.polycheck.test/api' }))
 
@@ -35,7 +36,7 @@ const session: Session = {
   createdAt: '2026-11-12T00:00:00.000Z',
 }
 
-function signedToken(overrides: Partial<QRTokenPayload> = {}): string {
+function signedToken(overrides: Partial<QRTokenPayload> = {}, secretKey = signingKeys.secretKey): string {
   return signQRToken(
     {
       version: 1,
@@ -50,7 +51,7 @@ function signedToken(overrides: Partial<QRTokenPayload> = {}): string {
       pinRequired: false,
       ...overrides,
     },
-    signingKeys.secretKey,
+    secretKey,
   )
 }
 
@@ -61,7 +62,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-async function prepare(options: { offsetMs?: number; cacheSession?: boolean } = {}) {
+async function prepare(options: { offsetMs?: number; cacheSession?: boolean; snapshot?: Session } = {}) {
   localStorage.setItem('polycheck-user', JSON.stringify(student))
   vi.resetModules()
   const [{ api }, store] = await Promise.all([
@@ -70,7 +71,7 @@ async function prepare(options: { offsetMs?: number; cacheSession?: boolean } = 
   ])
   await store.wipeOfflineStore()
   await store.initializeOfflineStore(student.id)
-  if (options.cacheSession !== false) await store.cacheSessions([session])
+  if (options.cacheSession !== false) await store.cacheSessions([options.snapshot ?? session])
   if (options.offsetMs !== undefined) {
     await store.setServerClockOffset(options.offsetMs)
   }
@@ -107,8 +108,68 @@ describe('offline scan window (trusted clock)', () => {
     localStorage.clear()
   })
 
+  it('uses the cached server issuer for a QR signed by a new professor device', async () => {
+    const issuer = generateKeyPairSync('ed25519')
+    const qrIssuerPublicKey = issuer.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64url')
+    const { api, store } = await prepare({
+      offsetMs: 5 * MINUTE,
+      snapshot: { ...session, isActive: false, qrIssuerPublicKey },
+    })
+    const newDevice = createSigningKeyPair(new Uint8Array(32).fill(31))
+    const original = signedToken({}, newDevice.secretKey)
+    const proof = sign(null, Buffer.from(activatedQrProofMessage(original, 0)), issuer.privateKey).toString('base64url')
+    const localTime = SERVER_NOW - 5 * MINUTE
+    const submit = (qrToken: string) => api.submitScan(
+      session.id,
+      student.id,
+      student.fullName,
+      session.geofence!.latitude,
+      session.geofence!.longitude,
+      'web-device-1',
+      qrToken,
+      new Date(localTime).toISOString(),
+      scanEvidence(localTime),
+    )
+
+    expect(errorOf(await submit(original))).toBe('QR token signature is invalid')
+    expect(errorOf(await submit(original + '.0.' + 'A'.repeat(86)))).toBe('QR token signature is invalid')
+    expect(await store.getPendingSyncCount()).toBe(0)
+    const queued = await submit(original + '.0.' + proof)
+    expect(queued).toMatchObject({
+      timestamp: new Date(SERVER_NOW).toISOString(),
+      isSynced: false,
+      status: 'present',
+    })
+    expect(await store.getPendingSyncCount()).toBe(1)
+
+    const confirmed = { ...queued, id: 'confirmed-scan', isSynced: true }
+    const reconnect = vi.fn(async (_url: string, _options: RequestInit) =>
+      jsonResponse({ queued: false, results: [confirmed] }, 202),
+    )
+    vi.stubGlobal('fetch', reconnect)
+    await api.syncOfflineQueue()
+    const batch = reconnect.mock.calls.find(([url]) => url.endsWith('/sync/attendance/batches'))
+    expect(batch?.[1].body).toContain(new Date(SERVER_NOW).toISOString())
+    expect(await store.getPendingSyncCount()).toBe(0)
+    expect(await store.getCachedAttendanceForSession(session.id)).toEqual([confirmed])
+  })
+
+  it('checks a PIN-protected checkpoint before queueing offline', async () => {
+    const { api, store } = await prepare({ offsetMs: 0, snapshot: { ...session, mode: 'online' } })
+    const pinHash = (await hashMeetingPin('42')).serialized
+    const token = signedToken({ mode: 'online', checkpoint: 'start', validitySeconds: 120, pinRequired: true, pinHash })
+    const submit = (pin: string) => api.submitScan(
+      session.id, student.id, student.fullName, null, null, 'web-device-1', token,
+      new Date(SERVER_NOW).toISOString(), scanEvidence(SERVER_NOW), pin,
+    )
+    expect(errorOf(await submit('43'))).toMatch(/meeting PIN/)
+    expect(await store.getPendingSyncCount()).toBe(0)
+    expect(await submit('42')).toMatchObject({ isSynced: false })
+    expect(await store.getPendingSyncCount()).toBe(1)
+  })
+
   it('accepts a +5 min drifted device on an online checkpoint', async () => {
-    const { api } = await prepare({ offsetMs: -5 * MINUTE })
+    const { api } = await prepare({ offsetMs: -5 * MINUTE, snapshot: { ...session, mode: 'online' } })
     const deviceNow = SERVER_NOW + 5 * MINUTE
     const result = await api.submitScan(
       session.id,
@@ -174,7 +235,7 @@ describe('offline scan window (trusted clock)', () => {
   })
 
   it('applies the cached offset in checkAttendance too', async () => {
-    const { api } = await prepare({ offsetMs: -5 * MINUTE })
+    const { api } = await prepare({ offsetMs: -5 * MINUTE, snapshot: { ...session, mode: 'online' } })
     const deviceNow = SERVER_NOW + 5 * MINUTE
     const result = await api.checkAttendance(
       session.id,

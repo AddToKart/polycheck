@@ -8,7 +8,11 @@ import {
   isWithinGeofence,
   signQRToken,
   verifyQRToken,
+  verifyActivatedQrToken,
+  originalQrToken,
+  parseActivatedQrProof,
   hashMeetingPin,
+  verifyMeetingPin,
   type AttendanceImportAnalysis,
   type AttendanceImportAnalyzeInput,
   type AttendanceImportCapabilities,
@@ -490,11 +494,12 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json();
 }
 
-async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+async function get<T>(path: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
   const res = await fetchWithTimeout(`${API_BASE}${path}`, {
     headers: await authHeaders(),
     credentials: "include",
     signal,
+    ...(cache ? { cache } : {}),
   });
   return handleResponse<T>(res);
 }
@@ -579,21 +584,41 @@ export function isNetworkFailure(error: unknown): boolean {
   return true;
 }
 
-const hasSigningKey = (session: Session) =>
-  Boolean(session.teacherPublicKey || session.hostPublicKey);
+const hasSigningKey = (session: Session, token: string) =>
+  Boolean(
+    session.teacherPublicKey ||
+    session.hostPublicKey ||
+    (session.qrIssuerPublicKey && parseActivatedQrProof(token)),
+  );
 
 /**
- * Offline signature check. A session a president created can be signed by the
- * professor's device or, if the president starts it, by that session's own key,
- * and the phone may have been prepared before either happened. This only
- * decides what to queue; the server accepts one key when the scan is synced.
+ * Server-authorized QR proofs survive a change to the professor's device key.
+ * Legacy and locally activated QRs still use the cached professor or host key.
  */
 function verifySessionToken(token: string, session: Session) {
+  const proof = parseActivatedQrProof(token);
+  if (proof && session.qrIssuerPublicKey)
+    return verifyActivatedQrToken(token, session.qrIssuerPublicKey);
+  const original = proof?.teacherToken ?? token;
   for (const key of [session.teacherPublicKey, session.hostPublicKey]) {
-    const payload = key ? verifyQRToken(token, key) : null;
+    const payload = key ? verifyQRToken(original, key) : null;
     if (payload) return payload;
   }
   return null;
+}
+
+function tokenMatchesSession(payload: NonNullable<ReturnType<typeof verifySessionToken>>, session: Session) {
+  return payload.sessionId === session.id &&
+    payload.sectionId === session.sectionId &&
+    payload.teacherId === session.teacherId &&
+    payload.mode === (session.mode ?? "in_person");
+}
+
+async function verifiesOfflinePin(
+  payload: NonNullable<ReturnType<typeof verifySessionToken>>,
+  pin: string | undefined,
+) {
+  return !payload.pinRequired || Boolean(pin && payload.pinHash && await verifyMeetingPin(pin, payload.pinHash));
 }
 
 async function trustedNow(): Promise<number> {
@@ -669,6 +694,10 @@ function optimisticRecordId(payload: Record<string, unknown>): string | null {
  * Authenticated assistant file download (AI1). Uses the same cookie session and
  * timeout as the CSV export path and surfaces the server's message on failure.
  */
+export function fetchAttendanceExportPreview(path: string, signal?: AbortSignal) {
+  return get<import('@polycheck/shared').AttendanceExportPreview>(path, signal, 'no-store')
+}
+
 export async function downloadAssistantFile(
   downloadPath: string,
   timeoutMs: number = EXPORT_TIMEOUT_MS,
@@ -918,7 +947,7 @@ const apiBase = {
   async refreshServerClockOffset(): Promise<void> {
     try {
       const startedAt = Date.now();
-      const health = await get<{ timestamp: string }>("/health");
+      const health = await get<{ timestamp: string }>("/health", undefined, "no-store");
       const completedAt = Date.now();
       const serverTime = new Date(health.timestamp).getTime();
       if (Number.isFinite(serverTime)) {
@@ -1345,6 +1374,7 @@ const apiBase = {
         validityMinutes,
         gracePeriodMinutes: effectiveGrace,
         token,
+        ...(session.qrIssuerPublicKey ? { offlineProof: true } : {}),
         // V4 anti-ghost-professor evidence; absent fix keeps today's behavior.
         ...(teacherLocation?.latitude !== undefined &&
         teacherLocation?.longitude !== undefined
@@ -1370,6 +1400,7 @@ const apiBase = {
           validityMinutes,
           gracePeriodMinutes: effectiveGrace,
           token,
+          ...(session.qrIssuerPublicKey ? { offlineProof: true } : {}),
           ...(teacherLocation?.latitude !== undefined &&
           teacherLocation?.longitude !== undefined
             ? {
@@ -1478,6 +1509,7 @@ const apiBase = {
           : {}),
         ...(regenerate ? { regenerate: true } : {}),
         token,
+        ...(session.qrIssuerPublicKey ? { offlineProof: true } : {}),
       });
       await cacheSessions([activated]).catch(() => undefined);
       return activated;
@@ -1496,6 +1528,7 @@ const apiBase = {
             : {}),
           ...(regenerate ? { regenerate: true } : {}),
           token,
+          ...(session.qrIssuerPublicKey ? { offlineProof: true } : {}),
         });
         await cacheSessions([retried]).catch(() => undefined);
         return retried;
@@ -1773,7 +1806,7 @@ const apiBase = {
       // off, so a missing session/key/offset fails closed with the not-synced
       // message instead of reporting a misleading signature error.
       const clockOffset = await getServerClockOffset();
-      if (!cachedSession || !hasSigningKey(cachedSession) || clockOffset === null) {
+      if (!cachedSession || !hasSigningKey(cachedSession, qrToken) || clockOffset === null) {
         return {
           error:
             "Session security time and class data are not available offline. Sync before class.",
@@ -1781,11 +1814,20 @@ const apiBase = {
       }
       const tokenPayload = verifySessionToken(qrToken, cachedSession);
       if (!tokenPayload) return { error: "QR token signature is invalid" };
+      if (!tokenMatchesSession(tokenPayload, cachedSession))
+        return { error: "QR token does not match this session" };
+      if (!await verifiesOfflinePin(tokenPayload, pin))
+        return { error: "The meeting PIN could not be verified offline." };
       const online = tokenPayload.mode === "online";
       const checkpoint = tokenPayload.checkpoint;
       const capturedAt = new Date(payload.scannedAt).getTime();
       // Server-clock view of the scan (null offsets already failed closed).
       const trustedCapturedAt = capturedAt + clockOffset;
+      if (cachedSession.endedAt && trustedCapturedAt > new Date(cachedSession.endedAt).getTime())
+        return { error: "Session was not active at scan time" };
+      const locationTime = evidence?.locationCapturedAt
+        ? new Date(evidence.locationCapturedAt).getTime()
+        : undefined;
       const validityMs =
         tokenPayload.validitySeconds !== undefined
           ? tokenPayload.validitySeconds * 1000
@@ -1818,11 +1860,8 @@ const apiBase = {
             error: "Location accuracy is too poor to verify attendance",
           };
         if (
-          evidence?.locationCapturedAt &&
-          Math.abs(
-            capturedAt - new Date(evidence.locationCapturedAt).getTime(),
-          ) >
-            2 * 60_000
+          locationTime !== undefined &&
+          (!Number.isFinite(locationTime) || Math.abs(capturedAt - locationTime) > 2 * 60_000)
         ) {
           return {
             error:
@@ -1850,7 +1889,14 @@ const apiBase = {
             "Attendance for this session was already saved on this device.",
         };
       }
-      await enqueueOfflineOperation("attendance_scan", payload);
+      const trustedScannedAt = new Date(trustedCapturedAt).toISOString();
+      await enqueueOfflineOperation("attendance_scan", {
+        ...payload,
+        scannedAt: trustedScannedAt,
+        ...(!online && locationTime !== undefined
+          ? { locationCapturedAt: new Date(locationTime + clockOffset).toISOString() }
+          : {}),
+      });
       // Matches the server: `capturedAt <= validityEnd ? present : late`, using
       // the offset-corrected capture time rather than the raw device clock.
       const legStatus: AttendanceStatus =
@@ -1863,7 +1909,7 @@ const apiBase = {
         sectionId: tokenPayload.sectionId,
         studentId,
         studentName,
-        timestamp: payload.scannedAt,
+        timestamp: trustedScannedAt,
         // Online rows stay pending between checkpoints until the session closes.
         status: online ? "pending" : legStatus,
         coordinates: online
@@ -1875,10 +1921,10 @@ const apiBase = {
         ...(online
           ? checkpoint === "end"
             ? {
-                checkOutTime: payload.scannedAt,
+                checkOutTime: trustedScannedAt,
                 checkOutStatus: "present" as const,
               }
-            : { checkInTime: payload.scannedAt, checkInStatus: legStatus }
+            : { checkInTime: trustedScannedAt, checkInStatus: legStatus }
           : {}),
       };
       await cacheAttendanceRecords([record]).catch(() => undefined);
@@ -1909,7 +1955,7 @@ const apiBase = {
       if (!isNetworkFailure(error)) throw error;
       const session = await getCachedSession(sessionId);
       const clockOffset = await getServerClockOffset();
-      if (!session || !qrToken || !hasSigningKey(session) || clockOffset === null) {
+      if (!session || !qrToken || !hasSigningKey(session, qrToken) || clockOffset === null) {
         return {
           success: false,
           status: "absent",
@@ -1919,12 +1965,7 @@ const apiBase = {
         };
       }
       const tokenPayload = verifySessionToken(qrToken, session);
-      if (
-        !tokenPayload ||
-        tokenPayload.sessionId !== session.id ||
-        tokenPayload.sectionId !== session.sectionId ||
-        tokenPayload.teacherId !== session.teacherId
-      ) {
+      if (!tokenPayload || !tokenMatchesSession(tokenPayload, session)) {
         return {
           success: false,
           status: "disputed",
@@ -1987,7 +2028,12 @@ const apiBase = {
           message: "The QR attendance window has expired",
         };
       }
-      await enqueueOfflineOperation("scan_attempt", payload);
+      if (!await verifiesOfflinePin(tokenPayload, pin))
+        return { success: false, status: "absent", message: "The meeting PIN could not be verified offline." };
+      await enqueueOfflineOperation("scan_attempt", {
+        ...payload,
+        scannedAt: new Date(capturedAt).toISOString(),
+      });
       const status = capturedAt <= validityEnd ? "present" : "late";
       return {
         success: true,
@@ -2730,15 +2776,15 @@ const apiBase = {
                 kind === "session_activation"
                   ? checkpoint === "end"
                     ? Boolean(
-                        payload.token && session.endQrToken === payload.token,
+                        payload.token && originalQrToken(session.endQrToken ?? "") === payload.token,
                       )
                     : checkpoint === "start"
                       ? Boolean(
                           payload.token &&
-                          session.startQrToken === payload.token,
+                          originalQrToken(session.startQrToken ?? "") === payload.token,
                         )
                       : Boolean(
-                          payload.token && session.qrToken === payload.token,
+                          payload.token && originalQrToken(session.qrToken ?? "") === payload.token,
                         )
                   : Boolean(session.endedAt);
               if (committed) {
@@ -2787,7 +2833,7 @@ const apiBase = {
     await initializeOfflineStore(user.id);
     try {
       const startedAt = Date.now();
-      const health = await get<{ timestamp: string }>("/health");
+      const health = await get<{ timestamp: string }>("/health", undefined, "no-store");
       const completedAt = Date.now();
       const serverTime = new Date(health.timestamp).getTime();
       if (Number.isFinite(serverTime)) {

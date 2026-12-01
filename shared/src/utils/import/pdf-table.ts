@@ -1,4 +1,6 @@
-import { suggestColumnMapping } from '@polycheck/shared'
+import { suggestColumnMapping } from './map'
+
+export const STUDENT_IMPORT_PDF_MAX_PAGES = 50
 
 /**
  * Turns the positioned text of a text-based PDF master list into `{ headers, rows }`.

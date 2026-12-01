@@ -6,7 +6,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/database/session_cache.dart';
 import '../../../core/polycheck_core.dart';
+import '../../../core/sync/faculty_qr_activation_queue.dart';
 import '../data/cockpit_realtime.dart';
 import '../data/faculty_logic.dart';
 import '../data/session_wizard.dart';
@@ -44,6 +46,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   bool _refreshQueued = false;
   DateTime? _lastUpdated;
   String? _busyAction;
+  bool _pendingActivation = false;
+  String? _activationSyncError;
 
   CheckpointType _checkpointTab = CheckpointType.start;
   String? _startPinPlain;
@@ -164,11 +168,36 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         _error = null;
       });
     }
+    final owner = ref.read(sessionProvider).user;
+    final database = ref.read(appDatabaseProvider);
+    final activations = ref.read(facultyQrActivationQueueProvider);
     try {
       final sessionsApi = ref.read(sessionsApiProvider);
       final sectionsApi = ref.read(sectionsApiProvider);
       final attendanceApi = ref.read(attendanceApiProvider);
       final session = await sessionsApi.getSession(widget.sessionId);
+      if (!mounted) return;
+      PendingFacultyActivationRow? queued;
+      if (owner != null &&
+          owner.role == UserRole.teacher &&
+          owner.id == session.teacherId) {
+        if (!session.isActive && session.endedAt == null) {
+          try {
+            queued = await activations.read(owner.id, session.id);
+          } on Object catch (error) {
+            debugPrint('Unable to read saved professor activation: $error');
+          }
+        }
+        // A cache failure must not delay a server-confirmed QR or the roster.
+        unawaited(
+          database
+              .upsertSessions(owner.id, [session])
+              .catchError(
+                (Object error) =>
+                    debugPrint('Unable to cache professor session: $error'),
+              ),
+        );
+      }
       final results = await Future.wait<Object?>(<Future<Object?>>[
         sectionsApi.getSection(session.sectionId),
         sectionsApi.getSectionStudents(session.sectionId),
@@ -183,8 +212,11 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         return;
       }
       final roster = results[1] as List<SectionStudent>? ?? const [];
+      final displayed = activations.localSession(session, queued);
       setState(() {
-        _session = session;
+        _session = displayed;
+        _pendingActivation = !session.isActive && displayed.isActive;
+        _activationSyncError = session.isActive ? null : queued?.lastError;
         _section = results[0] as Section?;
         _students = roster.map((row) => row.student).toList(growable: false);
         _records =
@@ -197,6 +229,38 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
       _syncTicker();
     } on ApiRequestError catch (error) {
       if (!mounted) return;
+      if (error.isNetworkFailure &&
+          owner != null &&
+          owner.role == UserRole.teacher) {
+        final cached = await readCachedSession(
+          database,
+          owner.id,
+          widget.sessionId,
+        );
+        if (!mounted) return;
+        if (cached?.teacherId == owner.id) {
+          final section = await readCachedSection(
+            database,
+            owner.id,
+            cached!.sectionId,
+          );
+          final queued = await activations.read(owner.id, cached.id);
+          if (!mounted) return;
+          if (section?.subjectArchivedAt == null) {
+            final displayed = activations.localSession(cached, queued);
+            setState(() {
+              _session = displayed;
+              _section = section ?? _section;
+              _pendingActivation = !cached.isActive && displayed.isActive;
+              _activationSyncError = cached.isActive ? null : queued?.lastError;
+              _loading = false;
+              _error = null;
+            });
+            _ensurePolling();
+            return;
+          }
+        }
+      }
       setState(() {
         _loading = false;
         _error = error.message;
@@ -254,7 +318,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
       );
       final token = await keyService.signPayload(payload, key);
       final location = await _teacherLocationFix();
-      final activated = await _activateWithProvisioningRetry(
+      final activation = await _activateWithProvisioningRetry(
         user: user,
         session: session,
         key: key,
@@ -264,7 +328,20 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         location: location,
       );
       if (!mounted) return;
-      setState(() => _session = activated);
+      setState(() {
+        _session = activation.session;
+        _pendingActivation = activation.pending;
+        _activationSyncError = null;
+      });
+      if (activation.pending) {
+        CampusToast.showIn(
+          context,
+          'QR ready. Activation saved on this phone.',
+          tone: CampusToastTone.success,
+        );
+        _ensurePolling();
+        return;
+      }
       CampusToast.showIn(
         context,
         'QR armed for ${settings.validityMinutes} min '
@@ -287,7 +364,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
     }
   }
 
-  Future<Session> _activateWithProvisioningRetry({
+  Future<({Session session, bool pending})> _activateWithProvisioningRetry({
     required User user,
     required Session session,
     required TeacherSigningKey key,
@@ -298,15 +375,44 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   }) async {
     final provisioner = ref.read(teacherKeyProvisionerProvider);
     final api = ref.read(sessionsApiProvider);
+    final activations = ref.read(facultyQrActivationQueueProvider);
+    final deviceNow = _deviceNow;
     await provisioner.ensure(user: user, session: session, key: key);
+    Future<({Session session, bool pending})> send(
+      TeacherActivationLocation? fix, {
+      bool queueOnFailure = true,
+    }) async {
+      try {
+        final activated = await api.activateSession(
+          session.id,
+          validityMinutes: validityMinutes,
+          gracePeriodMinutes: gracePeriodMinutes,
+          token: token,
+          offlineProof: session.qrIssuerPublicKey != null,
+          teacherLocation: fix,
+        );
+        try {
+          await activations.complete(user.id, activated, token);
+        } on Object catch (error) {
+          debugPrint('Unable to cache professor activation: $error');
+        }
+        return (session: activated, pending: false);
+      } on ApiRequestError catch (error) {
+        if (!queueOnFailure || !error.isNetworkFailure) rethrow;
+        final local = await activations.save(
+          userId: user.id,
+          session: session,
+          token: token,
+          signingPublicKey: key.publicKey,
+          deviceNow: deviceNow(),
+          location: fix,
+        );
+        return (session: local, pending: true);
+      }
+    }
+
     try {
-      return await api.activateSession(
-        session.id,
-        validityMinutes: validityMinutes,
-        gracePeriodMinutes: gracePeriodMinutes,
-        token: token,
-        teacherLocation: location,
-      );
+      return await send(location);
     } on ApiRequestError catch (error) {
       if (error.isTeacherLocationRejected &&
           error.canRequestOverride == true &&
@@ -321,15 +427,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
               'Confirming records an activation override in the audit log.',
           confirmLabel: 'Activate anyway',
         );
-        if (confirmed) {
-          return api.activateSession(
-            session.id,
-            validityMinutes: validityMinutes,
-            gracePeriodMinutes: gracePeriodMinutes,
-            token: token,
-            teacherLocation: location.copyWith(overrideFlag: true),
-          );
-        }
+        if (confirmed) return send(location.copyWith(overrideFlag: true));
         rethrow;
       }
       final signatureIssue =
@@ -342,13 +440,71 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         key: key,
         force: true,
       );
-      return api.activateSession(
-        session.id,
-        validityMinutes: validityMinutes,
-        gracePeriodMinutes: gracePeriodMinutes,
-        token: token,
-        teacherLocation: location,
+      return send(location, queueOnFailure: false);
+    }
+  }
+
+  Future<void> _prepareOfflineQr() async {
+    final user = ref.read(sessionProvider).user;
+    if (user == null || user.role != UserRole.teacher || _busyAction != null) {
+      return;
+    }
+    final api = ref.read(sessionsApiProvider);
+    final provisioner = ref.read(teacherKeyProvisionerProvider);
+    final keys = ref.read(teacherSigningKeyServiceProvider);
+    final database = ref.read(appDatabaseProvider);
+    final clock = ref.read(trustedClockProvider.notifier);
+    setState(() => _busyAction = 'prepare-qr');
+    try {
+      final session = await api.getSession(widget.sessionId);
+      if (!mounted || ref.read(sessionProvider).user?.id != user.id) return;
+      if (session.teacherId != user.id ||
+          session.mode != SessionMode.inPerson ||
+          session.isActive ||
+          session.endedAt != null) {
+        throw const ApiRequestError(
+          message: 'Open a scheduled in-person session to prepare offline QR.',
+          status: 400,
+        );
+      }
+      await clock.refresh();
+      final key = await keys.getOrCreate(user.id);
+      if (!mounted || ref.read(sessionProvider).user?.id != user.id) return;
+      await provisioner.ensure(user: user, session: session, key: key);
+      final prepared = await api.getSession(session.id);
+      if (!mounted || ref.read(sessionProvider).user?.id != user.id) return;
+      if (prepared.teacherPublicKey != key.publicKey) {
+        throw const ApiRequestError(
+          message: 'The signing key changed. Prepare this phone again.',
+          status: 409,
+        );
+      }
+      await database.upsertSessions(user.id, [prepared]);
+      if (!mounted) return;
+      setState(() => _session = prepared);
+      CampusToast.showIn(
+        context,
+        'This phone is ready to generate QR offline.',
+        tone: CampusToastTone.success,
       );
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        error.isNetworkFailure
+            ? 'Connect to prepare this phone for offline QR.'
+            : error.message,
+        tone: CampusToastTone.error,
+      );
+    } on Object catch (_) {
+      if (!mounted) return;
+      CampusToast.showIn(
+        context,
+        'Could not prepare this phone for offline QR.',
+        tone: CampusToastTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
@@ -415,6 +571,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
             regenerate: regenerate ? true : null,
           ),
           token: token,
+          offlineProof: session.qrIssuerPublicKey != null,
         );
       }
 
@@ -522,6 +679,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   }
 
   Future<void> _changeStatus(CockpitRosterRow tapped) async {
+    if (_pendingActivation) return;
     var row = tapped;
     var session = _session;
     if (session == null || _busyAction != null || !session.isActive) {
@@ -1073,6 +1231,14 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                             ),
                           ],
                           const SizedBox(height: 12),
+                          if (_pendingActivation)
+                            const Text(
+                              'Activation saved on this phone. It will sync when you reconnect.',
+                            )
+                          else if (_activationSyncError != null)
+                            Text(
+                              'Activation could not sync. $_activationSyncError',
+                            ),
                           if (!session.isActive && session.endedAt != null)
                             Text(
                               'This session is closed. Attendance is final and '
@@ -1081,7 +1247,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                   ?.copyWith(color: tokens.muted),
                             )
                           else if (!online) ...[
-                            if (!session.isActive)
+                            if (!session.isActive) ...[
                               CampusButton(
                                 label: 'Generate QR',
                                 icon: Icons.qr_code_2,
@@ -1089,14 +1255,23 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                 onPressed: _busyAction == null
                                     ? _generateInPersonQr
                                     : null,
-                              )
-                            else
+                              ),
+                              TextButton(
+                                onPressed: _busyAction == null
+                                    ? _prepareOfflineQr
+                                    : null,
+                                child: const Text(
+                                  'Prepare phone for offline QR',
+                                ),
+                              ),
+                            ] else
                               CampusButton(
                                 label: 'End session',
                                 variant: CampusButtonVariant.destructive,
                                 icon: Icons.stop_circle_outlined,
                                 loading: _busyAction == 'end',
-                                onPressed: _busyAction == null
+                                onPressed:
+                                    _busyAction == null && !_pendingActivation
                                     ? _endSession
                                     : null,
                               ),

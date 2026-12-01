@@ -28,7 +28,8 @@ import {
   isDisputeDescriptionValid,
 } from '@/lib/student-dispute'
 
-const ScanQrModal = lazy(() => import('@/components/ScanQrModal'))
+const loadScanQrModal = () => import('@/components/ScanQrModal')
+const ScanQrModal = lazy(loadScanQrModal)
 const ATTENDANCE_PAGE_SIZE = 8
 type NavTab = 'dashboard' | 'subjects' | 'schedule' | 'attendance'
 
@@ -98,6 +99,10 @@ function StudentDashboardContent() {
       const student = currentUser as Student
       setUser(student)
       if (!student.studentId) return
+      if (navigator.onLine) {
+        // Load scanner assets while connected so the first scan can start offline.
+        void Promise.allSettled([loadScanQrModal(), import('@zxing/browser')])
+      }
       setLoadError(null)
       try {
         const [studentSections, studentRecords, allSessions, subjects] = await Promise.all([

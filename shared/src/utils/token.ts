@@ -128,6 +128,42 @@ export function decodeTokenPayload(encoded: string): QRTokenPayload | null {
   }
 }
 
+/** Separates activation proofs from any other message signed by the issuer. */
+export function activatedQrProofMessage(teacherToken: string, keyVersion: number): string {
+  return `polycheck:activated-qr:v1:${teacherToken}.${keyVersion}`
+}
+
+export function parseActivatedQrProof(token: string) {
+  const parts = token.split('.')
+  if (parts.length !== 4) return null
+  const [payload, teacherSignature, version, signature] = parts
+  if (!payload || !/^[A-Za-z0-9_-]{86}$/.test(teacherSignature) ||
+      !/^(0|[1-9][0-9]{0,9})$/.test(version) ||
+      !/^[A-Za-z0-9_-]{86}$/.test(signature)) return null
+  const keyVersion = Number(version)
+  if (keyVersion > 2_147_483_647) return null
+  return { teacherToken: `${payload}.${teacherSignature}`, keyVersion, signature }
+}
+
+export function originalQrToken(token: string): string {
+  return parseActivatedQrProof(token)?.teacherToken ?? token
+}
+
+export function verifyActivatedQrToken(token: string, issuerPublicKey: string): QRTokenPayload | null {
+  const proof = parseActivatedQrProof(token)
+  if (!proof) return null
+  try {
+    const valid = nacl.sign.detached.verify(
+      utf8ToBytes(activatedQrProofMessage(proof.teacherToken, proof.keyVersion)),
+      decodeBase64Url(proof.signature),
+      decodeBase64Url(issuerPublicKey),
+    )
+    return valid ? decodeTokenPayload(proof.teacherToken) : null
+  } catch {
+    return null
+  }
+}
+
 export interface QRTokenExtras {
   mode?: QRTokenPayload['mode']
   checkpoint?: QRTokenPayload['checkpoint']

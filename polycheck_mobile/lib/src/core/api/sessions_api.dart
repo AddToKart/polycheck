@@ -109,6 +109,7 @@ class SessionsApi extends ApiBase {
     required int validityMinutes,
     int? gracePeriodMinutes,
     required String token,
+    bool offlineProof = false,
     TeacherActivationLocation? teacherLocation,
   }) async {
     if (validityMinutes < 1 || validityMinutes > 15) {
@@ -132,6 +133,7 @@ class SessionsApi extends ApiBase {
         'validityMinutes': validityMinutes,
         'gracePeriodMinutes': ?gracePeriodMinutes,
         'token': token,
+        if (offlineProof) 'offlineProof': true,
         ..._teacherLocation(teacherLocation),
       },
     );
@@ -146,6 +148,7 @@ class SessionsApi extends ApiBase {
   Future<Session> activateCheckpoint(
     GenerateCheckpointQrInput input, {
     required String token,
+    bool offlineProof = false,
   }) async {
     if (input.validitySeconds < 60 || input.validitySeconds > 300) {
       throw ArgumentError.value(
@@ -172,6 +175,7 @@ class SessionsApi extends ApiBase {
           'gracePeriodMinutes': input.graceMinutes ?? 10,
         if (input.regenerate == true) 'regenerate': true,
         'token': token,
+        if (offlineProof) 'offlineProof': true,
         ..._teacherLocation(input.teacherLocation),
       },
     );

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { BookOpenCheck, CalendarRange, ClipboardList, FileSpreadsheet, FileUp, Images, Loader2, Users } from 'lucide-react'
-import type { Section } from '@polycheck/shared'
+import type { AttendanceExportOptions, Section } from '@polycheck/shared'
 import { formatSectionHeading } from '@polycheck/shared/utils'
 import { api } from '@/lib/api-client'
 import {
@@ -17,6 +17,7 @@ import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 import { Button } from '@/components/ui/button'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
+import { AttendanceExportDialog, readAttendanceExportDefault } from './AttendanceExportDialog'
 import { DocumentCard } from './DocumentCard'
 
 const safeSegment = (value: string) => value.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
@@ -53,10 +54,10 @@ export function SectionDocuments({ section, subjectCode, canImport }: SectionDoc
     }
   }
 
-  const report = (format: AttendanceExportFormat) =>
+  const report = (format: AttendanceExportFormat, selectedRange = range, options: AttendanceExportOptions | undefined = readAttendanceExportDefault()) =>
     run(
       `report-${format}`,
-      () => downloadSectionAttendance(section.id, heading, format, range),
+      () => downloadSectionAttendance(section.id, heading, format, selectedRange, options),
       ['Attendance report exported', `The ${format.toUpperCase()} file has been saved.`],
       'Export failed',
     )
@@ -105,6 +106,7 @@ export function SectionDocuments({ section, subjectCode, canImport }: SectionDoc
             <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void report('csv')} aria-label={`Export attendance report CSV (${heading})`}>
               {busy === 'report-csv' ? spinner : null} CSV for Excel
             </Button>
+            <AttendanceExportDialog sectionId={section.id} range={range} busy={busy !== null} onExport={report} />
           </DocumentCard>
 
           <DocumentCard

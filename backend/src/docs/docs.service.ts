@@ -42,6 +42,8 @@ import { GEOLOCATION_RETENTION_DAYS_KEY } from '../common/constants/privacy'
 import { classifyAtRiskRow, type AtRiskClassification } from '../attendance/attendance-at-risk.service'
 import { computeAttendanceRate } from '../common/utils/attendance-rate'
 import { PrismaService } from '../prisma/prisma.service'
+import type { AttendanceExportOptions, AttendanceExportPreview } from '@polycheck/shared'
+import { buildAttendanceRegister, type AttendanceRegister } from './attendance-register'
 
 export type MasterListFormat = 'pdf' | 'docx'
 export type SessionAttendanceFormat = 'csv' | 'pdf'
@@ -540,7 +542,49 @@ export class DocsService {
     sectionId: string,
     format: SectionAttendanceFormat,
     range: SectionAttendanceRange,
+    options?: AttendanceExportOptions,
   ): Promise<GeneratedDocument> {
+    const { section, meta, built, source, schedule } = await this.loadSectionAttendance(
+      user,
+      sectionId,
+      range,
+      Boolean(options),
+    )
+    const rangeKey = range === 'all' ? 'semester' : `last${range}days`
+    const filename = `attendance-${sanitizeFilenamePart(section.section)}-${sanitizeFilenamePart(section.subject.code)}-${rangeKey}.${format}`
+    const register = options ? buildAttendanceRegister(meta, built, source, schedule, options) : null
+
+    return {
+      filename,
+      contentType: format === 'csv' ? CSV_CONTENT_TYPE : PDF_CONTENT_TYPE,
+      body:
+        format === 'csv'
+          ? Buffer.from(
+              register ? this.renderAttendanceRegisterCsv(register) : this.renderSectionAttendanceCsv(built),
+              'utf8',
+            )
+          : await (register
+              ? this.renderAttendanceRegisterPdf(register)
+              : this.renderSectionAttendancePdf(meta, built)),
+    }
+  }
+
+  async sectionAttendancePreview(
+    user: RequestUser,
+    sectionId: string,
+    range: SectionAttendanceRange,
+    options: AttendanceExportOptions,
+  ): Promise<AttendanceExportPreview> {
+    const { meta, built, source, schedule } = await this.loadSectionAttendance(user, sectionId, range, true)
+    return buildAttendanceRegister(meta, built, source, schedule, options, true)
+  }
+
+  private async loadSectionAttendance(
+    user: RequestUser,
+    sectionId: string,
+    range: SectionAttendanceRange,
+    register: boolean,
+  ) {
     const section = await this.prisma.section.findUnique({
       where: { id: sectionId },
       select: {
@@ -565,10 +609,10 @@ export class DocsService {
 
     const today = formatCampusDate()
     const cutoff = range === 'all' ? undefined : getRecentCampusDateRange(Number(range)).startDate
-    const sessions = await this.prisma.session.findMany({
+    const schedule = await this.prisma.session.findMany({
       where: {
         sectionId: section.id,
-        date: { gte: cutoff, lte: today },
+        date: { gte: register ? undefined : cutoff, lte: today },
       },
       select: {
         id: true,
@@ -577,9 +621,11 @@ export class DocsService {
         endTime: true,
         endedAt: true,
         isActive: true,
+        ...(register ? { activities: true, _count: { select: { attendanceRecords: true } } } : {}),
       },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
     })
+    const sessions = register && cutoff ? schedule.filter((meeting) => meeting.date >= cutoff) : schedule
     const records =
       sessions.length === 0
         ? []
@@ -594,22 +640,20 @@ export class DocsService {
             },
           })
 
-    const built = buildSectionAttendanceRows(
-      {
-        section: {
-          section: section.section,
-          course: section.course,
-          semester: section.semester,
-          room: section.room,
-          subject: section.subject,
-          teacher: section.teacher,
-          enrollments: section.enrollments,
-        },
-        sessions,
-        records,
+    const source: SectionAttendanceSource = {
+      section: {
+        section: section.section,
+        course: section.course,
+        semester: section.semester,
+        room: section.room,
+        subject: section.subject,
+        teacher: section.teacher,
+        enrollments: section.enrollments,
       },
-      today,
-    )
+      sessions,
+      records,
+    }
+    const built = buildSectionAttendanceRows(source, today)
     const meta: SectionAttendanceMeta = {
       institutionName: await this.institutionName(),
       subjectName: section.subject.name,
@@ -621,23 +665,7 @@ export class DocsService {
       sectionCourse: courseFullLabel(section.course),
       rangeLabel: sectionRangeLabel(range, cutoff, today),
     }
-    const rangeKey = range === 'all' ? 'semester' : `last${range}days`
-    const filename = `attendance-${sanitizeFilenamePart(section.section)}-${sanitizeFilenamePart(
-      section.subject.code,
-    )}-${rangeKey}.${format}`
-
-    if (format === 'csv') {
-      return {
-        filename,
-        contentType: CSV_CONTENT_TYPE,
-        body: Buffer.from(this.renderSectionAttendanceCsv(built), 'utf8'),
-      }
-    }
-    return {
-      filename,
-      contentType: PDF_CONTENT_TYPE,
-      body: await this.renderSectionAttendancePdf(meta, built),
-    }
+    return { section, meta, built, source, schedule }
   }
 
   /**
@@ -975,6 +1003,95 @@ export class DocsService {
       ].map(([label, count]) => [escapeCsv(label), escapeCsv(count)].join(',')),
     ]
     return lines.join('\n')
+  }
+
+  private renderAttendanceRegisterCsv(register: AttendanceRegister): string {
+    const lines = [register.columns, ...register.rows, [], ...register.context.map((line) => [line])]
+    if (register.legend.length) lines.push([], ['Status legend'], ...register.legend.map((line) => [line]))
+    if (register.notes.length) lines.push([], ['Class activity notes'], ...register.notes.map((line) => [line]))
+    return lines.map((row) => row.map(escapeCsv).join(',')).join('\n')
+  }
+
+  private renderAttendanceRegisterPdf(register: AttendanceRegister): Promise<Buffer> {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margins: { top: PDF_BODY_TOP, bottom: PDF_BOTTOM, left: PDF_MARGIN_X, right: PDF_MARGIN_X },
+      bufferPages: true,
+      info: { Title: SECTION_ATTENDANCE_TITLE, Author: register.institutionName, Creator: 'PolyCheck' },
+    })
+    const completed = this.openPdfSink(doc)
+    let y = PDF_BODY_TOP
+    const studentNumberWidth = 82
+    const studentNameWidth = 138
+    const detailWidth = PDF_CONTENT_WIDTH - studentNumberWidth - studentNameWidth
+    const headerWidths = register.columns.map((header) =>
+      Math.max(30, doc.font(PDF_FONT_BOLD).fontSize(8.5).widthOfString(header) + 12),
+    )
+    const totalWidth = (widths: number[]) => widths.reduce((total, width) => total + width, 0)
+    const addTable = (title: string, start: number, end: number) => {
+      if (y + 62 > doc.page.height - PDF_BOTTOM) {
+        doc.addPage()
+        y = PDF_BODY_TOP
+      }
+      y = this.drawPdfSectionHeading(doc, title, y)
+      const headings = register.columns.slice(start, end)
+      const widths = headerWidths.slice(start, end)
+      const nameWidth = headings.length ? studentNameWidth : PDF_CONTENT_WIDTH - studentNumberWidth
+      const padding = (detailWidth - totalWidth(widths)) / Math.max(1, widths.length)
+      y =
+        this.drawPdfTable(
+          doc,
+          [
+            { header: register.columns[0], width: studentNumberWidth },
+            { header: register.columns[1], width: nameWidth },
+            ...headings.map((header, index) => ({ header, width: widths[index] + padding })),
+          ],
+          register.rows.map((row) => [...row.slice(0, 2), ...row.slice(start, end)]),
+          y,
+        ) + 12
+    }
+    const endMeetings = 2 + register.shownMeetings
+    const meetingsPerTable = 5
+    for (let start = 2; start < endMeetings;) {
+      let end = Math.min(start + meetingsPerTable, endMeetings)
+      while (end > start + 1 && totalWidth(headerWidths.slice(start, end)) > detailWidth) end -= 1
+      addTable(start === 2 ? 'Class meetings' : 'Class meetings continued', start, end)
+      start = end
+    }
+    if (register.columns.length > endMeetings) {
+      addTable('Attendance summary', endMeetings, register.columns.length)
+    }
+    if (register.columns.length === 2) addTable('Class roster', 2, 2)
+
+    const drawDetails = (title: string, lines: string[]) => {
+      if (!lines.length) return
+      y += 12
+      if (y + 38 > doc.page.height - PDF_BOTTOM) {
+        doc.addPage()
+        y = PDF_BODY_TOP
+      }
+      y = this.drawPdfSectionHeading(doc, title, y)
+      for (const line of lines) {
+        doc.font(PDF_FONT).fontSize(9).fillColor('#202020')
+        const height = doc.heightOfString(line, { width: PDF_CONTENT_WIDTH })
+        if (y + height > doc.page.height - PDF_BOTTOM) {
+          doc.addPage()
+          y = PDF_BODY_TOP
+        }
+        doc.text(line, PDF_MARGIN_X, y, { width: PDF_CONTENT_WIDTH })
+        y = doc.y + 4
+      }
+    }
+    drawDetails('Status legend', register.legend)
+    drawDetails('Class activity notes', register.notes)
+    drawDetails('Sign-off', register.signatureLines)
+    this.decoratePdfPages(doc, {
+      institutionName: register.institutionName,
+      title: SECTION_ATTENDANCE_TITLE,
+      metaLines: register.context,
+    })
+    doc.end()
+    return completed
   }
 
   private async renderSectionAttendancePdf(meta: SectionAttendanceMeta, built: SectionAttendanceRows): Promise<Buffer> {

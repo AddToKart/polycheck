@@ -1,4 +1,14 @@
-import { BadRequestException, Controller, Get, Param, Query, Request, Res, StreamableFile } from '@nestjs/common'
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Query,
+  Request,
+  Res,
+  StreamableFile,
+} from '@nestjs/common'
 import type { Response } from 'express'
 import { Roles } from '../common/decorators/roles.decorator'
 import { RequireDesignation } from '../common/decorators/require-designation.decorator'
@@ -6,6 +16,14 @@ import type { AuthenticatedRequest } from '../common/types/authenticated-request
 import type { SectionAttendanceRange } from './docs.service'
 import { DocsService } from './docs.service'
 import { EvidenceDocsService } from './evidence-docs.service'
+import {
+  ATTENDANCE_EXPORT_DETAILS,
+  ATTENDANCE_EXPORT_LAYOUTS,
+  ATTENDANCE_EXPORT_PRESETS,
+  type AttendanceExportDetail,
+  type AttendanceExportLayout,
+  type AttendanceExportOptions,
+} from '@polycheck/shared'
 
 const MAX_IDENTIFIER_LENGTH = 128
 const MASTER_LIST_FORMATS = ['pdf', 'docx'] as const
@@ -66,6 +84,7 @@ export class DocsController {
 
   /** Section attendance report: per-date rows + per-student calculations over a range. */
   @Get('section-attendance/:sectionId')
+  @Header('Cache-Control', 'private, no-store')
   @Roles('teacher', 'super_admin')
   async sectionAttendance(
     @Request() req: AuthenticatedRequest,
@@ -73,15 +92,37 @@ export class DocsController {
     @Res({ passthrough: true }) response: Response,
     @Query('format') format?: string,
     @Query('range') range?: string,
+    @Query('layout') layout?: string,
+    @Query('details') details?: string,
   ): Promise<StreamableFile> {
     assertIdentifier(sectionId, 'sectionId')
-    const document = await this.docs.sectionAttendance(
+    const type = parseFormat(format, SECTION_ATTENDANCE_FORMATS, 'pdf')
+    const period = parseRange(range)
+    const options = parseAttendanceExportOptions(layout, details)
+    const document = options
+      ? await this.docs.sectionAttendance(req.user, sectionId, type, period, options)
+      : await this.docs.sectionAttendance(req.user, sectionId, type, period)
+    return sendAttachment(response, document)
+  }
+
+  @Get('section-attendance/:sectionId/preview')
+  @Roles('teacher', 'super_admin')
+  sectionAttendancePreview(
+    @Request() req: AuthenticatedRequest,
+    @Param('sectionId') sectionId: string,
+    @Res({ passthrough: true }) response: Response,
+    @Query('range') range?: string,
+    @Query('layout') layout?: string,
+    @Query('details') details?: string,
+  ) {
+    assertIdentifier(sectionId, 'sectionId')
+    response.setHeader('Cache-Control', 'private, no-store')
+    return this.docs.sectionAttendancePreview(
       req.user,
       sectionId,
-      parseFormat(format, SECTION_ATTENDANCE_FORMATS, 'pdf'),
       parseRange(range),
+      parseAttendanceExportOptions(layout, details) ?? ATTENDANCE_EXPORT_PRESETS[1].options,
     )
-    return sendAttachment(response, document)
   }
 
   @Get('master-list/:sectionId')
@@ -175,6 +216,25 @@ export class DocsController {
   }
 }
 
+function parseAttendanceExportOptions(
+  layout: string | undefined,
+  details: string | undefined,
+): AttendanceExportOptions | undefined {
+  if (layout === undefined && details === undefined) return undefined
+  const selected = layout ?? 'date'
+  if (!ATTENDANCE_EXPORT_LAYOUTS.some(({ value }) => value === selected)) {
+    throw new BadRequestException('Unsupported attendance report layout')
+  }
+  if (details !== undefined && (typeof details !== 'string' || details.length > 100)) {
+    throw new BadRequestException('Invalid attendance report details')
+  }
+  const parts = details === undefined ? ATTENDANCE_EXPORT_PRESETS[1].options.details : details ? details.split(',') : []
+  if (parts.some((part) => !ATTENDANCE_EXPORT_DETAILS.some(({ value }) => value === part))) {
+    throw new BadRequestException('Unsupported attendance report detail')
+  }
+  return { layout: selected as AttendanceExportLayout, details: [...new Set(parts)] as AttendanceExportDetail[] }
+}
+
 function assertIdentifier(value: string, label: string): void {
   if (!value || !value.trim() || value.length > MAX_IDENTIFIER_LENGTH) {
     throw new BadRequestException(`${label} must be 1-${MAX_IDENTIFIER_LENGTH} characters`)
@@ -182,8 +242,8 @@ function assertIdentifier(value: string, label: string): void {
 }
 
 function parseFormat<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T {
-  if (value === undefined || value.trim() === '') return fallback
-  const normalized = value.trim().toLowerCase()
+  if (value === undefined || (typeof value === 'string' && value.trim() === '')) return fallback
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if (!(allowed as readonly string[]).includes(normalized)) {
     throw new BadRequestException(`format must be one of: ${allowed.join(', ')}`)
   }
@@ -191,8 +251,8 @@ function parseFormat<T extends string>(value: string | undefined, allowed: reado
 }
 
 function parseRange(value: string | undefined): SectionAttendanceRange {
-  if (value === undefined || value.trim() === '') return 'all'
-  const normalized = value.trim().toLowerCase()
+  if (value === undefined || (typeof value === 'string' && value.trim() === '')) return 'all'
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if (!(SECTION_ATTENDANCE_RANGES as readonly string[]).includes(normalized)) {
     throw new BadRequestException(`range must be one of: ${SECTION_ATTENDANCE_RANGES.join(', ')}`)
   }

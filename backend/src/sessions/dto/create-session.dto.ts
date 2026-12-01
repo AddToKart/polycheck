@@ -66,6 +66,7 @@ export class ActivateSessionDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) validitySeconds?: number
   @IsOptional() @IsBoolean() regenerate?: boolean
+  @IsOptional() @IsBoolean() offlineProof?: boolean
   @IsString() @MinLength(80) @MaxLength(4096) token!: string
   // V4 anti-ghost-professor evidence (optional; only consulted for in-person
   // sessions). Absent coordinates keep today's behavior (offline activation).

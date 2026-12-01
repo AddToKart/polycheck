@@ -124,7 +124,7 @@ void main() {
   File legacyFile(String name) => File(p.join(workspace.path, '$name.sqlite'));
 
   test(
-    'v2 -> v3 adds the replayed-evidence columns and keeps the queue',
+    'v2 -> v4 adds both replay formats and preserves student check-ins',
     () async {
       final database = _openLegacy(legacyFile('v2'), version: 2);
       addTearDown(database.close);
@@ -135,7 +135,11 @@ void main() {
         containsAll(<String>['input_channel', 'location_captured_at']),
       );
       expect(columns, contains('pin_encrypted'));
-      expect(await _userVersion(database), 3);
+      expect(await _userVersion(database), 4);
+      expect(
+        await database.select(database.pendingFacultyActivations).get(),
+        isEmpty,
+      );
 
       // The v2 evidence survives untouched; the new columns are truthfully
       // empty (the channel and fix timestamp were never captured back then).
@@ -170,7 +174,7 @@ void main() {
     },
   );
 
-  test('v1 -> v3 applies the v2 and v3 steps in one open', () async {
+  test('v1 -> v4 applies all upgrades in one open', () async {
     final database = _openLegacy(legacyFile('v1'), version: 1);
     addTearDown(database.close);
 
@@ -183,7 +187,7 @@ void main() {
         'location_captured_at',
       ]),
     );
-    expect(await _userVersion(database), 3);
+    expect(await _userVersion(database), 4);
 
     final row = (await database.attendanceQueueEntry('legacy-1'))!;
     expect(row.syncStatus, AttendanceSyncStatus.pending);
@@ -202,7 +206,7 @@ void main() {
     final second = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(second.close);
 
-    expect(await _userVersion(second), 3);
+    expect(await _userVersion(second), 4);
     final row = (await second.attendanceQueueEntry('legacy-1'))!;
     expect(row.inputChannel, isNull);
     expect(await second.countDrainableAttendance('u1'), 1);

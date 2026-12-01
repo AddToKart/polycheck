@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tableFromPdfPages, type PdfPage, type PdfTextItem } from './pdf-table'
+import { tableFromPdfPages, type PdfPage, type PdfTextItem } from '@polycheck/shared'
 
 // Column x positions of a typical master list.
 const COL = { no: 40, id: 70, name: 190, program: 380, year: 450, email: 520 }

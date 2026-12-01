@@ -118,7 +118,8 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  if (isCacheableApiRead(request, url.pathname)) {
+  // A cached health timestamp must never calibrate the attendance clock.
+  if (request.cache !== 'no-store' && isCacheableApiRead(request, url.pathname)) {
     event.respondWith(networkFirstApi(request))
   }
 })

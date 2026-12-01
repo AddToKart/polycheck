@@ -1,6 +1,5 @@
-import { IMPORT_MAX_ROWS } from '@polycheck/shared'
+import { IMPORT_MAX_ROWS, STUDENT_IMPORT_PDF_MAX_PAGES, tableFromPdfPages, type PdfPage } from '@polycheck/shared'
 import { SpreadsheetParseError } from './spreadsheet-parser'
-import { tableFromPdfPages, type PdfPage } from './pdf-table'
 
 /**
  * Browser-side reader for TEXT-based PDF master lists. Parsing happens in the admin's browser (no server CPU,
@@ -9,7 +8,7 @@ import { tableFromPdfPages, type PdfPage } from './pdf-table'
  */
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024
-export const MAX_PDF_PAGES = 50
+export const MAX_PDF_PAGES = STUDENT_IMPORT_PDF_MAX_PAGES
 
 export interface ParsedPdf {
   headers: string[]

@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service'
 import { RedisService } from '../infrastructure/redis.service'
 import { GeofenceService } from './geofence.service'
 import type { RequestUser } from '../auth/authenticated-principal'
+import { createSigningKeyPair, signQRToken } from '@polycheck/shared/utils'
+import { attestActivatedQr } from './qr-activation-proof'
 import { ISSUED_AT, makeCachedSession, makeEvidence, validPayload } from '../../test/test-fixtures'
 
 jest.mock('@polycheck/shared', () => ({
@@ -96,6 +98,48 @@ describe('ScanValidatorService', () => {
       expect(result.success).toBe(false)
       expect(result.status).toBe('disputed')
       expect(result.reason).toBe('invalid_signature')
+    })
+
+    it('replays a server-authorized token after device rotation and rejects it after revocation', async () => {
+      const previousSecret = process.env.ATTENDANCE_QR_SIGNING_SECRET
+      process.env.ATTENDANCE_QR_SIGNING_SECRET = 'test-issuer-secret-for-activation-proof'
+      try {
+        const original = signQRToken(validPayload(), createSigningKeyPair().secretKey)
+        const qrToken = attestActivatedQr(original, 3)
+        const evidence = makeEvidence({ qrToken })
+        const receivedAt = new Date(ISSUED_AT + 5_000)
+        prisma.session.findUnique.mockResolvedValue({ ...cached, qrToken })
+        prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'rotated-key', attendanceQrKeyVersion: 3 })
+        mockedVerify.mockReturnValue(null)
+
+        await expect(service.validateScan(studentUser, evidence, true, receivedAt)).resolves.toMatchObject({
+          success: true,
+          status: 'present',
+        })
+        await expect(
+          service.validateScan(studentUser, { ...evidence, qrToken: original }, true, receivedAt),
+        ).resolves.toMatchObject({ success: true })
+        await expect(
+          service.validateScan(
+            studentUser,
+            {
+              ...evidence,
+              qrToken: qrToken.slice(0, qrToken.lastIndexOf('.') + 1) + 'A'.repeat(86),
+            },
+            true,
+            receivedAt,
+          ),
+        ).resolves.toMatchObject({ success: false, reason: 'invalid_signature' })
+
+        prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'reprovisioned-key', attendanceQrKeyVersion: 4 })
+        await expect(service.validateScan(studentUser, evidence, true, receivedAt)).resolves.toMatchObject({
+          success: false,
+          reason: 'invalid_signature',
+        })
+      } finally {
+        if (previousSecret === undefined) delete process.env.ATTENDANCE_QR_SIGNING_SECRET
+        else process.env.ATTENDANCE_QR_SIGNING_SECRET = previousSecret
+      }
     })
 
     it('returns disputed when token does not match session', async () => {

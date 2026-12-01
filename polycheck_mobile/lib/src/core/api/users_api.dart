@@ -1,7 +1,13 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
 import '../models/api.dart';
+import '../models/attendance_import.dart';
 import '../models/bulk_import.dart';
 import '../models/dashboard.dart';
 import '../models/user.dart';
+import '../network/api_error.dart';
 import 'api_base.dart';
 import 'api_models.dart';
 
@@ -135,6 +141,25 @@ class UsersApi extends ApiBase {
   Future<User> updateContacts(UpdateContactsInput input) async {
     final data = await patchJson('/users/me/contacts', body: input.toJson());
     return User.fromJson(asMap(data));
+  }
+
+  Future<ImportFileResult> readStudentImportFile(
+    Uint8List bytes,
+    String fileName,
+  ) async {
+    const timeout = Duration(seconds: 75);
+    try {
+      final response = await dio.post<dynamic>(
+        '/users/students/import/file',
+        data: FormData.fromMap(<String, dynamic>{
+          'file': MultipartFile.fromBytes(bytes, filename: fileName),
+        }),
+        options: Options(sendTimeout: timeout, receiveTimeout: timeout),
+      );
+      return ImportFileResult.fromJson(asMap(response.data));
+    } on DioException catch (error) {
+      throw ApiRequestError.fromDio(error);
+    }
   }
 
   Future<StudentImportResult> importStudents(

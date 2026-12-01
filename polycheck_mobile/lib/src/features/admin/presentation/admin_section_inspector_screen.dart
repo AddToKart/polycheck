@@ -114,7 +114,10 @@ class _AdminSectionInspectorScreenState
   Future<void> _openAttendanceReport() async {
     final section = _section;
     if (section == null) return;
-    final choice = await showAttendanceReportSheet(context);
+    final choice = await showAttendanceReportSheet(
+      context,
+      sectionId: section.id,
+    );
     if (choice == null || !mounted) return;
     try {
       final download = await ref
@@ -123,6 +126,7 @@ class _AdminSectionInspectorScreenState
             section.id,
             format: choice.format,
             range: choice.range,
+            options: choice.options,
           );
       if (!mounted) return;
       await shareDownload(context, download);

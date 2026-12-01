@@ -15,11 +15,16 @@ const apiMock = vi.hoisted(() => ({
   logout: vi.fn(),
 }))
 const downloadAssistantFileMock = vi.hoisted(() => vi.fn())
+const previewMock = vi.hoisted(() => vi.fn())
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }))
 
-vi.mock('@/lib/api-client', () => ({ api: apiMock, downloadAssistantFile: downloadAssistantFileMock }))
+vi.mock('@/lib/api-client', () => ({
+  api: apiMock,
+  downloadAssistantFile: downloadAssistantFileMock,
+  fetchAttendanceExportPreview: previewMock,
+}))
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
   useParams: () => ({ id: 'sec-1' }),
@@ -101,6 +106,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  window.localStorage.clear()
   searchParamsMock.current = new URLSearchParams()
   URL.createObjectURL = vi.fn(() => 'blob:mock-url') as unknown as typeof URL.createObjectURL
   URL.revokeObjectURL = vi.fn()
@@ -245,4 +251,42 @@ describe('Section detail roster import handoff', () => {
     await screen.findByRole('button', { name: /Documents & reports/ })
     expect(screen.queryByTestId('roster-import')).not.toBeInTheDocument()
   })
+})
+
+it('previews a weekly register, applies optional details, and reuses the saved default for quick exports', async () => {
+  searchParamsMock.current = new URLSearchParams('tab=documents')
+  previewMock.mockResolvedValue({
+    title: 'Section attendance report',
+    context: ['Introduction to Computing'],
+    columns: ['Student number', 'Student', 'W1'],
+    rows: [['2026-01234', 'Ana Reyes', 'P']],
+    studentCount: 1,
+    meetingCount: 1,
+    shownMeetings: 1,
+    legend: ['P · Present'],
+    notes: [],
+    signatureLines: [],
+  })
+  downloadAssistantFileMock.mockResolvedValue(new Blob(['report']))
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Customize attendance export' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Weekly Register' }))
+  fireEvent.change(screen.getByLabelText('Reporting period'), { target: { value: '30' } })
+  fireEvent.click(screen.getByLabelText('Attendance percentage'))
+  expect(await screen.findByRole('columnheader', { name: 'W1' })).toBeInTheDocument()
+  expect(previewMock).toHaveBeenLastCalledWith(
+    '/docs/section-attendance/sec-1/preview?range=30&layout=week&details=totals%2Clegend%2Csignatures',
+    expect.any(AbortSignal),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Save as my default' }))
+  expect(screen.getByText('Saved as your default on this browser.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Export customized CSV' }))
+  await waitFor(() => expect(downloadAssistantFileMock).toHaveBeenCalledWith(
+    '/docs/section-attendance/sec-1?format=csv&range=30&layout=week&details=totals%2Clegend%2Csignatures',
+  ))
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: /Export attendance report PDF/ }))
+  await waitFor(() => expect(downloadAssistantFileMock).toHaveBeenCalledWith(
+    '/docs/section-attendance/sec-1?format=pdf&range=all&layout=week&details=totals%2Clegend%2Csignatures',
+  ))
 })

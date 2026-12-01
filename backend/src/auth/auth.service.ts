@@ -339,7 +339,7 @@ export class AuthService {
       fingerprint = createHash('sha256').update(user.teacherPublicKey).digest('hex')
       await this.prisma.user.update({
         where: { id: userId },
-        data: { teacherPublicKey: null },
+        data: { teacherPublicKey: null, attendanceQrKeyVersion: { increment: 1 } },
       })
       await this.invalidateActiveSessionCaches(userId)
     } finally {

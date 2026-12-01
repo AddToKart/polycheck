@@ -861,6 +861,7 @@ describe('AttendanceService', () => {
     })
 
     it('rejects an expired signed token before offline activation can claim the session', async () => {
+      prisma.enrollment.findUnique.mockResolvedValue({ studentId: studentUser.id })
       prisma.session.findUnique.mockResolvedValue(makeSession({ isActive: false, qrToken: null }))
       prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
       mockedVerifyQRToken.mockReturnValue(validPayload({ issuedAt: Date.now() - 20 * 60_000 }))
@@ -1145,6 +1146,7 @@ describe('AttendanceService', () => {
     })
 
     it('never mutates or publishes session state for a live timed-out activation', async () => {
+      prisma.enrollment.findUnique.mockResolvedValue({ studentId: studentUser.id })
       // Re-pinned (BE-01): the previous case drove this through an offline
       // replay, which no longer ends anything. The surviving `expired` branch
       // is the live one, and it must still write nothing at all.
@@ -1167,7 +1169,21 @@ describe('AttendanceService', () => {
       expect(redis.setJson).not.toHaveBeenCalled()
     })
 
+    it('does not activate a class from a scan without section enrollment', async () => {
+      prisma.session.findUnique.mockResolvedValue(makeSession({ isActive: false, endedAt: null, qrToken: null }))
+      prisma.enrollment.findUnique.mockResolvedValue(null)
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      mockedVerifyQRToken.mockReturnValue(validPayload())
+
+      const result = await service.submit(studentUser, submitArgs)
+
+      expect(result).toMatchObject({ success: false, reason: 'not_enrolled' })
+      expect(prisma.session.updateMany).not.toHaveBeenCalled()
+      expect(prisma.attendanceRecord.createMany).not.toHaveBeenCalled()
+    })
+
     it('does not publish offline activation cache after a concurrent end commits', async () => {
+      prisma.enrollment.findUnique.mockResolvedValue({ studentId: studentUser.id })
       const unactivated = makeSession({ isActive: false, endedAt: null, qrToken: null })
       const activated = makeSession({ isActive: true, endedAt: null, qrToken: VALID_TOKEN })
       const ended = makeSession({ isActive: false, endedAt: new Date(), qrToken: null })
@@ -1179,7 +1195,13 @@ describe('AttendanceService', () => {
       prisma.attendanceRecord.createMany.mockResolvedValue({ count: 0 })
       mockedVerifyQRToken.mockReturnValue(validPayload())
 
-      const result = await (service as any).performOfflineActivation('sess-1', VALID_TOKEN, new Date(), false)
+      const result = await (service as any).performOfflineActivation(
+        studentUser.id,
+        'sess-1',
+        VALID_TOKEN,
+        new Date(),
+        false,
+      )
 
       expect(result).toBe('activated')
       expect(redis.setJson).not.toHaveBeenCalledWith(
@@ -1191,6 +1213,7 @@ describe('AttendanceService', () => {
     })
 
     it('writes the autoEndAt deadline so the cron can sweep a scan-armed session', async () => {
+      prisma.enrollment.findUnique.mockResolvedValue({ studentId: studentUser.id })
       const issuedAt = Date.now() - 2 * 60_000
       const unactivated = makeSession({ isActive: false, endedAt: null, qrToken: null })
       const activated = makeSession({ isActive: true, endedAt: null, qrToken: VALID_TOKEN })
@@ -1202,7 +1225,13 @@ describe('AttendanceService', () => {
       prisma.attendanceRecord.createMany.mockResolvedValue({ count: 0 })
       mockedVerifyQRToken.mockReturnValue(validPayload({ issuedAt, validityMinutes: 10, gracePeriodMinutes: 5 }))
 
-      const result = await (service as any).performOfflineActivation('sess-1', VALID_TOKEN, new Date(), true)
+      const result = await (service as any).performOfflineActivation(
+        studentUser.id,
+        'sess-1',
+        VALID_TOKEN,
+        new Date(),
+        true,
+      )
 
       expect(result).toBe('activated')
       const data = prisma.session.updateMany.mock.calls[0][0].data

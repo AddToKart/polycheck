@@ -54,6 +54,7 @@ class _EnrollmentCodeDialogState extends ConsumerState<EnrollmentCodeDialog> {
           .read(sectionsApiProvider)
           .enrollByCode(_controller.text.trim().toUpperCase());
       ref.invalidate(studentSectionsProvider);
+      ref.invalidate(todaySessionsProvider);
       if (!mounted) return;
       setState(() {
         _successMessage =

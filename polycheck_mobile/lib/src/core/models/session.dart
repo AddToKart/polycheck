@@ -176,6 +176,7 @@ abstract class Session with _$Session {
     String? autoEndAt,
     required String teacherId,
     String? teacherPublicKey,
+    String? qrIssuerPublicKey,
 
     /// The section president who created this session and may run it.
     String? hostStudentId,

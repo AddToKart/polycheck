@@ -11,6 +11,7 @@ import { Cron, CronExpression } from '@nestjs/schedule'
 import { decodePinHashRecord, formatCampusDate, isClassTimeOver, sessionTimeIssue } from '@polycheck/shared'
 import type { RescheduleSessionDto } from './dto/reschedule-session.dto'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
+import { attestActivatedQr, qrIssuerPublicKey } from '../attendance/qr-activation-proof'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
@@ -615,7 +616,10 @@ export class SessionsService {
         throw new ConflictException('Session is already active or was already ended')
       }
     }
-    const teacher = await this.prisma.user.findUnique({ where: { id: user.id }, select: { teacherPublicKey: true } })
+    const teacher = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { teacherPublicKey: true, attendanceQrKeyVersion: true },
+    })
     if (!teacher?.teacherPublicKey)
       throw new BadRequestException('Provision a teacher signing key before activating a session')
     // V4: in-person activations may carry the teacher's fix; off-campus
@@ -624,10 +628,11 @@ export class SessionsService {
     if (session.mode === 'in_person') {
       await this.assertTeacherAtClassroom(session, dto, user)
     }
+    const proofKeyVersion = dto.offlineProof === true ? teacher.attendanceQrKeyVersion : undefined
     if (session.mode === 'online') {
-      return this.activateOnlineCheckpoint(session, dto, user, teacher.teacherPublicKey)
+      return this.activateOnlineCheckpoint(session, dto, user, teacher.teacherPublicKey, proofKeyVersion)
     }
-    return this.activateInPerson(session, dto, user, teacher.teacherPublicKey)
+    return this.activateInPerson(session, dto, user, teacher.teacherPublicKey, {}, proofKeyVersion)
   }
 
   /**
@@ -704,6 +709,7 @@ export class SessionsService {
     user: RequestUser,
     teacherPublicKey: string,
     hooks: ActivationHooks = {},
+    proofKeyVersion?: number,
   ) {
     if (dto.validityMinutes === undefined) {
       throw new BadRequestException('validityMinutes is required for in-person sessions')
@@ -739,6 +745,7 @@ export class SessionsService {
     const expired = receivedAt.getTime() > payload.issuedAt + (dto.validityMinutes + gracePeriodMinutes) * 60_000
     const issuedAt = new Date(payload.issuedAt)
     const expiresAt = new Date(issuedAt.getTime() + dto.validityMinutes * 60_000)
+    const qrToken = proofKeyVersion === undefined ? dto.token : attestActivatedQr(dto.token, proofKeyVersion)
 
     const activated = await this.prisma.$transaction(async (tx) => {
       await hooks.beforeClaim?.(tx)
@@ -748,7 +755,7 @@ export class SessionsService {
           ...hooks.claimData,
           isActive: !expired,
           endedAt: expired ? receivedAt : null,
-          qrToken: expired ? null : dto.token,
+          qrToken: expired ? null : qrToken,
           qrGeneratedAt: expired ? null : issuedAt,
           qrTokenExpiresAt: expired ? null : expiresAt,
           qrValidityMinutes: dto.validityMinutes!,
@@ -801,6 +808,7 @@ export class SessionsService {
     dto: ActivateSessionDto,
     user: RequestUser,
     teacherPublicKey: string,
+    proofKeyVersion?: number,
   ) {
     const checkpoint = dto.checkpoint ?? 'start'
     const payload = verifyQRTokenNative(dto.token, teacherPublicKey)
@@ -851,6 +859,7 @@ export class SessionsService {
       throw new BadRequestException('The QR attendance window has already expired')
     }
 
+    const qrToken = proofKeyVersion === undefined ? dto.token : attestActivatedQr(dto.token, proofKeyVersion)
     if (checkpoint === 'start') {
       if (dto.regenerate) {
         if (!session.startQrToken || !session.startTokenExpiresAt) {
@@ -870,7 +879,7 @@ export class SessionsService {
               startQrToken: session.startQrToken,
             },
             data: {
-              startQrToken: dto.token,
+              startQrToken: qrToken,
               startQrGeneratedAt: issuedAt,
               startTokenExpiresAt: expiresAt,
               startQrValiditySeconds: validitySeconds,
@@ -897,7 +906,7 @@ export class SessionsService {
           where: { id: session.id, mode: 'online', isActive: false, endedAt: null, startQrToken: null },
           data: {
             isActive: true,
-            startQrToken: dto.token,
+            startQrToken: qrToken,
             startQrGeneratedAt: issuedAt,
             startTokenExpiresAt: expiresAt,
             startQrValiditySeconds: validitySeconds,
@@ -953,7 +962,7 @@ export class SessionsService {
             endQrToken: session.endQrToken,
           },
           data: {
-            endQrToken: dto.token,
+            endQrToken: qrToken,
             endQrGeneratedAt: issuedAt,
             endTokenExpiresAt: expiresAt,
             endQrValiditySeconds: validitySeconds,
@@ -977,7 +986,7 @@ export class SessionsService {
       const claim = await tx.session.updateMany({
         where: { id: session.id, mode: 'online', isActive: true, endedAt: null, endQrToken: null },
         data: {
-          endQrToken: dto.token,
+          endQrToken: qrToken,
           endQrGeneratedAt: issuedAt,
           endTokenExpiresAt: expiresAt,
           endQrValiditySeconds: validitySeconds,
@@ -1497,6 +1506,7 @@ export class SessionsService {
       ...(includeQrToken && startQrToken ? { startQrToken } : {}),
       ...(includeQrToken && endQrToken ? { endQrToken } : {}),
       teacherPublicKey: presidentSigningKey(session) ?? teacherPublicKey ?? undefined,
+      qrIssuerPublicKey: qrIssuerPublicKey(),
       ...(hostStudentId ? { hostStudentId } : {}),
       ...(hostPublicKey ? { hostPublicKey } : {}),
       ...(hostStartedAt ? { hostStartedAt } : {}),

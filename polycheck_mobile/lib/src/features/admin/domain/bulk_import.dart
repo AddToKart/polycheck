@@ -2,8 +2,7 @@ import '../../../core/models/bulk_import.dart';
 import '../../../core/utils/campus_courses.dart';
 import '../../../core/utils/import_table.dart';
 
-/// Mirrors `shared/src/utils/import/*` for the paste-first student import
-/// wizard (no file picker dependency).
+/// Mirrors `shared/src/utils/import/*` for the student import wizard.
 const int importChunkSize = 250;
 const int importMaxRows = 5000;
 
@@ -408,8 +407,9 @@ class BuildResult {
 
 BuildResult buildStudentRows(
   List<List<String>> rawRows,
-  ImportColumnMapping mapping,
-) {
+  ImportColumnMapping mapping, {
+  int firstDataRow = 2,
+}) {
   final rows = <StudentImportRow>[];
   final issues = <ImportIssue>[];
   final seen = <String, int>{};
@@ -417,7 +417,7 @@ BuildResult buildStudentRows(
 
   for (var index = 0; index < rawRows.length; index++) {
     final raw = rawRows[index];
-    final rowNumber = index + 2;
+    final rowNumber = index + firstDataRow;
     final studentIdResult = normalizeStudentId(
       csvCell(raw, ImportField.studentId, mapping),
     );
@@ -633,6 +633,7 @@ class BulkImportState {
     this.step = BulkImportStep.input,
     this.headers = const <String>[],
     this.sourceRows = const <List<String>>[],
+    this.firstDataRow = 2,
     this.mapping = const <ImportField, int>{},
     this.localIssues = const <ImportIssue>[],
     this.serverIssues = const <ImportIssue>[],
@@ -650,6 +651,7 @@ class BulkImportState {
   final BulkImportStep step;
   final List<String> headers;
   final List<List<String>> sourceRows;
+  final int firstDataRow;
   final ImportColumnMapping mapping;
   final List<ImportIssue> localIssues;
   final List<ImportIssue> serverIssues;
@@ -691,6 +693,7 @@ class BulkImportState {
       step: step ?? this.step,
       headers: headers ?? this.headers,
       sourceRows: sourceRows ?? this.sourceRows,
+      firstDataRow: firstDataRow,
       mapping: mapping ?? this.mapping,
       localIssues: localIssues ?? this.localIssues,
       serverIssues: serverIssues ?? this.serverIssues,
@@ -724,11 +727,55 @@ class BulkImportState {
     if (parsed.errors.isNotEmpty) {
       return copyWith(error: parsed.errors.first);
     }
-    final table = prepareImportTable(parsed.headers, parsed.rows);
+    return _withTable(parsed.headers, parsed.rows);
+  }
+
+  BulkImportState withTableRows(List<List<String>> source) {
+    bool hasData(List<String> row) => row.any((cell) => cell.trim().isNotEmpty);
+    final first = source.indexWhere(hasData);
+    if (first < 0 || first == source.length - 1) {
+      return copyWith(
+        step: BulkImportStep.input,
+        error: 'Choose a sheet with a header and at least one student.',
+      );
+    }
+    // School workbooks often put the section title above the field names.
+    final header = source
+        .skip(first)
+        .take(20)
+        .toList()
+        .indexWhere(
+          (row) =>
+              row.where((cell) => cell.trim().isNotEmpty).length >= 2 &&
+              studentImportFields.any(
+                (field) => row.any((cell) => _scoreHeader(field, cell) >= 85),
+              ),
+        );
+    final index = first + (header < 0 ? 0 : header);
+    final data = source.sublist(index + 1);
+    final count = data.where(hasData).length;
+    if (count == 0 || count > importMaxRows) {
+      return copyWith(
+        step: BulkImportStep.input,
+        error: count == 0
+            ? 'This sheet has no student rows below the header.'
+            : 'This sheet exceeds the limit of $importMaxRows students.',
+      );
+    }
+    return _withTable(source[index], data, firstDataRow: index + 2);
+  }
+
+  BulkImportState _withTable(
+    List<String> headers,
+    List<List<String>> rows, {
+    int firstDataRow = 2,
+  }) {
+    final table = prepareImportTable(headers, rows);
     return BulkImportState(
       step: BulkImportStep.map,
       headers: table.headers,
       sourceRows: table.rows,
+      firstDataRow: firstDataRow,
       mapping: suggestColumnMapping(table.headers, table.rows),
     );
   }

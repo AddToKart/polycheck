@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { CloudDownload, ShieldCheck } from 'lucide-react'
-import { formatCampusDate } from '@polycheck/shared/utils'
+import { decodeBase64Url, formatCampusDate } from '@polycheck/shared/utils'
 import { api } from '@/lib/api-client'
 import {
   SYNC_STATE_EVENT,
@@ -36,11 +36,16 @@ export function OfflineReadinessChip() {
     ])
     const today = formatCampusDate()
     const tomorrow = tomorrowCampusDate()
-    const hasRelevantSessions = sessions.some(
-      (session) => session.date === today || session.date === tomorrow,
+    const relevantSessions = sessions.filter(
+      (session) => sectionIds.includes(session.sectionId) && (session.date === today || session.date === tomorrow),
+    )
+    const hasVerificationKeys = relevantSessions.every((session) =>
+      [session.qrIssuerPublicKey, session.teacherPublicKey, session.hostPublicKey].some(
+        (key) => key && /^[A-Za-z0-9_-]+$/.test(key) && decodeBase64Url(key).length === 32,
+      ),
     )
     setState(
-      hasRelevantSessions && sectionIds.length > 0 && clockOffset !== null
+      relevantSessions.length > 0 && hasVerificationKeys && clockOffset !== null
         ? 'ready'
         : 'needs-sync',
     )

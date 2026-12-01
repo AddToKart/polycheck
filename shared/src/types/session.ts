@@ -50,6 +50,8 @@ export interface Session {
   autoEndAt?: string
   teacherId: string
   teacherPublicKey?: string
+  /** Public key for QR codes authorized by the attendance API. */
+  qrIssuerPublicKey?: string
   /** The section president who created this session and may run it. */
   hostStudentId?: string
   /**

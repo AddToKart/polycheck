@@ -317,6 +317,22 @@ class CachedMeta extends Table {
   Set<Column<Object>> get primaryKey => {userId};
 }
 
+@DataClassName('PendingFacultyActivationRow')
+class PendingFacultyActivations extends Table {
+  TextColumn get userId => text()();
+  TextColumn get sessionId => text()();
+  TextColumn get token => text()();
+  RealColumn get latitude => real().nullable()();
+  RealColumn get longitude => real().nullable()();
+  BoolColumn get locationOverride =>
+      boolean().withDefault(const Constant(false))();
+  DateTimeColumn get queuedAt => dateTime()();
+  TextColumn get lastError => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {userId, sessionId};
+}
+
 @DriftDatabase(
   tables: [
     CachedSubjects,
@@ -326,6 +342,7 @@ class CachedMeta extends Table {
     CachedRosters,
     CachedAttendance,
     OfflineAttendanceQueue,
+    PendingFacultyActivations,
     SystemReportQueue,
     ExcuseQueue,
     NotificationsInbox,
@@ -360,7 +377,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration {
@@ -397,6 +414,9 @@ class AppDatabase extends _$AppDatabase {
               offlineAttendanceQueue.locationCapturedAt,
             ),
           );
+        }
+        if (from < 4 && to >= 4) {
+          await m.createTable(pendingFacultyActivations);
         }
       },
     );

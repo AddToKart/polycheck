@@ -8,6 +8,8 @@ import { AttendanceGateway } from '../realtime/attendance.gateway'
 import { RoomsService } from '../rooms/rooms.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 import type { ActivateSessionDto, CreateBulkSessionsDto, CreateSessionDto } from './dto/create-session.dto'
+import { createSigningKeyPair, signQRToken, verifyActivatedQrToken } from '@polycheck/shared/utils'
+import { validPayload } from '../../test/test-fixtures'
 
 jest.mock('@polycheck/shared', () => ({
   formatCampusDate: jest.requireActual('@polycheck/shared').formatCampusDate,
@@ -810,6 +812,39 @@ describe('SessionsService', () => {
       expect(realtime.emitSessionState).toHaveBeenCalledWith(expect.anything(), 'activated')
       expect(redis.setJson).toHaveBeenCalled()
       expect(result.teacherPublicKey).toBe('pk')
+    })
+
+    it('returns a server-verifiable QR after a professor activates with offline proof enabled', async () => {
+      const previousSecret = process.env.ATTENDANCE_QR_SIGNING_SECRET
+      process.env.ATTENDANCE_QR_SIGNING_SECRET = 'test-issuer-secret-for-activation-proof'
+      try {
+        const session = makeSession()
+        const payload = validPayload({ issuedAt })
+        const teacher = createSigningKeyPair()
+        const token = signQRToken(payload, teacher.secretKey)
+        let persisted = session
+        prisma.session.findUnique.mockImplementation(async () => persisted)
+        prisma.session.updateMany.mockImplementation(async ({ data }: { data: object }) => {
+          persisted = { ...persisted, ...data }
+          return { count: 1 }
+        })
+        prisma.session.findUniqueOrThrow.mockImplementation(async () => persisted)
+        prisma.$transaction.mockImplementation(async (callback: (tx: typeof prisma) => unknown) => callback(prisma))
+        prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
+        prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: teacher.publicKey, attendanceQrKeyVersion: 2 })
+        prisma.enrollment.findMany.mockResolvedValue([])
+        mockedVerifyQRToken.mockReturnValue(payload)
+
+        const result = await service.activate('sess-1', { ...dto, token, offlineProof: true }, teacherUser)
+
+        expect(mockedVerifyQRToken).toHaveBeenCalledWith(token, teacher.publicKey)
+        expect(result.qrToken).toBe(persisted.qrToken)
+        expect(result.qrToken).not.toBe(token)
+        expect(verifyActivatedQrToken(result.qrToken!, result.qrIssuerPublicKey!)).toEqual(payload)
+      } finally {
+        if (previousSecret === undefined) delete process.env.ATTENDANCE_QR_SIGNING_SECRET
+        else process.env.ATTENDANCE_QR_SIGNING_SECRET = previousSecret
+      }
     })
 
     it('rejects a concurrent activation that loses the atomic claim', async () => {

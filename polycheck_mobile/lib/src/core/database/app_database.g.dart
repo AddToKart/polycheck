@@ -3505,6 +3505,539 @@ class OfflineAttendanceQueueCompanion
   }
 }
 
+class $PendingFacultyActivationsTable extends PendingFacultyActivations
+    with
+        TableInfo<
+          $PendingFacultyActivationsTable,
+          PendingFacultyActivationRow
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PendingFacultyActivationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tokenMeta = const VerificationMeta('token');
+  @override
+  late final GeneratedColumn<String> token = GeneratedColumn<String>(
+    'token',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _latitudeMeta = const VerificationMeta(
+    'latitude',
+  );
+  @override
+  late final GeneratedColumn<double> latitude = GeneratedColumn<double>(
+    'latitude',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _longitudeMeta = const VerificationMeta(
+    'longitude',
+  );
+  @override
+  late final GeneratedColumn<double> longitude = GeneratedColumn<double>(
+    'longitude',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _locationOverrideMeta = const VerificationMeta(
+    'locationOverride',
+  );
+  @override
+  late final GeneratedColumn<bool> locationOverride = GeneratedColumn<bool>(
+    'location_override',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("location_override" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _queuedAtMeta = const VerificationMeta(
+    'queuedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> queuedAt = GeneratedColumn<DateTime>(
+    'queued_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastErrorMeta = const VerificationMeta(
+    'lastError',
+  );
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+    'last_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    sessionId,
+    token,
+    latitude,
+    longitude,
+    locationOverride,
+    queuedAt,
+    lastError,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pending_faculty_activations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PendingFacultyActivationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('token')) {
+      context.handle(
+        _tokenMeta,
+        token.isAcceptableOrUnknown(data['token']!, _tokenMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tokenMeta);
+    }
+    if (data.containsKey('latitude')) {
+      context.handle(
+        _latitudeMeta,
+        latitude.isAcceptableOrUnknown(data['latitude']!, _latitudeMeta),
+      );
+    }
+    if (data.containsKey('longitude')) {
+      context.handle(
+        _longitudeMeta,
+        longitude.isAcceptableOrUnknown(data['longitude']!, _longitudeMeta),
+      );
+    }
+    if (data.containsKey('location_override')) {
+      context.handle(
+        _locationOverrideMeta,
+        locationOverride.isAcceptableOrUnknown(
+          data['location_override']!,
+          _locationOverrideMeta,
+        ),
+      );
+    }
+    if (data.containsKey('queued_at')) {
+      context.handle(
+        _queuedAtMeta,
+        queuedAt.isAcceptableOrUnknown(data['queued_at']!, _queuedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_queuedAtMeta);
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(
+        _lastErrorMeta,
+        lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, sessionId};
+  @override
+  PendingFacultyActivationRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PendingFacultyActivationRow(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      token: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}token'],
+      )!,
+      latitude: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}latitude'],
+      ),
+      longitude: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}longitude'],
+      ),
+      locationOverride: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}location_override'],
+      )!,
+      queuedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}queued_at'],
+      )!,
+      lastError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error'],
+      ),
+    );
+  }
+
+  @override
+  $PendingFacultyActivationsTable createAlias(String alias) {
+    return $PendingFacultyActivationsTable(attachedDatabase, alias);
+  }
+}
+
+class PendingFacultyActivationRow extends DataClass
+    implements Insertable<PendingFacultyActivationRow> {
+  final String userId;
+  final String sessionId;
+  final String token;
+  final double? latitude;
+  final double? longitude;
+  final bool locationOverride;
+  final DateTime queuedAt;
+  final String? lastError;
+  const PendingFacultyActivationRow({
+    required this.userId,
+    required this.sessionId,
+    required this.token,
+    this.latitude,
+    this.longitude,
+    required this.locationOverride,
+    required this.queuedAt,
+    this.lastError,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['session_id'] = Variable<String>(sessionId);
+    map['token'] = Variable<String>(token);
+    if (!nullToAbsent || latitude != null) {
+      map['latitude'] = Variable<double>(latitude);
+    }
+    if (!nullToAbsent || longitude != null) {
+      map['longitude'] = Variable<double>(longitude);
+    }
+    map['location_override'] = Variable<bool>(locationOverride);
+    map['queued_at'] = Variable<DateTime>(queuedAt);
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    return map;
+  }
+
+  PendingFacultyActivationsCompanion toCompanion(bool nullToAbsent) {
+    return PendingFacultyActivationsCompanion(
+      userId: Value(userId),
+      sessionId: Value(sessionId),
+      token: Value(token),
+      latitude: latitude == null && nullToAbsent
+          ? const Value.absent()
+          : Value(latitude),
+      longitude: longitude == null && nullToAbsent
+          ? const Value.absent()
+          : Value(longitude),
+      locationOverride: Value(locationOverride),
+      queuedAt: Value(queuedAt),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+    );
+  }
+
+  factory PendingFacultyActivationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PendingFacultyActivationRow(
+      userId: serializer.fromJson<String>(json['userId']),
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      token: serializer.fromJson<String>(json['token']),
+      latitude: serializer.fromJson<double?>(json['latitude']),
+      longitude: serializer.fromJson<double?>(json['longitude']),
+      locationOverride: serializer.fromJson<bool>(json['locationOverride']),
+      queuedAt: serializer.fromJson<DateTime>(json['queuedAt']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'sessionId': serializer.toJson<String>(sessionId),
+      'token': serializer.toJson<String>(token),
+      'latitude': serializer.toJson<double?>(latitude),
+      'longitude': serializer.toJson<double?>(longitude),
+      'locationOverride': serializer.toJson<bool>(locationOverride),
+      'queuedAt': serializer.toJson<DateTime>(queuedAt),
+      'lastError': serializer.toJson<String?>(lastError),
+    };
+  }
+
+  PendingFacultyActivationRow copyWith({
+    String? userId,
+    String? sessionId,
+    String? token,
+    Value<double?> latitude = const Value.absent(),
+    Value<double?> longitude = const Value.absent(),
+    bool? locationOverride,
+    DateTime? queuedAt,
+    Value<String?> lastError = const Value.absent(),
+  }) => PendingFacultyActivationRow(
+    userId: userId ?? this.userId,
+    sessionId: sessionId ?? this.sessionId,
+    token: token ?? this.token,
+    latitude: latitude.present ? latitude.value : this.latitude,
+    longitude: longitude.present ? longitude.value : this.longitude,
+    locationOverride: locationOverride ?? this.locationOverride,
+    queuedAt: queuedAt ?? this.queuedAt,
+    lastError: lastError.present ? lastError.value : this.lastError,
+  );
+  PendingFacultyActivationRow copyWithCompanion(
+    PendingFacultyActivationsCompanion data,
+  ) {
+    return PendingFacultyActivationRow(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      token: data.token.present ? data.token.value : this.token,
+      latitude: data.latitude.present ? data.latitude.value : this.latitude,
+      longitude: data.longitude.present ? data.longitude.value : this.longitude,
+      locationOverride: data.locationOverride.present
+          ? data.locationOverride.value
+          : this.locationOverride,
+      queuedAt: data.queuedAt.present ? data.queuedAt.value : this.queuedAt,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingFacultyActivationRow(')
+          ..write('userId: $userId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('token: $token, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('locationOverride: $locationOverride, ')
+          ..write('queuedAt: $queuedAt, ')
+          ..write('lastError: $lastError')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    userId,
+    sessionId,
+    token,
+    latitude,
+    longitude,
+    locationOverride,
+    queuedAt,
+    lastError,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PendingFacultyActivationRow &&
+          other.userId == this.userId &&
+          other.sessionId == this.sessionId &&
+          other.token == this.token &&
+          other.latitude == this.latitude &&
+          other.longitude == this.longitude &&
+          other.locationOverride == this.locationOverride &&
+          other.queuedAt == this.queuedAt &&
+          other.lastError == this.lastError);
+}
+
+class PendingFacultyActivationsCompanion
+    extends UpdateCompanion<PendingFacultyActivationRow> {
+  final Value<String> userId;
+  final Value<String> sessionId;
+  final Value<String> token;
+  final Value<double?> latitude;
+  final Value<double?> longitude;
+  final Value<bool> locationOverride;
+  final Value<DateTime> queuedAt;
+  final Value<String?> lastError;
+  final Value<int> rowid;
+  const PendingFacultyActivationsCompanion({
+    this.userId = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.token = const Value.absent(),
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.locationOverride = const Value.absent(),
+    this.queuedAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PendingFacultyActivationsCompanion.insert({
+    required String userId,
+    required String sessionId,
+    required String token,
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.locationOverride = const Value.absent(),
+    required DateTime queuedAt,
+    this.lastError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       sessionId = Value(sessionId),
+       token = Value(token),
+       queuedAt = Value(queuedAt);
+  static Insertable<PendingFacultyActivationRow> custom({
+    Expression<String>? userId,
+    Expression<String>? sessionId,
+    Expression<String>? token,
+    Expression<double>? latitude,
+    Expression<double>? longitude,
+    Expression<bool>? locationOverride,
+    Expression<DateTime>? queuedAt,
+    Expression<String>? lastError,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (sessionId != null) 'session_id': sessionId,
+      if (token != null) 'token': token,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (locationOverride != null) 'location_override': locationOverride,
+      if (queuedAt != null) 'queued_at': queuedAt,
+      if (lastError != null) 'last_error': lastError,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PendingFacultyActivationsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? sessionId,
+    Value<String>? token,
+    Value<double?>? latitude,
+    Value<double?>? longitude,
+    Value<bool>? locationOverride,
+    Value<DateTime>? queuedAt,
+    Value<String?>? lastError,
+    Value<int>? rowid,
+  }) {
+    return PendingFacultyActivationsCompanion(
+      userId: userId ?? this.userId,
+      sessionId: sessionId ?? this.sessionId,
+      token: token ?? this.token,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      locationOverride: locationOverride ?? this.locationOverride,
+      queuedAt: queuedAt ?? this.queuedAt,
+      lastError: lastError ?? this.lastError,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (token.present) {
+      map['token'] = Variable<String>(token.value);
+    }
+    if (latitude.present) {
+      map['latitude'] = Variable<double>(latitude.value);
+    }
+    if (longitude.present) {
+      map['longitude'] = Variable<double>(longitude.value);
+    }
+    if (locationOverride.present) {
+      map['location_override'] = Variable<bool>(locationOverride.value);
+    }
+    if (queuedAt.present) {
+      map['queued_at'] = Variable<DateTime>(queuedAt.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingFacultyActivationsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('token: $token, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('locationOverride: $locationOverride, ')
+          ..write('queuedAt: $queuedAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SystemReportQueueTable extends SystemReportQueue
     with TableInfo<$SystemReportQueueTable, SystemReportQueueRow> {
   @override
@@ -6255,6 +6788,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $OfflineAttendanceQueueTable offlineAttendanceQueue =
       $OfflineAttendanceQueueTable(this);
+  late final $PendingFacultyActivationsTable pendingFacultyActivations =
+      $PendingFacultyActivationsTable(this);
   late final $SystemReportQueueTable systemReportQueue =
       $SystemReportQueueTable(this);
   late final $ExcuseQueueTable excuseQueue = $ExcuseQueueTable(this);
@@ -6309,6 +6844,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     cachedRosters,
     cachedAttendance,
     offlineAttendanceQueue,
+    pendingFacultyActivations,
     systemReportQueue,
     excuseQueue,
     notificationsInbox,
@@ -8214,6 +8750,296 @@ typedef $$OfflineAttendanceQueueTableProcessedTableManager =
       OfflineAttendanceQueueRow,
       PrefetchHooks Function()
     >;
+typedef $$PendingFacultyActivationsTableCreateCompanionBuilder =
+    PendingFacultyActivationsCompanion Function({
+      required String userId,
+      required String sessionId,
+      required String token,
+      Value<double?> latitude,
+      Value<double?> longitude,
+      Value<bool> locationOverride,
+      required DateTime queuedAt,
+      Value<String?> lastError,
+      Value<int> rowid,
+    });
+typedef $$PendingFacultyActivationsTableUpdateCompanionBuilder =
+    PendingFacultyActivationsCompanion Function({
+      Value<String> userId,
+      Value<String> sessionId,
+      Value<String> token,
+      Value<double?> latitude,
+      Value<double?> longitude,
+      Value<bool> locationOverride,
+      Value<DateTime> queuedAt,
+      Value<String?> lastError,
+      Value<int> rowid,
+    });
+
+class $$PendingFacultyActivationsTableFilterComposer
+    extends Composer<_$AppDatabase, $PendingFacultyActivationsTable> {
+  $$PendingFacultyActivationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get token => $composableBuilder(
+    column: $table.token,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get latitude => $composableBuilder(
+    column: $table.latitude,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get longitude => $composableBuilder(
+    column: $table.longitude,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get locationOverride => $composableBuilder(
+    column: $table.locationOverride,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get queuedAt => $composableBuilder(
+    column: $table.queuedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PendingFacultyActivationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PendingFacultyActivationsTable> {
+  $$PendingFacultyActivationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get token => $composableBuilder(
+    column: $table.token,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get latitude => $composableBuilder(
+    column: $table.latitude,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get longitude => $composableBuilder(
+    column: $table.longitude,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get locationOverride => $composableBuilder(
+    column: $table.locationOverride,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get queuedAt => $composableBuilder(
+    column: $table.queuedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PendingFacultyActivationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PendingFacultyActivationsTable> {
+  $$PendingFacultyActivationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get sessionId =>
+      $composableBuilder(column: $table.sessionId, builder: (column) => column);
+
+  GeneratedColumn<String> get token =>
+      $composableBuilder(column: $table.token, builder: (column) => column);
+
+  GeneratedColumn<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => column);
+
+  GeneratedColumn<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => column);
+
+  GeneratedColumn<bool> get locationOverride => $composableBuilder(
+    column: $table.locationOverride,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get queuedAt =>
+      $composableBuilder(column: $table.queuedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+}
+
+class $$PendingFacultyActivationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PendingFacultyActivationsTable,
+          PendingFacultyActivationRow,
+          $$PendingFacultyActivationsTableFilterComposer,
+          $$PendingFacultyActivationsTableOrderingComposer,
+          $$PendingFacultyActivationsTableAnnotationComposer,
+          $$PendingFacultyActivationsTableCreateCompanionBuilder,
+          $$PendingFacultyActivationsTableUpdateCompanionBuilder,
+          (
+            PendingFacultyActivationRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PendingFacultyActivationsTable,
+              PendingFacultyActivationRow
+            >,
+          ),
+          PendingFacultyActivationRow,
+          PrefetchHooks Function()
+        > {
+  $$PendingFacultyActivationsTableTableManager(
+    _$AppDatabase db,
+    $PendingFacultyActivationsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PendingFacultyActivationsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PendingFacultyActivationsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PendingFacultyActivationsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> sessionId = const Value.absent(),
+                Value<String> token = const Value.absent(),
+                Value<double?> latitude = const Value.absent(),
+                Value<double?> longitude = const Value.absent(),
+                Value<bool> locationOverride = const Value.absent(),
+                Value<DateTime> queuedAt = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PendingFacultyActivationsCompanion(
+                userId: userId,
+                sessionId: sessionId,
+                token: token,
+                latitude: latitude,
+                longitude: longitude,
+                locationOverride: locationOverride,
+                queuedAt: queuedAt,
+                lastError: lastError,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String sessionId,
+                required String token,
+                Value<double?> latitude = const Value.absent(),
+                Value<double?> longitude = const Value.absent(),
+                Value<bool> locationOverride = const Value.absent(),
+                required DateTime queuedAt,
+                Value<String?> lastError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PendingFacultyActivationsCompanion.insert(
+                userId: userId,
+                sessionId: sessionId,
+                token: token,
+                latitude: latitude,
+                longitude: longitude,
+                locationOverride: locationOverride,
+                queuedAt: queuedAt,
+                lastError: lastError,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PendingFacultyActivationsTable,
+                    PendingFacultyActivationRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PendingFacultyActivationsTable,
+                    PendingFacultyActivationRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PendingFacultyActivationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PendingFacultyActivationsTable,
+      PendingFacultyActivationRow,
+      $$PendingFacultyActivationsTableFilterComposer,
+      $$PendingFacultyActivationsTableOrderingComposer,
+      $$PendingFacultyActivationsTableAnnotationComposer,
+      $$PendingFacultyActivationsTableCreateCompanionBuilder,
+      $$PendingFacultyActivationsTableUpdateCompanionBuilder,
+      (
+        PendingFacultyActivationRow,
+        BaseReferences<
+          _$AppDatabase,
+          $PendingFacultyActivationsTable,
+          PendingFacultyActivationRow
+        >,
+      ),
+      PendingFacultyActivationRow,
+      PrefetchHooks Function()
+    >;
 typedef $$SystemReportQueueTableCreateCompanionBuilder =
     SystemReportQueueCompanion Function({
       required String clientReceiptId,
@@ -9592,6 +10418,11 @@ class $AppDatabaseManager {
       $$OfflineAttendanceQueueTableTableManager(
         _db,
         _db.offlineAttendanceQueue,
+      );
+  $$PendingFacultyActivationsTableTableManager get pendingFacultyActivations =>
+      $$PendingFacultyActivationsTableTableManager(
+        _db,
+        _db.pendingFacultyActivations,
       );
   $$SystemReportQueueTableTableManager get systemReportQueue =>
       $$SystemReportQueueTableTableManager(_db, _db.systemReportQueue);

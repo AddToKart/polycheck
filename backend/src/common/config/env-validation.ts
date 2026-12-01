@@ -13,6 +13,7 @@ export const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     BETTER_AUTH_SECRET: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
+    ATTENDANCE_QR_SIGNING_SECRET: z.string().min(32).optional().or(z.literal('')),
     BETTER_AUTH_URL: z.string().url().optional(),
     REDIS_URL: z.string().url().optional().or(z.literal('')),
     FRONTEND_URL: z.string().url().optional().or(z.literal('')),

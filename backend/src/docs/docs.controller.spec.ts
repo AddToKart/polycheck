@@ -13,7 +13,8 @@ const designationsFor = (method: ControllerMethod): string[] =>
   Reflect.getMetadata(REQUIRED_DESIGNATIONS_KEY, method) ?? []
 
 const user = { id: 'teacher-1', role: 'teacher', isItCoordinator: true } as AuthenticatedRequest['user']
-const mockResponse = { setHeader: jest.fn(), status: jest.fn(), send: jest.fn() } as never
+const setHeader = jest.fn()
+const mockResponse = { setHeader, status: jest.fn(), send: jest.fn() } as never
 
 describe('DocsController (F4/F6)', () => {
   it('opens the class record to teachers and super admins without a designation gate', () => {
@@ -47,6 +48,7 @@ describe('DocsController (F4/F6)', () => {
           body: Buffer.from('%PDF'),
         },
       ),
+      sectionAttendancePreview: jest.fn().mockResolvedValue({ columns: ['Student number', 'Student', 'W1'] }),
       sectionAttendance: jest.fn().mockResolvedValue(
         documents.sectionAttendance ?? {
           filename: 'attendance-BSIT-1-A-COMP-20043-last30days.csv',
@@ -72,6 +74,33 @@ describe('DocsController (F4/F6)', () => {
     await controller.sectionAttendance(request, 'sec-1', mockResponse, 'csv', '30')
 
     expect(docs.sectionAttendance).toHaveBeenCalledWith(user, 'sec-1', 'csv', '30')
+  })
+
+  it('validates and forwards the same customization for export and scoped preview', async () => {
+    const { controller, docs } = makeController()
+    const options = { layout: 'week', details: ['rate', 'legend'] }
+    expect(rolesFor(DocsController.prototype.sectionAttendancePreview as ControllerMethod)).toEqual([
+      'teacher',
+      'super_admin',
+    ])
+    await controller.sectionAttendance(request, 'sec-1', mockResponse, 'csv', '30', 'week', 'rate,legend,rate')
+    await expect(
+      controller.sectionAttendancePreview(request, 'sec-1', mockResponse, '30', 'week', 'rate,legend'),
+    ).resolves.toEqual({ columns: ['Student number', 'Student', 'W1'] })
+    expect(docs.sectionAttendance).toHaveBeenCalledWith(user, 'sec-1', 'csv', '30', options)
+    expect(docs.sectionAttendancePreview).toHaveBeenCalledWith(user, 'sec-1', '30', options)
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store')
+    await controller.sectionAttendance(request, 'sec-1', mockResponse, 'pdf', 'all', 'summary', '')
+    expect(docs.sectionAttendance).toHaveBeenLastCalledWith(user, 'sec-1', 'pdf', 'all', {
+      layout: 'summary',
+      details: [],
+    })
+    expect(() => controller.sectionAttendancePreview(request, 'sec-1', mockResponse, '30', 'custom')).toThrow(
+      'Unsupported attendance report layout',
+    )
+    await expect(
+      controller.sectionAttendance(request, 'sec-1', mockResponse, 'csv', '30', 'week', 'gps'),
+    ).rejects.toThrow('Unsupported attendance report detail')
   })
 
   it('defaults the section-report format to pdf and the range to the whole semester', async () => {

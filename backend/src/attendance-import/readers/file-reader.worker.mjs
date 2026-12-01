@@ -46,16 +46,21 @@ async function readWorkbook() {
   const sheets = await readXlsxFile(Buffer.from(bytes))
   const result = []
   const tooLarge = []
+  let usedCells = 0
   for (const sheet of sheets) {
     const trimmed = trimMatrix(sheet.data.map((row) => row.map(cellText)))
     if (trimmed.rows.length === 0) continue
     // Cutting a sheet short would silently drop marks, so an oversized sheet is left out and named.
+    const cellCount = trimmed.rows.length * trimmed.width
+    const maxLength = limits.cellChars * (limits.strictCells ? 1 : 4)
     const oversized =
       trimmed.rows.length > limits.rows ||
       trimmed.width > limits.columns ||
-      trimmed.rows.some((row) => row.some((cell) => cell.length > limits.cellChars * 4))
+      usedCells + cellCount > (limits.maxWorkbookCells ?? Infinity) ||
+      trimmed.rows.some((row) => row.some((cell) => cell.length > maxLength))
     if (oversized || result.length >= limits.tables) tooLarge.push(sheet.sheet)
     else {
+      usedCells += cellCount
       result.push({
         name: sheet.sheet,
         rows: trimmed.rows.map((row) => row.map((cell) => cell.slice(0, limits.cellChars))),
@@ -66,6 +71,7 @@ async function readWorkbook() {
 }
 
 async function readPdf() {
+  const studentList = kind === 'student-pdf'
   const { createCanvas } = await import('@napi-rs/canvas')
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const root = dirname(require.resolve('pdfjs-dist/package.json'))
@@ -95,18 +101,30 @@ async function readPdf() {
   try {
     if (document.numPages > limits.pdfPages) throw new ReadError('too_many_pages')
     const pages = []
+    let textCharacters = 0
+    let textItems = 0
     for (let number = 1; number <= document.numPages; number += 1) {
       const page = await document.getPage(number)
-      const natural = page.getViewport({ scale: 1 })
+      const natural = studentList ? undefined : page.getViewport({ scale: 1 })
       const content = await page.getTextContent()
       const items = []
       for (const item of content.items) {
         if (typeof item.str !== 'string' || !Array.isArray(item.transform) || item.str.trim() === '') continue
-        // Viewport coordinates: x grows rightwards and y downwards, with the page's own rotation applied.
-        const [, , , , x, y] = pdfjs.Util.transform(natural.transform, item.transform)
-        items.push({ str: item.str, x, y, width: item.width ?? 0 })
+        // Master lists use the same PDF-space coordinates as the browser reader.
+        const transform = natural ? pdfjs.Util.transform(natural.transform, item.transform) : item.transform
+        items.push({ str: item.str, x: transform[4], y: transform[5], width: item.width ?? 0 })
+        if (studentList) {
+          textCharacters += item.str.length
+          textItems += 1
+          if (textCharacters > 2_000_000 || textItems > 150_000) throw new ReadError('student_pdf_limit')
+        }
       }
 
+      if (studentList) {
+        pages.push({ items })
+        page.cleanup()
+        continue
+      }
       const longSide = Math.max(natural.width, natural.height)
       const scale = Math.min(4, Math.max(0.1, limits.imageLongSide / longSide))
       const viewport = page.getViewport({ scale })
@@ -126,10 +144,26 @@ async function readPdf() {
       })
       page.cleanup()
     }
+    if (studentList) return readStudentTable(pages, textCharacters)
     return { pages }
   } finally {
     await task.destroy()
   }
+}
+
+function readStudentTable(pages, textCharacters) {
+  if (textCharacters === 0) throw new ReadError('scanned_pdf')
+  const { tableFromPdfPages, IMPORT_MAX_ROWS } = require('@polycheck/shared')
+  const table = tableFromPdfPages(pages)
+  if (table.rows.length === 0) throw new ReadError('no_pdf_students')
+  if (
+    table.rows.length > IMPORT_MAX_ROWS ||
+    table.headers.length > limits.columns ||
+    [table.headers, ...table.rows].some((row) => row.some((cell) => cell.length > limits.cellChars))
+  ) {
+    throw new ReadError('student_pdf_limit')
+  }
+  return table
 }
 
 try {

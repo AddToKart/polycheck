@@ -1,3 +1,4 @@
+import '../models/attendance_export.dart';
 import 'api_base.dart';
 import 'api_models.dart';
 
@@ -38,13 +39,31 @@ class DocsApi extends ApiBase {
     String sectionId, {
     String format = 'pdf',
     String range = 'all',
+    AttendanceExportOptions? options,
   }) {
     return _download(
       '/docs/section-attendance/${Uri.encodeComponent(sectionId)}',
-      query: <String, dynamic>{'format': format, 'range': range},
+      query: <String, dynamic>{
+        'format': format,
+        'range': range,
+        ...?options?.toQuery(),
+      },
       fallbackName: 'attendance-$sectionId-$range.$format',
     );
   }
+
+  Future<AttendanceExportPreview> sectionAttendancePreview(
+    String sectionId, {
+    required String range,
+    required AttendanceExportOptions options,
+  }) async => AttendanceExportPreview.fromJson(
+    asMap(
+      await getJson(
+        '/docs/section-attendance/${Uri.encodeComponent(sectionId)}/preview',
+        query: <String, dynamic>{'range': range, ...options.toQuery()},
+      ),
+    ),
+  );
 
   Future<DocumentDownload> classRecord(
     String sectionId, {

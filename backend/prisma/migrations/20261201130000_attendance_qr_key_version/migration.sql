@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "attendanceQrKeyVersion" INTEGER NOT NULL DEFAULT 0;

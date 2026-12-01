@@ -294,7 +294,9 @@ describe('AuthService', () => {
 
     it('rate limits per normalized email and client address', async () => {
       redis.consumeRateLimit.mockResolvedValue(false)
-      await expect(service.loginFaculty('Teacher@Example.edu', VALID_PASSWORD, '127.0.0.1')).rejects.toThrow(HttpException)
+      await expect(service.loginFaculty('Teacher@Example.edu', VALID_PASSWORD, '127.0.0.1')).rejects.toThrow(
+        HttpException,
+      )
       expect(redis.consumeRateLimit).toHaveBeenCalledWith('login:faculty:identity:teacher@example.edu', 10, 60)
       expect(redis.consumeRateLimit).toHaveBeenCalledWith('login:faculty:ip:127.0.0.1', 30, 60)
     })
@@ -861,7 +863,7 @@ describe('AuthService', () => {
       expect(result.revoked).toBe(true)
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
-        data: { teacherPublicKey: null },
+        data: { teacherPublicKey: null, attendanceQrKeyVersion: { increment: 1 } },
       })
       expect(redis.delete).toHaveBeenCalledWith('active-session:sess-1')
       expect(redis.delete).toHaveBeenCalledWith('active-session:sess-2')
@@ -896,7 +898,7 @@ describe('AuthService', () => {
       await expect(service.revokeKey('user-1')).resolves.toEqual(expect.objectContaining({ revoked: true }))
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
-        data: { teacherPublicKey: null },
+        data: { teacherPublicKey: null, attendanceQrKeyVersion: { increment: 1 } },
       })
       expect(events.emit).toHaveBeenCalledWith('auth.key-revoked', expect.anything())
     })

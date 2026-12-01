@@ -91,6 +91,7 @@ model User {
   photoUrl                  String?
   scope                     String?
   teacherPublicKey          String?
+  attendanceQrKeyVersion    Int       @default(0)
   isActive                  Boolean   @default(true)
   mustChangePassword        Boolean   @default(false)
   // True from an activation-email import until the student sets their own password.

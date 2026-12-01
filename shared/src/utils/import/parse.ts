@@ -24,8 +24,10 @@ export function parseCsv(text: string): ParsedCsv {
 }
 
 /** Every row of a CSV, with no assumption about which one holds the headings. */
-export function parseCsvMatrix(text: string): string[][] {
-  const result = Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), { skipEmptyLines: false })
+export function parseCsvMatrix(text: string, delimiter?: string, strict = false): string[][] {
+  const result = Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), { skipEmptyLines: false, delimiter })
+  const malformed = strict && result.errors.find((error) => error.type === 'Quotes')
+  if (malformed) throw new Error(malformed.message)
   const rows = (result.data as unknown as string[][]).map((row) =>
     Array.isArray(row) ? row.map((value) => (value ?? '').toString().replace(/\s+/g, ' ').trim()) : [],
   )

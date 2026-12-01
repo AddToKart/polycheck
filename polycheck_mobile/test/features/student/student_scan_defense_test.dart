@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,12 +73,16 @@ class _RecordingAttendanceApi extends AttendanceApi {
 }
 
 class _FakeSessionsApi extends SessionsApi {
-  _FakeSessionsApi(this.session) : super(Dio());
+  _FakeSessionsApi(this.session, {this.offline = false}) : super(Dio());
 
   final Session session;
+  final bool offline;
 
   @override
-  Future<Session> getSession(String id) async => session;
+  Future<Session> getSession(String id) async {
+    if (offline) throw const ApiRequestError(message: 'offline', status: 0);
+    return session;
+  }
 }
 
 class _FakeLocationReader implements ScanLocationReader {
@@ -194,10 +199,11 @@ void main() {
     required ScanLocationReader locationReader,
     DeviceSecurityProber? deviceSecurityProber,
     AppDatabase? target,
+    bool sessionsOffline = false,
   }) {
     return StudentScanService(
       attendanceApi: attendanceApi,
-      sessionsApi: _FakeSessionsApi(session),
+      sessionsApi: _FakeSessionsApi(session, offline: sessionsOffline),
       database: target ?? database,
       trustedClock: const TrustedClock(),
       locationReader: locationReader,
@@ -323,6 +329,62 @@ void main() {
   });
 
   group('A-h offline signature verification', () {
+    test(
+      'server-authorized QR survives a teacher device change offline',
+      () async {
+        final oldDevice = await _signToken(now);
+        final newDevice = await _signToken(now);
+        final issuer = Ed25519();
+        final issuerKeyPair = await issuer.newKeyPair();
+        final issuerKey = await issuerKeyPair.extractPublicKey();
+        final original = newDevice.token;
+        final proof = await issuer.sign(
+          utf8.encode('polycheck:activated-qr:v1:$original.0'),
+          keyPair: issuerKeyPair,
+        );
+        final signature = encodeBase64Url(proof.bytes);
+        final signed = '$original.0.$signature';
+        final cached = _inPersonSession(
+          teacherPublicKey: oldDevice.key.publicKey,
+          active: false,
+        ).copyWith(qrIssuerPublicKey: encodeBase64Url(issuerKey.bytes));
+        await database.upsertSessions(studentUser.id, [cached]);
+        final service = buildService(
+          attendanceApi: _FailingAttendanceApi(),
+          session: cached,
+          sessionsOffline: true,
+          locationReader: _FakeLocationReader(
+            location: _location(deviceNow: now),
+          ),
+        );
+
+        final withoutProof = await service.submitToken(
+          rawToken: original,
+          student: studentUser,
+          channel: ScanInputChannel.camera,
+        );
+        expect(withoutProof.message, qrTokenSignatureInvalidMessage);
+        final altered = await service.submitToken(
+          rawToken: '$original.1.$signature',
+          student: studentUser,
+          channel: ScanInputChannel.camera,
+        );
+        expect(altered.message, qrTokenSignatureInvalidMessage);
+        expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
+
+        final accepted = await service.submitToken(
+          rawToken: signed,
+          student: studentUser,
+          channel: ScanInputChannel.camera,
+        );
+        expect(accepted.kind, ScanOutcomeKind.offlineQueued);
+        expect(
+          await database.pendingAttendanceQueue(studentUser.id),
+          hasLength(1),
+        );
+      },
+    );
+
     test('a tampered offline token is refused and never queued', () async {
       final api = _FailingAttendanceApi();
       final fixture = await _signToken(now, tamper: true);

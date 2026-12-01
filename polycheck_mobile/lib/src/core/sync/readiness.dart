@@ -108,7 +108,8 @@ bool isVerifiableTeacherPublicKey(String? value) {
 
 /// Convenience for a cached session's key.
 bool hasVerifiableTeacherKey(Session session) =>
-    sessionSigningKeys(session).isNotEmpty;
+    sessionSigningKeys(session).isNotEmpty ||
+    isVerifiableTeacherPublicKey(session.qrIssuerPublicKey);
 
 /// Cached sessions inside the pre-session window (today or tomorrow), using
 /// the same campus-date convention as the cache rows.

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/user.dart';
 import '../network/session_replacement.dart';
 import '../providers/session_provider.dart';
+import 'faculty_qr_activation_queue.dart';
 import 'sync_engine.dart';
 
 /// 30-second foreground drain cadence (RN `_layout.tsx:190` parity).
@@ -46,7 +47,7 @@ class SyncForegroundDrainTimer {
 ///   app is not visible),
 /// * app resumes from the background,
 /// * connectivity regains a network after being offline,
-/// * a student session becomes active,
+/// * a student or professor session becomes active,
 /// * the `auth:session-replaced` monitor (B-1) is kept alive while signed in.
 ///
 /// The engine's in-flight guard makes overlapping triggers harmless.
@@ -143,22 +144,29 @@ class _SyncLifecycleBinderState extends ConsumerState<SyncLifecycleBinder>
           final current = ref.read(sessionProvider).user;
           return current;
         }();
-    if (user == null || user.role != UserRole.student) return;
-    unawaited(ref.read(syncControllerProvider.notifier).drainNow());
+    if (user?.role == UserRole.student) {
+      unawaited(ref.read(syncControllerProvider.notifier).drainNow());
+    } else if (user?.role == UserRole.teacher && _online) {
+      unawaited(_drainFacultyActivations(user!.id));
+    }
+  }
+
+  Future<void> _drainFacultyActivations(String userId) async {
+    try {
+      await ref.read(facultyQrActivationQueueProvider).drain(userId);
+    } on Object catch (error) {
+      debugPrint('Unable to sync professor QR activations: $error');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen<SessionState>(sessionProvider, (previous, next) {
-      final becameStudent =
-          next.isSignedIn &&
-          next.user?.role == UserRole.student &&
-          previous?.isSignedIn != true;
-      final switchedStudent =
-          next.isSignedIn &&
-          next.user?.role == UserRole.student &&
-          previous?.user?.id != next.user?.id;
-      if (becameStudent || switchedStudent) _drain();
+      if (next.isSignedIn &&
+          (previous?.isSignedIn != true ||
+              previous?.user?.id != next.user?.id)) {
+        _drain(next.user);
+      }
       _syncReplacementMonitor(next);
     });
     return widget.child;

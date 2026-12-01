@@ -386,6 +386,7 @@ describe('DocsService', () => {
         id: 'sess-active',
         sectionId: 'sec-1',
         date: today,
+        activities: 'Lab practicum',
         startTime: '13:00',
         endTime: '14:30',
         endedAt: null,
@@ -443,6 +444,73 @@ describe('DocsService', () => {
       expect(lines).toContain('"Present","2"')
       expect(lines).toContain('"Pending","1"')
       expect(lines).toContain('"Disputed","0"')
+    })
+
+    it('uses the same grid for preview and CSV and preserves meeting numbers across date filters', async () => {
+      const service = new DocsService(reportPrisma() as never)
+      const options = { layout: 'meeting', details: ['rate', 'legend', 'notes', 'signatures'] } as const
+      const selected = { layout: options.layout, details: [...options.details] }
+      const preview = await service.sectionAttendancePreview(teacher, 'sec-1', '30', selected)
+      const csv = (await service.sectionAttendance(teacher, 'sec-1', 'csv', '30', selected)).body.toString('utf8')
+
+      expect(preview.columns).toEqual(['Student number', 'Student', 'Meeting 2', 'Meeting 3', 'Rate'])
+      expect(preview.rows).toContainEqual(['2023-0003', 'Gamma, Ana', 'E', 'Pnd', '—'])
+      expect(preview.rows).toContainEqual(['2022-9999', '=REMOVED, Eve', 'A', '–', '0%'])
+      expect(preview.legend).toContain('Pnd · Pending')
+      expect(preview.notes).toEqual([`Meeting 3 (${today}) — Lab practicum`])
+      expect(preview.signatureLines).toHaveLength(2)
+      expect(csv).toContain('"Student number","Student","Meeting 2","Meeting 3","Rate"')
+      expect(csv).toContain('"2022-9999","\'=REMOVED, Eve","A","–","0%"')
+      expect(csv).toContain('Lab practicum')
+      expect(csv).not.toContain('Prepared by')
+      expect(csv).not.toContain('Meeting 1')
+    })
+
+    it('keeps distinct weekly and date headers for separate meetings on the same day', async () => {
+      const base = reportSessions[0]
+      const matching = [
+        { ...base, id: 'wk-1-a', date: '2024-08-05', startTime: '08:00' },
+        { ...base, id: 'wk-1-b', date: '2024-08-05', startTime: '13:00' },
+        { ...base, id: 'wk-2', date: '2024-08-12' },
+        { ...base, id: 'wk-4', date: '2024-08-26' },
+      ]
+      const service = new DocsService(createPrisma(reportSection, session, { sessionList: matching }) as never)
+
+      const dates = await service.sectionAttendancePreview(teacher, 'sec-1', 'all', { layout: 'date', details: [] })
+      expect(dates.columns.slice(2)).toEqual(['Aug 5 (1)', 'Aug 5 (2)', 'Aug 12', 'Aug 26'])
+      const weeks = await service.sectionAttendancePreview(teacher, 'sec-1', 'all', { layout: 'week', details: [] })
+      expect(weeks.columns.slice(2)).toEqual(['W1-1', 'W1-2', 'W2', 'W4'])
+      const combined = await service.sectionAttendancePreview(teacher, 'sec-1', 'all', {
+        layout: 'week-date',
+        details: [],
+      })
+      expect(combined.columns.slice(2)).toEqual(['W1 / Aug 5 (1)', 'W1 / Aug 5 (2)', 'W2 / Aug 12', 'W4 / Aug 26'])
+    })
+
+    it('uses summary-only columns, renders a customized PDF and enforces preview scope', async () => {
+      const service = new DocsService(reportPrisma() as never)
+      const options = {
+        layout: 'summary' as const,
+        details: ['totals', 'signatures'] as Array<'totals' | 'signatures'>,
+      }
+      const preview = await service.sectionAttendancePreview(teacher, 'sec-1', 'all', options)
+      expect(preview.columns).toEqual([
+        'Student number',
+        'Student',
+        'Present',
+        'Late',
+        'Absent',
+        'Excused',
+        'Incomplete',
+      ])
+      expect(preview.shownMeetings).toBe(0)
+      expect(preview.meetingCount).toBe(3)
+      const pdf = await service.sectionAttendance(teacher, 'sec-1', 'pdf', 'all', options)
+      expect(pdf.body.subarray(0, 4).toString()).toBe('%PDF')
+      expect(pdf.body.length).toBeGreaterThan(1_000)
+      await expect(service.sectionAttendancePreview(otherTeacher, 'sec-1', 'all', options)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
     })
 
     it('uses the whole semester when the range is all and a PDF renders validly', async () => {

@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import { verifyMeetingPin } from '@polycheck/shared'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
+import { originalQrToken, parseActivatedQrProof } from '@polycheck/shared/utils'
+import { verifyActivatedQr } from './qr-activation-proof'
 import { createHash } from 'crypto'
 import { PrismaService } from '../prisma/prisma.service'
 import type { RequestUser } from '../auth/authenticated-principal'
@@ -140,16 +142,29 @@ export class ScanValidatorService {
       where: { studentId_sectionId: { studentId: user.id, sectionId: session.sectionId } },
     })
     if (!enrollment) return failed('absent', 'not_enrolled', 'You are not enrolled in this section')
-    // The database key is authoritative on every scan. Cached keys may be
-    // stale after rotation/revocation and are intentionally never trusted.
-    // A session its section president started is signed with that session's
-    // own key; both columns come from the database row read above.
-    const teacherPublicKey =
-      presidentSigningKey(authoritativeSession!) ??
-      (await this.prisma.user.findUnique({ where: { id: session.teacherId }, select: { teacherPublicKey: true } }))
-        ?.teacherPublicKey
-    if (!teacherPublicKey) return failed('disputed', 'invalid_signature', 'Teacher signing key is unavailable')
-    const payload = verifyQRTokenNative(evidence.qrToken, teacherPublicKey)
+    const scannedToken = originalQrToken(evidence.qrToken)
+    const hostKey = presidentSigningKey(authoritativeSession!)
+    const teacher = hostKey
+      ? null
+      : await this.prisma.user.findUnique({
+          where: { id: session.teacherId },
+          select: { teacherPublicKey: true, attendanceQrKeyVersion: true },
+        })
+    const signingKey = hostKey ?? teacher?.teacherPublicKey
+    if (!signingKey) return failed('disputed', 'invalid_signature', 'Teacher signing key is unavailable')
+
+    // A lost activation response can leave a professor showing the original
+    // QR. Its stored proof still authorizes the exact same signed token.
+    const storedProof =
+      evidence.qrToken === scannedToken
+        ? [session.qrToken, session.startQrToken, session.endQrToken].find(
+            (token) => token && token !== scannedToken && originalQrToken(token) === scannedToken,
+          )
+        : null
+    const proofToken = storedProof ?? evidence.qrToken
+    const payload = parseActivatedQrProof(proofToken)
+      ? teacher && verifyActivatedQr(proofToken, teacher.attendanceQrKeyVersion)
+      : verifyQRTokenNative(evidence.qrToken, signingKey)
     if (!payload) return failed('disputed', 'invalid_signature', 'QR token signature is invalid')
 
     // ── Mode parity ──
@@ -210,12 +225,12 @@ export class ScanValidatorService {
         if (!tokenMatchesSession) {
           return failed('disputed', 'token_mismatch', 'QR token does not match this session')
         }
-      } else if (evidence.qrToken !== armedToken || !tokenMatchesSession) {
+      } else if (scannedToken !== originalQrToken(armedToken) || !tokenMatchesSession) {
         return failed('disputed', 'token_mismatch', 'QR token does not match this session')
       }
     } else {
       if (
-        (session.qrToken && evidence.qrToken !== session.qrToken) ||
+        (session.qrToken && scannedToken !== originalQrToken(session.qrToken)) ||
         payload.sessionId !== session.id ||
         payload.sectionId !== session.sectionId ||
         payload.teacherId !== session.teacherId

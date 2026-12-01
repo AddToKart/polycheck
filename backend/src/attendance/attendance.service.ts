@@ -377,7 +377,13 @@ export class AttendanceService {
       return validation
     }
 
-    const activation = await this.ensureOfflineActivation(evidence.sessionId, evidence.qrToken, receivedAt, offline)
+    const activation = await this.ensureOfflineActivation(
+      user.id,
+      evidence.sessionId,
+      evidence.qrToken,
+      receivedAt,
+      offline,
+    )
     if (activation === 'expired') {
       const validation: ScanValidation = {
         success: false,
@@ -1009,20 +1015,27 @@ export class AttendanceService {
     }
   }
 
-  private async ensureOfflineActivation(sessionId: string, qrToken: string, receivedAt: Date, offline: boolean) {
+  private async ensureOfflineActivation(
+    studentId: string,
+    sessionId: string,
+    qrToken: string,
+    receivedAt: Date,
+    offline: boolean,
+  ) {
     // Serialize concurrent offline-activation attempts per session to prevent
     // two scans from both passing the qrToken-null check and creating duplicate state.
     const lockKey = `offline-activation:${sessionId}`
     const lockToken = await this.redis.acquireLock(lockKey, OFFLINE_ACTIVATION_LOCK_TTL_SECONDS)
-    if (!lockToken) return this.waitForConcurrentOfflineActivation(sessionId, qrToken, receivedAt, offline)
+    if (!lockToken) return this.waitForConcurrentOfflineActivation(studentId, sessionId, qrToken, receivedAt, offline)
     try {
-      return await this.performOfflineActivation(sessionId, qrToken, receivedAt, offline)
+      return await this.performOfflineActivation(studentId, sessionId, qrToken, receivedAt, offline)
     } finally {
       await this.redis.releaseLock(lockKey, lockToken)
     }
   }
 
   private async waitForConcurrentOfflineActivation(
+    studentId: string,
     sessionId: string,
     qrToken: string,
     receivedAt: Date,
@@ -1042,10 +1055,16 @@ export class AttendanceService {
     // The database claim below is still authoritative. If the lock owner is
     // committing, updateMany waits for that row and loses the claim safely;
     // if the lock was abandoned, this request can recover the activation.
-    return this.performOfflineActivation(sessionId, qrToken, receivedAt, offline)
+    return this.performOfflineActivation(studentId, sessionId, qrToken, receivedAt, offline)
   }
 
-  private async performOfflineActivation(sessionId: string, qrToken: string, receivedAt: Date, offline: boolean) {
+  private async performOfflineActivation(
+    studentId: string,
+    sessionId: string,
+    qrToken: string,
+    receivedAt: Date,
+    offline: boolean,
+  ) {
     const session = await this.prisma.session.findUnique({ where: { id: sessionId } })
     if (!session) return 'unchanged' as const
     // Online checkpoints are armed by the teacher cockpit only; a student sync
@@ -1053,6 +1072,11 @@ export class AttendanceService {
     // authority for the window and PIN hash).
     if (session.mode === 'online') return 'unchanged' as const
     if (session.qrToken || session.endedAt) return 'unchanged' as const
+    const membership = await this.prisma.enrollment.findUnique({
+      where: { studentId_sectionId: { studentId, sectionId: session.sectionId } },
+      select: { studentId: true },
+    })
+    if (!membership) return 'unchanged' as const
     const teacher = await this.prisma.user.findUnique({
       where: { id: session.teacherId },
       select: { teacherPublicKey: true },
@@ -1061,14 +1085,18 @@ export class AttendanceService {
     const payload = verifyQRTokenNative(qrToken, teacher.teacherPublicKey)
     if (
       !payload ||
+      payload.mode === 'online' ||
+      payload.checkpoint ||
       payload.sessionId !== session.id ||
       payload.sectionId !== session.sectionId ||
       payload.teacherId !== session.teacherId
     )
       return 'unchanged' as const
     if (
+      !Number.isInteger(payload.validityMinutes) ||
       payload.validityMinutes < 1 ||
       payload.validityMinutes > 15 ||
+      !Number.isInteger(payload.gracePeriodMinutes) ||
       payload.gracePeriodMinutes < 0 ||
       payload.gracePeriodMinutes > 60
     )
@@ -1089,7 +1117,12 @@ export class AttendanceService {
     const expiresAt = new Date(payload.issuedAt + payload.validityMinutes * 60_000)
     const activated = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.session.updateMany({
-        where: { id: session.id, qrToken: null, endedAt: null },
+        where: {
+          id: session.id,
+          qrToken: null,
+          endedAt: null,
+          section: { enrollments: { some: { studentId } } },
+        },
         data: {
           isActive: true,
           qrToken,

@@ -1,4 +1,5 @@
-import { downloadAssistantFile } from '@/lib/api-client'
+import type { AttendanceExportOptions } from '@polycheck/shared'
+import { downloadAssistantFile, fetchAttendanceExportPreview } from '@/lib/api-client'
 
 /** Saves a blob under a name, without leaving the page. */
 export function saveBlob(blob: Blob, filename: string) {
@@ -98,8 +99,13 @@ export function sectionAttendancePath(
   sectionId: string,
   format: AttendanceExportFormat,
   range: AttendanceExportRange,
+  options?: AttendanceExportOptions,
 ): string {
   const params = new URLSearchParams({ format, range })
+  if (options) {
+    params.set('layout', options.layout)
+    params.set('details', options.details.join(','))
+  }
   return `/docs/section-attendance/${encodeURIComponent(sectionId)}?${params.toString()}`
 }
 
@@ -108,7 +114,18 @@ export async function downloadSectionAttendance(
   label: string,
   format: AttendanceExportFormat,
   range: AttendanceExportRange,
+  options?: AttendanceExportOptions,
 ): Promise<void> {
-  const blob = await downloadAssistantFile(sectionAttendancePath(sectionId, format, range))
+  const blob = await downloadAssistantFile(sectionAttendancePath(sectionId, format, range, options))
   saveBlob(blob, `attendance-${part(label)}-${rangeKey(range)}.${format}`)
+}
+
+export function loadAttendanceExportPreview(
+  sectionId: string,
+  range: AttendanceExportRange,
+  options: AttendanceExportOptions,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ range, layout: options.layout, details: options.details.join(',') })
+  return fetchAttendanceExportPreview(`/docs/section-attendance/${encodeURIComponent(sectionId)}/preview?${params}`, signal)
 }

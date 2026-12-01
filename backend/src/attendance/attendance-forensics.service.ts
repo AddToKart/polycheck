@@ -6,6 +6,8 @@ import type { DisputeRecommendation, QRTokenPayload, RecordTimeline, RecordTimel
 import { decodeTokenPayload } from '@polycheck/shared'
 import { formatTimeOfDay } from '@polycheck/shared/utils'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
+import { parseActivatedQrProof } from '@polycheck/shared/utils'
+import { verifyActivatedQr } from './qr-activation-proof'
 import { AttendanceScopeService } from './attendance-scope.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { presidentSigningKey } from './session-signing-key'
@@ -107,7 +109,7 @@ export class AttendanceForensicsService {
     if (!record) throw new NotFoundException('Attendance record not found')
     const teacher = await this.prisma.user.findUnique({
       where: { id: record.session.teacherId },
-      select: { teacherPublicKey: true },
+      select: { teacherPublicKey: true, attendanceQrKeyVersion: true },
     })
 
     const events: RecordTimelineEvent[] = []
@@ -117,8 +119,14 @@ export class AttendanceForensicsService {
       orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
     })
     for (const attempt of attempts) this.collectAttemptEvents(attempt, events)
-    const signingKey = presidentSigningKey(record.session) ?? teacher?.teacherPublicKey ?? null
-    const evidence = this.collectTokenEvidence(record, events, signingKey)
+    const hostKey = presidentSigningKey(record.session)
+    const signingKey = hostKey ?? teacher?.teacherPublicKey ?? null
+    const evidence = this.collectTokenEvidence(
+      record,
+      events,
+      signingKey,
+      hostKey ? undefined : teacher?.attendanceQrKeyVersion,
+    )
     this.collectRecordEvents(record, events)
 
     events.sort((a, b) => a.at.localeCompare(b.at) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
@@ -217,6 +225,7 @@ export class AttendanceForensicsService {
     record: ForensicsRecord,
     events: RecordTimelineEvent[],
     teacherKey: string | null,
+    proofKeyVersion?: number,
   ): TokenEvidence | null {
     const candidates: { token: string | null; checkpoint: string | null }[] = [
       { token: record.tokenSnapshot, checkpoint: null },
@@ -236,7 +245,11 @@ export class AttendanceForensicsService {
       return {
         token: candidate.token,
         payload,
-        signatureVerified: teacherKey ? verifyQRTokenNative(candidate.token, teacherKey) !== null : null,
+        signatureVerified: parseActivatedQrProof(candidate.token)
+          ? proofKeyVersion !== undefined && verifyActivatedQr(candidate.token, proofKeyVersion) !== null
+          : teacherKey
+            ? verifyQRTokenNative(candidate.token, teacherKey) !== null
+            : null,
         sessionMatch: payload.sessionId === record.sessionId,
       }
     }

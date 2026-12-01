@@ -1,15 +1,32 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../../../../core/models/attendance_export.dart';
 import '../../../../core/polycheck_core.dart';
+
+typedef _ReportPreview =
+    Future<AttendanceExportPreview> Function(
+      String range,
+      AttendanceExportOptions options,
+    );
+
+final attendanceExportStorageProvider = Provider<FlutterSecureStorage>(
+  (ref) => const FlutterSecureStorage(),
+);
 
 /// One attendance-report export choice: `format` is `csv`|`pdf`, `range` is
 /// `7`|`30`|`all` (whole semester). Mirrors the web `AttendanceReportExport`
 /// control.
 class AttendanceReportChoice {
-  const AttendanceReportChoice(this.format, this.range);
+  const AttendanceReportChoice(this.format, this.range, [this.options]);
 
   final String format;
   final String range;
+  final AttendanceExportOptions? options;
 }
 
 const List<(String, String)> attendanceReportRangeOptions = <(String, String)>[
@@ -18,17 +35,33 @@ const List<(String, String)> attendanceReportRangeOptions = <(String, String)>[
   ('all', 'Whole semester'),
 ];
 
-/// Range + format picker for the section attendance report: per-date rows and
-/// each student's attendance calculations, with no timestamps. The caller
-/// performs the download and share with the returned choice.
+/// Choose the period and format, with optional section-specific preview.
 Future<AttendanceReportChoice?> showAttendanceReportSheet(
   BuildContext context, {
   String? title,
+  String? sectionId,
 }) {
   return showCampusBottomSheet<AttendanceReportChoice>(
     context,
     title: title ?? 'Attendance report',
-    child: const _AttendanceReportChoices(),
+    maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+    child: sectionId == null
+        ? const _AttendanceReportChoices()
+        : Consumer(
+            builder: (context, ref, _) => _AttendanceReportChoices(
+              accountId: ref.watch(
+                sessionProvider.select((state) => state.user?.id),
+              ),
+              storage: ref.watch(attendanceExportStorageProvider),
+              loadPreview: (range, options) => ref
+                  .read(docsApiProvider)
+                  .sectionAttendancePreview(
+                    sectionId,
+                    range: range,
+                    options: options,
+                  ),
+            ),
+          ),
   );
 }
 
@@ -80,7 +113,15 @@ Future<String?> showSessionExportSheet(BuildContext context, {String? title}) {
 }
 
 class _AttendanceReportChoices extends StatefulWidget {
-  const _AttendanceReportChoices();
+  const _AttendanceReportChoices({
+    this.accountId,
+    this.storage,
+    this.loadPreview,
+  });
+
+  final String? accountId;
+  final FlutterSecureStorage? storage;
+  final _ReportPreview? loadPreview;
 
   @override
   State<_AttendanceReportChoices> createState() =>
@@ -89,9 +130,114 @@ class _AttendanceReportChoices extends StatefulWidget {
 
 class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
   String _range = '7';
+  AttendanceExportOptions _options = attendanceExportPresets[1].$2;
+  AttendanceExportOptions? _saved;
+  bool _customizing = false;
+  bool _loadingDefault = false;
+  bool _saving = false;
+  String? _saveStatus;
+  Timer? _previewDelay;
+  Future<AttendanceExportPreview>? _preview;
 
-  void _pick(String format) =>
-      Navigator.of(context).pop(AttendanceReportChoice(format, _range));
+  String? get _preferenceKey =>
+      widget.accountId == null ? null : 'attendance-export:${widget.accountId}';
+
+  @override
+  void initState() {
+    super.initState();
+    _readDefault();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AttendanceReportChoices oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountId != widget.accountId) {
+      _saved = null;
+      _options = attendanceExportPresets[1].$2;
+      _saveStatus = null;
+      _saving = false;
+      _readDefault();
+      _refreshPreview();
+    }
+  }
+
+  @override
+  void dispose() {
+    _previewDelay?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _readDefault() async {
+    final key = _preferenceKey;
+    _loadingDefault = key != null;
+    if (key == null) return;
+    AttendanceExportOptions? saved;
+    try {
+      final value = await widget.storage?.read(key: key);
+      if (value != null) {
+        saved = AttendanceExportOptions.fromJson(
+          (jsonDecode(value) as Map).cast<String, dynamic>(),
+        );
+      }
+    } catch (_) {
+      // A missing or unreadable preference leaves the built-in options available.
+    }
+    if (!mounted || _preferenceKey != key) return;
+    setState(() {
+      _loadingDefault = false;
+      _saved = saved;
+      _options = saved ?? _options;
+      _refreshPreview();
+    });
+  }
+
+  Future<void> _saveDefault() async {
+    final key = _preferenceKey;
+    final storage = widget.storage;
+    if (key == null || storage == null) return;
+    final options = _options;
+    setState(() => _saving = true);
+    String message;
+    try {
+      await storage.write(key: key, value: jsonEncode(options.toJson()));
+      if (!mounted || _preferenceKey != key) return;
+      _saved = options;
+      message = 'Saved as your default on this device.';
+    } catch (_) {
+      message = 'Could not save the default on this device.';
+    }
+    if (!mounted || _preferenceKey != key) return;
+    setState(() {
+      _saving = false;
+      _saveStatus = message;
+    });
+  }
+
+  void _refreshPreview() {
+    _previewDelay?.cancel();
+    _preview = null;
+    final load = widget.loadPreview;
+    if (!_customizing || load == null) return;
+    _previewDelay = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      final preview = load(_range, _options);
+      setState(() {
+        _preview = preview;
+      });
+    });
+  }
+
+  void _changeOptions(AttendanceExportOptions value) {
+    setState(() {
+      _options = value;
+      _saveStatus = null;
+      _refreshPreview();
+    });
+  }
+
+  void _pick(String format) => Navigator.of(context).pop(
+    AttendanceReportChoice(format, _range, _customizing ? _options : _saved),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +247,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Rows carry the class date and each student\'s attendance '
-          'totals — no timestamps.',
+          'Pick a reporting period, then export the register or customize its columns.',
           style: Theme.of(
             context,
           ).textTheme.bodySmall?.copyWith(color: tokens.muted),
@@ -127,7 +272,12 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
                 label: Text(label),
                 selected: _range == value,
                 onSelected: (selected) {
-                  if (selected) setState(() => _range = value);
+                  if (selected) {
+                    setState(() {
+                      _range = value;
+                      _refreshPreview();
+                    });
+                  }
                 },
                 shape: const RoundedRectangleBorder(
                   borderRadius: BorderRadius.zero,
@@ -136,6 +286,24 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
               ),
           ],
         ),
+        if (widget.loadPreview != null) ...[
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: _loadingDefault
+                ? null
+                : () => setState(() {
+                    _customizing = !_customizing;
+                    _refreshPreview();
+                  }),
+            icon: Icon(_customizing ? Icons.expand_less : Icons.tune),
+            label: Text(
+              _customizing
+                  ? 'Hide customization'
+                  : 'Customize attendance export',
+            ),
+          ),
+          if (_customizing) ..._customization(context),
+        ],
         const SizedBox(height: 14),
         Row(
           children: [
@@ -145,7 +313,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
                 label: 'Export CSV',
                 icon: Icons.table_view_outlined,
                 variant: CampusButtonVariant.outline,
-                onPressed: () => _pick('csv'),
+                onPressed: _loadingDefault ? null : () => _pick('csv'),
               ),
             ),
             const SizedBox(width: 8),
@@ -154,7 +322,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
                 key: const ValueKey<String>('attendance-export-pdf'),
                 label: 'Export PDF',
                 icon: Icons.picture_as_pdf_outlined,
-                onPressed: () => _pick('pdf'),
+                onPressed: _loadingDefault ? null : () => _pick('pdf'),
               ),
             ),
           ],
@@ -162,4 +330,126 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
       ],
     );
   }
+
+  List<Widget> _customization(BuildContext context) => [
+    Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (label, preset) in attendanceExportPresets)
+          OutlinedButton(
+            onPressed: () => _changeOptions(preset),
+            child: Text(label),
+          ),
+      ],
+    ),
+    const SizedBox(height: 10),
+    DropdownButtonFormField<AttendanceExportLayout>(
+      key: ValueKey(_options.layout),
+      initialValue: _options.layout,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Session headers'),
+      items: [
+        for (final layout in AttendanceExportLayout.values)
+          DropdownMenuItem(value: layout, child: Text(layout.label)),
+      ],
+      onChanged: (layout) {
+        if (layout != null) {
+          _changeOptions(AttendanceExportOptions(layout, _options.details));
+        }
+      },
+    ),
+    if (_options.layout == AttendanceExportLayout.week ||
+        _options.layout == AttendanceExportLayout.weekDate)
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          'Week 1 starts on the Monday of the section’s first scheduled class.',
+        ),
+      ),
+    for (final detail in AttendanceExportDetail.values)
+      CheckboxListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(detail.label),
+        value: _options.details.contains(detail),
+        onChanged: (checked) {
+          final details = {..._options.details};
+          if (checked == true) {
+            details.add(detail);
+          } else {
+            details.remove(detail);
+          }
+          _changeOptions(AttendanceExportOptions(_options.layout, details));
+        },
+      ),
+    const SizedBox(height: 8),
+    Text('Report preview', style: Theme.of(context).textTheme.titleSmall),
+    FutureBuilder<AttendanceExportPreview>(
+      future: _preview,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Text('Loading preview…');
+        }
+        if (snapshot.hasError) {
+          return Text(
+            snapshot.error is ApiRequestError
+                ? (snapshot.error! as ApiRequestError).message
+                : 'Could not load the report preview.',
+          );
+        }
+        return _ReportPreviewTable(
+          preview: snapshot.requireData,
+          summaryOnly: _options.layout == AttendanceExportLayout.summary,
+        );
+      },
+    ),
+    if (_preferenceKey != null)
+      TextButton(
+        onPressed: _saving ? null : _saveDefault,
+        child: Text(_saving ? 'Saving…' : 'Save as my default'),
+      ),
+    if (_saveStatus != null) Text(_saveStatus!),
+  ];
+}
+
+class _ReportPreviewTable extends StatelessWidget {
+  const _ReportPreviewTable({required this.preview, required this.summaryOnly});
+
+  final AttendanceExportPreview preview;
+  final bool summaryOnly;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 6),
+      Text(preview.title),
+      for (final line in preview.context) Text(line),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          horizontalMargin: 8,
+          columnSpacing: 16,
+          columns: [
+            for (final column in preview.columns)
+              DataColumn(label: Text(column)),
+          ],
+          rows: [
+            for (final row in preview.rows)
+              DataRow(cells: [for (final cell in row) DataCell(Text(cell))]),
+          ],
+        ),
+      ),
+      Text(
+        'Showing ${preview.rows.length} of ${preview.studentCount} students. '
+        '${summaryOnly ? 'Report covers ${preview.meetingCount} class meetings.' : 'Showing ${preview.shownMeetings} of ${preview.meetingCount} meeting columns.'}',
+      ),
+      if (preview.legend.isNotEmpty) Text(preview.legend.join(' · ')),
+      if (preview.notes.isNotEmpty) const Text('Class activity notes'),
+      for (final note in preview.notes) Text(note),
+      if (preview.signatureLines.isNotEmpty) const Text('PDF sign-off'),
+      for (final line in preview.signatureLines) Text(line),
+    ],
+  );
 }

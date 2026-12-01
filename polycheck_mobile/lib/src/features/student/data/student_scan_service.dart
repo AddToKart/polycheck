@@ -458,18 +458,48 @@ class StudentScanService {
         // signature still fail closed exactly like the RN clients — only the
         // diagnosis splits (SW-6): no cached key means the device was never
         // prepared for this class, not that the token was forged.
-        final publicKeys = session == null
-            ? const <String>[]
-            : sessionSigningKeys(session);
-        if (publicKeys.isEmpty) {
+        final cached = session;
+        if (cached == null) {
+          return _rejected(offlineVerificationKeyMissingMessage);
+        }
+        final proof = parseActivatedQrProof(token);
+        final issuerKey = cached.qrIssuerPublicKey?.trim();
+        final useIssuer =
+            proof != null && isVerifiableTeacherPublicKey(issuerKey);
+        final publicKeys = sessionSigningKeys(cached);
+        if (!useIssuer && publicKeys.isEmpty) {
           return _rejected(offlineVerificationKeyMissingMessage);
         }
         var verified = false;
-        for (final publicKey in publicKeys) {
-          verified = verified || await verifyToken(token, publicKey);
+        if (useIssuer) {
+          verified = await verifyActivatedQrProof(token, issuerKey!);
+        } else {
+          for (final publicKey in publicKeys) {
+            verified =
+                verified ||
+                await verifyToken(proof?.teacherToken ?? token, publicKey);
+          }
         }
         if (!verified) {
           return _rejected(qrTokenSignatureInvalidMessage);
+        }
+        if (payload.sessionId != cached.id ||
+            payload.sectionId != cached.sectionId ||
+            payload.teacherId != cached.teacherId ||
+            payload.mode != cached.mode) {
+          return _rejected('QR token does not match this session');
+        }
+        if (!online && cached.geofence == null) {
+          return _rejected(
+            'The class location is unavailable offline. Prepare for class while connected.',
+          );
+        }
+        final endedAt = DateTime.tryParse(cached.endedAt ?? '');
+        if (endedAt != null && scannedAt.isAfter(endedAt)) {
+          return _rejected('Session was not active at scan time');
+        }
+        if (trustedNowMs < payload.issuedAt - 30000) {
+          return _rejected('The QR attendance window has not opened.');
         }
 
         if (payload.pinRequired) {
