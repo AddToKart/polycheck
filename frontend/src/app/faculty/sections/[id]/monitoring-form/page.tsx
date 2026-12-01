@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { AlertTriangle, FileDown, Loader2, Pencil } from 'lucide-react'
+import { AlertTriangle, FileDown, FileSpreadsheet, Loader2 } from 'lucide-react'
 import {
   MONITORING_FORM_LIMITS,
   formatCampusDate,
@@ -13,15 +12,24 @@ import {
   type User,
 } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
-import { downloadMonthlyMonitoringForm } from '@/lib/download'
-import { attendanceLine, classTimeLabel, monthChoices } from '@/lib/monitoring-form'
+import { downloadMonthlyMonitoringCsv, downloadMonthlyMonitoringForm } from '@/lib/download'
+import {
+  classTimeLabel,
+  meetingChanged,
+  meetingUpdate,
+  monthChoices,
+  savedMeeting,
+  type MeetingDraft,
+} from '@/lib/monitoring-form'
+import { meetingLinkIssue } from '@/components/sessions/MeetingFields'
+import { MonthClassRow } from '@/components/monitoring-form/MonthClassRow'
+import { ClassProofDialog } from '@/components/proofs/ClassProofDialog'
 import { LoadingSpinner, ErrorDisplay } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { ClassDetailsDialog } from '@/components/monitoring-form/ClassDetailsDialog'
-import { ClassFormButton } from '@/components/monitoring-form/ClassFormButton'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -48,6 +56,11 @@ export default function MonitoringFormPage() {
   const [editing, setEditing] = useState<MonitoringFormClass | null>(null)
   const [printedName, setPrintedName] = useState('')
   const [saving, setSaving] = useState(false)
+  // Meetings typed on the rows and not saved yet, by class.
+  const [drafts, setDrafts] = useState<Record<string, MeetingDraft>>({})
+  const [savingMeetings, setSavingMeetings] = useState(false)
+  const [proofFor, setProofFor] = useState<MonitoringFormClass | null>(null)
+  const [downloadingCsv, setDownloadingCsv] = useState(false)
   // A slower answer for a month chosen earlier must not replace the newer one.
   const request = useRef(0)
   // Typed but unsaved text survives a reload of the same section, for example after editing one class.
@@ -97,13 +110,22 @@ export default function MonitoringFormPage() {
     })
   }
 
+  // Leaving the page would lose what was pasted, so the browser asks first.
+  const unsaved = Object.keys(drafts).length > 0
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+
   if (!user) return <PageLoading />
 
   const canEdit = preview?.canEdit ?? false
   const changed = preview !== null && printedName.trim() !== (preview.printedName ?? '')
   const needsAttention = preview?.classes.filter((item) => item.warnings.length > 0).length ?? 0
   // Saved by older versions for the whole section; online classes without their own meeting still use it.
-  const savedMeeting = [preview?.onlinePlatform, preview?.meetingLink].filter(Boolean).join(' · ')
+  const sectionMeeting = [preview?.onlinePlatform, preview?.meetingLink].filter(Boolean).join(' · ')
 
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -132,6 +154,72 @@ export default function MonitoringFormPage() {
       addNotification('error', 'Could not remove it', describeMutationError(error))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const classes = preview?.classes ?? []
+  const draftOf = (item: MonitoringFormClass) => drafts[item.sessionId] ?? savedMeeting(item)
+  const changedClasses = classes.filter((item) => drafts[item.sessionId])
+  const linkProblem = changedClasses.some((item) => {
+    const draft = draftOf(item)
+    return draft.online && Boolean(meetingLinkIssue(draft.meetingLink))
+  })
+  const onlineClasses = classes.filter((item) => draftOf(item).online)
+  const missingLink = onlineClasses.filter((item) => !draftOf(item).meetingLink.trim() && !item.meetingLink)
+  const withProof = classes.filter((item) => item.photoCount > 0).length
+
+  const changeMeeting = (item: MonitoringFormClass, next: MeetingDraft) =>
+    setDrafts((current) => {
+      const rest = { ...current }
+      if (meetingChanged(item, next)) rest[item.sessionId] = next
+      else delete rest[item.sessionId]
+      return rest
+    })
+
+  const copyMeeting = (from: MeetingDraft) => {
+    for (const item of missingLink) {
+      changeMeeting(item, { online: true, meetingLink: from.meetingLink, onlinePlatform: from.onlinePlatform })
+    }
+  }
+
+  const saveMeetings = async () => {
+    if (savingMeetings || linkProblem || !changedClasses.length) return
+    setSavingMeetings(true)
+    let saved = 0
+    try {
+      // One at a time: whatever already saved stays saved if a later one is refused.
+      for (const item of changedClasses) {
+        await api.saveClassDetails(item.sessionId, meetingUpdate(item, draftOf(item)))
+        saved += 1
+        setDrafts((current) => {
+          const rest = { ...current }
+          delete rest[item.sessionId]
+          return rest
+        })
+      }
+      addNotification('success', 'Meetings saved', `${saved} class${saved === 1 ? '' : 'es'} updated.`)
+    } catch (error) {
+      addNotification(
+        'error',
+        saved ? `Saved ${saved}, then one was refused` : 'Could not save',
+        describeMutationError(error),
+      )
+    } finally {
+      setSavingMeetings(false)
+      if (saved) await load(month)
+    }
+  }
+
+  const downloadCsv = async () => {
+    if (!preview || downloadingCsv) return
+    setDownloadingCsv(true)
+    try {
+      await downloadMonthlyMonitoringCsv(sectionId, `${preview.subjectCode}-${preview.courseSection}`, preview.month)
+      addNotification('success', 'Monthly list downloaded', 'The CSV file has been saved.')
+    } catch (error) {
+      addNotification('error', 'Download failed', describeMutationError(error))
+    } finally {
+      setDownloadingCsv(false)
     }
   }
 
@@ -183,6 +271,7 @@ export default function MonitoringFormPage() {
                     <Label htmlFor="form-month">Month</Label>
                     <select
                       id="form-month"
+                      disabled={unsaved}
                       value={month ?? preview.month}
                       onChange={(event) => {
                         setMonth(event.target.value)
@@ -196,6 +285,9 @@ export default function MonitoringFormPage() {
                         </option>
                       ))}
                     </select>
+                    {unsaved ? (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Save or discard your changes to change month.</p>
+                    ) : null}
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="form-submitted">Date submitted</Label>
@@ -264,14 +356,29 @@ export default function MonitoringFormPage() {
                       leaves {preview.notHeld === 1 ? 'it' : 'them'} out.
                     </p>
                   ) : null}
+                  {preview.classes.length ? (
+                    <dl className="mb-3 grid grid-cols-2 gap-px border border-zinc-200 bg-zinc-200 text-sm sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-800">
+                      {[
+                        ['Face to face', classes.length - onlineClasses.length],
+                        ['Online', onlineClasses.length],
+                        ['Online without a link', missingLink.length],
+                        ['With photos or proof', `${withProof} of ${classes.length}`],
+                      ].map(([term, value]) => (
+                        <div key={term} className="bg-white px-3 py-2 dark:bg-zinc-900">
+                          <dt className="text-xs text-zinc-500 dark:text-zinc-400">{term}</dt>
+                          <dd className="font-heading text-xl font-bold text-foreground">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : null}
                   <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
-                    Online or face to face comes from each class. Paste an online class’s meeting link in its Class
-                    details; face-to-face classes print N/A.
+                    For each online class, paste its meeting link here and the platform fills in by itself. Face-to-face
+                    classes print N/A. A class can be marked “Held online” only if no student checked in in the room.
                   </p>
-                  {savedMeeting ? (
+                  {sectionMeeting ? (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">
                       <p className="min-w-0 break-all">
-                        Online classes without their own meeting use this section’s saved one: {savedMeeting}
+                        Online classes without their own meeting use this section’s saved one: {sectionMeeting}
                       </p>
                       {canEdit ? (
                         <Button variant="outline" size="sm" disabled={saving} onClick={() => void removeSavedMeeting()}>
@@ -284,59 +391,27 @@ export default function MonitoringFormPage() {
                     <p className="py-6 text-center text-sm text-zinc-500">No classes were held this month.</p>
                   ) : (
                     <ul className="space-y-3">
-                      {preview.classes.map((item) => (
-                        <li key={item.sessionId} className="border border-zinc-200 p-3 dark:border-zinc-800">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                                {classTimeLabel(item)}
-                              </p>
-                              <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-300">{attendanceLine(item)}</p>
-                              <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                <span className="border border-maroon/40 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon dark:border-golden/40 dark:text-golden">
-                                  {(item.online ?? item.mode === 'online') ? 'Online delivery' : 'Face to face'}
-                                </span>
-                                {(item.online ?? item.mode === 'online') ? (
-                                  <span className="min-w-0 break-all">
-                                    {item.platform ?? 'No platform yet'}
-                                    {item.meetingLink ? ` · ${item.meetingLink}` : ' · no link yet'}
-                                  </span>
-                                ) : (
-                                  <span>{item.room ?? ''}</span>
-                                )}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {canEdit ? (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label={`Class details (${item.date} ${item.startTime})`}
-                                  onClick={() => setEditing(item)}
-                                >
-                                  <Pencil className="h-3.5 w-3.5" /> Class details
-                                </Button>
-                              ) : null}
-                              <ClassFormButton sessionId={item.sessionId} label={item.date} text="Class form" />
-                              <Button variant="ghost" size="sm" asChild>
-                                <Link href={`/faculty/sessions/${item.sessionId}`}>Open class</Link>
-                              </Button>
-                            </div>
-                          </div>
-                          {item.warnings.length ? (
-                            <ul className="mt-2 space-y-1">
-                              {item.warnings.map((warning) => (
-                                <li
-                                  key={warning}
-                                  className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400"
-                                >
-                                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {warning}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                        </li>
-                      ))}
+                      {preview.classes.map((item) => {
+                        const draft = draftOf(item)
+                        const others = missingLink.some((other) => other.sessionId !== item.sessionId)
+                        return (
+                          <MonthClassRow
+                            key={item.sessionId}
+                            item={item}
+                            draft={draft}
+                            dirty={Boolean(drafts[item.sessionId])}
+                            canEdit={canEdit}
+                            onChange={(next) => changeMeeting(item, next)}
+                            onCopyMeeting={
+                              canEdit && draft.online && draft.meetingLink.trim() && !meetingLinkIssue(draft.meetingLink) && others
+                                ? () => copyMeeting(draft)
+                                : undefined
+                            }
+                            onDetails={() => setEditing(item)}
+                            onProof={() => setProofFor(item)}
+                          />
+                        )
+                      })}
                     </ul>
                   )}
                 </CardContent>
@@ -365,6 +440,12 @@ export default function MonitoringFormPage() {
                       Save your name first, or the download uses the old one.
                     </p>
                   ) : null}
+                  {unsaved ? (
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      Save your meeting changes first, or the download uses the old ones.
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
                   <Button
                     disabled={downloading || loading || preview.classes.length === 0 || !submitted}
                     onClick={() => void download()}
@@ -376,12 +457,55 @@ export default function MonitoringFormPage() {
                     )}
                     {downloading ? 'Preparing the PDF…' : 'Download monthly form (PDF)'}
                   </Button>
+                  <Button
+                    variant="outline"
+                    disabled={downloadingCsv || loading || preview.classes.length === 0}
+                    onClick={() => void downloadCsv()}
+                  >
+                    {downloadingCsv ? (
+                      <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                    ) : (
+                      <FileSpreadsheet className="h-4 w-4" />
+                    )}
+                    Excel (CSV)
+                  </Button>
+                  </div>
                 </CardContent>
               </Card>
+              {unsaved ? (
+                <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 border border-golden bg-maroon-dark px-4 py-3 text-white shadow-lg">
+                  <p className="text-sm font-semibold" role="status">
+                    {changedClasses.length} class{changedClasses.length === 1 ? '' : 'es'} with unsaved changes
+                    {linkProblem ? '. Fix the highlighted link first.' : ''}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="ghost" className="text-white hover:bg-white/10 hover:text-white" disabled={savingMeetings} onClick={() => setDrafts({})}>
+                      Discard
+                    </Button>
+                    <Button className="bg-golden font-bold text-maroon-dark hover:bg-golden/90" disabled={savingMeetings || linkProblem} onClick={() => void saveMeetings()}>
+                      {savingMeetings ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}
+                      Save meetings
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </>
           )}
         </div>
       </main>
+      {proofFor && user ? (
+        <ClassProofDialog
+          session={{ id: proofFor.sessionId, sectionId, date: proofFor.date }}
+          online={draftOf(proofFor).online}
+          label={classTimeLabel(proofFor)}
+          user={user}
+          canEdit={canEdit}
+          onClose={(changed) => {
+            setProofFor(null)
+            if (changed) void load(month)
+          }}
+        />
+      ) : null}
       {editing ? (
         <ClassDetailsDialog
           sessionId={editing.sessionId}

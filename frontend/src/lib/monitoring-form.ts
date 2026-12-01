@@ -1,4 +1,46 @@
-import type { MonitoringFormClass } from '@polycheck/shared'
+import { platformFromLink, type ClassDetailsInput, type MonitoringFormClass } from '@polycheck/shared'
+
+/** How one class met, as typed on the monthly screen. */
+export interface MeetingDraft {
+  online: boolean
+  meetingLink: string
+  onlinePlatform: string
+}
+
+export const classIsOnline = (item: MonitoringFormClass) => item.online ?? item.mode === 'online'
+
+/** What a row shows before anything is typed: this class's own meeting. */
+export function savedMeeting(item: MonitoringFormClass): MeetingDraft {
+  return {
+    online: classIsOnline(item),
+    meetingLink: item.details.meetingLink ?? '',
+    onlinePlatform: item.details.onlinePlatform ?? '',
+  }
+}
+
+export function meetingChanged(item: MonitoringFormClass, draft: MeetingDraft): boolean {
+  const saved = savedMeeting(item)
+  if (draft.online !== saved.online) return true
+  if (!draft.online) return false
+  return (
+    draft.meetingLink.trim() !== saved.meetingLink.trim() ||
+    draft.onlinePlatform.trim() !== saved.onlinePlatform.trim()
+  )
+}
+
+/** The change to send for one class. A face-to-face class has no meeting to send. */
+export function meetingUpdate(item: MonitoringFormClass, draft: MeetingDraft): ClassDetailsInput {
+  const switched = draft.online !== classIsOnline(item)
+  return {
+    ...(item.mode !== 'online' && switched ? { heldOnline: draft.online } : {}),
+    ...(draft.online
+      ? {
+          meetingLink: draft.meetingLink.trim(),
+          onlinePlatform: draft.onlinePlatform.trim() || (platformFromLink(draft.meetingLink) ?? ''),
+        }
+      : {}),
+  }
+}
 
 const clock = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number)

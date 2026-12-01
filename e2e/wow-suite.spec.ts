@@ -156,7 +156,7 @@ test.describe('Wow-factor suite (F1–F9)', () => {
     await page.goto('/faculty/sections/sec-001?tab=documents')
     await expect(page.getByRole('heading', { name: 'Software Engineering' })).toBeVisible({ timeout: 20_000 })
     const downloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Download class record' }).click()
+    await page.getByRole('button', { name: 'Class record PDF' }).click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/^Class-Record-.*\.pdf$/)
     assertNoErrors(errors)

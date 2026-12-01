@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MonitoringFormPreview } from '@polycheck/shared'
 import MonitoringFormPage from './page'
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getClassDetails: vi.fn(),
   saveClassDetails: vi.fn(),
   monthly: vi.fn(),
+  monthlyCsv: vi.fn(),
   classForm: vi.fn(),
   notify: vi.fn(),
 }))
@@ -31,6 +32,7 @@ vi.mock('@/lib/api-client', () => ({
 }))
 vi.mock('@/lib/download', () => ({
   downloadMonthlyMonitoringForm: mocks.monthly,
+  downloadMonthlyMonitoringCsv: mocks.monthlyCsv,
   downloadClassMonitoringForm: mocks.classForm,
 }))
 vi.mock('@/lib/notifications', () => ({ useNotifications: () => ({ addNotification: mocks.notify }) }))
@@ -143,21 +145,117 @@ describe('monthly monitoring form page', () => {
     )
   })
 
-  it('labels each class online or face to face', async () => {
-    const [online] = preview().classes
+  const twoOnline = () => {
+    const [first] = preview().classes
+    return preview({
+      classes: [
+        { ...first!, online: true, warnings: [] },
+        { ...first!, sessionId: 'ses-2', date: '2026-10-10', online: true, warnings: [] },
+        {
+          ...first!,
+          sessionId: 'ses-3',
+          date: '2026-10-17',
+          mode: 'in_person',
+          online: false,
+          room: 'Room 204',
+          canMarkHeldOnline: true,
+          warnings: [],
+        },
+      ],
+    })
+  }
+
+  it('shows the meeting fields on online classes only, with the month counted above', async () => {
+    const [first] = preview().classes
     mocks.getMonitoringForm.mockResolvedValue(
       preview({
         classes: [
-          { ...online!, online: true, platform: 'Zoom', meetingLink: 'https://zoom.us/j/1', warnings: [] },
-          { ...online!, sessionId: 'ses-2', mode: 'in_person', online: false, room: 'Room 204', warnings: [] },
+          {
+            ...first!,
+            online: true,
+            platform: 'Zoom',
+            meetingLink: 'https://zoom.us/j/1',
+            details: { ...first!.details, onlinePlatform: 'Zoom', meetingLink: 'https://zoom.us/j/1' },
+            warnings: [],
+          },
+          { ...first!, sessionId: 'ses-2', mode: 'in_person', online: false, room: 'Room 204', warnings: [] },
         ],
       }),
     )
     render(<MonitoringFormPage />)
+
     expect(await screen.findByText('Online delivery')).toBeTruthy()
-    expect(screen.getByText('Face to face')).toBeTruthy()
-    expect(screen.getByText('Zoom · https://zoom.us/j/1')).toBeTruthy()
+    expect((screen.getByLabelText('Meeting link') as HTMLInputElement).value).toBe('https://zoom.us/j/1')
+    expect((screen.getByLabelText('Platform') as HTMLInputElement).value).toBe('Zoom')
     expect(screen.getByText('Room 204')).toBeTruthy()
+    expect(screen.getByText('Online without a link').nextSibling?.textContent).toBe('0')
+    expect(screen.queryByRole('button', { name: 'Save meetings' })).toBeNull()
+  })
+
+  it('takes a month of links on the list, copies one to the others, and saves them together', async () => {
+    mocks.getMonitoringForm.mockResolvedValue(twoOnline())
+    mocks.saveClassDetails.mockResolvedValue({})
+    render(<MonitoringFormPage />)
+
+    const [first] = await screen.findAllByLabelText('Meeting link')
+    fireEvent.change(first!, { target: { value: 'https://meet.google.com/abc-defg-hij' } })
+    expect((screen.getAllByLabelText('Platform')[0] as HTMLInputElement).value).toBe('Google Meet')
+    // Nothing else is saved or downloadable as new until the professor saves.
+    expect(screen.getByText('1 class with unsaved changes')).toBeTruthy()
+    expect((screen.getByLabelText('Month') as HTMLSelectElement).disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: /Use this meeting for the other online classes/ }))
+    expect(screen.getByText('2 classes with unsaved changes')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save meetings' }))
+
+    const meeting = { meetingLink: 'https://meet.google.com/abc-defg-hij', onlinePlatform: 'Google Meet' }
+    await waitFor(() => expect(mocks.saveClassDetails).toHaveBeenCalledTimes(2))
+    expect(mocks.saveClassDetails).toHaveBeenNthCalledWith(1, 'ses-1', meeting)
+    expect(mocks.saveClassDetails).toHaveBeenNthCalledWith(2, 'ses-2', meeting)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save meetings' })).toBeNull())
+  })
+
+  it('marks an unscanned class as held online from the list, and holds back a bad link', async () => {
+    mocks.getMonitoringForm.mockResolvedValue(twoOnline())
+    mocks.saveClassDetails.mockResolvedValue({})
+    render(<MonitoringFormPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Held online' }))
+    const links = screen.getAllByLabelText('Meeting link')
+    fireEvent.change(links[2]!, { target: { value: 'javascript:alert(1)' } })
+    expect((screen.getByRole('button', { name: 'Save meetings' }) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(links[2]!, { target: { value: 'https://zoom.us/j/7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save meetings' }))
+
+    await waitFor(() =>
+      expect(mocks.saveClassDetails).toHaveBeenCalledWith('ses-3', {
+        heldOnline: true,
+        meetingLink: 'https://zoom.us/j/7',
+        onlinePlatform: 'Zoom',
+      }),
+    )
+  })
+
+  it('discards typed meetings without saving them', async () => {
+    mocks.getMonitoringForm.mockResolvedValue(twoOnline())
+    render(<MonitoringFormPage />)
+    const [first] = await screen.findAllByLabelText('Meeting link')
+    fireEvent.change(first!, { target: { value: 'https://zoom.us/j/1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect((screen.getAllByLabelText('Meeting link')[0] as HTMLInputElement).value).toBe('')
+    expect(mocks.saveClassDetails).not.toHaveBeenCalled()
+  })
+
+  it('downloads the month as a spreadsheet', async () => {
+    render(<MonitoringFormPage />)
+    await screen.findByText('Online class without a platform')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Excel (CSV)' }))
+
+    await waitFor(() => expect(mocks.monthlyCsv).toHaveBeenCalledWith('sec-1', 'SUBJ 101-BSIT 3-1', '2026-10'))
   })
 
   const details = (changes: Record<string, unknown> = {}) => ({
@@ -175,21 +273,22 @@ describe('monthly monitoring form page', () => {
     render(<MonitoringFormPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Class details (2026-10-03 17:30)' }))
     await screen.findByLabelText('Activities')
+    return within(screen.getByRole('dialog'))
   }
 
   it('names the platform from an online class’s pasted link and holds back a bad one', async () => {
     mocks.getClassDetails.mockResolvedValue(details())
     mocks.saveClassDetails.mockResolvedValue({})
-    await openDetails()
-    const save = () => screen.getByRole('button', { name: 'Save details' }) as HTMLButtonElement
-    fireEvent.change(screen.getByLabelText('Meeting link'), { target: { value: 'javascript:alert(1)' } })
-    expect(screen.getByText('Paste the whole meeting link, starting with https://')).toBeTruthy()
+    const dialog = await openDetails()
+    const save = () => dialog.getByRole('button', { name: 'Save details' }) as HTMLButtonElement
+    fireEvent.change(dialog.getByLabelText('Meeting link'), { target: { value: 'javascript:alert(1)' } })
+    expect(dialog.getByText('Paste the whole meeting link, starting with https://')).toBeTruthy()
     expect(save().disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('Meeting link'), {
+    fireEvent.change(dialog.getByLabelText('Meeting link'), {
       target: { value: 'https://meet.google.com/abc-defg-hij' },
     })
-    expect((screen.getByLabelText('Platform') as HTMLInputElement).value).toBe('Google Meet')
-    fireEvent.change(screen.getByLabelText('Activities'), { target: { value: 'Group reporting' } })
+    expect((dialog.getByLabelText('Platform') as HTMLInputElement).value).toBe('Google Meet')
+    fireEvent.change(dialog.getByLabelText('Activities'), { target: { value: 'Group reporting' } })
     fireEvent.click(save())
     await waitFor(() =>
       expect(mocks.saveClassDetails).toHaveBeenCalledWith('ses-1', {
@@ -204,11 +303,11 @@ describe('monthly monitoring form page', () => {
   it('sends no meeting for a face-to-face class a student scanned in to', async () => {
     mocks.getClassDetails.mockResolvedValue(details({ mode: 'in_person' }))
     mocks.saveClassDetails.mockResolvedValue({})
-    await openDetails()
-    expect(screen.queryByLabelText('Meeting link')).toBeNull()
-    expect(screen.queryByRole('checkbox', { name: /Held online/ })).toBeNull()
-    expect(screen.getByText('Platform and meeting link print as N/A.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }))
+    const dialog = await openDetails()
+    expect(dialog.queryByLabelText('Meeting link')).toBeNull()
+    expect(dialog.queryByRole('checkbox', { name: /Held online/ })).toBeNull()
+    expect(dialog.getByText('Platform and meeting link print as N/A.')).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Save details' }))
     await waitFor(() =>
       expect(mocks.saveClassDetails).toHaveBeenCalledWith('ses-1', { activities: '', teachingStrategy: '' }),
     )
@@ -217,10 +316,10 @@ describe('monthly monitoring form page', () => {
   it('lets an unscanned face-to-face class be marked as held online', async () => {
     mocks.getClassDetails.mockResolvedValue(details({ mode: 'in_person', canMarkHeldOnline: true }))
     mocks.saveClassDetails.mockResolvedValue({})
-    await openDetails()
-    fireEvent.click(screen.getByRole('checkbox', { name: /Held online/ }))
-    fireEvent.change(screen.getByLabelText('Meeting link'), { target: { value: 'https://zoom.us/j/7' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }))
+    const dialog = await openDetails()
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Held online/ }))
+    fireEvent.change(dialog.getByLabelText('Meeting link'), { target: { value: 'https://zoom.us/j/7' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Save details' }))
     await waitFor(() =>
       expect(mocks.saveClassDetails).toHaveBeenCalledWith('ses-1', {
         onlinePlatform: 'Zoom',

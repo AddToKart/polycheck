@@ -319,7 +319,7 @@ test.describe('Section officers', () => {
       expected === 3 ? 'present' : 'absent',
     ])
     await page.goto(`/faculty/sessions/${sessionId}`)
-    await expect(page.getByText('Proof of Class')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Class photos' })).toBeVisible()
     await expect.poll(() => loadedImages(page), { timeout: 30_000 }).toBe(4)
     await page.getByRole('button', { name: /View the photo from/ }).first().click()
     await expect(page.getByRole('dialog')).toContainText('Class photo')

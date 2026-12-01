@@ -38,10 +38,14 @@ interface AttendanceExportDialogProps {
   sectionId: string
   range: AttendanceExportRange
   busy: boolean
+  /** What the card is set to, so the dialog opens on the same choice. */
+  current: AttendanceExportOptions
+  /** Called when the professor saves these choices as their default. */
+  onSaved: (options: AttendanceExportOptions) => void
   onExport: (format: AttendanceExportFormat, range: AttendanceExportRange, options: AttendanceExportOptions) => void
 }
 
-export function AttendanceExportDialog({ sectionId, range, busy, onExport }: AttendanceExportDialogProps) {
+export function AttendanceExportDialog({ sectionId, range, busy, current, onSaved, onExport }: AttendanceExportDialogProps) {
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<AttendanceExportOptions>(defaultOptions)
   const [period, setPeriod] = useState(range)
@@ -72,6 +76,7 @@ export function AttendanceExportDialog({ sectionId, range, busy, onExport }: Att
       const user = api.getCurrentUser?.()
       if (!user) throw new Error()
       window.localStorage.setItem(preferenceKey(user.id), JSON.stringify(options))
+      onSaved(options)
       setSaveStatus('Saved as your default on this browser.')
     } catch {
       setSaveStatus('Could not save the default on this browser.')
@@ -82,16 +87,16 @@ export function AttendanceExportDialog({ sectionId, range, busy, onExport }: Att
   return (
     <Dialog open={open} onOpenChange={(next) => {
       if (next) {
-        changeOptions(readAttendanceExportDefault() ?? defaultOptions)
+        changeOptions(current)
         setPeriod(range)
       }
       setOpen(next)
     }}>
-      <DialogTrigger asChild><Button size="sm" variant="outline">Customize attendance export</Button></DialogTrigger>
+      <DialogTrigger asChild><Button size="sm" variant="ghost">Preview and more options</Button></DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Customize attendance export</DialogTitle>
-          <DialogDescription>Choose a format for this section’s register and preview its columns.</DialogDescription>
+          <DialogTitle>Attendance report</DialogTitle>
+          <DialogDescription>Choose what goes in it and check the preview before downloading.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2" aria-label="Report presets">
           {ATTENDANCE_EXPORT_PRESETS.map(({ label, options: preset }) => (
@@ -100,7 +105,7 @@ export function AttendanceExportDialog({ sectionId, range, busy, onExport }: Att
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label htmlFor={inputId + '-layout'} className="grid gap-1 text-sm font-semibold">
-            Session headers
+            Class columns
             <select id={inputId + '-layout'} className={selectClass} value={options.layout}
               onChange={(event) => changeOptions({ ...options, layout: event.target.value as AttendanceExportLayout })}>
               {ATTENDANCE_EXPORT_LAYOUTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -161,8 +166,8 @@ export function AttendanceExportDialog({ sectionId, range, busy, onExport }: Att
         {saveStatus && <p role="status" className="text-sm">{saveStatus}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={saveDefault}>Save as my default</Button>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => onExport('csv', period, options)}>Export customized CSV</Button>
-          <Button size="sm" disabled={busy} onClick={() => onExport('pdf', period, options)}>Export customized PDF</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => onExport('csv', period, options)}>Download CSV</Button>
+          <Button size="sm" disabled={busy} onClick={() => onExport('pdf', period, options)}>Download PDF</Button>
         </div>
       </DialogContent>
     </Dialog>

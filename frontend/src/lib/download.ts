@@ -1,4 +1,4 @@
-import type { AttendanceExportOptions } from '@polycheck/shared'
+import type { AttendanceExportOptions, ClassRecordLayout } from '@polycheck/shared'
 import { downloadAssistantFile, fetchAttendanceExportPreview } from '@/lib/api-client'
 
 /** Saves a blob under a name, without leaving the page. */
@@ -18,20 +18,24 @@ const part = (value: string) => value.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$
 
 export type PhotoReportScope = { sessionId: string } | { sectionId: string } | { subjectId: string }
 
+/** Which photos: a range of dates, or chosen classes of one section. */
+export interface PhotoReportRange {
+  from?: string
+  to?: string
+  sessionIds?: string[]
+}
+
 /** The server path of the class photo PDF for one session, section or subject. */
-export function photoReportPath(scope: PhotoReportScope, range: { from?: string; to?: string } = {}): string {
+export function photoReportPath(scope: PhotoReportScope, range: PhotoReportRange = {}): string {
   const params = new URLSearchParams(scope as Record<string, string>)
   if (range.from) params.set('from', range.from)
   if (range.to) params.set('to', range.to)
+  if (range.sessionIds?.length) params.set('sessionIds', range.sessionIds.join(','))
   return `/docs/proof-photos?${params.toString()}`
 }
 
 /** Downloads the PDF of class photos; the server's reason is thrown when there is nothing to export. */
-export async function downloadPhotoReport(
-  scope: PhotoReportScope,
-  label: string,
-  range: { from?: string; to?: string } = {},
-) {
+export async function downloadPhotoReport(scope: PhotoReportScope, label: string, range: PhotoReportRange = {}) {
   const blob = await downloadAssistantFile(photoReportPath(scope, range))
   saveBlob(blob, `class-photos-${part(label)}.pdf`)
 }
@@ -87,6 +91,24 @@ export function monthlyMonitoringFormPath(sectionId: string, options: MonthlyFor
   if (options.dateSubmitted) params.set('submitted', options.dateSubmitted)
   return `/monitoring-form/sections/${encodeURIComponent(sectionId)}/pdf?${params.toString()}`
 }
+
+/** Server path of the month's classes as a spreadsheet. */
+export const monthlyMonitoringCsvPath = (sectionId: string, month: string) =>
+  `/monitoring-form/sections/${encodeURIComponent(sectionId)}/csv?${new URLSearchParams({ month }).toString()}`
+
+export async function downloadMonthlyMonitoringCsv(sectionId: string, label: string, month: string) {
+  const blob = await downloadAssistantFile(monthlyMonitoringCsvPath(sectionId, month))
+  saveBlob(blob, `monitoring-form-${part(label)}-${month}.csv`)
+}
+
+/** Server path of the official class record under the chosen column headings. */
+export function classRecordPath(sectionId: string, format: DocumentFormat, layout: ClassRecordLayout): string {
+  const params = new URLSearchParams({ format })
+  if (layout !== 'week') params.set('layout', layout)
+  return `/docs/class-record/${encodeURIComponent(sectionId)}?${params.toString()}`
+}
+
+export type DocumentFormat = 'pdf' | 'docx' | 'csv'
 
 export async function downloadMonthlyMonitoringForm(sectionId: string, label: string, options: MonthlyFormOptions) {
   // A month of classes with their photos is a larger file than other exports, so slow connections get longer.

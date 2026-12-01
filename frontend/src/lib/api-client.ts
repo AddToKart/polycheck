@@ -2556,6 +2556,10 @@ const apiBase = {
   getMyQacSections(): Promise<QacSection[]> {
     return get("/proofs/qac/mine");
   },
+  /** A section's held classes with their photo counts, for choosing what goes in the photo PDF. */
+  getPhotoSessions(sectionId: string): Promise<import('@polycheck/shared').PhotoSession[]> {
+    return get(`/docs/proof-photos/sessions?sectionId=${encodeURIComponent(sectionId)}`);
+  },
   getProofsOfClass(sessionId: string): Promise<ProofOfClass[]> {
     return get(`/proofs/${sessionId}`);
   },

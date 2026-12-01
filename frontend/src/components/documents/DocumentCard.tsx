@@ -7,12 +7,14 @@ interface DocumentCardProps {
   icon: ReactNode
   /** What you will find inside it. */
   contains?: string[]
+  /** Labelled choices that change what the buttons download. */
+  options?: ReactNode
   /** Choices and download buttons. */
   children: ReactNode
 }
 
 /** One document: what it is, what is inside it, and how to get it. */
-export function DocumentCard({ title, description, icon, contains, children }: DocumentCardProps) {
+export function DocumentCard({ title, description, icon, contains, options, children }: DocumentCardProps) {
   return (
     <article className="flex min-w-0 flex-col border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex gap-3 p-4">
@@ -37,7 +39,8 @@ export function DocumentCard({ title, description, icon, contains, children }: D
           ))}
         </ul>
       ) : null}
-      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950/40">
+      {options ? <div className="mt-auto grid gap-3 px-4 pb-3 sm:grid-cols-2">{options}</div> : null}
+      <div className={`${options ? '' : 'mt-auto '}flex flex-wrap items-center gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950/40`}>
         {children}
       </div>
     </article>

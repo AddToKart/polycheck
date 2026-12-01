@@ -21,6 +21,8 @@ export function ProofUploader({
   alreadyUploaded,
   uploader,
   onUploaded,
+  unlimited = false,
+  screenshots = false,
 }: {
   sectionId: string
   sessionId: string
@@ -28,6 +30,10 @@ export function ProofUploader({
   alreadyUploaded: number
   uploader: { id: string; fullName: string }
   onUploaded: () => void | Promise<void>
+  /** The professor: no total per class, only how many go in one go. */
+  unlimited?: boolean
+  /** For an online class, where the proof is a screenshot rather than a photo taken now. */
+  screenshots?: boolean
 }) {
   const [picked, setPicked] = useState<PickedPhoto[]>([])
   const [description, setDescription] = useState('')
@@ -36,7 +42,7 @@ export function ProofUploader({
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
   const counter = useRef(0)
-  const remaining = Math.max(0, PROOF_PHOTOS_PER_SESSION - alreadyUploaded)
+  const remaining = unlimited ? PROOF_PHOTOS_PER_SESSION : Math.max(0, PROOF_PHOTOS_PER_SESSION - alreadyUploaded)
   const room = Math.max(0, remaining - picked.length)
 
   const choose = async (files: FileList | null) => {
@@ -118,15 +124,21 @@ export function ProofUploader({
   return (
     <div className="space-y-3 border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
       <p className="text-xs text-zinc-600 dark:text-zinc-400">
-        {remaining === 0
-          ? `You have added all ${PROOF_PHOTOS_PER_SESSION} photos for this session.`
-          : `You can add ${remaining} more photo${remaining === 1 ? '' : 's'} to this session. Photos are made smaller automatically.`}
+        {unlimited
+          ? `Add up to ${PROOF_PHOTOS_PER_SESSION} at a time. They are made smaller automatically.`
+          : remaining === 0
+            ? `You have added all ${PROOF_PHOTOS_PER_SESSION} photos for this session.`
+            : `You can add ${remaining} more photo${remaining === 1 ? '' : 's'} to this session. Photos are made smaller automatically.`}
       </p>
       {remaining > 0 ? (
         <>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {picker('Take a photo', <Camera className="h-4 w-4" aria-hidden="true" />, true)}
-            {picker('Choose photos', <ImagePlus className="h-4 w-4" aria-hidden="true" />, false)}
+          <div className={`grid grid-cols-1 gap-2 ${screenshots ? '' : 'sm:grid-cols-2'}`}>
+            {screenshots ? null : picker('Take a photo', <Camera className="h-4 w-4" aria-hidden="true" />, true)}
+            {picker(
+              screenshots ? 'Choose screenshots' : 'Choose photos',
+              <ImagePlus className="h-4 w-4" aria-hidden="true" />,
+              false,
+            )}
           </div>
           {picked.length > 0 ? (
             <>

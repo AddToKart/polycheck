@@ -156,7 +156,8 @@ export default function StudentSessionDetailPage() {
           <Card className="rounded-none border-zinc-300 dark:border-zinc-800 shadow-none mb-6">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider">
-                <Camera className="w-4 h-4 text-maroon dark:text-golden" /> Proof of Class
+                <Camera className="w-4 h-4 text-maroon dark:text-golden" />{' '}
+                {session.mode === 'online' || session.heldOnline ? 'Proof of meeting' : 'Proof of Class'}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -167,6 +168,7 @@ export default function StudentSessionDetailPage() {
                       sectionId={session.sectionId}
                       sessionId={session.id}
                       alreadyUploaded={proofs.filter((proof) => proof.uploadedBy === user.id).length}
+                      screenshots={session.mode === 'online' || Boolean(session.heldOnline)}
                       uploader={user}
                       onUploaded={async () => setProofs(await api.getProofsOfClass(sessionId))}
                     />

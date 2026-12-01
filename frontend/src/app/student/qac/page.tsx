@@ -48,7 +48,9 @@ function OpenSession({ section, slot, user, onChanged }: {
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Happening now</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+          {slot.online ? 'Happening now · Online: add a screenshot of the meeting' : 'Happening now'}
+        </p>
         <p className="text-sm font-bold text-foreground">
           {times(slot)}
           {slot.room ? ` · ${slot.room}` : ''}
@@ -58,6 +60,7 @@ function OpenSession({ section, slot, user, onChanged }: {
         sectionId={section.sectionId}
         sessionId={slot.id}
         alreadyUploaded={Math.max(slot.myPhotoCount, photos.length)}
+        screenshots={slot.online}
         uploader={user}
         onUploaded={async () => {
           await load()

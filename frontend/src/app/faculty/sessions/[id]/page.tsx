@@ -5,15 +5,14 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Camera, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileSpreadsheet, FileText, CheckCircle2 } from 'lucide-react'
+import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileSpreadsheet, FileText, CheckCircle2 } from 'lucide-react'
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import { randomMeetingPin } from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { FinderMark, LiveDot, Monogram, RateMeter } from '@/components/visual/visual'
 import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
-import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
-import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
+import { ClassProofPanel } from '@/components/proofs/ClassProofPanel'
 import { NumberField, numberRangeIssue } from '@/components/NumberField'
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
@@ -86,6 +85,10 @@ export default function SessionDetailPage() {
   const [session, setSession] = useState<Session | null>(null)
   const [records, setRecords] = useState<AttendanceRecord[]>([])
   const stickySide = useStickySide()
+  // A "Add proof" link lands here, once the class has loaded and the card exists.
+  const showProofWhenAsked = useCallback((node: HTMLDivElement | null) => {
+    if (node && window.location.hash === '#proof') node.scrollIntoView?.({ block: 'start' })
+  }, [])
   const [enrolledStudents, setEnrolledStudents] = useState<Student[]>([])
   const [filter, setFilter] = useState<AttendanceStatus | 'all'>('all')
   const [proofsOfClass, setProofsOfClass] = useState<ProofOfClass[]>([])
@@ -1202,28 +1205,18 @@ export default function SessionDetailPage() {
             </section>
           )}
 
-          {/* Proof of Class */}
-          <Card className="dark:border-golden/15 dark:bg-surface-dark">
+          {/* Proof that the class met: photos in the room, or screenshots of the online meeting. */}
+          <Card id="proof" ref={showProofWhenAsked} className="scroll-mt-20 dark:border-golden/15 dark:bg-surface-dark">
             <CardContent className="p-6">
-              <div className="flex flex-wrap items-center gap-2 mb-4">
-                <Camera className="w-5 h-5 text-maroon dark:text-golden" />
-                <h2 className="text-base font-bold dark:text-white">Proof of Class</h2>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">({proofsOfClass.length})</span>
-                {proofsOfClass.length > 0 ? (
-                  <div className="ml-auto">
-                    <PhotoReportButton scope={{ sessionId: session.id }} label={session.date} />
-                  </div>
-                ) : null}
-              </div>
-              {proofsOfClass.length === 0 ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400 text-center py-4">No proof photos uploaded yet.</p>
-              ) : (
-                <ProofPhotoGrid
-                  proofs={proofsOfClass}
-                  onDelete={isTeacher ? handleDeleteProof : undefined}
-                  isDeleting={(proof) => isPending(`proof:${proof.id}`)}
-                />
-              )}
+              <ClassProofPanel
+                session={session}
+                online={onlineMode || Boolean(session.heldOnline)}
+                proofs={proofsOfClass}
+                uploader={isTeacher ? user : undefined}
+                onUploaded={async () => setProofsOfClass(await api.getProofsOfClass(session.id))}
+                onDelete={isTeacher ? handleDeleteProof : undefined}
+                isDeleting={(proof) => isPending(`proof:${proof.id}`)}
+              />
             </CardContent>
           </Card>
 

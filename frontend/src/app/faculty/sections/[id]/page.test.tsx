@@ -8,6 +8,7 @@ const apiMock = vi.hoisted(() => ({
   getSectionStudents: vi.fn(),
   getSectionSessions: vi.fn(),
   getSectionRoles: vi.fn(),
+  getPhotoSessions: vi.fn(),
   getActiveSessionPermissions: vi.fn(),
   getStudents: vi.fn(),
   getSubject: vi.fn(),
@@ -132,7 +133,7 @@ describe('Section detail page (F4 class record export)', () => {
     renderPage()
 
     expect(
-      await screen.findByRole('button', { name: 'Download class record' }),
+      await screen.findByRole('button', { name: 'Class record PDF' }),
     ).toBeEnabled()
     expect(screen.getAllByText('Introduction to Computing').length).toBeGreaterThan(0)
   })
@@ -148,7 +149,7 @@ describe('Section detail page (F4 class record export)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
 
     expect(
-      await screen.findByRole('button', { name: 'Download class record' }),
+      await screen.findByRole('button', { name: 'Class record PDF' }),
     ).toBeEnabled()
   })
 
@@ -157,7 +158,7 @@ describe('Section detail page (F4 class record export)', () => {
 
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Download class record' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Class record PDF' }))
 
     await waitFor(() =>
       expect(apiMock.downloadAssistantFile).toHaveBeenCalledWith(
@@ -173,13 +174,13 @@ describe('Section detail page (F4 class record export)', () => {
 
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Download class record' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Class record PDF' }))
 
     expect(await screen.findByText('Download failed')).toBeInTheDocument()
     expect(screen.getByText('Not authorized for this section')).toBeInTheDocument()
 
     apiMock.downloadAssistantFile.mockResolvedValue(new Blob(['%PDF-fake']))
-    fireEvent.click(screen.getByRole('button', { name: 'Download class record' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Class record PDF' }))
     await waitFor(() =>
       expect(apiMock.downloadAssistantFile).toHaveBeenCalledTimes(2),
     )
@@ -195,12 +196,12 @@ describe('Section detail page (F4 class record export)', () => {
 
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Download class record' }))
-    expect(screen.getByRole('button', { name: 'Download class record' })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Class record PDF' }))
+    expect(screen.getByRole('button', { name: 'Class record PDF' })).toBeDisabled()
 
     resolveDownload(new Blob(['%PDF-fake']))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Download class record' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Class record PDF' })).toBeEnabled(),
     )
     expect(apiMock.downloadAssistantFile).toHaveBeenCalledTimes(1)
   })
@@ -269,7 +270,7 @@ it('previews a weekly register, applies optional details, and reuses the saved d
   })
   downloadAssistantFileMock.mockResolvedValue(new Blob(['report']))
   renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Customize attendance export' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview and more options' }))
   fireEvent.click(screen.getByRole('button', { name: 'Weekly Register' }))
   fireEvent.change(screen.getByLabelText('Reporting period'), { target: { value: '30' } })
   fireEvent.click(screen.getByLabelText('Attendance percentage'))
@@ -280,7 +281,7 @@ it('previews a weekly register, applies optional details, and reuses the saved d
   )
   fireEvent.click(screen.getByRole('button', { name: 'Save as my default' }))
   expect(screen.getByText('Saved as your default on this browser.')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Export customized CSV' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
   await waitFor(() => expect(downloadAssistantFileMock).toHaveBeenCalledWith(
     '/docs/section-attendance/sec-1?format=csv&range=30&layout=week&details=totals%2Clegend%2Csignatures',
   ))
@@ -289,4 +290,44 @@ it('previews a weekly register, applies optional details, and reuses the saved d
   await waitFor(() => expect(downloadAssistantFileMock).toHaveBeenCalledWith(
     '/docs/section-attendance/sec-1?format=pdf&range=all&layout=week&details=totals%2Clegend%2Csignatures',
   ))
+})
+
+it('heads the class record by date and saves it, and the master list, as spreadsheets', async () => {
+  searchParamsMock.current = new URLSearchParams('tab=documents')
+  apiMock.downloadAssistantFile.mockResolvedValue(new Blob(['file']))
+  renderPage()
+
+  fireEvent.change(await screen.findByLabelText('Class record columns'), { target: { value: 'week-date' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Class record CSV' }))
+  await waitFor(() =>
+    expect(apiMock.downloadAssistantFile).toHaveBeenLastCalledWith('/docs/class-record/sec-1?format=csv&layout=week-date'),
+  )
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Master list CSV' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Master list CSV' }))
+  await waitFor(() => expect(apiMock.downloadAssistantFile).toHaveBeenLastCalledWith('/docs/master-list/sec-1?format=csv'))
+})
+
+it('builds the photo PDF from the classes ticked, one by one', async () => {
+  searchParamsMock.current = new URLSearchParams('tab=documents')
+  const base = { startTime: '09:00', endTime: '10:30', room: 'Lab 1', platform: null, meetingLink: null }
+  apiMock.getPhotoSessions.mockResolvedValue([
+    { ...base, sessionId: 'online', date: '2026-10-12', online: true, platform: 'Google Meet', photoCount: 2 },
+    { ...base, sessionId: 'room', date: '2026-10-05', online: false, photoCount: 3 },
+    { ...base, sessionId: 'none', date: '2026-10-01', online: true, photoCount: 0 },
+  ])
+  downloadAssistantFileMock.mockResolvedValue(new Blob(['file']))
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose classes' }))
+
+  expect(await screen.findByRole('button', { name: 'Choose at least one class' })).toBeDisabled()
+  // A class without a photo cannot be ticked, and leads to where proof is added.
+  expect(screen.getByRole('checkbox', { name: /Include 2026-10-01/ })).toBeDisabled()
+  expect(screen.getByRole('link', { name: 'Add proof' })).toHaveAttribute('href', '/faculty/sessions/none#proof')
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /Include 2026-10-12/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Download 1 class (2 photos)' }))
+  await waitFor(() =>
+    expect(downloadAssistantFileMock).toHaveBeenCalledWith('/docs/proof-photos?sectionId=sec-1&sessionIds=online'),
+  )
 })

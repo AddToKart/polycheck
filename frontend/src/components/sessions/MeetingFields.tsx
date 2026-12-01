@@ -35,12 +35,14 @@ interface MeetingFieldsProps {
   value: MeetingValue
   onChange: (value: MeetingValue) => void
   hint?: string
+  /** Link and platform side by side, for a row in a list. */
+  inline?: boolean
 }
 
-export function MeetingFields({ idPrefix, value, onChange, hint }: MeetingFieldsProps) {
+export function MeetingFields({ idPrefix, value, onChange, hint, inline = false }: MeetingFieldsProps) {
   const issue = meetingLinkIssue(value.meetingLink)
   return (
-    <div className="space-y-3">
+    <div className={inline ? 'grid items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : 'space-y-3'}>
       <div className="space-y-2">
         <Label htmlFor={`${idPrefix}-link`}>Meeting link</Label>
         <Input
