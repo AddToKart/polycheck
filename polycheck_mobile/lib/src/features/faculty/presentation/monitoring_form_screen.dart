@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/polycheck_core.dart';
 import 'widgets/class_monitoring_form.dart';
+import 'widgets/cockpit_proofs_section.dart';
 import 'widgets/faculty_shell.dart';
+import 'widgets/month_class_card.dart';
 
 /// A section's monthly Faculty Attendance Monitoring Form: one row for every
 /// class held, each with its Class Monitoring Form. Mirrors the web page at
@@ -35,6 +37,11 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
   /// Typed but unsaved text survives reloading after one class is edited.
   bool _filled = false;
 
+  /// Each class's meeting as shown on its card, by session.
+  final Map<String, MeetingDraft> _drafts = <String, MeetingDraft>{};
+  bool _savingMeetings = false;
+  bool _downloadingCsv = false;
+
   @override
   void initState() {
     super.initState();
@@ -43,11 +50,43 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
 
   @override
   void dispose() {
+    for (final draft in _drafts.values) {
+      draft.dispose();
+    }
     _name.dispose();
     super.dispose();
   }
 
-  Future<void> _load([String? month]) async {
+  /// Keeps what was typed on other cards; classes in [saved] start over from
+  /// what the server now holds.
+  void _syncDrafts(MonitoringFormPreview preview, Set<String> saved) {
+    final shown = <String>{for (final item in preview.classes) item.sessionId};
+    final gone = _drafts.keys.where((id) => !shown.contains(id)).toList();
+    final dropped = <MeetingDraft>[for (final id in gone) _drafts.remove(id)!];
+    if (dropped.isNotEmpty) {
+      // Their fields are still on screen until the next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final draft in dropped) {
+          draft.dispose();
+        }
+      });
+    }
+    for (final item in preview.classes) {
+      final draft = _drafts[item.sessionId];
+      if (draft == null) {
+        _drafts[item.sessionId] = MeetingDraft(item);
+        continue;
+      }
+      final keep = draft.changed && !saved.contains(item.sessionId);
+      draft.item = item;
+      if (!keep) draft.reset();
+    }
+  }
+
+  Future<void> _load([
+    String? month,
+    Set<String> saved = const <String>{},
+  ]) async {
     final mine = ++_request;
     setState(() {
       _loading = true;
@@ -63,6 +102,7 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
         _name.text = preview.printedName ?? '';
       }
       setState(() {
+        _syncDrafts(preview, saved);
         _preview = preview;
         _loading = false;
       });
@@ -151,6 +191,145 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
     }
   }
 
+  List<MeetingDraft> get _changedMeetings => <MeetingDraft>[
+    for (final item in _preview?.classes ?? const <MonitoringClass>[])
+      if (_drafts[item.sessionId]?.changed ?? false) _drafts[item.sessionId]!,
+  ];
+
+  /// Online classes with no link of their own and none printed for them.
+  List<MeetingDraft> get _missingLink => <MeetingDraft>[
+    for (final item in _preview?.classes ?? const <MonitoringClass>[])
+      if (_drafts[item.sessionId] case final draft?)
+        if (draft.online &&
+            draft.link.text.trim().isEmpty &&
+            item.meetingLink == null)
+          draft,
+  ];
+
+  void _copyMeeting(MeetingDraft from) {
+    final link = from.link.text;
+    final platform = from.platform.text;
+    setState(() {
+      for (final draft in _missingLink) {
+        if (draft != from) {
+          draft.fill(online: true, link: link, platform: platform);
+        }
+      }
+    });
+  }
+
+  void _discardMeetings() => setState(() {
+    for (final draft in _drafts.values) {
+      draft.reset();
+    }
+  });
+
+  Future<void> _saveMeetings() async {
+    final changed = _changedMeetings;
+    if (_savingMeetings ||
+        changed.isEmpty ||
+        changed.any((draft) => draft.hasProblem)) {
+      return;
+    }
+    setState(() => _savingMeetings = true);
+    final saved = <String>{};
+    try {
+      // One at a time: whatever already saved stays saved if a later one is
+      // refused.
+      for (final draft in changed) {
+        final item = draft.item;
+        final switched = draft.online != item.online;
+        final link = draft.link.text.trim();
+        final platform = draft.platform.text.trim();
+        await ref
+            .read(monitoringFormApiProvider)
+            .saveClassDetails(
+              item.sessionId,
+              heldOnline: !item.alwaysOnline && switched ? draft.online : null,
+              meetingLink: draft.online ? link : null,
+              onlinePlatform: draft.online
+                  ? (platform.isEmpty ? platformFromLink(link) ?? '' : platform)
+                  : null,
+            );
+        saved.add(item.sessionId);
+      }
+      if (mounted) {
+        CampusToast.showIn(
+          context,
+          '${saved.length} class${saved.length == 1 ? '' : 'es'} saved.',
+          tone: CampusToastTone.success,
+        );
+      }
+    } on ApiRequestError catch (error) {
+      if (mounted) {
+        CampusToast.showIn(
+          context,
+          saved.isEmpty
+              ? error.message
+              : 'Saved ${saved.length}, then: ${error.message}',
+          tone: CampusToastTone.error,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _savingMeetings = false);
+        if (saved.isNotEmpty) await _load(_preview?.month, saved);
+      }
+    }
+  }
+
+  Future<void> _openProof(MonitoringClass item) async {
+    var changed = false;
+    await showCampusBottomSheet<void>(
+      context,
+      title: _classLabel(item),
+      maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+      child: CockpitProofsSection(
+        sessionId: item.sessionId,
+        sectionId: widget.sectionId,
+        date: item.date,
+        online: _drafts[item.sessionId]?.online ?? item.online,
+        canAdd: _preview?.canEdit ?? false,
+        onChanged: () => changed = true,
+      ),
+    );
+    if (changed && mounted) await _load(_preview?.month);
+  }
+
+  Future<void> _downloadCsv() async {
+    final preview = _preview;
+    if (preview == null || _downloadingCsv) return;
+    setState(() => _downloadingCsv = true);
+    try {
+      final download = await ref
+          .read(monitoringFormApiProvider)
+          .monthlyCsv(widget.sectionId, month: preview.month);
+      if (!mounted) return;
+      await shareDownload(context, download);
+    } on ApiRequestError catch (error) {
+      if (!mounted) return;
+      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
+    } finally {
+      if (mounted) setState(() => _downloadingCsv = false);
+    }
+  }
+
+  /// Leaving would lose what was typed, so it asks first.
+  Future<void> _confirmLeave() async {
+    final leave = await showFacultyConfirm(
+      context,
+      title: 'Leave without saving?',
+      message: 'The meeting links you typed are not saved yet.',
+      confirmLabel: 'Leave',
+      destructive: true,
+    );
+    if (!leave || !mounted) return;
+    _discardMeetings();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).maybePop();
+    });
+  }
+
   Future<void> _editClass(MonitoringClass item) async {
     final saved = await showClassDetailsSheet(
       context,
@@ -163,7 +342,7 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
       'Class details saved.',
       tone: CampusToastTone.success,
     );
-    await _load(_preview?.month);
+    await _load(_preview?.month, <String>{item.sessionId});
   }
 
   static String _classLabel(MonitoringClass item) =>
@@ -172,20 +351,135 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
-    return FacultyScaffold(
-      title: 'Monitoring form',
-      subtitle: preview == null
-          ? null
-          : '${preview.subjectCode} · ${preview.courseSection}',
-      showDefaultActions: false,
-      body: _loadError != null
-          ? FacultyError(
-              message: _loadError!,
-              onRetry: () => _load(preview?.month),
-            )
-          : preview == null
-          ? const FacultyLoading()
-          : FacultyPageBody(child: _content(context, preview)),
+    final changed = _changedMeetings;
+    return PopScope(
+      canPop: changed.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: FacultyScaffold(
+        title: 'Monitoring form',
+        subtitle: preview == null
+            ? null
+            : '${preview.subjectCode} · ${preview.courseSection}',
+        showDefaultActions: false,
+        body: _loadError != null
+            ? FacultyError(
+                message: _loadError!,
+                onRetry: () => _load(preview?.month),
+              )
+            : preview == null
+            ? const FacultyLoading()
+            : Column(
+                children: <Widget>[
+                  Expanded(
+                    child: FacultyPageBody(child: _content(context, preview)),
+                  ),
+                  if (changed.isNotEmpty) _saveBar(context, changed),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _saveBar(BuildContext context, List<MeetingDraft> changed) {
+    final tokens = BrandTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    final problem = changed.any((draft) => draft.hasProblem);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        border: Border(top: BorderSide(color: tokens.gold, width: 3)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                '${changed.length} class${changed.length == 1 ? '' : 'es'} '
+                'with unsaved changes'
+                '${problem ? '. Fix the highlighted link first.' : ''}',
+                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  TextButton(
+                    key: const ValueKey<String>('monitoring-discard'),
+                    onPressed: _savingMeetings ? null : _discardMeetings,
+                    child: const Text('Discard'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: CampusButton(
+                      key: const ValueKey<String>('monitoring-save-meetings'),
+                      label: 'Save meetings',
+                      loading: _savingMeetings,
+                      onPressed: problem || _savingMeetings
+                          ? null
+                          : _saveMeetings,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _monthFigures(BuildContext context, MonitoringFormPreview preview) {
+    final tokens = BrandTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    final online = preview.classes
+        .where((item) => _drafts[item.sessionId]?.online ?? item.online)
+        .length;
+    final withProof = preview.classes
+        .where((item) => item.photoCount > 0)
+        .length;
+    final figures = <(String, String)>[
+      ('Face to face', '${preview.classes.length - online}'),
+      ('Online', '$online'),
+      ('Online without a link', '${_missingLink.length}'),
+      ('With photos or proof', '$withProof of ${preview.classes.length}'),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          for (final (label, value) in figures)
+            Container(
+              width: (constraints.maxWidth - 8) / 2,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.surface,
+                border: Border.all(color: tokens.borderSubtle),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    label,
+                    style: text.bodySmall?.copyWith(color: tokens.muted),
+                  ),
+                  Text(
+                    value,
+                    key: ValueKey<String>('monitoring-figure-$label'),
+                    style: text.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -224,6 +518,7 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
                 key: ValueKey<String>('monitoring-month-${preview.month}'),
                 label: 'Month',
                 value: preview.month,
+                enabled: _changedMeetings.isEmpty,
                 items: <DropdownMenuItem<String>>[
                   for (final month in preview.monthChoices)
                     DropdownMenuItem<String>(
@@ -235,6 +530,13 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
                   if (month != null && month != preview.month) _load(month);
                 },
               ),
+              if (_changedMeetings.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  'Save or discard your changes to change month.',
+                  style: small,
+                ),
+              ],
               const SizedBox(height: 10),
               CampusButton(
                 key: const ValueKey<String>('monitoring-date'),
@@ -298,12 +600,17 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
               'Classes held in ${monitoringMonthLabel(preview.month)} '
               '(${preview.classes.length})',
         ),
+        if (preview.classes.isNotEmpty) ...<Widget>[
+          _monthFigures(context, preview),
+          const SizedBox(height: 8),
+        ],
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-            'Online or face to face comes from each class. Paste an online '
-            'class’s meeting link in its Class details; face-to-face classes '
-            'print N/A.',
+            'For each online class, paste its meeting link here and the '
+            'platform fills in by itself. Face-to-face classes print N/A. A '
+            'class can be marked “Held online” only if no student checked in '
+            'in the room.',
             style: small,
           ),
         ),
@@ -348,96 +655,29 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
               style: small,
             ),
           ),
-        for (final item in preview.classes) ...<Widget>[
-          CampusCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  _classLabel(item),
-                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(item.attendance.line, style: text.bodySmall),
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: tokens.borderSubtle),
-                    ),
-                    child: Text(
-                      item.online ? 'ONLINE DELIVERY' : 'FACE TO FACE',
-                      style: text.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.online
-                      ? <String>[
-                          item.platform ?? 'No platform yet',
-                          item.meetingLink ?? 'no link yet',
-                        ].join(' · ')
-                      : item.room ?? '',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: small,
-                ),
-                for (final note in item.warnings)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(
-                          Icons.warning_amber_outlined,
-                          size: 14,
-                          color: warning?.color,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(child: Text(note, style: warning)),
-                      ],
-                    ),
-                  ),
-                Wrap(
-                  spacing: 8,
-                  children: <Widget>[
-                    if (preview.canEdit)
-                      TextButton.icon(
-                        key: ValueKey<String>(
-                          'monitoring-details-${item.sessionId}',
-                        ),
-                        onPressed: () => _editClass(item),
-                        icon: const Icon(Icons.edit_outlined, size: 16),
-                        label: const Text('Class details'),
-                      ),
-                    TextButton.icon(
-                      key: ValueKey<String>(
-                        'monitoring-class-form-${item.sessionId}',
-                      ),
-                      onPressed: () => downloadClassMonitoringForm(
-                        context,
-                        ref,
-                        item.sessionId,
-                      ),
-                      icon: const Icon(Icons.assignment_outlined, size: 16),
-                      label: const Text('Class form'),
-                    ),
-                  ],
-                ),
-              ],
+        for (final item in preview.classes)
+          if (_drafts[item.sessionId] case final draft?) ...<Widget>[
+            MonthClassCard(
+              key: ValueKey<String>('monitoring-class-${item.sessionId}'),
+              draft: draft,
+              label: _classLabel(item),
+              canEdit: preview.canEdit,
+              onChanged: () => setState(() {}),
+              onCopyMeeting:
+                  preview.canEdit &&
+                      draft.online &&
+                      draft.link.text.trim().isNotEmpty &&
+                      !draft.hasProblem &&
+                      _missingLink.any((other) => other != draft)
+                  ? () => _copyMeeting(draft)
+                  : null,
+              onDetails: () => _editClass(item),
+              onProof: () => _openProof(item),
+              onClassForm: () =>
+                  downloadClassMonitoringForm(context, ref, item.sessionId),
             ),
-          ),
-          const SizedBox(height: 8),
-        ],
+            const SizedBox(height: 8),
+          ],
         const SizedBox(height: 4),
         SwitchListTile(
           key: const ValueKey<String>('monitoring-sheets'),
@@ -468,6 +708,15 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
               style: warning,
             ),
           ),
+        if (_changedMeetings.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Save your meeting changes first, or the download uses the old '
+              'ones.',
+              style: warning,
+            ),
+          ),
         CampusButton(
           key: const ValueKey<String>('monitoring-download'),
           label: _downloading
@@ -476,6 +725,15 @@ class _MonitoringFormScreenState extends ConsumerState<MonitoringFormScreen> {
           icon: Icons.picture_as_pdf_outlined,
           loading: _downloading,
           onPressed: _loading || preview.classes.isEmpty ? null : _download,
+        ),
+        const SizedBox(height: 8),
+        CampusButton(
+          key: const ValueKey<String>('monitoring-csv'),
+          label: 'Excel (CSV)',
+          icon: Icons.table_view_outlined,
+          variant: CampusButtonVariant.outline,
+          loading: _downloadingCsv,
+          onPressed: _loading || preview.classes.isEmpty ? null : _downloadCsv,
         ),
       ],
     );

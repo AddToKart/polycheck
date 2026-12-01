@@ -259,7 +259,9 @@ class _OpenSessionCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'HAPPENING NOW',
+            slot.online
+                ? 'HAPPENING NOW · ONLINE: ADD A SCREENSHOT OF THE MEETING'
+                : 'HAPPENING NOW',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: tokens.isDark ? tokens.gold : tokens.maroon,
               fontWeight: FontWeight.w700,
@@ -278,6 +280,7 @@ class _OpenSessionCard extends ConsumerWidget {
             sectionId: sectionId,
             sessionId: slot.id,
             alreadyUploaded: count,
+            screenshots: slot.online,
             onUploaded: () {
               ref.invalidate(myProofPhotosProvider(slot.id));
               ref.invalidate(qacSectionsProvider);

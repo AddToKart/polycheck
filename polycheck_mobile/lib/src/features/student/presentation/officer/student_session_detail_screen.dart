@@ -410,7 +410,9 @@ class _SessionBody extends ConsumerWidget {
           ),
         const SizedBox(height: 16),
         Text(
-          'Proof of class',
+          session.mode == SessionMode.online || session.heldOnline
+              ? 'Proof of meeting'
+              : 'Proof of class',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             color: tokens.onSurface,
             fontWeight: FontWeight.w700,
@@ -440,6 +442,9 @@ class _SessionBody extends ConsumerWidget {
                     ? ProofUploader(
                         sectionId: sessionKey.sectionId,
                         sessionId: sessionKey.sessionId,
+                        screenshots:
+                            session.mode == SessionMode.online ||
+                            session.heldOnline,
                         alreadyUploaded: detail.proofs
                             .where((proof) => proof.uploadedBy == currentUserId)
                             .length,

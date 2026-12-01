@@ -21,6 +21,7 @@ void main() {
       '/faculty/sections/:id',
       '/faculty/sections/:id/import-attendance',
       '/faculty/sections/:id/monitoring-form',
+      '/faculty/sections/:id/photos',
       '/faculty/sessions',
       '/faculty/sessions/create',
       '/faculty/sessions/:id',
@@ -83,6 +84,7 @@ void main() {
       resolved['/faculty/sections/:id/monitoring-form'],
       FacultyTab.subjects,
     );
+    expect(resolved['/faculty/sections/:id/photos'], FacultyTab.subjects);
     expect(resolved['/faculty/students/:id'], FacultyTab.subjects);
     expect(resolved['/faculty/sessions'], FacultyTab.sessions);
     expect(resolved['/faculty/sessions/create'], FacultyTab.sessions);

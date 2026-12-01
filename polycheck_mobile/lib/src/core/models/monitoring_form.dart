@@ -178,6 +178,10 @@ class MonitoringClass {
     required this.attendance,
     required this.warnings,
     this.room,
+    this.alwaysOnline = false,
+    this.details = const ClassDetails(),
+    this.canMarkHeldOnline = false,
+    this.photoCount = 0,
   });
 
   factory MonitoringClass.fromJson(Map<String, dynamic> json) =>
@@ -194,6 +198,10 @@ class MonitoringClass {
         room: _text(json['room']),
         platform: _text(json['platform']),
         meetingLink: _text(json['meetingLink']),
+        alwaysOnline: json['mode'] == 'online',
+        details: ClassDetails.fromJson(_map(json['details'])),
+        canMarkHeldOnline: json['canMarkHeldOnline'] == true,
+        photoCount: _count(json['photoCount']),
         attendance: MonitoringAttendance.fromJson(_map(json['attendance'])),
         warnings: <String>[
           for (final item in (json['warnings'] as List<dynamic>? ?? const []))
@@ -211,6 +219,16 @@ class MonitoringClass {
   final String? meetingLink;
   final MonitoringAttendance attendance;
   final List<String> warnings;
+
+  /// Set up as an online class; one only recorded as online can be changed back.
+  final bool alwaysOnline;
+
+  /// This class's own meeting and notes, without any section-wide fallback.
+  final ClassDetails details;
+
+  /// No student checked in, so the class may be marked as held online.
+  final bool canMarkHeldOnline;
+  final int photoCount;
 }
 
 class MonitoringFormPreview {

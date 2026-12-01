@@ -17,12 +17,16 @@ class MeetingFields extends StatefulWidget {
     required this.platform,
     this.onChanged,
     this.hint,
+    this.keyPrefix = 'meeting',
   });
 
   final TextEditingController link;
   final TextEditingController platform;
   final VoidCallback? onChanged;
   final String? hint;
+
+  /// Tells the fields apart when a list shows several.
+  final String keyPrefix;
 
   @override
   State<MeetingFields> createState() => _MeetingFieldsState();
@@ -50,7 +54,7 @@ class _MeetingFieldsState extends State<MeetingFields> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         CampusTextField(
-          key: const ValueKey<String>('meeting-link'),
+          key: ValueKey<String>('${widget.keyPrefix}-link'),
           controller: widget.link,
           label: 'Meeting link',
           hint: 'https://…',
@@ -61,7 +65,7 @@ class _MeetingFieldsState extends State<MeetingFields> {
         ),
         const SizedBox(height: 10),
         CampusTextField(
-          key: const ValueKey<String>('meeting-platform'),
+          key: ValueKey<String>('${widget.keyPrefix}-platform'),
           controller: widget.platform,
           label: 'Platform',
           hint: 'Filled in from the link',

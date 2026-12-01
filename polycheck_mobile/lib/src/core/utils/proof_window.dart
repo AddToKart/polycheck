@@ -12,6 +12,13 @@ int? _minutes(String value) {
   return int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!);
 }
 
+/// The professor can add proof on the day of the class or any time after it:
+/// screenshots of an online meeting are often gathered later.
+bool canProfessorAddProof({required String date, required DateTime now}) {
+  final campus = now.toUtc().add(const Duration(hours: 8)).toIso8601String();
+  return date.compareTo(campus.substring(0, 10)) <= 0;
+}
+
 /// A class is ongoing while its session is live, or during its scheduled time
 /// on campus (Asia/Manila, UTC+8) plus a short grace period.
 bool isProofWindowOpen({

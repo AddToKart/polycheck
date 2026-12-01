@@ -24,7 +24,15 @@ class ProofUploader extends ConsumerStatefulWidget {
     required this.sessionId,
     required this.alreadyUploaded,
     required this.onUploaded,
+    this.unlimited = false,
+    this.screenshots = false,
   });
+
+  /// The professor: no total per class, only how many go in one go.
+  final bool unlimited;
+
+  /// An online class, whose proof is a screenshot rather than a photo taken now.
+  final bool screenshots;
 
   final String sectionId;
   final String sessionId;
@@ -51,6 +59,7 @@ class _ProofUploaderState extends ConsumerState<ProofUploader> {
   }
 
   int get _remaining {
+    if (widget.unlimited) return proofPhotosPerSession;
     final left = proofPhotosPerSession - widget.alreadyUploaded;
     return left < 0 ? 0 : left;
   }
@@ -131,7 +140,10 @@ class _ProofUploaderState extends ConsumerState<ProofUploader> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          _remaining == 0
+          widget.unlimited
+              ? 'Add up to $proofPhotosPerSession at a time. They are made '
+                    'smaller automatically.'
+              : _remaining == 0
               ? 'You have added all $proofPhotosPerSession photos for this '
                     'session.'
               : 'You can add $_remaining more photo'
@@ -143,20 +155,22 @@ class _ProofUploaderState extends ConsumerState<ProofUploader> {
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
-              Expanded(
-                child: CampusButton(
-                  label: 'Take photo',
-                  icon: Icons.photo_camera_outlined,
-                  variant: CampusButtonVariant.outline,
-                  onPressed: busy || _room == 0
-                      ? null
-                      : () => _add(ImageSource.camera),
+              if (!widget.screenshots) ...<Widget>[
+                Expanded(
+                  child: CampusButton(
+                    label: 'Take photo',
+                    icon: Icons.photo_camera_outlined,
+                    variant: CampusButtonVariant.outline,
+                    onPressed: busy || _room == 0
+                        ? null
+                        : () => _add(ImageSource.camera),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: CampusButton(
-                  label: 'Gallery',
+                  label: widget.screenshots ? 'Choose screenshots' : 'Gallery',
                   icon: Icons.photo_library_outlined,
                   variant: CampusButtonVariant.outline,
                   onPressed: busy || _room == 0

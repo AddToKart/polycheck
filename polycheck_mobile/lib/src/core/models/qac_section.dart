@@ -9,6 +9,7 @@ class QacSessionSlot {
     required this.open,
     required this.myPhotoCount,
     this.room,
+    this.online = false,
   });
 
   factory QacSessionSlot.fromJson(Map<String, dynamic> json) => QacSessionSlot(
@@ -17,6 +18,7 @@ class QacSessionSlot {
     startTime: json['startTime'] as String? ?? '',
     endTime: json['endTime'] as String? ?? '',
     room: json['room'] as String?,
+    online: json['online'] == true,
     open: json['open'] as bool? ?? false,
     myPhotoCount: (json['myPhotoCount'] as num?)?.toInt() ?? 0,
   );
@@ -26,6 +28,9 @@ class QacSessionSlot {
   final String startTime;
   final String endTime;
   final String? room;
+
+  /// An online class, whose photos are its proof of meeting.
+  final bool online;
 
   /// Photos can be uploaded right now.
   final bool open;

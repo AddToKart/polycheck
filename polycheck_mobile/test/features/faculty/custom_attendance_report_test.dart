@@ -89,7 +89,7 @@ void main() {
       await tester.tap(find.text('Open report'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Last 30 days'));
-      await tester.tap(find.text('Customize attendance export'));
+      await tester.tap(find.text('Preview and more options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Weekly Register'));
       await tester.pumpAndSettle();

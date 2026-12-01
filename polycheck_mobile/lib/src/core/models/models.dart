@@ -16,6 +16,7 @@ export 'list_filters.dart';
 export 'maintenance.dart';
 export 'monitoring_form.dart';
 export 'notification.dart';
+export 'photo_session.dart';
 export 'privacy.dart';
 export 'room.dart';
 export 'section_role.dart';

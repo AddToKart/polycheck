@@ -129,9 +129,8 @@ class _AttendanceReportChoices extends StatefulWidget {
 }
 
 class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
-  String _range = '7';
-  AttendanceExportOptions _options = attendanceExportPresets[1].$2;
-  AttendanceExportOptions? _saved;
+  String _range = 'all';
+  AttendanceExportOptions _options = defaultAttendanceExport;
   bool _customizing = false;
   bool _loadingDefault = false;
   bool _saving = false;
@@ -152,8 +151,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
   void didUpdateWidget(covariant _AttendanceReportChoices oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accountId != widget.accountId) {
-      _saved = null;
-      _options = attendanceExportPresets[1].$2;
+      _options = defaultAttendanceExport;
       _saveStatus = null;
       _saving = false;
       _readDefault();
@@ -185,7 +183,6 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
     if (!mounted || _preferenceKey != key) return;
     setState(() {
       _loadingDefault = false;
-      _saved = saved;
       _options = saved ?? _options;
       _refreshPreview();
     });
@@ -201,7 +198,6 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
     try {
       await storage.write(key: key, value: jsonEncode(options.toJson()));
       if (!mounted || _preferenceKey != key) return;
-      _saved = options;
       message = 'Saved as your default on this device.';
     } catch (_) {
       message = 'Could not save the default on this device.';
@@ -235,9 +231,17 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
     });
   }
 
-  void _pick(String format) => Navigator.of(context).pop(
-    AttendanceReportChoice(format, _range, _customizing ? _options : _saved),
-  );
+  /// The built-in choice needs nothing sent: it is what the server makes anyway.
+  void _pick(String format) {
+    final options = _options;
+    final builtIn =
+        options.layout == defaultAttendanceExport.layout &&
+        options.details.length == defaultAttendanceExport.details.length &&
+        options.details.containsAll(defaultAttendanceExport.details);
+    Navigator.of(
+      context,
+    ).pop(AttendanceReportChoice(format, _range, builtIn ? null : options));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -247,7 +251,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Pick a reporting period, then export the register or customize its columns.',
+          'One row for each student and one column for each class.',
           style: Theme.of(
             context,
           ).textTheme.bodySmall?.copyWith(color: tokens.muted),
@@ -288,6 +292,35 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
         ),
         if (widget.loadPreview != null) ...[
           const SizedBox(height: 12),
+          DropdownButtonFormField<AttendanceExportLayout>(
+            key: ValueKey<String>('attendance-layout-${_options.layout.wire}'),
+            initialValue: _options.layout,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Class columns'),
+            items: [
+              for (final layout in AttendanceExportLayout.values)
+                DropdownMenuItem(value: layout, child: Text(layout.label)),
+            ],
+            onChanged: _loadingDefault
+                ? null
+                : (layout) {
+                    if (layout != null) {
+                      _changeOptions(
+                        AttendanceExportOptions(layout, _options.details),
+                      );
+                    }
+                  },
+          ),
+          if (_options.layout == AttendanceExportLayout.week ||
+              _options.layout == AttendanceExportLayout.weekDate)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Week 1 starts on the Monday of the section’s first scheduled '
+                'class.',
+              ),
+            ),
+          const SizedBox(height: 4),
           TextButton.icon(
             onPressed: _loadingDefault
                 ? null
@@ -297,9 +330,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
                   }),
             icon: Icon(_customizing ? Icons.expand_less : Icons.tune),
             label: Text(
-              _customizing
-                  ? 'Hide customization'
-                  : 'Customize attendance export',
+              _customizing ? 'Hide options' : 'Preview and more options',
             ),
           ),
           if (_customizing) ..._customization(context),
@@ -343,30 +374,7 @@ class _AttendanceReportChoicesState extends State<_AttendanceReportChoices> {
           ),
       ],
     ),
-    const SizedBox(height: 10),
-    DropdownButtonFormField<AttendanceExportLayout>(
-      key: ValueKey(_options.layout),
-      initialValue: _options.layout,
-      isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Session headers'),
-      items: [
-        for (final layout in AttendanceExportLayout.values)
-          DropdownMenuItem(value: layout, child: Text(layout.label)),
-      ],
-      onChanged: (layout) {
-        if (layout != null) {
-          _changeOptions(AttendanceExportOptions(layout, _options.details));
-        }
-      },
-    ),
-    if (_options.layout == AttendanceExportLayout.week ||
-        _options.layout == AttendanceExportLayout.weekDate)
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: Text(
-          'Week 1 starts on the Monday of the section’s first scheduled class.',
-        ),
-      ),
+    const SizedBox(height: 6),
     for (final detail in AttendanceExportDetail.values)
       CheckboxListTile(
         dense: true,

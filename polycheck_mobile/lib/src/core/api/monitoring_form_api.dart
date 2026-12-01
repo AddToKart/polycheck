@@ -44,20 +44,21 @@ class MonitoringFormApi extends ApiBase {
   Future<ClassDetailsView> classDetails(String sessionId) async =>
       ClassDetailsView.fromJson(asMap(await getJson(_session(sessionId))));
 
-  /// A face-to-face class has no meeting, so its meeting fields are left out.
+  /// Fields left out are not changed. A face-to-face class has no meeting, so
+  /// its meeting fields are left out.
   Future<void> saveClassDetails(
     String sessionId, {
     String? onlinePlatform,
     String? meetingLink,
     bool? heldOnline,
-    required String activities,
-    required String teachingStrategy,
+    String? activities,
+    String? teachingStrategy,
   }) => _patch(_session(sessionId), <String, dynamic>{
     'onlinePlatform': ?onlinePlatform,
     'meetingLink': ?meetingLink,
     'heldOnline': ?heldOnline,
-    'activities': activities,
-    'teachingStrategy': teachingStrategy,
+    'activities': ?activities,
+    'teachingStrategy': ?teachingStrategy,
   });
 
   /// One class's Class Monitoring Form.
@@ -78,6 +79,14 @@ class MonitoringFormApi extends ApiBase {
     'submitted': dateSubmitted,
     'sheets': '$attachSheets',
   }, 'monitoring-form-$month.pdf');
+
+  /// The month's classes as a spreadsheet.
+  Future<DocumentDownload> monthlyCsv(
+    String sectionId, {
+    required String month,
+  }) => _download('${_section(sectionId)}/csv', <String, dynamic>{
+    'month': month,
+  }, 'monitoring-form-$month.csv');
 
   Future<void> _patch(String path, Map<String, dynamic> body) async {
     try {

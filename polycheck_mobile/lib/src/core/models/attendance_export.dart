@@ -1,9 +1,12 @@
+/// Mirrors `shared/src/types/attendance-export.ts`.
+library;
+
 enum AttendanceExportLayout {
-  week('week', 'Week only'),
-  date('date', 'Date only'),
+  date('date', 'Class dates'),
   weekDate('week-date', 'Week and date'),
-  meeting('meeting', 'Meeting number'),
-  summary('summary', 'Summary only');
+  week('week', 'Weeks'),
+  meeting('meeting', 'Meeting numbers'),
+  summary('summary', 'Totals only');
 
   const AttendanceExportLayout(this.wire, this.label);
   final String wire;
@@ -51,6 +54,25 @@ class AttendanceExportOptions {
   };
 }
 
+/// How the class record heads its attendance columns.
+enum ClassRecordLayout {
+  week('week', 'Weeks (W1, W2, …)'),
+  date('date', 'Class dates'),
+  weekDate('week-date', 'Week and date');
+
+  const ClassRecordLayout(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// What a download holds when the professor has not chosen anything.
+const defaultAttendanceExport =
+    AttendanceExportOptions(AttendanceExportLayout.date, {
+      AttendanceExportDetail.totals,
+      AttendanceExportDetail.rate,
+      AttendanceExportDetail.legend,
+    });
+
 const attendanceExportPresets = <(String, AttendanceExportOptions)>[
   (
     'Weekly Register',
@@ -61,14 +83,7 @@ const attendanceExportPresets = <(String, AttendanceExportOptions)>[
       AttendanceExportDetail.signatures,
     }),
   ),
-  (
-    'Session-by-Date',
-    AttendanceExportOptions(AttendanceExportLayout.date, {
-      AttendanceExportDetail.totals,
-      AttendanceExportDetail.rate,
-      AttendanceExportDetail.legend,
-    }),
-  ),
+  ('Session-by-Date', defaultAttendanceExport),
   (
     'Summary Report',
     AttendanceExportOptions(AttendanceExportLayout.summary, {

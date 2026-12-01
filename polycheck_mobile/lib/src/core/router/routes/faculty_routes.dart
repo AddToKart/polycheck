@@ -11,6 +11,7 @@ import '../../../features/faculty/presentation/faculty_schedule_screen.dart';
 import '../../../features/faculty/presentation/faculty_sessions_screen.dart';
 import '../../../features/faculty/presentation/faculty_subjects_screen.dart';
 import '../../../features/faculty/presentation/monitoring_form_screen.dart';
+import '../../../features/faculty/presentation/photo_sessions_screen.dart';
 import '../../../features/faculty/presentation/section_create_screen.dart';
 import '../../../features/faculty/presentation/section_detail_screen.dart';
 import '../../../features/faculty/presentation/session_cockpit_screen.dart';
@@ -72,6 +73,11 @@ final List<RouteBase> facultyRoutes = <RouteBase>[
         path: '/faculty/sections/:id/monitoring-form',
         builder: (context, state) =>
             MonitoringFormScreen(sectionId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/faculty/sections/:id/photos',
+        builder: (context, state) =>
+            PhotoSessionsScreen(sectionId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/faculty/sections/:id',

@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/polycheck_core.dart';
 import '../data/faculty_logic.dart';
 import '../data/session_wizard.dart';
-import '../../../core/widgets/photo_report_button.dart';
 import 'widgets/attendance_report_sheet.dart';
+import 'widgets/document_format_sheet.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/section_import_sheet.dart';
 import 'widgets/president_permission_tile.dart';
@@ -393,23 +393,41 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
   }
 
   Future<void> _downloadMasterList() async {
-    try {
-      final download = await ref
+    final choice = await showDocumentFormatSheet(
+      context,
+      title: 'Master list',
+      description: 'The students enrolled in this class: number, name, course.',
+    );
+    if (choice == null || !mounted) return;
+    await _share(
+      () => ref
           .read(docsApiProvider)
-          .masterList(widget.sectionId);
-      if (!mounted) return;
-      await shareDownload(context, download);
-    } on ApiRequestError catch (error) {
-      if (!mounted) return;
-      CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
-    }
+          .masterList(widget.sectionId, format: choice.format),
+    );
   }
 
   Future<void> _downloadClassRecord() async {
-    try {
-      final download = await ref
+    final choice = await showDocumentFormatSheet(
+      context,
+      title: 'Class record',
+      description: 'The official grading sheet for the whole term.',
+      chooseColumns: true,
+    );
+    if (choice == null || !mounted) return;
+    await _share(
+      () => ref
           .read(docsApiProvider)
-          .classRecord(widget.sectionId);
+          .classRecord(
+            widget.sectionId,
+            format: choice.format,
+            layout: choice.layout,
+          ),
+    );
+  }
+
+  Future<void> _share(Future<DocumentDownload> Function() make) async {
+    try {
+      final download = await make();
       if (!mounted) return;
       await shareDownload(context, download);
     } on ApiRequestError catch (error) {
@@ -834,9 +852,9 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
         description: 'Who attended each class in a period you choose.',
         icon: Icons.assessment_outlined,
         contains: const [
-          'Every student’s mark for each class date',
+          'One row for each student, one column for each class',
           'Totals and attendance rate per student',
-          'No check-in times',
+          'Online classes are shaded',
         ],
         child: action(
           'Choose the period and export',
@@ -851,7 +869,8 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
         description: 'The official grading sheet for the whole term.',
         icon: Icons.table_chart_outlined,
         contains: const [
-          '18-week attendance grid with totals and rate',
+          'Headed by weeks, class dates, or both',
+          'PDF, Word or Excel (CSV), with totals and rate',
           'Signature lines for the professor, chair and dean',
         ],
         child: action(
@@ -867,7 +886,8 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
         icon: Icons.assignment_outlined,
         contains: const [
           'One row for each class held',
-          'Each class’s attendance sheet as evidence',
+          'Paste each online class’s platform and meeting link',
+          'PDF form to sign, or an Excel (CSV) list',
         ],
         child: action(
           'Open monthly form',
@@ -878,14 +898,18 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
       ),
       const SizedBox(height: 10),
       DocumentCard(
-        title: 'Class photos',
-        description: 'Proof that classes met, gathered into one PDF.',
+        title: 'Class photos and meeting proof',
+        description: 'Proof that the classes you choose met, in one PDF.',
         icon: Icons.photo_library_outlined,
-        contains: const ['The date and time each photo was taken'],
-        child: PhotoReportButton(
-          sectionId: section.id,
-          label: 'Choose dates and download',
-          chooseDates: true,
+        contains: const [
+          'Choose the classes one by one',
+          'Photos for face-to-face classes, screenshots for online ones',
+        ],
+        child: action(
+          'Choose classes',
+          Icons.checklist,
+          () => context.push('/faculty/sections/$id/photos'),
+          key: const ValueKey<String>('section-photo-sessions'),
         ),
       ),
       const SizedBox(height: 10),
@@ -893,6 +917,7 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
         title: 'Master list',
         description: 'The official list of students enrolled in this class.',
         icon: Icons.description_outlined,
+        contains: const ['PDF, Word or Excel (CSV)'],
         child: action(
           'Download master list',
           Icons.download_outlined,

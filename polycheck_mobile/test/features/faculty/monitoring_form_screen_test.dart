@@ -56,7 +56,11 @@ class _Api extends MonitoringFormApi {
     this.mode = 'online',
     this.canMarkHeldOnline = false,
     this.savedMeeting,
+    this.rows,
   }) : super(Dio());
+
+  /// Replaces the single sample class.
+  final List<Map<String, dynamic>>? rows;
 
   final String mode;
   final bool canMarkHeldOnline;
@@ -77,6 +81,7 @@ class _Api extends MonitoringFormApi {
     asked.add(month);
     return MonitoringFormPreview.fromJson(<String, dynamic>{
       ..._preview(canEdit: canEdit, empty: empty),
+      if (rows != null) 'classes': rows,
       'meetingLink': removedMeetings > 0 ? null : savedMeeting,
     });
   }
@@ -110,8 +115,8 @@ class _Api extends MonitoringFormApi {
     String? onlinePlatform,
     String? meetingLink,
     bool? heldOnline,
-    required String activities,
-    required String teachingStrategy,
+    String? activities,
+    String? teachingStrategy,
   }) async => details.add(<String, Object?>{
     'sessionId': sessionId,
     'onlinePlatform': onlinePlatform,
@@ -280,6 +285,114 @@ void main() {
     expect(api.details.single['heldOnline'], true);
     expect(api.details.single['onlinePlatform'], 'Zoom');
     await tester.pump(const Duration(seconds: 6));
+  });
+
+  List<Map<String, dynamic>> month() {
+    final first = Map<String, dynamic>.from(
+      (_preview()['classes'] as List<dynamic>).first as Map,
+    )..['warnings'] = <String>[];
+    return <Map<String, dynamic>>[
+      first,
+      <String, dynamic>{...first, 'sessionId': 'ses-2', 'date': '2026-10-10'},
+      <String, dynamic>{
+        ...first,
+        'sessionId': 'ses-3',
+        'date': '2026-10-17',
+        'mode': 'in_person',
+        'online': false,
+        'room': 'Room 204',
+        'canMarkHeldOnline': true,
+      },
+    ];
+  }
+
+  String figure(WidgetTester tester, String label) => tester
+      .widget<Text>(find.byKey(ValueKey<String>('monitoring-figure-$label')))
+      .data!;
+
+  const saveMeetings = ValueKey<String>('monitoring-save-meetings');
+
+  testWidgets('takes a month of links on the list and saves them together', (
+    tester,
+  ) async {
+    final api = _Api(rows: month());
+    await pump(tester, api);
+    expect(figure(tester, 'Online'), '2');
+    expect(figure(tester, 'Online without a link'), '2');
+    expect(find.byKey(saveMeetings), findsNothing);
+
+    await tester.ensureVisible(field('meeting-ses-1-link'));
+    await tester.enterText(
+      field('meeting-ses-1-link'),
+      'https://meet.google.com/abc-defg-hij',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 class with unsaved changes'), findsOne);
+
+    await tapOn(
+      tester,
+      find.byKey(const ValueKey<String>('monitoring-copy-ses-1')),
+    );
+    expect(find.text('2 classes with unsaved changes'), findsOne);
+    await tester.tap(find.byKey(saveMeetings));
+    await tester.pumpAndSettle();
+
+    expect(api.details, <Map<String, Object?>>[
+      for (final id in <String>['ses-1', 'ses-2'])
+        <String, Object?>{
+          'sessionId': id,
+          'onlinePlatform': 'Google Meet',
+          'meetingLink': 'https://meet.google.com/abc-defg-hij',
+          'heldOnline': null,
+          'activities': null,
+        },
+    ]);
+    expect(find.byKey(saveMeetings), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('marks a class held online from the list; a bad link waits', (
+    tester,
+  ) async {
+    final api = _Api(rows: month());
+    await pump(tester, api);
+
+    await tapOn(
+      tester,
+      find.byKey(const ValueKey<String>('monitoring-online-ses-3')),
+    );
+    await tester.ensureVisible(field('meeting-ses-3-link'));
+    await tester.enterText(field('meeting-ses-3-link'), 'javascript:alert(1)');
+    await tester.pumpAndSettle();
+    expect(button(tester, 'monitoring-save-meetings').onPressed, isNull);
+
+    await tester.enterText(field('meeting-ses-3-link'), 'https://zoom.us/j/7');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(saveMeetings));
+    await tester.pumpAndSettle();
+
+    expect(api.details.single['sessionId'], 'ses-3');
+    expect(api.details.single['heldOnline'], true);
+    expect(api.details.single['onlinePlatform'], 'Zoom');
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('discards typed meetings without saving them', (tester) async {
+    final api = _Api(rows: month());
+    await pump(tester, api);
+    await tester.ensureVisible(field('meeting-ses-1-link'));
+    await tester.enterText(field('meeting-ses-1-link'), 'https://zoom.us/j/1');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('monitoring-discard')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(saveMeetings), findsNothing);
+    expect(
+      tester.widget<TextField>(field('meeting-ses-1-link')).controller!.text,
+      isEmpty,
+    );
+    expect(api.details, isEmpty);
   });
 
   testWidgets('an administrator can download but not change', (tester) async {

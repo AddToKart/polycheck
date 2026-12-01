@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
+import '../../../../core/utils/proof_window.dart';
 import '../../../../core/widgets/photo_report_button.dart';
 import '../../../../core/widgets/proof_photo_grid.dart';
+import '../../../student/presentation/officer/proof_uploader.dart';
 
 final cockpitProofsProvider = FutureProvider.autoDispose
     .family<List<ProofOfClass>, String>(
@@ -11,11 +13,31 @@ final cockpitProofsProvider = FutureProvider.autoDispose
           ref.read(proofsApiProvider).getProofsOfClass(sessionId),
     );
 
-/// The class photos QAC officers added to this session, for the professor.
+/// One class's proof that it met: photos of a face-to-face class, or screenshots
+/// of an online meeting. Photos come from the professor or a QAC officer.
 class CockpitProofsSection extends ConsumerWidget {
-  const CockpitProofsSection({super.key, required this.sessionId});
+  const CockpitProofsSection({
+    super.key,
+    required this.sessionId,
+    this.sectionId,
+    this.date,
+    this.online = false,
+    this.canAdd = true,
+    this.onChanged,
+  });
 
   final String sessionId;
+
+  /// With [date], lets the professor add proof on the class day or later.
+  final String? sectionId;
+
+  /// `YYYY-MM-DD`.
+  final String? date;
+  final bool online;
+  final bool canAdd;
+
+  /// A photo was added or removed.
+  final VoidCallback? onChanged;
 
   Future<void> _delete(
     BuildContext context,
@@ -43,6 +65,7 @@ class CockpitProofsSection extends ConsumerWidget {
     try {
       await ref.read(proofsApiProvider).deleteProofOfClass(proof.id);
       ref.invalidate(cockpitProofsProvider(sessionId));
+      onChanged?.call();
     } on ApiRequestError catch (error) {
       if (context.mounted) {
         CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
@@ -57,6 +80,16 @@ class CockpitProofsSection extends ConsumerWidget {
     final muted = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(color: tokens.muted);
+    final section = sectionId;
+    final held = date;
+    final uploads =
+        canAdd &&
+        section != null &&
+        held != null &&
+        canProfessorAddProof(
+          date: held,
+          now: ref.watch(trustedClockProvider).now(),
+        );
     return CampusCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,7 +98,7 @@ class CockpitProofsSection extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Class photos'
+                  '${online ? 'Proof of meeting' : 'Class photos'}'
                   '${proofs.value == null ? '' : ' (${proofs.value!.length})'}',
                   style: Theme.of(
                     context,
@@ -80,10 +113,22 @@ class CockpitProofsSection extends ConsumerWidget {
               ),
             ],
           ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              online
+                  ? 'Screenshots of the meeting, such as the participant list. '
+                        'Your class QAC can add them during class too.'
+                  : 'Photos of the class meeting, from you or your class QAC.',
+              style: muted,
+            ),
+          ),
           proofs.when(
             data: (items) => items.isEmpty
                 ? Text(
-                    'No photos yet. Your QAC officers add them during class.',
+                    online
+                        ? 'No proof of this meeting yet.'
+                        : 'No photos of this class yet.',
                     style: muted,
                   )
                 : Column(
@@ -103,6 +148,20 @@ class CockpitProofsSection extends ConsumerWidget {
               style: muted,
             ),
           ),
+          if (uploads) ...[
+            const SizedBox(height: 12),
+            ProofUploader(
+              sectionId: section,
+              sessionId: sessionId,
+              alreadyUploaded: 0,
+              unlimited: true,
+              screenshots: online,
+              onUploaded: () {
+                ref.invalidate(cockpitProofsProvider(sessionId));
+                onChanged?.call();
+              },
+            ),
+          ],
         ],
       ),
     );

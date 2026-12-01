@@ -1491,7 +1491,12 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                         ),
                       ),
                   const SizedBox(height: 14),
-                  CockpitProofsSection(sessionId: widget.sessionId),
+                  CockpitProofsSection(
+                    sessionId: widget.sessionId,
+                    sectionId: session.sectionId,
+                    date: session.date,
+                    online: online || session.heldOnline,
+                  ),
                   const SizedBox(height: 14),
                   CockpitDeniedAttemptsSection(sessionId: widget.sessionId),
                 ],

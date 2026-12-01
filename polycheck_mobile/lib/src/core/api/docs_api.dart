@@ -1,4 +1,5 @@
 import '../models/attendance_export.dart';
+import '../models/photo_session.dart';
 import 'api_base.dart';
 import 'api_models.dart';
 
@@ -69,10 +70,15 @@ class DocsApi extends ApiBase {
     String sectionId, {
     String format = 'pdf',
     String? from,
+    ClassRecordLayout layout = ClassRecordLayout.week,
   }) {
     return _download(
       '/docs/class-record/${Uri.encodeComponent(sectionId)}',
-      query: <String, dynamic>{'format': format, 'from': from},
+      query: <String, dynamic>{
+        'format': format,
+        'from': from,
+        if (layout != ClassRecordLayout.week) 'layout': layout.wire,
+      },
       fallbackName: 'class-record-$sectionId.$format',
     );
   }
@@ -88,14 +94,24 @@ class DocsApi extends ApiBase {
     );
   }
 
+  /// A section's held classes with their photo counts, for choosing what goes
+  /// in the photo PDF.
+  Future<List<PhotoSession>> photoSessions(String sectionId) async => asList(
+    await getJson(
+      '/docs/proof-photos/sessions',
+      query: <String, dynamic>{'sectionId': sectionId},
+    ),
+  ).whereType<Map>().map((item) => PhotoSession.fromJson(asMap(item))).toList();
+
   /// Class photos with their time stamps as one PDF, for a session, a section
-  /// or a whole subject.
+  /// or a whole subject. [sessionIds] picks classes of one section.
   Future<DocumentDownload> proofPhotos({
     String? sessionId,
     String? sectionId,
     String? subjectId,
     String? from,
     String? to,
+    List<String>? sessionIds,
   }) {
     return _download(
       '/docs/proof-photos',
@@ -105,6 +121,7 @@ class DocsApi extends ApiBase {
         'subjectId': subjectId,
         'from': from,
         'to': to,
+        'sessionIds': sessionIds?.join(','),
       },
       fallbackName: 'class-photos.pdf',
     );
