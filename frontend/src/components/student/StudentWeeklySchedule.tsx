@@ -18,11 +18,11 @@ interface StudentWeeklyScheduleProps {
 }
 
 const STATUS_BORDER: Record<string, string> = {
-  present: 'border-l-green-500 bg-green-50 dark:bg-green-950/30 hover:bg-green-100 dark:hover:bg-green-950/50',
-  late: 'border-l-yellow-500 bg-yellow-50 dark:bg-yellow-950/30 hover:bg-yellow-100 dark:hover:bg-yellow-950/50',
-  absent: 'border-l-red-500 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/50',
+  present: 'border-l-maroon bg-golden/45 hover:bg-golden/60 dark:border-l-golden dark:bg-golden/25',
+  late: 'border-l-golden bg-maroon/[0.16] hover:bg-maroon/25 dark:bg-maroon/40',
+  absent: 'border-l-golden bg-maroon-dark hover:bg-maroon',
 }
-const STATUS_TEXT: Record<string, string> = { present: 'text-green-700 dark:text-green-300', late: 'text-yellow-700 dark:text-yellow-300', absent: 'text-red-700 dark:text-red-300' }
+const STATUS_TEXT: Record<string, string> = { present: 'text-maroon-dark dark:text-golden', late: 'text-maroon-dark dark:text-zinc-100', absent: 'text-golden' }
 const STATUS_ICONS: Record<string, ReactNode> = { present: <CheckCircle className="w-3 h-3 text-green-600" />, late: <Clock className="w-3 h-3 text-yellow-600" />, absent: <XCircle className="w-3 h-3 text-red-600" /> }
 
 export function StudentWeeklySchedule({ date, onDateChange, sections, sessions, records, subjectMap }: StudentWeeklyScheduleProps) {
@@ -120,16 +120,19 @@ export function StudentWeeklySchedule({ date, onDateChange, sections, sessions, 
 
 function ScheduleEvent({ event }: { event: CalendarEvent }) {
   const isGhost = event.type === 'schedule'
-  const borderColor = isGhost ? 'border-l-zinc-300 dark:border-l-zinc-600 bg-transparent border-dashed' : (event.studentStatus ? STATUS_BORDER[event.studentStatus] || 'border-l-zinc-400 bg-zinc-50 dark:bg-zinc-800/30' : 'border-l-zinc-400 bg-zinc-50 dark:bg-zinc-800/30')
-  const textColor = isGhost ? 'text-zinc-300 dark:text-zinc-600' : (event.studentStatus ? STATUS_TEXT[event.studentStatus] || 'text-zinc-500' : 'text-zinc-500')
+  const absent = event.studentStatus === 'absent'
+  const detailColor = absent ? 'text-white/80' : 'text-zinc-600 dark:text-zinc-300'
+  const borderColor = isGhost ? 'border-l-maroon/60 border-dashed bg-maroon/[0.05] dark:border-l-golden/60 dark:bg-golden/[0.07]' : (event.studentStatus ? STATUS_BORDER[event.studentStatus] || 'border-l-zinc-400 bg-zinc-50 dark:bg-zinc-800/30' : 'border-l-zinc-400 bg-zinc-50 dark:bg-zinc-800/30')
+  const textColor = isGhost ? 'text-maroon dark:text-golden' : (event.studentStatus ? STATUS_TEXT[event.studentStatus] || 'text-zinc-500' : 'text-zinc-500')
   const statusIcon = event.studentStatus ? STATUS_ICONS[event.studentStatus] : null
   const statusLabel = event.studentStatus ? event.studentStatus.charAt(0).toUpperCase() + event.studentStatus.slice(1) : null
   return (
     <Link href={isGhost ? '#' : `/student/subjects/${event.sectionId}`} className={`block p-2 border-l-4 transition-colors ${borderColor} ${isGhost ? 'cursor-default' : ''}`}>
-      <p className={`text-xs font-bold truncate leading-tight ${textColor}`}>{isGhost ? 'No session yet' : event.subjectCode || event.subjectName}</p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{formatTime(event.startTime)} - {formatTime(event.endTime)}</p>
-      {event.room ? <p className={`text-xs truncate ${isGhost ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{event.room}</p> : null}
-      {event.teacherName ? <p className={`text-xs truncate ${isGhost ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{event.teacherName}</p> : null}
+      <p className={`text-xs font-bold truncate leading-tight ${textColor}`}>{event.subjectCode || event.subjectName}</p>
+      <p className={`text-xs mt-0.5 ${detailColor}`}>{formatTime(event.startTime)} - {formatTime(event.endTime)}</p>
+      {event.room ? <p className={`text-xs truncate ${detailColor}`}>{event.room}</p> : null}
+      {event.teacherName ? <p className={`text-xs truncate ${detailColor}`}>{event.teacherName}</p> : null}
+      {isGhost ? <p className="mt-1 text-[11px] font-semibold text-zinc-500">Not held yet</p> : null}
       {!isGhost && statusIcon && statusLabel ? <div className={`flex items-center gap-1 mt-1 text-xs font-bold uppercase tracking-wider ${textColor}`}>{statusIcon}{statusLabel}</div> : null}
     </Link>
   )

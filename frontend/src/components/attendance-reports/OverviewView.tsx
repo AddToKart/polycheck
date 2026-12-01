@@ -1,9 +1,11 @@
 'use client'
 
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, BarChart3, CircleSlash, GraduationCap, ListChecks, TrendingDown, UserRoundSearch } from 'lucide-react'
 import type { ReportDay, ReportGroupRow, ReportOverview } from '@polycheck/shared'
 import { Panel } from '@/components/layout/Panel'
 import { DailyRateChart } from '@/components/charts/DailyRateChart'
+import { MarkBreakdown } from '@/components/charts/MarkBreakdown'
+import { RateMeter, SquareGauge } from '@/components/visual/visual'
 import { sortGroups } from './GroupTable'
 import { percent } from './parts'
 
@@ -49,7 +51,7 @@ function ShortList({ rows, empty }: { rows: ReportGroupRow[]; empty: string }) {
   return (
     <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
       {rows.slice(0, SHOWN).map((row) => (
-        <li key={row.key} className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <li key={row.key} className="lift-row flex items-center justify-between gap-3 px-4 py-2.5">
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold">{row.label}</span>
             <span className="block truncate text-xs text-zinc-600 dark:text-zinc-400">{row.detail}</span>
@@ -83,16 +85,17 @@ export function OverviewView({
         <Panel
           title={weekly ? 'Attendance rate by week' : 'Attendance rate by class day'}
           id="report-trend"
+          icon={<BarChart3 />}
           description={`Present and late out of every counted mark. The required rate is ${thresholdPercent}%.`}
         >
           {days.length === 0 ? (
             <p className="py-10 text-center text-sm text-zinc-500">No class has been held for these filters.</p>
           ) : (
-            <DailyRateChart days={days} label={weekly ? 'Attendance rate by week' : 'Attendance rate by class day'} />
+            <DailyRateChart days={days} target={thresholdPercent} label={weekly ? 'Attendance rate by week' : 'Attendance rate by class day'} />
           )}
         </Panel>
 
-        <Panel title="By course" id="report-courses" flush>
+        <Panel title="By course" id="report-courses" icon={<GraduationCap />} flush>
           {courses.length === 0 ? (
             <p className="px-4 py-5 text-sm text-zinc-600 dark:text-zinc-400">No courses in this report.</p>
           ) : (
@@ -105,11 +108,8 @@ export function OverviewView({
                       {course.sections} {course.sections === 1 ? 'section' : 'sections'} · {course.classesHeld} {course.classesHeld === 1 ? 'class' : 'classes'}
                     </span>
                   </span>
-                  <span aria-hidden="true" className="order-last col-span-2 h-2.5 bg-zinc-100 sm:order-none sm:col-span-1 dark:bg-zinc-800">
-                    <span
-                      className={`block h-full ${course.belowRequired ? 'bg-maroon-dark dark:bg-red-500' : 'bg-maroon dark:bg-golden'}`}
-                      style={{ width: `${course.attendanceRate ?? 0}%` }}
-                    />
+                  <span className="order-last col-span-2 sm:order-none sm:col-span-1">
+                    <RateMeter rate={course.attendanceRate ?? 0} target={thresholdPercent} className="h-2.5" />
                   </span>
                   <span className="text-right text-sm font-bold tabular-nums">{percent(course.attendanceRate)}</span>
                 </li>
@@ -120,30 +120,20 @@ export function OverviewView({
       </div>
 
       <div className="min-w-0 space-y-5">
-        <Panel title="What was recorded" id="report-marks" description={`${totals.totalMarks} marks · ${totals.counted} counted in the rate`}>
-          <ul className="space-y-2.5">
-            {MARKS.map((mark) => {
-              const value = totals[mark.key]
-              const share = totals.totalMarks > 0 ? Math.round((value / totals.totalMarks) * 100) : 0
-              return (
-                <li key={mark.key} className="grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-3 text-sm">
-                  <span className="text-zinc-700 dark:text-zinc-300">{mark.label}</span>
-                  <span aria-hidden="true" className="h-2.5 bg-zinc-100 dark:bg-zinc-800">
-                    <span className={`block h-full ${mark.bar}`} style={{ width: `${share}%` }} />
-                  </span>
-                  <span className="text-right tabular-nums">
-                    <b>{value}</b> <span className="text-xs text-zinc-500">{share}%</span>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+        <Panel
+          title="What was recorded"
+          id="report-marks"
+          icon={<ListChecks />}
+          description={`${totals.totalMarks} marks · ${totals.counted} counted in the rate`}
+        >
+          <MarkBreakdown showShare marks={MARKS.map((mark) => ({ ...mark, value: totals[mark.key] }))} />
           <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-400">Excused, pending and disputed marks are left out of the rate.</p>
         </Panel>
 
         <Panel
           title={`Sections below ${thresholdPercent}%`}
           id="report-below"
+          icon={<TrendingDown />}
           actions={
             below.length > 0 ? (
               <button type="button" className={link} onClick={() => onSections('below')}>
@@ -159,6 +149,7 @@ export function OverviewView({
         <Panel
           title="Sections with no class held"
           id="report-idle"
+          icon={<CircleSlash />}
           actions={
             idle.length > 0 ? (
               <button type="button" className={link} onClick={() => onSections('no_class')}>
@@ -171,11 +162,18 @@ export function OverviewView({
           <ShortList rows={idle} empty="Every section here has held at least one class." />
         </Panel>
 
-        <Panel title="Students to follow up" id="report-students-below">
-          <p className="text-sm">
-            <span className="font-heading text-3xl font-bold">{totals.studentsBelowRequired}</span>{' '}
-            of {totals.students} students are below {thresholdPercent}%.
-          </p>
+        <Panel title="Students to follow up" id="report-students-below" icon={<UserRoundSearch />}>
+          <div className="flex items-center gap-4">
+            <SquareGauge
+              rate={totals.students > 0 ? Math.round(((totals.students - totals.studentsBelowRequired) / totals.students) * 100) : null}
+              size={96}
+              caption="on track"
+            />
+            <p className="min-w-0 text-sm">
+              <span className="font-heading text-3xl font-bold">{totals.studentsBelowRequired}</span>{' '}
+              of {totals.students} students are below {thresholdPercent}%.
+            </p>
+          </div>
           {totals.studentsBelowRequired > 0 ? (
             <button type="button" className={`${link} mt-2`} onClick={onStudentsBelow}>
               See who they are <ArrowRight className="h-3 w-3" aria-hidden="true" />

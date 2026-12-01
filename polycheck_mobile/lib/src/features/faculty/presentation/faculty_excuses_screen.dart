@@ -178,14 +178,7 @@ class _FacultyExcusesScreenState extends ConsumerState<FacultyExcusesScreen> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.event_note_outlined,
-                                size: 18,
-                                color:
-                                    record.excuseStatus == ExcuseStatus.approved
-                                    ? tokens.maroon
-                                    : tokens.muted,
-                              ),
+                              NameMonogram(record.studentName),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(

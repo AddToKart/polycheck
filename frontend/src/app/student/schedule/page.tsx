@@ -28,30 +28,36 @@ import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Sidebar } from '@/components/layout/sidebar'
+import { PageHeader } from '@/components/list/ListParts'
 
 function getStudentEventStyle(event: CalendarEvent): string {
-  if (event.status === 'moved') return 'border-l-zinc-300 bg-zinc-50/50 dark:bg-zinc-900/10 border-dashed opacity-60'
-  if (event.type === 'schedule') return 'border-l-zinc-300 bg-transparent hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30 border-dashed'
-  if (event.studentStatus === 'present') return 'border-l-green-500 bg-green-50 dark:bg-green-950/30 hover:bg-green-100 dark:hover:bg-green-950/50'
-  if (event.studentStatus === 'late') return 'border-l-yellow-500 bg-yellow-50 dark:bg-yellow-950/30 hover:bg-yellow-100 dark:hover:bg-yellow-950/50'
-  if (event.studentStatus === 'absent') return 'border-l-red-500 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/50'
-  return 'border-l-zinc-400 bg-zinc-50 dark:bg-zinc-800/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/50'
+  if (event.status === 'moved') return 'border-l-zinc-300 dark:border-l-zinc-600 bg-zinc-100/70 dark:bg-zinc-800/30 border-dashed opacity-60'
+  if (event.type === 'schedule') return 'border-l-maroon/60 border-dashed bg-maroon/[0.05] hover:bg-maroon/10 dark:border-l-golden/60 dark:bg-golden/[0.07] dark:hover:bg-golden/15'
+  if (event.studentStatus === 'present') return 'border-l-maroon bg-golden/45 hover:bg-golden/60 dark:border-l-golden dark:bg-golden/25'
+  if (event.studentStatus === 'late') return 'border-l-golden bg-maroon/[0.16] hover:bg-maroon/25 dark:bg-maroon/40'
+  if (event.studentStatus === 'absent') return 'border-l-golden bg-maroon-dark hover:bg-maroon'
+  return 'border-l-zinc-400 bg-zinc-100 dark:bg-zinc-800/50 hover:bg-zinc-200 dark:hover:bg-zinc-800'
 }
 
 function getStudentEventTextClass(event: CalendarEvent): string {
-  if (event.status === 'moved') return 'text-zinc-400 dark:text-zinc-500 line-through font-normal'
-  if (event.type === 'schedule') return 'text-zinc-300 dark:text-zinc-600'
-  if (event.studentStatus === 'present') return 'text-green-700 dark:text-green-300 font-semibold'
-  if (event.studentStatus === 'late') return 'text-yellow-700 dark:text-yellow-300 font-semibold'
-  if (event.studentStatus === 'absent') return 'text-red-700 dark:text-red-300 font-semibold'
-  return 'text-zinc-500 dark:text-zinc-400'
+  if (event.status === 'moved') return 'text-zinc-500 line-through font-normal'
+  if (event.type === 'schedule') return 'text-maroon dark:text-golden'
+  if (event.studentStatus === 'absent') return 'text-golden font-bold'
+  return 'text-maroon-dark dark:text-zinc-100 font-semibold'
+}
+
+function getStudentEventNameClass(event: CalendarEvent): string {
+  if (event.status === 'moved') return 'text-zinc-500 line-through'
+  if (event.studentStatus === 'absent') return 'text-white'
+  return 'text-zinc-800 dark:text-zinc-200'
 }
 
 function getStudentEventDotClass(event: CalendarEvent): string {
-  if (event.status === 'moved' || event.type === 'schedule') return 'bg-zinc-300 dark:bg-zinc-600'
-  if (event.studentStatus === 'present') return 'bg-green-500'
-  if (event.studentStatus === 'late') return 'bg-yellow-500'
-  if (event.studentStatus === 'absent') return 'bg-red-500'
+  if (event.status === 'moved') return 'bg-zinc-300 dark:bg-zinc-600'
+  if (event.type === 'schedule') return 'border border-maroon dark:border-golden'
+  if (event.studentStatus === 'present') return 'bg-golden-dark'
+  if (event.studentStatus === 'late') return 'bg-maroon dark:bg-red-400'
+  if (event.studentStatus === 'absent') return 'bg-maroon-dark dark:bg-red-600'
   return 'bg-zinc-400 dark:bg-zinc-500'
 }
 
@@ -68,7 +74,7 @@ function EventPopoverContent({ event }: { event: CalendarEvent }) {
   const badgeLabel = event.status === 'moved' 
     ? 'Moved' 
     : event.type === 'schedule' 
-      ? 'Ghost' 
+      ? 'Not created yet' 
       : event.studentStatus 
         ? event.studentStatus.charAt(0).toUpperCase() + event.studentStatus.slice(1) 
         : 'Pending'
@@ -98,7 +104,7 @@ function EventPopoverContent({ event }: { event: CalendarEvent }) {
         <h4 className={`font-heading font-bold text-base leading-tight ${event.status === 'moved' || event.type === 'schedule' ? 'text-zinc-400 dark:text-zinc-500' : 'text-foreground'}`}>
           {event.status === 'moved' 
             ? `${event.subjectCode || 'Class'} (MOVED)`
-            : event.subjectName || 'No session yet'}
+            : event.subjectName || 'Planned class'}
         </h4>
         <Badge variant={badgeVariant as any} className={`shrink-0 text-xs uppercase tracking-wider ${event.type === 'schedule' || event.status === 'moved' ? 'opacity-55' : ''}`}>
           {badgeLabel}
@@ -197,7 +203,7 @@ function MonthView({
       <div className="overflow-auto border border-zinc-300 dark:border-zinc-700 md:flex-1">
         <div className="grid grid-cols-7 border-b border-zinc-300 dark:border-zinc-700">
           {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="px-2 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 text-center border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/50">
+            <div key={i} className="px-2 py-2.5 text-xs font-bold uppercase tracking-wider text-golden text-center border-r last:border-r-0 border-white/10 bg-maroon-dark">
               {getDayName(i)}
             </div>
           ))}
@@ -218,8 +224,12 @@ function MonthView({
                 return (
                   <div
                     key={di}
-                    className={`relative min-h-[100px] p-1.5 border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 transition-colors ${
-                      isCurrentMonth ? 'bg-white dark:bg-zinc-900' : 'bg-zinc-50/50 dark:bg-zinc-900/20'
+                    className={`relative min-h-[112px] max-md:min-h-[68px] p-1.5 border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 transition-colors hover:bg-maroon/[0.03] dark:hover:bg-golden/[0.05] ${
+                      isToday
+                        ? 'bg-golden/[0.14] shadow-[inset_0_3px_0_#7B1113] dark:bg-golden/10 dark:shadow-[inset_0_3px_0_#FFDF00]'
+                        : isCurrentMonth
+                          ? 'bg-white dark:bg-zinc-900'
+                          : 'bg-zinc-50/50 dark:bg-zinc-900/20'
                     } ${isSelected ? 'max-md:ring-2 max-md:ring-inset max-md:ring-maroon/40 max-md:dark:ring-golden/40' : ''}`}
                   >
                     <div className={`inline-flex items-center justify-center w-6 h-6 text-xs font-bold mb-1 ${
@@ -244,10 +254,10 @@ function MonthView({
                               <span className={getStudentEventTextClass(ev)}>
                                 {formatTime(ev.startTime)}
                               </span>
-                              <span className={`ml-1 font-semibold ${ev.status === 'moved' ? 'text-zinc-400 dark:text-zinc-500 line-through' : ev.type === 'schedule' ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-700 dark:text-zinc-300'}`}>
+                              <span className={`ml-1 font-semibold ${getStudentEventNameClass(ev)}`}>
                                 {ev.status === 'moved'
                                   ? `${ev.subjectCode || 'Class'} (MOVED)`
-                                  : ev.type === 'schedule' ? 'No session' : ev.subjectCode || ev.subjectName}
+                                  : ev.subjectCode || ev.subjectName}
                               </span>
                               {ev.isRescheduled && (
                                 <span className="ml-1 inline-flex px-1 text-xs font-extrabold uppercase bg-yellow-500 text-black leading-tight">
@@ -473,7 +483,7 @@ function WeekView({ date, events }: { date: Date; events: CalendarEvent[] }) {
                           <p className={`text-xs font-bold truncate leading-tight ${getStudentEventTextClass(ev)}`}>
                             {ev.status === 'moved'
                               ? `${ev.subjectCode || 'Class'} (MOVED)`
-                              : ev.type === 'schedule' ? 'No session' : ev.subjectCode || ev.subjectName}
+                              : ev.subjectCode || ev.subjectName}
                             {ev.isRescheduled && (
                               <span className="ml-1 inline-flex px-1 text-xs font-extrabold uppercase bg-yellow-500 text-black leading-tight">
                                 Moved
@@ -508,6 +518,13 @@ function WeekView({ date, events }: { date: Date; events: CalendarEvent[] }) {
     </div>
   )
 }
+
+const LEGEND = [
+  { label: 'Planned class, not held yet', swatch: 'border-l-4 border-dashed border-maroon/60 bg-maroon/[0.07] dark:border-golden/60' },
+  { label: 'Present', swatch: 'border-l-4 border-maroon bg-golden/50 dark:border-golden' },
+  { label: 'Late', swatch: 'border-l-4 border-golden bg-maroon/20' },
+  { label: 'Absent', swatch: 'border-l-4 border-golden bg-maroon-dark' },
+]
 
 function StudentScheduleContent() {
   const router = useRouter()
@@ -642,16 +659,15 @@ function StudentScheduleContent() {
   if (!user) return null
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
+    <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={{ ...user, email: user.email || '' } as any} onLogout={handleLogout} />
-      <main className="flex-1 overflow-y-auto md:overflow-hidden flex flex-col">
-        <div className="page-shell flex-1 flex flex-col md:overflow-hidden min-h-0">
-          <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6 shrink-0">
-            <div>
-              <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">My Schedule</p>
-              <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground tracking-tight">{headerLabel}</h1>
-            </div>
-          </div>
+      <main className="min-w-0 flex-1">
+        <div className="page-shell">
+          <PageHeader
+            eyebrow="My Schedule"
+            title={headerLabel}
+            description="Your classes and how each one was marked. Choose a class to see its details."
+          />
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 shrink-0">
             <Tabs value={view} onValueChange={setView}>
@@ -687,7 +703,7 @@ function StudentScheduleContent() {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col md:overflow-hidden">
+          <div>
             {loadError ? (
               <div role="alert" className="border border-dashed border-red-300 bg-red-50 p-12 text-center dark:border-red-800 dark:bg-red-950/30 shrink-0">
                 <p className="text-sm font-bold text-red-700 dark:text-red-300 mb-2">Your schedule could not be loaded.</p>
@@ -711,26 +727,14 @@ function StudentScheduleContent() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 mt-8 px-1 border-t border-zinc-200 dark:border-zinc-800 pt-6 shrink-0">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 border-l-4 border-zinc-300 bg-transparent border-dashed" />
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Class scheduled (no session yet)
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 border-l-4 border-green-500 bg-green-50" />
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Present</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 border-l-4 border-yellow-500 bg-yellow-50" />
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Late</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 border-l-4 border-red-500 bg-red-50" />
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Absent</span>
-            </div>
-          </div>
+          <ul className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 px-1">
+            {LEGEND.map((item) => (
+              <li key={item.label} className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                <span aria-hidden="true" className={`h-3 w-4 ${item.swatch}`} />
+                {item.label}
+              </li>
+            ))}
+          </ul>
         </div>
       </main>
     </div>

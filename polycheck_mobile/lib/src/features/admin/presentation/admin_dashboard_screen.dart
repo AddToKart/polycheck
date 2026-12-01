@@ -13,6 +13,7 @@ import '../../../core/providers/session_provider.dart';
 import '../../../core/theme/brand_theme.dart';
 import '../../../core/utils/audit_activity.dart';
 import '../../../core/utils/calendar_utils.dart';
+import '../../../core/widgets/lively.dart';
 import '../../../core/widgets/page_parts.dart';
 import '../../../core/widgets/paged_list.dart';
 import '../../../core/utils/display_format.dart';
@@ -647,50 +648,84 @@ class _LiveClassCard extends StatelessWidget {
     final muted = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(color: tokens.muted);
+    final notStarted = live.state == 'not_started';
+    final ended = live.state == 'ended';
+    final running = !notStarted && !ended;
     return CampusCard(
       onTap: onTap,
       padding: const EdgeInsets.all(12),
+      borderColor: running ? tokens.gold : null,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            live.subjectName,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TimeBlock(live.startTime, strong: running, faded: ended),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      live.subjectName,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      [
+                        'Sec ${live.sectionName}',
+                        if ((live.course ?? '').isNotEmpty) live.course!,
+                        live.teacherName,
+                      ].join(' · '),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (live.otherDate != null)
+                      Text(
+                        'Dated ${formatDisplayDate(live.otherDate!)}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    Text(
+                      '${formatTimeRange(live.startTime, live.endTime)} · '
+                      '${live.online ? 'Online' : (live.room ?? 'No room recorded')}',
+                      style: muted,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          Text(
-            [
-              'Sec ${live.sectionName}',
-              if ((live.course ?? '').isNotEmpty) live.course!,
-              live.teacherName,
-            ].join(' · '),
-            style: Theme.of(context).textTheme.bodySmall,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (running) ...[const LiveDot(), const SizedBox(width: 8)],
+              Expanded(
+                child: Text(
+                  switch (live.state) {
+                    'not_started' => 'Not started',
+                    'ended' =>
+                      'Ended · ${live.checkedIn} of ${live.classSize} checked in',
+                    _ => '${live.checkedIn} of ${live.classSize} checked in',
+                  },
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
-          if (live.otherDate != null)
-            Text(
-              'Dated ${formatDisplayDate(live.otherDate!)}',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+          if (!notStarted) ...[
+            const SizedBox(height: 6),
+            RateMeter(
+              rate: live.classSize > 0
+                  ? live.checkedIn * 100 / live.classSize
+                  : 0,
+              height: 5,
             ),
-          Text(
-            '${formatTimeRange(live.startTime, live.endTime)} · '
-            '${live.online ? 'Online' : (live.room ?? 'No room recorded')}',
-            style: muted,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            switch (live.state) {
-              'not_started' => 'Not started',
-              'ended' =>
-                'Ended · ${live.checkedIn} of ${live.classSize} checked in',
-              _ => '${live.checkedIn} of ${live.classSize} checked in',
-            },
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          ],
         ],
       ),
     );

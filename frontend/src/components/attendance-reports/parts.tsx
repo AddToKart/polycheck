@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { controlClass } from '@/components/list/SearchableSelect'
+import { RateMeter } from '@/components/visual/visual'
 import { cn } from '@/lib/utils'
 
 export const headCell = 'px-3 py-2.5 text-left text-xs font-bold text-zinc-600 dark:text-zinc-400'
@@ -22,12 +23,7 @@ export function RateCell({ rate, below }: { rate: number | null; below: boolean 
         ) : null}
         <span className="font-bold tabular-nums">{percent(rate)}</span>
       </p>
-      <span aria-hidden="true" className="mt-1 block h-1.5 bg-zinc-200 dark:bg-zinc-700">
-        <span
-          className={cn('block h-full', below ? 'bg-maroon-dark dark:bg-red-500' : 'bg-maroon dark:bg-golden')}
-          style={{ width: `${rate ?? 0}%` }}
-        />
-      </span>
+      <RateMeter rate={rate ?? 0} className="mt-1" fillClassName={below ? 'bg-golden-dark dark:bg-golden-dark' : undefined} />
     </div>
   )
 }
@@ -104,7 +100,14 @@ export function TableScroll({ children, minWidth }: { children: ReactNode; minWi
 }
 
 export function EmptyTable({ children }: { children: ReactNode }) {
-  return <p className="px-4 py-12 text-center text-sm text-zinc-600 dark:text-zinc-400">{children}</p>
+  return (
+    <div className="px-4 py-10 text-center">
+      <span aria-hidden="true" className="mx-auto flex h-11 w-11 items-center justify-center bg-maroon text-golden">
+        <Search className="h-5 w-5" />
+      </span>
+      <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">{children}</p>
+    </div>
+  )
 }
 
 /** Saves rows already on screen as a spreadsheet file. Cells that look like formulas stay text. */

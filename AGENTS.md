@@ -888,6 +888,25 @@ import { haversineDistance } from '@polycheck/shared/utils'
     `prisma validate` work inside it. Firefox, WebKit, a real phone and a copy of the live data were not
     tested. No database migration.
 
+- **Lively design layer, website and app (2026-12-01):** the developer found the refined screens clean but
+  lifeless. New screens and rows use these shared parts; do not hand-roll them. Website:
+  `components/visual/visual.tsx` and `globals.css`. App: `core/widgets/lively.dart`, `now_card.dart`.
+  - **Signature:** nested squares, like a QR code's corner marks (`FinderMark` / `.finder`). `PageHeader` and
+    `CampusHeader` carry them; web headers also get the page's menu emblem from the address.
+  - **Every row has an anchor:** `Monogram`/`NameMonogram` for people, `CodeTile` for subjects, `DateTile` for
+    meetings, `TimeBlock`/time tile for today's classes, `RateMeter` (with the required rate marked, amber
+    below it) or `SquareGauge` for rates, `LiveDot` for anything running, `EmptyState` for empty lists.
+    Class meeting state on the website is `SessionStatusPill`.
+  - **Right now:** professor and student homes open with `NowCard` (running class, else the next one).
+    Students also get "Where I stand", one meter per subject from `GET /me/standing`.
+  - **Movement:** web animation lives in `globals.css` inside `prefers-reduced-motion: no-preference` and in
+    the base/components layers, and leaves no transform behind. In the app every movement except loading
+    placeholders **ends by itself** (an endless one hangs `pumpAndSettle`) and respects reduced motion.
+    `CountUp` is off in website tests.
+  - `LoadingSpinner` and `CampusLoading` now draw the outline of the coming list; the compact size is still a
+    spinner. Calendars show planned classes by subject code, never "No session".
+  - No database or server change.
+
 ### Blocked
 - (none)
 

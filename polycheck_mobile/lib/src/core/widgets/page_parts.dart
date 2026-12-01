@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/brand_theme.dart';
 import '../utils/display_format.dart';
+import 'lively.dart';
 
 /// A person's initials in a square, never a circle.
 class SquareMonogram extends StatelessWidget {
@@ -38,6 +39,7 @@ class SummaryFigure {
     this.icon,
     this.hero = false,
     this.onTap,
+    this.meter,
   });
 
   final String label;
@@ -48,6 +50,9 @@ class SummaryFigure {
   /// The figure the page is about: gold on deep maroon, across the full width. Use it once.
   final bool hero;
   final VoidCallback? onTap;
+
+  /// A bar under the figure, 0 to 100. A "67%" or "3/8" value draws one by itself.
+  final double? meter;
 }
 
 /// Totals in a grid: the main one across the top, the rest two to a row.
@@ -99,10 +104,11 @@ class _FigureTile extends StatelessWidget {
     final tokens = BrandTheme.of(context);
     final text = Theme.of(context).textTheme;
     final hero = figure.hero;
-    final quiet = hero ? Colors.white.withValues(alpha: 0.75) : tokens.muted;
+    final quiet = hero ? Colors.white.withValues(alpha: 0.78) : tokens.muted;
     final accent = tokens.isDark ? tokens.gold : tokens.maroon;
     final side = BorderSide(color: tokens.borderSubtle);
     final top = BorderSide(color: hero ? tokens.gold : accent, width: 3);
+    final meter = figure.meter ?? meterOf(figure.value);
     final body = Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
@@ -110,22 +116,35 @@ class _FigureTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  figure.label,
-                  style: text.labelMedium?.copyWith(
-                    color: quiet,
-                    fontWeight: FontWeight.w600,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    figure.label,
+                    style: text.labelMedium?.copyWith(
+                      color: quiet,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
               if (figure.icon != null)
-                Icon(figure.icon, size: 16, color: hero ? tokens.gold : accent),
+                Container(
+                  width: 30,
+                  height: 30,
+                  color: hero ? tokens.gold : accent.withValues(alpha: 0.09),
+                  child: Icon(
+                    figure.icon,
+                    size: 16,
+                    color: hero ? tokens.deepMaroon : accent,
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
+          const SizedBox(height: 2),
+          CountUpText(
             figure.value,
             style: (hero ? text.headlineLarge : text.headlineSmall)?.copyWith(
               color: hero ? tokens.gold : tokens.onSurface,
@@ -139,20 +158,52 @@ class _FigureTile extends StatelessWidget {
               style: text.bodySmall?.copyWith(color: quiet),
             ),
           ],
+          if (meter != null) ...[
+            const SizedBox(height: 8),
+            RateMeter(
+              rate: meter,
+              fill: hero ? tokens.gold : null,
+              track: hero ? Colors.white.withValues(alpha: 0.2) : null,
+              height: 5,
+            ),
+          ],
         ],
       ),
     );
+    final content = hero
+        ? ClipRect(
+            child: Stack(
+              children: [
+                const Positioned(
+                  right: -36,
+                  bottom: -52,
+                  child: FinderMark(size: 140),
+                ),
+                SizedBox(width: double.infinity, child: body),
+              ],
+            ),
+          )
+        : SizedBox(width: double.infinity, child: body);
     return DecoratedBox(
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        color: hero ? tokens.deepMaroon : tokens.surface,
         border: Border(top: top, left: side, right: side, bottom: side),
       ),
-      child: figure.onTap == null
-          ? body
-          : Semantics(
-              button: true,
-              child: InkWell(onTap: figure.onTap, child: body),
-            ),
+      child: Material(
+        color: hero ? tokens.deepMaroon : tokens.surface,
+        child: figure.onTap == null
+            ? content
+            : Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: figure.onTap,
+                  overlayColor: WidgetStatePropertyAll(
+                    accent.withValues(alpha: 0.1),
+                  ),
+                  child: content,
+                ),
+              ),
+      ),
     );
   }
 }
@@ -166,11 +217,15 @@ class TitledPanel extends StatelessWidget {
     this.description,
     this.action,
     this.padding = const EdgeInsets.all(12),
+    this.icon,
   });
 
   final String title;
   final String? description;
   final Widget? action;
+
+  /// Shown in a square beside the title, in place of the plain gold marker.
+  final IconData? icon;
   final Widget child;
   final EdgeInsetsGeometry padding;
 
@@ -190,11 +245,30 @@ class TitledPanel extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+              gradient: LinearGradient(
+                colors: [
+                  (tokens.isDark ? tokens.gold : tokens.maroon).withValues(
+                    alpha: 0.07,
+                  ),
+                  (tokens.isDark ? tokens.gold : tokens.maroon).withValues(
+                    alpha: 0,
+                  ),
+                ],
+                stops: const [0, 0.65],
+              ),
             ),
             child: Row(
               children: [
-                Container(width: 3, height: 18, color: tokens.gold),
-                const SizedBox(width: 8),
+                if (icon == null)
+                  Container(width: 3, height: 18, color: tokens.gold)
+                else
+                  Container(
+                    width: 34,
+                    height: 34,
+                    color: tokens.maroon,
+                    child: Icon(icon, size: 18, color: tokens.gold),
+                  ),
+                SizedBox(width: icon == null ? 8 : 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -372,10 +446,18 @@ class DailyRate {
 
 /// Attendance rate by day: one series, so one color. Tap a bar for its figures.
 class DailyRateBars extends StatefulWidget {
-  const DailyRateBars({super.key, required this.days, required this.label});
+  const DailyRateBars({
+    super.key,
+    required this.days,
+    required this.label,
+    this.target,
+  });
 
   final List<DailyRate> days;
   final String label;
+
+  /// The required rate: drawn as a line, with days under it in amber.
+  final int? target;
 
   @override
   State<DailyRateBars> createState() => _DailyRateBarsState();
@@ -420,39 +502,79 @@ class _DailyRateBarsState extends State<DailyRateBars> {
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: tokens.muted)),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Stack(
               children: [
-                for (var index = 0; index < days.length; index += 1)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      label: days[index].description,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() => _selected = index),
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: FractionallySizedBox(
-                            heightFactor: days[index].rate == null
-                                ? 0.03
-                                : (days[index].rate! / 100).clamp(0.03, 1.0),
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 1),
-                              constraints: const BoxConstraints(maxWidth: 20),
-                              color: days[index].rate == null
-                                  ? tokens.borderSubtle
-                                  : index == _selected
-                                  ? tokens.gold
-                                  : tokens.isDark
-                                  ? tokens.gold.withValues(alpha: 0.7)
-                                  : tokens.maroon,
+                if (widget.target != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 120 * widget.target! / 100,
+                    height: 1.5,
+                    child: ColoredBox(
+                      color: tokens.onSurface.withValues(alpha: 0.45),
+                    ),
+                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < days.length; index += 1)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          label: days[index].description,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() => _selected = index),
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  begin: 0,
+                                  end: days[index].rate == null
+                                      ? 0.03
+                                      : (days[index].rate! / 100).clamp(
+                                          0.03,
+                                          1.0,
+                                        ),
+                                ),
+                                duration:
+                                    MediaQuery.maybeDisableAnimationsOf(
+                                          context,
+                                        ) ??
+                                        false
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 700),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, height, child) =>
+                                    FractionallySizedBox(
+                                      heightFactor: height,
+                                      child: child,
+                                    ),
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 1,
+                                  ),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 20,
+                                  ),
+                                  color: days[index].rate == null
+                                      ? tokens.borderSubtle
+                                      : index == _selected
+                                      ? tokens.gold
+                                      : widget.target != null &&
+                                            days[index].rate! < widget.target!
+                                      ? RateMeter.amber
+                                      : tokens.isDark
+                                      ? tokens.gold.withValues(alpha: 0.7)
+                                      : tokens.maroon,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),

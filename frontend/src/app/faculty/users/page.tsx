@@ -26,6 +26,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { canAccessUserAdmin } from '@polycheck/shared'
 import type { AdminUserPage, User } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { Monogram } from '@/components/visual/visual'
 import { BulkImportDialog } from '@/components/import/BulkImportDialog'
 import { CreateAdminDialog } from '@/components/admin/create-admin-dialog'
 import { ProgramSelect } from '@/components/admin/ProgramSelect'
@@ -766,7 +767,12 @@ function UsersContent() {
                           key={row.id}
                           className="border-b border-zinc-100 align-top hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                         >
-                          <td className="px-5 py-3 font-medium text-zinc-900 dark:text-zinc-100">{row.fullName}</td>
+                          <td className="px-5 py-3 font-medium text-zinc-900 dark:text-zinc-100">
+                            <span className="flex items-center gap-3">
+                              <Monogram name={row.fullName} size="sm" />
+                              <span className="min-w-0 break-words">{row.fullName}</span>
+                            </span>
+                          </td>
                           {tab === 'student' ? (
                             <>
                               <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">{row.studentId ?? '—'}</td>
@@ -809,9 +815,10 @@ function UsersContent() {
                   {page.data.map((row) => (
                     <div key={row.id} className="space-y-3 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 flex-1 basis-40 break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                          {row.fullName}
-                        </p>
+                        <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+                          <Monogram name={row.fullName} size="sm" />
+                          <p className="min-w-0 break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">{row.fullName}</p>
+                        </div>
                         <div className="flex shrink-0 flex-wrap gap-1.5">
                           <Badge variant="default">{roleLabel(row.role)}</Badge>
                           <Badge variant={row.activationPending ? 'pending' : row.isActive ? 'active' : 'inactive'}>

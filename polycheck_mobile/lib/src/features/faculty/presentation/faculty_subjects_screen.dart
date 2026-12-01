@@ -339,6 +339,8 @@ class _SubjectCard extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
+          CodeTile(subject.code),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

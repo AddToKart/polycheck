@@ -55,6 +55,8 @@ export 'utils/term.dart';
 export 'utils/token_crypto.dart';
 export 'widgets/form_feedback.dart';
 export 'widgets/list_controls.dart';
+export 'widgets/lively.dart';
+export 'widgets/now_card.dart';
 export 'widgets/page_parts.dart';
 export 'widgets/paged_list.dart';
 export 'widgets/campus_badge.dart';

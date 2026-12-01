@@ -192,7 +192,7 @@ describe('Rooms console', () => {
     renderPage()
     await screen.findByText('Showing', { exact: false })
 
-    const codes = () => screen.getAllByRole('row').slice(1).map((row) => row.querySelector('td span')?.textContent)
+    const codes = () => screen.getAllByRole('row').slice(1).map((row) => row.querySelector('td .font-semibold')?.textContent)
     expect(codes()).toEqual(['1', '2', '9', '10', '11', '12', '13', '14', '15', '16'])
     fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
     expect(codes()).toEqual(['17', '103'])

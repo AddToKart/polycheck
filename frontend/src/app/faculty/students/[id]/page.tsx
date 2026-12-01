@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
-import { UserX, RefreshCw, School } from 'lucide-react'
+import { UserX, RefreshCw, School, CalendarCheck } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Student, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus } from '@polycheck/shared'
 import { Card, CardContent } from '@/components/ui/card'
@@ -11,6 +11,9 @@ import { Button } from '@/components/ui/button'
 import { ErrorDisplay, LoadingSpinner } from '@/lib/hooks'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { PageHeader } from '@/components/list/ListParts'
+import { Panel } from '@/components/layout/Panel'
+import { MarkBreakdown } from '@/components/charts/MarkBreakdown'
+import { DateTile, EmptyState, SquareGauge } from '@/components/visual/visual'
 import { Sidebar } from '@/components/layout/sidebar'
 import { StudentGovernanceActions } from '@/components/faculty/StudentGovernanceActions'
 import { HologramOverlay } from '@/components/student/HologramOverlay'
@@ -18,15 +21,15 @@ import { InstitutionHeaderLines } from '@/components/branding/InstitutionHeaderL
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { useNotifications } from '@/lib/notifications'
 import { reviewQueueFor } from '@/lib/manual-status'
-import { formatDisplayDate } from '@polycheck/shared/utils'
+import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
 const statusConfig: Record<AttendanceStatus, { label: string; bg: string; text: string }> = {
-  present: { label: 'Present', bg: 'bg-amber-50 dark:bg-amber-950', text: 'text-amber-600' },
-  late: { label: 'Late', bg: 'bg-red-50 dark:bg-red-950', text: 'text-red-700' },
-  absent: { label: 'Absent', bg: 'bg-zinc-100 dark:bg-zinc-800', text: 'text-zinc-600' },
+  present: { label: 'Present', bg: 'bg-golden', text: 'text-maroon-dark' },
+  late: { label: 'Late', bg: 'bg-maroon', text: 'text-white' },
+  absent: { label: 'Absent', bg: 'bg-maroon-dark border border-golden', text: 'text-golden' },
   excused: { label: 'Excused', bg: 'bg-maroon text-golden border border-golden', text: '' },
-  pending: { label: 'Pending', bg: 'bg-white dark:bg-zinc-900', text: 'text-maroon' },
-  disputed: { label: 'Disputed', bg: 'bg-zinc-900 dark:bg-black', text: 'text-amber-400' },
+  pending: { label: 'Pending', bg: 'bg-white border border-maroon dark:bg-zinc-900 dark:border-golden', text: 'text-maroon dark:text-golden' },
+  disputed: { label: 'Disputed', bg: 'bg-maroon-dark border border-golden', text: 'text-golden' },
   incomplete: {
     label: 'Incomplete',
     bg: 'bg-white dark:bg-transparent border border-dashed border-maroon dark:border-golden',
@@ -224,6 +227,10 @@ export default function StudentDetailPage() {
   }
   if (!user || !student) return null
   const isTeacher = user.role === 'teacher'
+  const marksOf = (status: AttendanceStatus) => records.filter((record) => record.status === status).length
+  const attended = marksOf('present') + marksOf('late')
+  const counted = attended + marksOf('absent') + marksOf('incomplete')
+  const rate = counted > 0 ? Math.round((attended / counted) * 100) : null
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
@@ -238,8 +245,10 @@ export default function StudentDetailPage() {
         <div className="page-shell">
           <PageHeader back={{ href: `/faculty/sections/${sectionId}`, label: 'Subject' }} title={student.fullName} />
 
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+          <div className="min-w-0">
           {/* Flippable Virtual ID Card */}
-          <div className="mb-8 flex flex-col items-center">
+          <div className="mb-6 flex flex-col items-center">
             {/* Flip Card Container */}
             <div
               className="relative h-[18rem] w-full max-w-xl cursor-pointer group perspective-[2000px] sm:h-auto sm:aspect-[1.586/1]"
@@ -345,35 +354,55 @@ export default function StudentDetailPage() {
 
           {/* Remove from Subject */}
           {isTeacher && (
-            <div className="flex justify-center mb-8">
+            <div className="flex justify-center">
               <Button variant="outline" className="h-11 text-red-500 border-red-500 hover:bg-red-50 dark:hover:bg-red-950 md:h-10" disabled={isPending('remove')} onClick={() => void handleRemove()}>
                 <UserX className="w-4 h-4 mr-2" /> Remove from Subject
               </Button>
             </div>
           )}
 
+          </div>
+
+          <div className="min-w-0">
           {/* Attendance per Session */}
-          <h2 className="text-lg font-bold text-zinc-800 dark:text-zinc-100 mb-1">Attendance per Session</h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
-            {isTeacher ? 'Tap a status badge to cycle between Present, Late, Incomplete, and Absent.' : 'Read-only attendance history.'}
-          </p>
+          <Panel
+            title="Attendance per Session"
+            id="attendance-per-session"
+            icon={<CalendarCheck />}
+            description={isTeacher ? 'Tap a status badge to cycle between Present, Late, Incomplete, and Absent.' : 'Read-only attendance history.'}
+            flush
+          >
+            <div className="flex flex-wrap items-center gap-5 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800">
+              <SquareGauge rate={rate} size={104} caption="attended" />
+              <div className="min-w-0 flex-1 basis-56">
+                <MarkBreakdown
+                  marks={[
+                    { key: 'present', label: 'Present', value: marksOf('present'), bar: 'bg-golden' },
+                    { key: 'late', label: 'Late', value: marksOf('late'), bar: 'bg-maroon dark:bg-red-400' },
+                    { key: 'incomplete', label: 'Incomplete', value: marksOf('incomplete'), bar: 'bg-amber-600' },
+                    { key: 'absent', label: 'Absent', value: marksOf('absent'), bar: 'bg-maroon-dark dark:bg-red-700' },
+                    { key: 'excused', label: 'Excused', value: marksOf('excused'), bar: 'bg-golden-dark' },
+                  ]}
+                />
+              </div>
+            </div>
 
           {sortedSessions.length === 0 ? (
-            <p className="text-center py-12 text-zinc-400 dark:text-zinc-600">No sessions created yet.</p>
+            <EmptyState icon={<CalendarCheck />} title="No sessions created yet." />
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {pagedSessions.map((session) => {
                 const record = getRecordForSession(session.id)
                 const config = record ? statusConfig[record.status] : statusConfig.absent
                 return (
-                  <Card key={session.id} className="hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
-                    <CardContent className="py-4 px-5 flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                  <li key={session.id} className="lift-row flex flex-wrap items-center gap-3 px-4 py-3">
+                      <DateTile date={session.date} />
+                      <div className="min-w-0 flex-1 basis-40">
+                        <p className="text-sm font-bold text-foreground">
                           {formatDisplayDate(session.date)}
                         </p>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                          {session.startTime} &ndash; {session.endTime}
+                          {formatTimeRange(session.startTime, session.endTime)}
                         </p>
                       </div>
 
@@ -383,7 +412,7 @@ export default function StudentDetailPage() {
                           <button
                             onClick={() => { if (isTeacher) askToChange(session, record) }}
                             disabled={!isTeacher || isPending(`status:${record.id}`)}
-                            className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-none md:min-h-0 ${isTeacher ? 'cursor-pointer transition-opacity hover:opacity-80' : 'cursor-default'} ${config.bg} ${config.text}`}
+                            className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-none md:min-h-9 ${isTeacher ? 'cursor-pointer transition-opacity hover:opacity-80' : 'cursor-default'} ${config.bg} ${config.text}`}
                           >
                             {config.label}
                             {isTeacher && <RefreshCw className="w-3 h-3" />}
@@ -392,18 +421,18 @@ export default function StudentDetailPage() {
                           <button
                             onClick={() => { if (isTeacher) askToChange(session, undefined) }}
                             disabled={!isTeacher || isPending(`add:${session.id}`)}
-                            className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-none bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 md:min-h-0 ${isTeacher ? 'cursor-pointer hover:opacity-80 transition-opacity' : 'cursor-default'}`}
+                            className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-none border border-dashed border-zinc-400 text-zinc-600 dark:border-zinc-600 dark:text-zinc-400 md:min-h-9 ${isTeacher ? 'cursor-pointer hover:opacity-80 transition-opacity' : 'cursor-default'}`}
                           >
                             No Record {isTeacher && <span className="text-lg leading-none">+</span>}
                           </button>
                         )}
                       </div>
-                    </CardContent>
-                  </Card>
+                  </li>
                 )
               })}
-            </div>
+            </ul>
           )}
+          </Panel>
 
           {/* Session Pagination */}
           {sessionPageCount > 1 && (
@@ -437,6 +466,8 @@ export default function StudentDetailPage() {
               </Button>
             </div>
           )}
+          </div>
+          </div>
         </div>
       </main>
       {editing ? (

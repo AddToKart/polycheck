@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { User } from '@polycheck/shared'
 import { api } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/lib/hooks'
+import { FinderMark } from '@/components/visual/visual'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { PendingPasswordChange } from '@/components/auth/PendingPasswordChange'
 import { MaintenancePage } from '@/components/maintenance/MaintenancePage'
@@ -119,7 +119,10 @@ export function SessionGuard({
         role="status"
         aria-live="polite"
       >
-        <LoadingSpinner size="lg" />
+        <span aria-hidden="true" className="relative flex h-24 w-24 items-center justify-center">
+          <FinderMark pulse className="inset-0 m-auto h-16 w-16 [--finder-color:#7B1113] dark:[--finder-color:#FFDF00]" />
+          <span className="relative h-5 w-5 bg-maroon dark:bg-golden" />
+        </span>
         <p className="text-sm font-semibold text-maroon-dark dark:text-golden">Verifying your session…</p>
       </main>
     )

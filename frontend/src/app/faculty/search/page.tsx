@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { api, requestUserLogout } from '@/lib/api-client'
@@ -10,8 +10,9 @@ import type { User, Student, Subject, Section, Session } from '@polycheck/shared
 import { formatDisplayDate, formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
 import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
+import { CodeTile, DateTile, EmptyState, LiveDot, Monogram } from '@/components/visual/visual'
 import { Input } from '@/components/ui/input'
-import { Search, Users, BookOpen, CalendarCheck, X } from 'lucide-react'
+import { Search, Users, BookOpen, CalendarCheck, GraduationCap, X } from 'lucide-react'
 
 type SearchResult = {
   students: Student[]
@@ -194,11 +195,30 @@ function SearchPageInner() {
           )}
 
           {!searched && (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <div className="w-12 h-12 border-2 border-dashed border-zinc-300 dark:border-zinc-700 flex items-center justify-center mb-4">
-                <Search className="w-5 h-5 text-zinc-400" />
-              </div>
-              <p className="text-sm text-zinc-400">Start typing to search across students, subjects, sections, and sessions.</p>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { icon: <Users />, title: 'Students', how: 'Type a name or a student number.' },
+                { icon: <BookOpen />, title: 'Subjects', how: 'Type a subject name or its code.' },
+                { icon: <GraduationCap />, title: 'Sections', how: 'Type a section, course or room.' },
+                { icon: <CalendarCheck />, title: 'Class meetings', how: 'Type a subject or a date.' },
+              ].map((tip, index) => (
+                <div
+                  key={tip.title}
+                  className="reveal flex items-center gap-3 border border-t-[3px] border-zinc-200 border-t-maroon bg-white p-4 dark:border-zinc-800 dark:border-t-golden/60 dark:bg-zinc-900"
+                  style={{ '--reveal-index': index } as CSSProperties}
+                >
+                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center bg-maroon text-golden [&_svg]:h-5 [&_svg]:w-5">
+                    {tip.icon}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-heading text-base font-bold">{tip.title}</span>
+                    <span className="block text-xs text-zinc-600 dark:text-zinc-400">{tip.how}</span>
+                  </span>
+                </div>
+              ))}
+              <p className="col-span-full pt-2 text-center text-sm text-zinc-500">
+                Start typing to search across students, subjects, sections, and sessions.
+              </p>
             </div>
           )}
 
@@ -214,13 +234,9 @@ function SearchPageInner() {
                   <Link
                     key={s.id}
                     href={`/faculty/students/${s.id}`}
-                    className="flex items-center gap-4 p-4 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors group"
+                    className="lift-row flex items-center gap-4 p-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors group"
                   >
-                    <div className="w-9 h-9 bg-maroon dark:bg-golden flex items-center justify-center shrink-0">
-                      <span className="text-xs font-bold text-white dark:text-maroon-dark">
-                        {s.fullName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-                      </span>
-                    </div>
+                    <Monogram name={s.fullName} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-foreground group-hover:text-maroon dark:group-hover:text-golden transition-colors truncate">{s.fullName}</p>
                       <p className="break-words text-xs text-zinc-400">{s.studentId} · {s.program}</p>
@@ -245,11 +261,9 @@ function SearchPageInner() {
                     <Link
                       key={sec.id}
                       href={`/faculty/sections/${sec.id}`}
-                      className="flex items-center gap-4 p-4 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors group"
+                      className="lift-row flex items-center gap-4 p-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors group"
                     >
-                      <div className="w-9 h-9 border-2 border-maroon dark:border-golden flex items-center justify-center shrink-0">
-                        <BookOpen className="w-4 h-4 text-maroon dark:text-golden" />
-                      </div>
+                      <CodeTile code={subj?.code ?? '—'} />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-foreground group-hover:text-maroon dark:group-hover:text-golden transition-colors truncate">
                           {subj?.name ?? 'Unknown Subject'}
@@ -277,11 +291,9 @@ function SearchPageInner() {
                   <Link
                     key={sess.id}
                     href={`/faculty/sessions/${sess.id}`}
-                    className="flex items-center gap-4 p-4 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors group"
+                    className="lift-row flex items-center gap-4 p-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors group"
                   >
-                    <div className="w-9 h-9 border-2 border-maroon dark:border-golden flex items-center justify-center shrink-0">
-                      <CalendarCheck className="w-4 h-4 text-maroon dark:text-golden" />
-                    </div>
+                    <DateTile date={sess.date} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-foreground group-hover:text-maroon dark:group-hover:text-golden transition-colors truncate">
                         {sess.subjectName}
@@ -290,7 +302,7 @@ function SearchPageInner() {
                         {formatDisplayDate(sess.date)} · {formatTimeRange(sess.startTime, sess.endTime)}{sess.room ? ` · ${sess.room}` : ''}
                         {sess.isActive && (
                           <span className="ml-2 inline-flex items-center gap-1 text-xs font-bold text-green-600 dark:text-green-400 uppercase tracking-wider">
-                            <span className="w-1.5 h-1.5 bg-green-500 rounded-full inline-block" />
+                            <LiveDot />
                             Active
                           </span>
                         )}
@@ -303,13 +315,7 @@ function SearchPageInner() {
           )}
 
           {searched && totalResults === 0 && query && (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <div className="w-12 h-12 border-2 border-dashed border-zinc-300 dark:border-zinc-700 flex items-center justify-center mb-4">
-                <Search className="w-5 h-5 text-zinc-300 dark:text-zinc-600" />
-              </div>
-              <p className="text-sm font-semibold text-zinc-400 mb-1">No results found</p>
-              <p className="text-xs text-zinc-400">Try a different name, student ID, subject code, or date.</p>
-            </div>
+            <EmptyState icon={<Search />} title="No results found" message="Try a different name, student ID, subject code, or date." />
           )}
         </div>
       </main>

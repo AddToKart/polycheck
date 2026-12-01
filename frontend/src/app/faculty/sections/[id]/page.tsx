@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { AlertTriangle, FileUp, Search, RefreshCw, Ban, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
-import { SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
+import { formatCampusDate, SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
 import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
@@ -15,7 +15,6 @@ import { BulkImportDialog } from '@/components/import/BulkImportDialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner, ErrorDisplay } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
@@ -25,6 +24,8 @@ import { AdminSectionInspector } from '@/components/admin/AdminSectionInspector'
 import { PageHeader, StatusTabs, SummaryStrip } from '@/components/list/ListParts'
 import { Panel } from '@/components/layout/Panel'
 import { SectionDocuments } from '@/components/documents/SectionDocuments'
+import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
+import { DateTile, EmptyState, Monogram, RateMeter } from '@/components/visual/visual'
 
 const PAGE_SIZE = 15
 const SESSIONS_PAGE_SIZE = 10
@@ -547,37 +548,41 @@ export default function SectionDetailPage() {
               flush
             >
               {sessions.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-                  <CalendarDays className="h-8 w-8 text-zinc-400" aria-hidden="true" />
-                  <p className="font-heading text-lg font-bold">No class meetings yet</p>
-                  <p className="max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-                    Create a meeting, then start it in class to show the attendance QR code.
-                  </p>
-                </div>
+                <EmptyState
+                  icon={<CalendarDays />}
+                  title="No class meetings yet"
+                  message="Create a meeting, then start it in class to show the attendance QR code."
+                />
               ) : (
                 <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                  {pagedSectionSessions.map((session) => (
-                    <li key={session.id}>
-                      <Link
-                        href={`/faculty/sessions/${session.id}`}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-foreground">{formatDisplayDate(session.date)}</p>
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                            {formatTimeRange(session.startTime, session.endTime)}
-                            {session.room ? ` · ${session.room}` : ''}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Badge variant={session.isActive ? 'active' : 'inactive'}>
-                            {session.isActive ? 'Active' : session.endedAt ? 'Completed' : 'Not started'}
-                          </Badge>
-                          <ChevronRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
-                        </div>
-                      </Link>
-                    </li>
-                  ))}
+                  {pagedSectionSessions.map((session, index) => {
+                    const today = session.date === formatCampusDate()
+                    return (
+                      <li key={session.id} className="reveal" style={{ '--reveal-index': index } as CSSProperties}>
+                        <Link
+                          href={`/faculty/sessions/${session.id}`}
+                          className={`lift-row group flex items-center gap-4 px-4 py-3 ${session.isActive ? 'bg-golden/10' : ''}`}
+                        >
+                          <DateTile date={session.date} today={today} />
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
+                              {formatDisplayDate(session.date)}
+                              {today ? <span className="bg-maroon px-1.5 text-[11px] font-bold uppercase tracking-wider text-golden">Today</span> : null}
+                            </p>
+                            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                              {formatTimeRange(session.startTime, session.endTime)}
+                              {session.room ? ` · ${session.room}` : ''}
+                            </p>
+                          </div>
+                          <SessionStatusPill
+                            status={session.isActive ? 'active' : session.endedAt ? 'completed' : 'scheduled'}
+                            label={session.isActive ? 'Active' : session.endedAt ? 'Completed' : 'Not started'}
+                          />
+                          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                        </Link>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
               {sessions.length > SESSIONS_PAGE_SIZE ? (
@@ -612,9 +617,12 @@ export default function SectionDetailPage() {
                 </p>
 
                 {paged.length === 0 ? (
-                  <p className="border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700">
-                    No students found.
-                  </p>
+                  <EmptyState
+                    icon={<Users />}
+                    title="No students found."
+                    message={students.length === 0 ? 'Add students, or share the enrollment code with the class.' : 'Change or clear the search and filters.'}
+                    className="border border-dashed border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+                  />
                 ) : (
                   <ul className="divide-y divide-zinc-200 border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
                     {paged.map((student) => {
@@ -624,11 +632,9 @@ export default function SectionDetailPage() {
                         <li key={student.id}>
                           <Link
                             href={`/faculty/students/${student.id}?sectionId=${id}`}
-                            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                            className="lift-row group flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5"
                           >
-                            <span aria-hidden="true" className="hidden h-9 w-9 shrink-0 items-center justify-center bg-maroon text-xs font-bold text-golden sm:flex">
-                              {student.fullName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
-                            </span>
+                            <Monogram name={student.fullName} className="max-sm:hidden" />
                             <span className="min-w-0 flex-1 basis-48">
                               <span className="block break-words text-sm font-semibold text-foreground">{student.fullName}</span>
                               <span className="block text-xs text-zinc-600 dark:text-zinc-400">
@@ -640,13 +646,21 @@ export default function SectionDetailPage() {
                               <span>Late <b className="text-foreground">{student.attendance.late}</b></span>
                               <span>Absent <b className="text-foreground">{student.attendance.absent}</b></span>
                             </span>
+                            <span className="ml-auto flex items-center gap-3">
                             <span className="flex w-32 items-center gap-2">
-                              <span aria-hidden="true" className="h-1.5 flex-1 bg-zinc-200 dark:bg-zinc-700">
-                                <span className="block h-full bg-maroon dark:bg-golden" style={{ width: `${rate ?? 0}%` }} />
-                              </span>
+                              <RateMeter
+                                rate={rate ?? 0}
+                                className="flex-1"
+                                fillClassName={
+                                  standings.get(student.id) === 'below_threshold' || standings.get(student.id) === 'at_risk'
+                                    ? 'bg-golden-dark dark:bg-golden-dark'
+                                    : undefined
+                                }
+                              />
                               <span className="w-10 text-right text-xs font-bold tabular-nums">{rate === null ? '—' : `${rate}%`}</span>
                             </span>
-                            <ChevronRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                            <ChevronRight className="h-4 w-4 text-zinc-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                            </span>
                           </Link>
                         </li>
                       )

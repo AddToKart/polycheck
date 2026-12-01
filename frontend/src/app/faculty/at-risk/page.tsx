@@ -12,6 +12,7 @@ import {
 } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
+import { EmptyState, Monogram, RateMeter } from '@/components/visual/visual'
 import { Card, CardContent } from '@/components/ui/card'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
@@ -387,9 +388,9 @@ function AtRiskContent() {
             <Card>
               <CardContent className="p-0">
                 {list.loading ? (
-                  <div className="flex items-center justify-center gap-3 py-16 text-sm text-zinc-500">
+                  <div className="p-3">
                     <LoadingSpinner />
-                    Loading oversight data…
+                    <p className="sr-only">Loading oversight data…</p>
                   </div>
                 ) : rows.length === 0 && filtering ? (
                   <NoMatches
@@ -401,21 +402,19 @@ function AtRiskContent() {
                     onAllTerms={() => choose({ term: 'all' })}
                   />
                 ) : rows.length === 0 ? (
-                  <div className="py-16 text-center">
-                    <p className="font-heading text-lg font-bold text-maroon dark:text-golden">
-                      {list.error ? 'The list is unavailable' : 'No students to show yet'}
-                    </p>
-                    <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                      {list.error
-                        ? 'Use Refresh to try again.'
-                        : `Students appear once classes${termName ? ` in ${termName}` : ''} have enrolled students.`}
-                    </p>
+                  <EmptyState
+                    icon={<FileWarning />}
+                    title={list.error ? 'The list is unavailable' : 'No students to show yet'}
+                    message={
+                      list.error ? 'Use Refresh to try again.' : `Students appear once classes${termName ? ` in ${termName}` : ''} have enrolled students.`
+                    }
+                  >
                     {!list.error && termName ? (
-                      <Button variant="outline" className="mt-3" onClick={() => choose({ term: 'all' })}>
+                      <Button variant="outline" onClick={() => choose({ term: 'all' })}>
                         Show all terms
                       </Button>
                     ) : null}
-                  </div>
+                  </EmptyState>
                 ) : (
                   <>
                     {/* Phone layout: stacked rows from the same oversight data */}
@@ -423,11 +422,14 @@ function AtRiskContent() {
                       {rows.map((row) => (
                         <div key={`${row.sectionId}:${row.studentId}`} className="space-y-3 p-4">
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="font-semibold text-zinc-800 dark:text-zinc-100">{row.studentName}</p>
-                              <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                                {row.studentNumber ?? '—'}
-                              </p>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <Monogram name={row.studentName} />
+                              <div className="min-w-0">
+                                <p className="font-semibold text-zinc-800 dark:text-zinc-100">{row.studentName}</p>
+                                <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                                  {row.studentNumber ?? '—'}
+                                </p>
+                              </div>
                             </div>
                             <div className="flex flex-col items-end gap-1">
                               <span
@@ -506,10 +508,15 @@ function AtRiskContent() {
                               className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
                             >
                               <td className="px-5 py-3">
-                                <p className="font-semibold text-zinc-800 dark:text-zinc-100">{row.studentName}</p>
-                                <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                                  {row.studentNumber ?? '—'}
-                                </p>
+                                <div className="flex items-center gap-3">
+                                  <Monogram name={row.studentName} size="sm" />
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-zinc-800 dark:text-zinc-100">{row.studentName}</p>
+                                    <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                                      {row.studentNumber ?? '—'}
+                                    </p>
+                                  </div>
+                                </div>
                               </td>
                               <td className="px-5 py-3 text-zinc-600 dark:text-zinc-300">
                                 <p>{row.subjectName}</p>
@@ -518,6 +525,13 @@ function AtRiskContent() {
                               <td className="px-5 py-3 text-zinc-600 dark:text-zinc-300">{row.professorName}</td>
                               <td className="px-5 py-3 font-semibold text-zinc-800 dark:text-zinc-100">
                                 {row.attendanceRate === null ? '—' : `${row.attendanceRate}%`}
+                                {row.attendanceRate === null ? null : (
+                                  <RateMeter
+                                    rate={row.attendanceRate}
+                                    className="mt-1.5 w-24"
+                                    fillClassName={row.status === 'on_track' ? undefined : 'bg-golden-dark dark:bg-golden-dark'}
+                                  />
+                                )}
                               </td>
                               <td className="px-5 py-3">
                                 <span

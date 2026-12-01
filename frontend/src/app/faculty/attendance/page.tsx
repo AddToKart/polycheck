@@ -32,8 +32,24 @@ import { useNotifications } from '@/lib/notifications'
 import { Download, ChevronRight, RefreshCw } from 'lucide-react'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { matchesQuery } from '@/lib/list-search'
+import { RateMeter } from '@/components/visual/visual'
 
 const ATTENDANCE_PAGE_SIZE = 10
+
+/** A zero fades back, so the marks that did happen stand out. */
+const quietZero = (value: number) => (value === 0 ? 'opacity-25' : '')
+
+function SectionRate({ marks }: { marks: { present: number; late: number; absent: number; incomplete?: number } }) {
+  const counted = marks.present + marks.late + marks.absent + (marks.incomplete ?? 0)
+  if (counted === 0) return null
+  const rate = Math.round(((marks.present + marks.late) / counted) * 100)
+  return (
+    <span className="mt-1.5 flex max-w-52 items-center gap-2">
+      <RateMeter rate={rate} className="flex-1" />
+      <span className="text-xs font-bold tabular-nums text-foreground">{rate}% attended</span>
+    </span>
+  )
+}
 
 const MARKS = ['present', 'late', 'incomplete', 'absent', 'excused', 'pending', 'disputed'] as const
 type Mark = (typeof MARKS)[number]
@@ -388,6 +404,8 @@ function AttendanceOverviewContent() {
               ...MARKS.map((key) => ({
                 label: MARK_LABELS[key],
                 value: totals[key] ?? 0,
+                // Each figure's bar is its share of every mark shown.
+                meter: ((totals[key] ?? 0) / Math.max(1, MARKS.reduce((sum, mark) => sum + (totals[mark] ?? 0), 0))) * 100,
                 tone: MARK_TONES[key],
                 selected: mark === key,
                 onSelect: () => filters.setFilter('mark', mark === key ? '' : key),
@@ -456,30 +474,31 @@ function AttendanceOverviewContent() {
                               : `Section ${s.sectionId.slice(-3).toUpperCase()}`}
                             {section?.room ? ` · ${section.room}` : ''}
                           </p>
+                          <SectionRate marks={s} />
                         </td>
                         <td className="px-4 py-4 text-center text-zinc-600 dark:text-zinc-400 font-medium">{s.totalSessions}</td>
                         <td className="px-4 py-4 text-center">
-                          <Badge variant="present">{s.present}</Badge>
+                          <Badge variant="present" className={quietZero(s.present)}>{s.present}</Badge>
                         </td>
                         <td className="px-4 py-4 text-center">
-                          <Badge variant="late">{s.late}</Badge>
+                          <Badge variant="late" className={quietZero(s.late)}>{s.late}</Badge>
                         </td>
                         <td className="px-4 py-4 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold border border-dashed border-maroon text-maroon-dark dark:border-golden dark:text-golden">
+                          <span className={`inline-flex items-center px-2 py-0.5 text-xs font-semibold border border-dashed border-maroon text-maroon-dark dark:border-golden dark:text-golden ${quietZero(s.incomplete ?? 0)}`}>
                             {s.incomplete ?? 0}
                           </span>
                         </td>
                         <td className="px-4 py-4 text-center">
-                          <Badge variant="absent">{s.absent}</Badge>
+                          <Badge variant="absent" className={quietZero(s.absent)}>{s.absent}</Badge>
                         </td>
                         <td className="px-4 py-4 text-center">
-                          <Badge variant="excused">{s.excused ?? 0}</Badge>
+                          <Badge variant="excused" className={quietZero(s.excused ?? 0)}>{s.excused ?? 0}</Badge>
                         </td>
                         <td className="px-4 py-4 text-center">
-                          <Badge variant="pending">{s.pending}</Badge>
+                          <Badge variant="pending" className={quietZero(s.pending)}>{s.pending}</Badge>
                         </td>
                         <td className="px-4 py-4 text-center">
-                          <Badge className="bg-amber-600 text-white dark:bg-amber-500 dark:text-maroon-dark">{s.disputed}</Badge>
+                          <Badge className={`bg-amber-600 text-white dark:bg-amber-500 dark:text-maroon-dark ${quietZero(s.disputed)}`}>{s.disputed}</Badge>
                         </td>
                         <td className="px-4 py-4 text-right">
                           <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600 group-hover:text-maroon dark:group-hover:text-golden transition-colors ml-auto" />

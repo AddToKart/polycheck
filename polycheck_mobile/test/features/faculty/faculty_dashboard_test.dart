@@ -183,7 +183,10 @@ void main() {
     expect(find.text('Welcome back, Prof. Cruz'), findsOneWidget);
     expect(find.text('47'), findsOneWidget);
     expect(find.text('PENDING DISPUTES'), findsOneWidget);
-    expect(find.text('Software Engineering'), findsOneWidget);
+    // Named once in the "right now" card and once in today's list.
+    expect(find.text('Software Engineering'), findsNWidgets(2));
+    expect(find.text('HAPPENING NOW'), findsOneWidget);
+    expect(find.text('Go to this class'), findsOneWidget);
     expect(find.text('STUDENTS TO CHECK ON'), findsOneWidget);
     expect(find.text('Dela Cruz, Juan'), findsOneWidget);
     expect(find.text('Capstone Project'), findsOneWidget);
@@ -274,6 +277,8 @@ void main() {
       }.entries) {
         await pumpOnPhone(tester);
 
+        await tester.ensureVisible(card(entry.key));
+        await tester.pumpAndSettle();
         await tester.tap(card(entry.key));
         await tester.pumpAndSettle();
 

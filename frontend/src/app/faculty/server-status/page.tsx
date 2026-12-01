@@ -12,7 +12,6 @@ import {
   MemoryStick,
   Radio,
   RefreshCw,
-  Server,
   Wifi,
   WifiOff,
   type LucideIcon,
@@ -22,6 +21,8 @@ import type { User } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { subscribeToServerStatus } from '@/lib/realtime'
 import { Sidebar } from '@/components/layout/sidebar'
+import { PageHeader } from '@/components/list/ListParts'
+import { LiveDot } from '@/components/visual/visual'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -59,8 +60,15 @@ function Sparkline({ label, series }: { label: string; series: ChartSeries[] }) 
       {hasData ? (
         series.map((entry, seriesIndex) =>
           sparklineSegments(entry.values).map((points, segmentIndex) => (
+            <g key={`${seriesIndex}-${segmentIndex}`} className={entry.className}>
+              {seriesIndex === 0 && points.length > 1 ? (
+                <polygon
+                  points={`${points[0]!.x},32 ${points.map((point) => `${point.x},${point.y}`).join(' ')} ${points[points.length - 1]!.x},32`}
+                  fill="currentColor"
+                  fillOpacity={0.1}
+                />
+              ) : null}
             <polyline
-              key={`${seriesIndex}-${segmentIndex}`}
               points={points.map((point) => `${point.x},${point.y}`).join(' ')}
               fill="none"
               stroke="currentColor"
@@ -68,8 +76,8 @@ function Sparkline({ label, series }: { label: string; series: ChartSeries[] }) 
               strokeLinejoin="round"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
-              className={entry.className}
             />
+            </g>
           )),
         )
       ) : (
@@ -90,39 +98,29 @@ function Sparkline({ label, series }: { label: string; series: ChartSeries[] }) 
 
 function ReadinessGauge({ label, ready }: { label: string; ready: boolean | null }) {
   const state = ready === null ? 'unknown' : ready ? 'ready' : 'unavailable'
-  const tone =
-    state === 'ready'
-      ? 'text-green-600 dark:text-green-400'
-      : state === 'unavailable'
-        ? 'text-red-600 dark:text-red-400'
-        : 'text-zinc-400'
   return (
-    <div className="flex items-center gap-3">
-      <svg
-        viewBox="0 0 36 36"
-        role="img"
-        aria-label={`${label}: ${state}`}
-        className={`h-11 w-11 shrink-0 ${tone}`}
-      >
-        <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
-        <circle
-          cx="18"
-          cy="18"
-          r="15"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={state === 'ready' ? '94.25 94.25' : state === 'unavailable' ? '3 94.25' : '0 94.25'}
-          transform="rotate(-90 18 18)"
-        />
-      </svg>
-      <div>
-        <p className="text-sm font-bold text-foreground">{label}</p>
-        <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+    <div
+      role="img"
+      aria-label={`${label}: ${state}`}
+      className={`flex items-center gap-3 border border-l-4 p-3 ${
+        state === 'ready'
+          ? 'border-zinc-200 border-l-emerald-600 bg-emerald-50/60 dark:border-zinc-800 dark:border-l-emerald-400 dark:bg-emerald-950/20'
+          : state === 'unavailable'
+            ? 'border-zinc-200 border-l-red-600 bg-red-50/60 dark:border-zinc-800 dark:border-l-red-400 dark:bg-red-950/20'
+            : 'border-zinc-200 border-l-zinc-400 dark:border-zinc-800'
+      }`}
+    >
+      {state === 'ready' ? (
+        <LiveDot />
+      ) : (
+        <span aria-hidden="true" className={`h-2 w-2 shrink-0 ${state === 'unavailable' ? 'bg-red-600 dark:bg-red-400' : 'bg-zinc-400'}`} />
+      )}
+      <span className="min-w-0">
+        <span className="block text-sm font-bold text-foreground">{label}</span>
+        <span className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
           {state === 'ready' ? 'Ready' : state === 'unavailable' ? 'Unavailable' : 'No data'}
-        </p>
-      </div>
+        </span>
+      </span>
     </div>
   )
 }
@@ -141,19 +139,19 @@ function MetricCard({
   children: React.ReactNode
 }) {
   return (
-    <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800">
-      <CardHeader className="flex-row items-start justify-between space-y-0 border-b border-zinc-200 p-5 dark:border-zinc-800">
-        <div>
-          <CardTitle className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500">
-            <Icon className="h-4 w-4 text-maroon dark:text-golden" />
-            {title}
-          </CardTitle>
-          <p className="mt-2 text-2xl font-heading font-bold text-foreground">{value}</p>
+    <section className="flex flex-col border border-t-[3px] border-zinc-200 border-t-maroon bg-white shadow-[0_1px_2px_rgba(74,10,11,0.05)] dark:border-zinc-800 dark:border-t-golden/60 dark:bg-zinc-900">
+      <div className="flex items-start justify-between gap-3 border-b border-zinc-200 bg-[linear-gradient(90deg,rgba(123,17,19,0.06),rgba(123,17,19,0)_62%)] p-4 dark:border-zinc-800 dark:bg-[linear-gradient(90deg,rgba(255,223,0,0.07),rgba(255,223,0,0)_62%)]">
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold text-zinc-600 dark:text-zinc-400">{title}</h2>
+          <p className="mt-1 font-heading text-3xl font-bold text-foreground">{value}</p>
           {caption ? <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{caption}</p> : null}
         </div>
-      </CardHeader>
-      <CardContent className="p-5">{children}</CardContent>
-    </Card>
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center bg-maroon text-golden">
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+      <div className="flex-1 p-4">{children}</div>
+    </section>
   )
 }
 
@@ -272,42 +270,29 @@ export default function ServerStatusPage() {
 
       <main className="flex-1 overflow-y-auto">
         <div className="page-shell">
-          <div className="flex flex-col gap-5 border-b border-zinc-200 pb-8 mb-8 lg:flex-row lg:items-end lg:justify-between dark:border-zinc-800">
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Operations console
-              </p>
-              <h1 className="flex items-center gap-3 text-3xl font-heading font-bold text-maroon dark:text-white">
-                <Server className="h-7 w-7" />
-                Server Status
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm text-zinc-500 dark:text-zinc-400">
-                Live metrics streamed from this backend instance. History covers roughly the last 15 minutes
-                and is kept in this browser session only.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <div
-                role="status"
-                aria-live="polite"
-                className={`flex max-w-full flex-wrap items-center gap-2 border px-3 py-2 text-xs font-bold uppercase tracking-wider ${
-                  connected
-                    ? 'border-green-300 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300'
-                    : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300'
-                }`}
-              >
-                {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                {connectionLabel}
-                <span className="normal-case tracking-normal text-zinc-500 dark:text-zinc-400">
-                  · last tick {lastTick}
-                </span>
-              </div>
-              <Button variant="outline" size="sm" onClick={() => void loadSnapshot()} disabled={loading}>
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                Snapshot
-              </Button>
-            </div>
-          </div>
+          <PageHeader
+            title="Server Status"
+            description="Live measurements from this server. The history covers about the last 15 minutes and stays in this browser only."
+            actions={
+              <>
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`flex min-h-10 max-w-full flex-wrap items-center gap-2 border px-3 py-2 text-xs font-bold uppercase tracking-wider ${
+                    connected ? 'border-white/25 bg-black/25 text-white' : 'border-golden bg-golden text-maroon-dark'
+                  }`}
+                >
+                  {connected ? <LiveDot className="text-emerald-400 dark:text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {connectionLabel}
+                  <span className={`normal-case tracking-normal ${connected ? 'text-white/75' : 'text-maroon-dark/80'}`}>· last tick {lastTick}</span>
+                </div>
+                <Button variant="outline" onClick={() => void loadSnapshot()} disabled={loading}>
+                  <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                  Snapshot
+                </Button>
+              </>
+            }
+          />
 
           {error ? (
             <div
@@ -329,7 +314,7 @@ export default function ServerStatusPage() {
             </p>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
             <MetricCard
               title="HTTP request rate"
               value={latest ? formatRate(history[history.length - 1]?.rates?.requestRatePerSecond) : '—'}
@@ -427,7 +412,7 @@ export default function ServerStatusPage() {
                   Readiness
                 </CardTitle>
               </CardHeader>
-              <CardContent className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 md:grid-cols-3">
+              <CardContent className="grid grid-cols-1 gap-3 p-4">
                 <ReadinessGauge label="Application" ready={latest ? latest.applicationReady : null} />
                 <ReadinessGauge label="Database" ready={latest ? latest.databaseReady : null} />
                 <ReadinessGauge label="Redis" ready={latest ? latest.redisReady : null} />

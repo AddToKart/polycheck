@@ -613,6 +613,7 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
             : 'Attendance rate by class day',
         description: 'The required rate is $required%.',
         child: DailyRateBars(
+          target: required,
           days: reportBars(overview.days),
           label: 'Attendance rate over the report period',
         ),

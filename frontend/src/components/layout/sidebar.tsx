@@ -42,6 +42,7 @@ import { NotificationBell } from './NotificationBell'
 import { useNotificationCenter } from '@/lib/hooks/use-notification-center'
 import { ReportIssueDialog } from '@/components/reports/ReportIssueDialog'
 import { BrandLogo } from '@/components/branding/BrandingProvider'
+import { Monogram } from '@/components/visual/visual'
 
 type NavItem = { label: string; href: string; icon: any; group?: string }
 
@@ -253,13 +254,19 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
                 <Link
                   href={item.href}
                   onClick={() => setIsOpen(false)}
-                  className={`flex min-h-8 items-center gap-3 px-5 py-1.5 text-sm font-semibold transition-colors border-l-4 max-md:min-h-11 ${
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group flex min-h-8 items-center gap-3 px-5 py-1.5 text-sm font-semibold transition-colors border-l-4 max-md:min-h-11 ${
                     isActive
-                      ? 'border-maroon dark:border-golden bg-zinc-100 dark:bg-zinc-900 text-maroon dark:text-golden'
-                      : 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-foreground hover:bg-zinc-50 dark:hover:bg-zinc-900'
+                      ? 'border-golden bg-[linear-gradient(90deg,#4A0A0B,#7B1113)] text-white shadow-[inset_0_-1px_0_rgba(255,223,0,0.25)]'
+                      : 'border-transparent text-zinc-600 dark:text-zinc-400 hover:border-maroon/40 hover:text-foreground hover:bg-maroon/[0.05] dark:hover:border-golden/50 dark:hover:bg-golden/[0.06]'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-maroon dark:text-golden' : ''}`} strokeWidth={isActive ? 2.5 : 1.5} />
+                  <Icon
+                    className={`w-4 h-4 shrink-0 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5 ${
+                      isActive ? 'text-golden' : 'group-hover:text-maroon dark:group-hover:text-golden'
+                    }`}
+                    strokeWidth={isActive ? 2.5 : 1.5}
+                  />
                   {item.label}
                 </Link>
               </Fragment>
@@ -268,7 +275,7 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
         </div>
       </nav>
 
-      <div className="shrink-0 space-y-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/50">
+      <div className="shrink-0 space-y-2 border-t-[3px] border-golden bg-[linear-gradient(180deg,rgba(123,17,19,0.07),rgba(123,17,19,0.02))] px-4 py-3 dark:bg-[linear-gradient(180deg,rgba(255,223,0,0.07),rgba(255,223,0,0.01))]">
         <div className="flex items-center gap-2">
           <Link
             href="/profile"
@@ -277,13 +284,7 @@ export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
             title="Profile"
             className="flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/40 dark:focus-visible:ring-golden/40"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-maroon-dark bg-maroon font-heading text-sm font-bold text-golden">
-              {user.fullName
-                .split(' ')
-                .map((n) => n[0])
-                .join('')
-                .slice(0, 2)}
-            </span>
+            <Monogram name={user.fullName} className="!bg-maroon-dark !text-golden" />
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold text-foreground">{user.fullName}</span>
               <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{user.email}</span>

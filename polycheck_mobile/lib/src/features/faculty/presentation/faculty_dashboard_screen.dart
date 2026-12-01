@@ -122,6 +122,18 @@ class _FacultyDashboardScreenState
     context.push('/faculty/sections/$sectionId');
   }
 
+  /// A class already created opens its page; a planned meeting is created first.
+  void _openEvent(CalendarEvent event) {
+    if (event.type == CalendarEventType.session) {
+      context.push('/faculty/sessions/${event.id}');
+    } else {
+      context.push(
+        '/faculty/sessions/create'
+        '?sectionId=${Uri.encodeComponent(event.sectionId)}',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
@@ -189,6 +201,41 @@ class _FacultyDashboardScreenState
               ),
               const SizedBox(height: 12),
             ],
+            if (_todayEvents.any(
+              (event) => event.status != CalendarEventStatus.moved,
+            )) ...[
+              NowCard(
+                classes: [
+                  for (final event in _todayEvents)
+                    if (event.status != CalendarEventStatus.moved)
+                      SpotlightClass(
+                        id: event.id,
+                        title: event.subjectName.isEmpty
+                            ? event.title
+                            : event.subjectName,
+                        detail: event.sectionName.isEmpty
+                            ? ''
+                            : 'Sec ${event.sectionName}',
+                        room: event.room,
+                        startTime: event.startTime,
+                        endTime: event.endTime,
+                        state: event.status == CalendarEventStatus.active
+                            ? SpotlightState.running
+                            : event.status == CalendarEventStatus.completed
+                            ? SpotlightState.done
+                            : SpotlightState.waiting,
+                      ),
+                ],
+                nowMinutes: () =>
+                    campusMinutesOf(ref.read(trustedClockProvider).now()),
+                runningAction: 'Go to this class',
+                nextAction: 'Get this class ready',
+                onOpen: (item) => _openEvent(
+                  _todayEvents.firstWhere((event) => event.id == item.id),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             FacultySectionTitle(
               title: "Today's schedule",
               trailing: TextButton(
@@ -223,16 +270,7 @@ class _FacultyDashboardScreenState
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _TodayEventCard(
                     event: event,
-                    onTap: () {
-                      if (event.type == CalendarEventType.session) {
-                        context.push('/faculty/sessions/${event.id}');
-                      } else {
-                        context.push(
-                          '/faculty/sessions/create'
-                          '?sectionId=${Uri.encodeComponent(event.sectionId)}',
-                        );
-                      }
-                    },
+                    onTap: () => _openEvent(event),
                   ),
                 ),
               ),
@@ -240,11 +278,13 @@ class _FacultyDashboardScreenState
             FacultySectionTitle(title: 'Waiting for you'),
             _WaitingRow(
               label: 'Disputes to review',
+              icon: Icons.gavel_outlined,
               count: counts?.pendingDisputes,
               onTap: () => context.go('/faculty/disputes'),
             ),
             _WaitingRow(
               label: 'Excuse requests to review',
+              icon: Icons.assignment_turned_in_outlined,
               count: _pendingExcuses,
               onTap: () => context.go('/faculty/excuses'),
             ),
@@ -379,6 +419,8 @@ class _FacultyDashboardScreenState
                         context.push('/faculty/subjects/${subject.id}'),
                     child: Row(
                       children: [
+                        CodeTile(subject.code),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,40 +572,60 @@ class _TodayEventCard extends StatelessWidget {
         : 'Start class';
     return CampusCard(
       borderColor: active ? tokens.gold : null,
+      color: active ? tokens.gold.withValues(alpha: 0.08) : null,
       onTap: moved ? null : onTap,
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            event.subjectName.isEmpty ? event.title : event.subjectName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            [
-              if (event.sectionName.isNotEmpty) 'Sec ${event.sectionName}',
-              if ((event.room ?? '').isNotEmpty) event.room!,
-            ].join(' · '),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          Text(
-            formatTimeRange(event.startTime, event.endTime),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TimeBlock(event.startTime, strong: active, faded: completed),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      event.subjectName.isEmpty
+                          ? event.title
+                          : event.subjectName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (event.sectionName.isNotEmpty)
+                          'Sec ${event.sectionName}',
+                        if ((event.room ?? '').isNotEmpty) event.room!,
+                      ].join(' · '),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      formatTimeRange(event.startTime, event.endTime),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
+              if (active) ...[const LiveDot(), const SizedBox(width: 8)],
               Expanded(
                 child: Text(
                   state,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: tokens.muted,
+                    color: active ? tokens.onSurface : tokens.muted,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -591,11 +653,13 @@ class _WaitingRow extends StatelessWidget {
     required this.label,
     required this.count,
     required this.onTap,
+    required this.icon,
   });
 
   final String label;
   final int? count;
   final VoidCallback onTap;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -607,6 +671,23 @@ class _WaitingRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
+            Container(
+              width: 34,
+              height: 34,
+              color: (count ?? 0) > 0
+                  ? tokens.gold
+                  : tokens.maroon.withValues(alpha: 0.09),
+              child: Icon(
+                icon,
+                size: 17,
+                color: (count ?? 0) > 0
+                    ? tokens.deepMaroon
+                    : tokens.isDark
+                    ? tokens.gold
+                    : tokens.maroon,
+              ),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 label,
@@ -645,11 +726,7 @@ class _AtRiskPreviewCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          Icon(
-            below ? Icons.error_outline : Icons.warning_amber_outlined,
-            size: 18,
-            color: below ? tokens.maroon : tokens.gold,
-          ),
+          NameMonogram(row.studentName),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -664,17 +741,37 @@ class _AtRiskPreviewCard extends StatelessWidget {
                   ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  '${row.subjectName} · Sec ${row.sectionName} · '
-                  '${formatRatePercent(row.attendanceRate)} attendance',
+                  '${row.subjectName} · Sec ${row.sectionName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: tokens.muted),
                 ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: RateMeter(
+                        rate: row.attendanceRate?.toDouble() ?? 0,
+                        target: row.thresholdPercent.toDouble(),
+                        height: 5,
+                        warn: below,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formatRatePercent(row.attendanceRate),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           FacultyPill(
             label: atRiskStatusLabels[row.status] ?? row.status.wire,
             background: below ? tokens.maroon : tokens.campus,

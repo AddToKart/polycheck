@@ -1,14 +1,32 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, createElement, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Eye, Loader2, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarCheck,
+  ClipboardCheck,
+  DoorOpen,
+  Eye,
+  FileText,
+  History,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  UserCog,
+  type LucideIcon,
+} from 'lucide-react'
 import { formatCampusDate } from '@polycheck/shared'
 import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, AuditSeverity, LedgerVerifyResult, User } from '@polycheck/shared'
 import { AUDIT_CATEGORIES, describeAuditAction, formatDateTime, formatDisplayDate } from '@polycheck/shared/utils'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
+import { EmptyState, Monogram } from '@/components/visual/visual'
 import { Button } from '@/components/ui/button'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
 import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
@@ -66,21 +84,52 @@ function groupByDay(entries: AuditLogEntry[]) {
   return days
 }
 
+/** A picture of what was touched, so a long day can be scanned without reading every line. */
+const ACTION_ICONS: Array<[RegExp, LucideIcon]> = [
+  [/auth|login|logout|password|device|key|activation/i, KeyRound],
+  [/attendance|dispute|excuse|check-?in|scan|referral|at-risk/i, ClipboardCheck],
+  [/session|proof|schedule|calendar/i, CalendarCheck],
+  [/user|account|student|teacher|enroll|role|designation/i, UserCog],
+  [/room/i, DoorOpen],
+  [/subject|section/i, BookOpen],
+  [/setting|branding|maintenance/i, Settings],
+  [/\bai\b|ai\./i, Sparkles],
+]
+
+const actionIcon = (action: string): LucideIcon => ACTION_ICONS.find(([pattern]) => pattern.test(action))?.[1] ?? FileText
+
 function Entry({ entry }: { entry: AuditLogEntry }) {
+  const actionPicture = createElement(actionIcon(entry.action), { className: 'h-4 w-4' })
   const severity = entry.severity ?? 'normal'
   const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(
     new Date(entry.createdAt),
   )
   return (
-    <li className={`grid gap-x-4 gap-y-1 border-l-4 px-4 py-3 md:grid-cols-[5.5rem_minmax(0,14rem)_minmax(0,1fr)_auto] ${SEVERITY_BAR[severity]}`}>
+    <li className={`lift-row grid gap-x-4 gap-y-1 border-l-4 px-4 py-3 md:grid-cols-[5.5rem_minmax(0,15rem)_minmax(0,1fr)_auto] ${SEVERITY_BAR[severity]}`}>
       <time dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)} className="text-sm font-semibold tabular-nums text-zinc-600 dark:text-zinc-400">
         {time}
       </time>
-      <p className="min-w-0">
-        <span className="block break-words text-sm font-bold text-foreground">{entry.actorName}</span>
-        <span className="block text-xs text-zinc-600 dark:text-zinc-400">{ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
-      </p>
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-start gap-3">
+        <Monogram name={entry.actorName || 'System'} size="sm" />
+        <p className="min-w-0">
+          <span className="block break-words text-sm font-bold text-foreground">{entry.actorName}</span>
+          <span className="block text-xs text-zinc-600 dark:text-zinc-400">{ROLE_LABELS[entry.actorRole] ?? entry.actorRole}</span>
+        </p>
+      </div>
+      <div className="flex min-w-0 items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={`flex h-8 w-8 shrink-0 items-center justify-center max-sm:hidden ${
+            severity === 'critical'
+              ? 'bg-red-700 text-white'
+              : severity === 'review'
+                ? 'bg-golden text-maroon-dark'
+                : 'bg-maroon/[0.07] text-maroon dark:bg-golden/10 dark:text-golden'
+          }`}
+        >
+          {actionPicture}
+        </span>
+        <div className="min-w-0">
         {entry.flag ? (
           <p className="mb-1">
             <span
@@ -96,6 +145,7 @@ function Entry({ entry }: { entry: AuditLogEntry }) {
         <p className="break-words text-sm font-semibold text-foreground">{entry.summary ?? describeAuditAction(entry.action)}</p>
         {entry.context ? <p className="break-words text-sm text-zinc-700 dark:text-zinc-300">{entry.context}</p> : null}
         {entry.detail ? <p className="break-words text-sm text-zinc-600 dark:text-zinc-400">{entry.detail}</p> : null}
+        </div>
       </div>
       <div className="flex flex-wrap items-start gap-2 md:justify-end">
         {entry.outcome !== 'succeeded' ? (
@@ -339,12 +389,12 @@ function AuditLogsContent() {
                   onClearAll={filters.clearAll}
                 />
               ) : (
-                <div className="p-12 text-center text-sm text-zinc-500">Nothing to show yet.</div>
+                <EmptyState icon={<History />} title="Nothing to show yet." message="Activity appears here as people use PolyCheck." />
               )
             ) : (
               groupByDay(logs.items).map((group) => (
                 <section key={group.day} aria-label={formatDisplayDate(group.day, { weekday: true })}>
-                  <h2 className="border-y border-zinc-200 bg-zinc-100 px-4 py-2 text-xs font-bold text-maroon-dark first:border-t-0 dark:border-zinc-800 dark:bg-zinc-950 dark:text-golden">
+                  <h2 className="border-b-2 border-golden bg-maroon-dark px-4 py-2 font-heading text-sm font-bold text-golden">
                     {formatDisplayDate(group.day, { weekday: true })}
                   </h2>
                   <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">

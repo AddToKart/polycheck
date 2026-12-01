@@ -452,28 +452,14 @@ class _HistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
-    final style = attendanceStatusStyle(record.status, isDark: tokens.isDark);
+    final at = DateTime.tryParse(record.timestamp);
     return CampusCard(
       onTap: onTap,
       semanticLabel: 'Open $subject attendance record',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: tokens.maroon.withValues(
-                alpha: tokens.isDark ? 0.22 : 0.05,
-              ),
-              border: Border.all(color: tokens.borderSubtle),
-            ),
-            child: Icon(
-              style.icon,
-              size: 19,
-              color: tokens.isDark ? tokens.gold : tokens.maroon,
-            ),
-          ),
+          if (at != null) DateTile(formatCampusDate(at)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

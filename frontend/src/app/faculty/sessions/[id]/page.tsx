@@ -10,6 +10,7 @@ import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/ap
 import { randomMeetingPin } from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { FinderMark, LiveDot, Monogram, RateMeter } from '@/components/visual/visual'
 import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
@@ -667,59 +668,63 @@ export default function SessionDetailPage() {
     <div className="flex h-dvh flex-col bg-zinc-100 md:flex-row dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/sessions" backLabel="Back to Sessions" />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-white dark:bg-brand-black border-b border-zinc-200 dark:border-zinc-800">
+        <div className="masthead flex flex-wrap items-center justify-between gap-3 border-b-[3px] border-golden px-4 py-4 text-white sm:px-6">
+          <FinderMark pulse={session.isActive} className="-right-14 -top-24 -z-10 h-64 w-64 max-sm:opacity-70" />
           <div className="flex min-w-0 items-center gap-3">
-            <Link href="/faculty/sessions" aria-label="Back to sessions" className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 hover:opacity-70 md:min-h-0 md:min-w-0">
-              <ArrowLeft className="w-5 h-5 text-maroon dark:text-golden" />
+            <Link href="/faculty/sessions" aria-label="Back to sessions" className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-golden hover:bg-white/10">
+              <ArrowLeft className="w-5 h-5" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="break-words text-xl font-heading font-bold text-maroon-dark dark:text-golden">{session.subjectName}</h1>
-                <Badge
-                  className={
-                    onlineMode
-                      ? 'bg-maroon text-golden border border-golden dark:bg-golden dark:text-maroon-dark'
-                      : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
-                  }
-                >
+                <h1 className="break-words text-xl font-heading font-bold text-white sm:text-2xl">{session.subjectName}</h1>
+                <span className="inline-flex items-center gap-1 border border-white/30 bg-black/25 px-2 py-0.5 text-xs font-bold">
                   {onlineMode ? (
-                    <span className="flex items-center gap-1"><Video className="w-3 h-3" /> Online · No GPS</span>
+                    <><Video className="w-3 h-3" aria-hidden="true" /> Online · No GPS</>
                   ) : (
-                    <span className="flex items-center gap-1"><School className="w-3 h-3" /> In-Person</span>
+                    <><School className="w-3 h-3" aria-hidden="true" /> In-Person</>
                   )}
-                </Badge>
+                </span>
+                {session.isActive ? (
+                  <span className="inline-flex items-center gap-1.5 bg-golden px-2 py-0.5 text-xs font-bold text-maroon-dark">
+                    <LiveDot className="text-maroon-dark dark:text-maroon-dark" />
+                    Taking attendance
+                  </span>
+                ) : null}
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-0.5 text-sm text-white/80">
                 {formatDisplayDate(session.date)} · {formatTimeRange(session.startTime, session.endTime)}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setRadarOpen(true)}
               aria-label="Open live geofence radar"
               title="Live geofence radar"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 hover:opacity-70 md:min-h-0 md:min-w-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border border-white/35 bg-black/20 px-2.5 text-xs font-bold text-white transition-colors hover:border-golden hover:bg-white/10 md:min-h-10"
             >
-              <Radio className="w-4 h-4 text-maroon dark:text-golden" />
+              <Radio className="w-4 h-4 text-golden" aria-hidden="true" />
+              <span className="max-lg:hidden">Radar</span>
             </button>
             <Link
               href={`/faculty/sessions/${id}/kiosk`}
               aria-label="Open projector view (kiosk mode)"
               title="Projector view (kiosk)"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 hover:opacity-70 md:min-h-0 md:min-w-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border border-white/35 bg-black/20 px-2.5 text-xs font-bold text-white transition-colors hover:border-golden hover:bg-white/10 md:min-h-10"
             >
-              <MonitorPlay className="w-4 h-4 text-maroon dark:text-golden" />
+              <MonitorPlay className="w-4 h-4 text-golden" aria-hidden="true" />
+              <span className="max-lg:hidden">Projector</span>
             </Link>
             <button
               type="button"
               onClick={() => void refreshData()}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 hover:opacity-70 disabled:cursor-wait disabled:opacity-50 md:min-h-0 md:min-w-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border border-white/35 bg-black/20 px-2.5 text-xs font-bold text-white transition-colors hover:border-golden hover:bg-white/10 md:min-h-10 disabled:cursor-wait disabled:opacity-50"
               aria-label="Refresh session data"
               disabled={refreshing}
             >
-              <RefreshCw className={`w-4 h-4 text-maroon dark:text-golden ${refreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 text-golden ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span className="max-lg:hidden">Refresh</span>
             </button>
           </div>
         </div>
@@ -1043,8 +1048,23 @@ export default function SessionDetailPage() {
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">{refreshLabel}</p>
 
+              {/* How much of the class is in */}
+              {enrolledStudents.length > 0 ? (
+                <div className="mb-3">
+                  <p className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-semibold dark:text-white">
+                      {presentCount + lateCount} of {enrolledStudents.length} attended
+                    </span>
+                    <span className="font-heading text-lg font-bold dark:text-golden">
+                      {Math.round(((presentCount + lateCount) / enrolledStudents.length) * 100)}%
+                    </span>
+                  </p>
+                  <RateMeter rate={((presentCount + lateCount) / enrolledStudents.length) * 100} className="h-2.5" />
+                </div>
+              ) : null}
+
               {/* Summary */}
-              <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 md:flex md:justify-around">
+              <div className="mb-4 grid grid-cols-2 gap-px border border-zinc-200 bg-zinc-200 sm:grid-cols-4 2xl:grid-cols-7 dark:border-zinc-800 dark:bg-zinc-800">
                 {[
                   { label: 'Present', value: presentCount, color: 'text-present' },
                   { label: 'Late', value: lateCount, color: 'text-maroon dark:text-red-300' },
@@ -1054,8 +1074,8 @@ export default function SessionDetailPage() {
                   { label: 'Pending', value: pendingCount, color: 'text-zinc-500 dark:text-zinc-400' },
                   { label: 'Disputed', value: disputedCount, color: 'text-maroon dark:text-golden' },
                 ].map((s) => (
-                  <div key={s.label} className="text-center">
-                    <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                  <div key={s.label} className={`bg-white py-2 text-center last:max-sm:col-span-2 last:sm:max-2xl:col-span-2 dark:bg-zinc-900 ${s.value === 0 ? '[&>p:first-child]:opacity-35' : ''}`}>
+                    <p className={`font-heading text-2xl font-bold ${s.color}`}>{s.value}</p>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400">{s.label}</p>
                   </div>
                 ))}
@@ -1087,7 +1107,7 @@ export default function SessionDetailPage() {
                       <button
                         key={student.id}
                         type="button"
-                        className={`w-full min-h-11 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800 text-left ${isTeacher ? 'hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer' : 'cursor-default'}`}
+                        className={`w-full min-h-11 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800 text-left ${isTeacher ? 'lift-row cursor-pointer' : 'cursor-default'}`}
                         onClick={() => {
                           if (isTeacher) {
                             setSelectedStudent(student)
@@ -1095,9 +1115,12 @@ export default function SessionDetailPage() {
                           }
                         }}
                       >
-                        <div className="min-w-0">
-                          <p className="break-words text-sm font-medium dark:text-white">{student.fullName}</p>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400">{student.studentId}</p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Monogram name={student.fullName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-semibold dark:text-white">{student.fullName}</p>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400">{student.studentId}</p>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center justify-end gap-2">
                           {onlineMode ? (

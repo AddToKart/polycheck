@@ -12,6 +12,8 @@ import { ChevronLeft, ChevronRight, Plus, CalendarDays, Calendar, Clock, MapPin,
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, AttendanceRecord, Section, Session, Subject } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { PageHeader } from '@/components/list/ListParts'
+import { EmptyState } from '@/components/visual/visual'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -33,23 +35,30 @@ import {
 } from '@/lib/calendar-utils'
 
 function getEventStyle(event: CalendarEvent): string {
-  if (event.status === 'moved') return 'border-l-zinc-300 dark:border-l-zinc-600 bg-zinc-50/50 dark:bg-zinc-900/10 border-dashed opacity-60'
-  if (event.type === 'schedule') return 'border-l-zinc-300 dark:border-l-zinc-600 bg-transparent hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30 border-dashed'
-  if (event.isActive) return 'border-l-green-500 bg-green-50 dark:bg-green-950/30 hover:bg-green-100 dark:hover:bg-green-950/50'
-  return 'border-l-zinc-400 dark:border-l-zinc-500 bg-zinc-50 dark:bg-zinc-800/30 hover:bg-zinc-100 dark:hover:bg-zinc-800/50'
+  if (event.status === 'moved') return 'border-l-zinc-300 dark:border-l-zinc-600 bg-zinc-100/70 dark:bg-zinc-800/30 border-dashed opacity-60'
+  if (event.type === 'schedule') return 'border-l-maroon/60 border-dashed bg-maroon/[0.05] hover:bg-maroon/10 dark:border-l-golden/60 dark:bg-golden/[0.07] dark:hover:bg-golden/15'
+  if (event.isActive) return 'border-l-maroon-dark bg-golden hover:bg-golden/85'
+  return 'border-l-maroon bg-maroon/[0.14] hover:bg-maroon/20 dark:border-l-golden dark:bg-golden/20 dark:hover:bg-golden/25'
 }
 
 function getEventTextClass(event: CalendarEvent): string {
-  if (event.status === 'moved') return 'text-zinc-400 dark:text-zinc-500 line-through font-normal'
-  if (event.type === 'schedule') return 'text-zinc-300 dark:text-zinc-600'
-  if (event.isActive) return 'text-green-700 dark:text-green-300 font-semibold'
-  return 'text-zinc-500 dark:text-zinc-400'
+  if (event.status === 'moved') return 'text-zinc-500 dark:text-zinc-500 line-through font-normal'
+  if (event.type === 'schedule') return 'text-maroon dark:text-golden'
+  if (event.isActive) return 'text-maroon-dark font-bold'
+  return 'text-maroon-dark dark:text-golden font-semibold'
+}
+
+function getEventNameClass(event: CalendarEvent): string {
+  if (event.status === 'moved') return 'text-zinc-500 line-through'
+  if (event.isActive) return 'text-maroon-dark'
+  return 'text-zinc-800 dark:text-zinc-200'
 }
 
 function getEventDotClass(event: CalendarEvent): string {
-  if (event.status === 'moved' || event.type === 'schedule') return 'bg-zinc-300 dark:bg-zinc-600'
-  if (event.isActive) return 'bg-green-500'
-  return 'bg-zinc-400 dark:bg-zinc-500'
+  if (event.status === 'moved') return 'bg-zinc-300 dark:bg-zinc-600'
+  if (event.type === 'schedule') return 'border border-maroon dark:border-golden'
+  if (event.isActive) return 'bg-golden-dark'
+  return 'bg-maroon dark:bg-golden'
 }
 
 function WeekScrollHint() {
@@ -62,7 +71,7 @@ function WeekScrollHint() {
 }
 
 function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEvent; attendanceRecords?: AttendanceRecord[] }) {
-  const badgeLabel = event.status === 'moved' ? 'Moved' : event.type === 'schedule' ? 'Ghost' : event.isActive ? 'Active' : 'Completed'
+  const badgeLabel = event.status === 'moved' ? 'Moved' : event.type === 'schedule' ? 'Not created yet' : event.isActive ? 'Active' : 'Completed'
   const badgeVariant = event.status === 'moved' ? 'outline' : event.type === 'schedule' ? 'outline' : event.isActive ? 'active' : 'inactive'
 
   const sessionRecords = useMemo(() => {
@@ -86,7 +95,7 @@ function EventPopoverContent({ event, attendanceRecords }: { event: CalendarEven
         <h4 className={`font-heading font-bold text-base leading-tight ${event.status === 'moved' || event.type === 'schedule' ? 'text-zinc-400 dark:text-zinc-500' : 'text-foreground'}`}>
           {event.status === 'moved' 
             ? `${event.sectionName || 'Class'} (MOVED)`
-            : event.subjectName || 'No session yet'}
+            : event.subjectName || 'Planned class'}
         </h4>
         <Badge variant={badgeVariant as any} className={`shrink-0 text-xs uppercase tracking-wider ${event.type === 'schedule' || event.status === 'moved' ? 'opacity-55' : ''}`}>
           {badgeLabel}
@@ -201,7 +210,7 @@ function MonthView({
       <div className="overflow-auto border border-zinc-300 dark:border-zinc-700 md:flex-1">
         <div className="grid grid-cols-7 border-b border-zinc-300 dark:border-zinc-700">
           {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="px-2 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 text-center border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/50">
+            <div key={i} className="px-2 py-2.5 text-xs font-bold uppercase tracking-wider text-golden text-center border-r last:border-r-0 border-white/10 bg-maroon-dark">
               {getDayName(i)}
             </div>
           ))}
@@ -222,8 +231,12 @@ function MonthView({
                 return (
                   <div
                     key={di}
-                    className={`relative min-h-[100px] p-1.5 border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 transition-colors ${
-                      isCurrentMonth ? 'bg-white dark:bg-zinc-900' : 'bg-zinc-50/50 dark:bg-zinc-900/20'
+                    className={`relative min-h-[112px] max-md:min-h-[68px] p-1.5 border-r last:border-r-0 border-zinc-200 dark:border-zinc-700 transition-colors hover:bg-maroon/[0.03] dark:hover:bg-golden/[0.05] ${
+                      isToday
+                        ? 'bg-golden/[0.14] shadow-[inset_0_3px_0_#7B1113] dark:bg-golden/10 dark:shadow-[inset_0_3px_0_#FFDF00]'
+                        : isCurrentMonth
+                          ? 'bg-white dark:bg-zinc-900'
+                          : 'bg-zinc-50/50 dark:bg-zinc-900/20'
                     } ${isSelected ? 'max-md:ring-2 max-md:ring-inset max-md:ring-maroon/40 max-md:dark:ring-golden/40' : ''}`}
                   >
                     <div className={`inline-flex items-center justify-center w-6 h-6 text-xs font-bold mb-1 ${
@@ -248,10 +261,10 @@ function MonthView({
                               <span className={getEventTextClass(ev)}>
                                 {formatTime(ev.startTime)}
                               </span>
-                              <span className={`ml-1 font-semibold ${ev.status === 'moved' ? 'text-zinc-400 dark:text-zinc-500 line-through' : ev.type === 'schedule' ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-700 dark:text-zinc-300'}`}>
+                              <span className={`ml-1 font-semibold ${getEventNameClass(ev)}`}>
                                 {ev.status === 'moved'
                                   ? `${ev.sectionName || 'Class'} (MOVED)`
-                                  : ev.type === 'schedule' ? 'No session' : ev.subjectCode || ev.subjectName}
+                                  : ev.subjectCode || ev.subjectName}
                               </span>
                               {ev.isRescheduled && (
                                 <span className="ml-1 inline-flex px-1 text-xs font-extrabold uppercase bg-yellow-500 text-black leading-tight">
@@ -477,7 +490,7 @@ function WeekView({ date, events, attendanceRecords }: { date: Date; events: Cal
                           <p className={`text-xs font-bold truncate leading-tight ${getEventTextClass(ev)}`}>
                             {ev.status === 'moved'
                               ? `${ev.sectionName || 'Class'} (MOVED)`
-                              : ev.type === 'schedule' ? 'No session' : ev.subjectCode || ev.subjectName}
+                              : ev.subjectCode || ev.subjectName}
                             {ev.isRescheduled && (
                               <span className="ml-1 inline-flex px-1 text-xs font-extrabold uppercase bg-yellow-500 text-black leading-tight">
                                 Moved
@@ -513,26 +526,40 @@ function WeekView({ date, events, attendanceRecords }: { date: Date; events: Cal
   )
 }
 
+const LEGEND = [
+  { label: 'Planned class, meeting not created', swatch: 'border-l-4 border-dashed border-maroon/60 bg-maroon/[0.07] dark:border-golden/60' },
+  { label: 'Running now', swatch: 'bg-golden border border-maroon-dark' },
+  { label: 'Held', swatch: 'border-l-4 border-maroon bg-maroon/20 dark:border-golden dark:bg-golden/20' },
+  { label: 'Moved to another time', swatch: 'border-l-4 border-dashed border-zinc-300 bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-800' },
+]
+
 function Legend({ className }: { className?: string }) {
   return (
-    <div className={`flex flex-wrap items-center gap-6 mt-6 px-1 ${className || ''}`}>
-      <div className="flex items-center gap-2">
-        <div className="w-3 h-3 border-l-4 border-zinc-300 dark:border-l-zinc-600 bg-transparent border-dashed" />
-        <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Class scheduled (no session yet)</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="w-3 h-3 border-l-4 border-zinc-300 dark:border-l-zinc-600 bg-zinc-50/50 dark:bg-zinc-900/10 border-dashed opacity-60" />
-        <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Class slot moved</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="w-3 h-3 border-l-4 border-green-500 bg-green-50 dark:bg-green-950/30" />
-        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Active Session</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="w-3 h-3 border-l-4 border-zinc-400 dark:border-l-zinc-500 bg-zinc-50 dark:bg-zinc-800/30" />
-        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Completed Session</span>
-      </div>
-    </div>
+    <ul className={`flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 px-1 ${className || ''}`}>
+      {LEGEND.map((item) => (
+        <li key={item.label} className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+          <span aria-hidden="true" className={`h-3 w-4 ${item.swatch}`} />
+          {item.label}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function NoClasses({ period }: { period: 'month' | 'week' }) {
+  return (
+    <EmptyState
+      icon={<CalendarDays />}
+      title="No scheduled classes"
+      message={`No classes or sessions are scheduled for this ${period}.`}
+      className="border border-dashed border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+    >
+      <Button asChild variant="outline">
+        <Link href="/faculty/sessions/create">
+          <Plus /> Create a Session
+        </Link>
+      </Button>
+    </EmptyState>
   )
 }
 
@@ -740,24 +767,26 @@ function FacultySchedulePageContent() {
   if (!user) return null
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
+    <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={user} onLogout={handleLogout} />
-      <main className="flex-1 overflow-y-auto md:overflow-hidden flex flex-col">
-        <div className="page-shell flex-1 flex flex-col md:overflow-hidden min-h-0">
-          <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 border-b border-zinc-200 dark:border-zinc-800 pb-6 shrink-0">
-            <div>
-              <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">Faculty Schedule</p>
-              <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground tracking-tight">{headerLabel}</h1>
-            </div>
-            <div className="mt-4 md:mt-0 flex items-center gap-3 shrink-0">
-              <Button asChild className="rounded-none bg-maroon text-white hover:bg-maroon-dark uppercase tracking-widest font-bold text-xs h-10 px-5">
+      <main className="min-w-0 flex-1">
+        <div className="page-shell">
+          <PageHeader
+            eyebrow="Faculty Schedule"
+            title={headerLabel}
+            description={
+              events.length === 0
+                ? 'Your classes, week by week and month by month.'
+                : `${events.filter((event) => event.status !== 'moved').length} class times in ${getMonthName(currentMonth)} · ${events.filter((event) => event.type === 'session').length} with a meeting created`
+            }
+            actions={
+              <Button asChild>
                 <Link href="/faculty/sessions/create">
-                  <Plus className="w-4 h-4 mr-1.5" />
-                  Create Session
+                  <Plus /> Create Session
                 </Link>
               </Button>
-            </div>
-          </div>
+            }
+          />
 
           <FilterToolbar
             className="mb-4 shrink-0"
@@ -800,30 +829,16 @@ function FacultySchedulePageContent() {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col md:overflow-hidden">
+          <div>
             {view === 'month' ? (
               events.length === 0 ? (
-                <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50 dark:bg-zinc-900/20 shrink-0">
-                  <CalendarDays className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mx-auto mb-4" />
-                  <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SCHEDULED CLASSES</p>
-                  <p className="text-xs uppercase tracking-widest text-zinc-500 mb-6">No classes or sessions scheduled for this month.</p>
-                  <Button asChild variant="outline" className="rounded-none text-xs font-bold uppercase tracking-wider">
-                    <Link href="/faculty/sessions/create"><Plus className="w-3.5 h-3.5 mr-1.5" />Create a Session</Link>
-                  </Button>
-                </div>
+                <NoClasses period="month" />
               ) : (
                 <MonthView key={`${currentYear}-${currentMonth}`} year={currentYear} month={currentMonth} events={events} attendanceRecords={attendanceRecords} />
               )
             ) : (
               events.length === 0 ? (
-                <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50 dark:bg-zinc-900/20 shrink-0">
-                  <Calendar className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mx-auto mb-4" />
-                  <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SCHEDULED CLASSES</p>
-                  <p className="text-xs uppercase tracking-widest text-zinc-500 mb-6">No classes scheduled for this week.</p>
-                  <Button asChild variant="outline" className="rounded-none text-xs font-bold uppercase tracking-wider">
-                    <Link href="/faculty/sessions/create"><Plus className="w-3.5 h-3.5 mr-1.5" />Create a Session</Link>
-                  </Button>
-                </div>
+                <NoClasses period="week" />
               ) : (
                 <WeekView date={currentDate} events={events} attendanceRecords={attendanceRecords} />
               )

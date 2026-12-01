@@ -31,9 +31,9 @@ interface StudentAttendanceAuditProps {
 
 export function StudentAttendanceAudit(props: StudentAttendanceAuditProps) {
   return (
-    <Card className="rounded-none border-zinc-300 dark:border-zinc-800 border-t-4 border-t-maroon dark:border-t-golden">
-      <CardHeader className="border-b border-zinc-300 dark:border-zinc-800 p-4 sm:p-6">
-        <CardTitle className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
+    <Card className="rounded-none border-zinc-200 dark:border-zinc-800 border-t-[3px] border-t-maroon dark:border-t-golden">
+      <CardHeader className="border-b border-zinc-200 dark:border-zinc-800 p-4 sm:p-5">
+        <CardTitle className="flex items-center gap-2 font-heading text-lg font-bold">
           <Clock className="w-4 h-4 text-maroon dark:text-golden" />
           Full Attendance Audit
         </CardTitle>

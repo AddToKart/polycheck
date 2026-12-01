@@ -626,21 +626,9 @@ class _SessionCard extends StatelessWidget {
       semanticLabel: 'Open session on ${session.date}',
       child: Row(
         children: <Widget>[
-          Container(
-            width: 46,
-            height: 46,
-            color: active
-                ? tokens.gold
-                : tokens.maroon.withValues(alpha: tokens.isDark ? 0.22 : 0.05),
-            child: Icon(
-              active ? Icons.radio_button_checked : Icons.event_outlined,
-              size: 21,
-              color: active
-                  ? tokens.deepMaroon
-                  : tokens.isDark
-                  ? tokens.gold
-                  : tokens.maroon,
-            ),
+          DateTile(
+            session.date,
+            today: session.date == formatCampusDate(DateTime.now()),
           ),
           const SizedBox(width: 10),
           Expanded(

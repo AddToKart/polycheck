@@ -496,15 +496,7 @@ class _SessionCard extends StatelessWidget {
       onTap: onOpen,
       child: Row(
         children: [
-          Container(
-            width: 4,
-            height: 46,
-            color: session.isActive
-                ? tokens.gold
-                : session.endedAt != null
-                ? tokens.muted
-                : tokens.maroon,
-          ),
+          DateTile(session.date, today: session.date == today),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

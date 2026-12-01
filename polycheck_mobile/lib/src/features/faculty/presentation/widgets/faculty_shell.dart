@@ -271,45 +271,60 @@ class FacultyStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
+    final accent = tokens.isDark ? tokens.gold : tokens.maroon;
+    final meter = meterOf(value);
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 16,
-                color: tokens.isDark ? tokens.gold : tokens.maroon,
-              ),
-              const SizedBox(width: 6),
-            ],
             Expanded(
-              child: Text(
-                label.toUpperCase(),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: tokens.muted,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  label.toUpperCase(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: tokens.muted,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+            ),
+            if (icon != null)
+              Container(
+                width: 28,
+                height: 28,
+                color: accent.withValues(alpha: 0.09),
+                child: Icon(icon, size: 15, color: accent),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: CountUpText(
+                value,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: tokens.onSurface,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
                 ),
               ),
             ),
             // Shows which cards open something.
             if (onTap != null)
-              Icon(Icons.chevron_right, size: 16, color: tokens.muted),
+              Icon(Icons.chevron_right, size: 18, color: accent),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: tokens.onSurface,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        if (meter != null) ...[
+          const SizedBox(height: 6),
+          RateMeter(rate: meter, height: 4),
+        ],
       ],
     );
     return CampusCard(
@@ -389,6 +404,8 @@ class FacultySectionTitle extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
+          Container(width: 3, height: 16, color: tokens.gold),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               title.toUpperCase(),
@@ -420,25 +437,8 @@ class FacultyRateBar extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = BrandTheme.of(context);
-    final ratio = ((value ?? 0) / 100).clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.zero,
-      child: Container(
-        height: height,
-        color: tokens.borderSubtle,
-        alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          widthFactor: ratio,
-          child: ColoredBox(
-            color: color ?? (tokens.isDark ? tokens.gold : tokens.maroon),
-            child: SizedBox(height: height),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      RateMeter(rate: value ?? 0, height: height, fill: color);
 }
 
 /// Simple status pill that is not attendance-specific.

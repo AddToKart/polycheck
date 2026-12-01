@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/brand_theme.dart';
+import 'lively.dart';
 
 /// Centered empty state with a square icon plate, copy, and optional action.
 class CampusEmptyState extends StatelessWidget {
@@ -30,17 +31,27 @@ class CampusEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: tokens.campus,
-                border: Border.all(color: tokens.borderSubtle),
-                borderRadius: BorderRadius.zero,
+            SizedBox(
+              width: 84,
+              height: 84,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  FinderMark(
+                    size: 58,
+                    color: tokens.isDark ? tokens.gold : tokens.maroon,
+                    strength: 1.3,
+                  ),
+                  Container(
+                    width: 46,
+                    height: 46,
+                    color: tokens.maroon,
+                    child: Icon(icon, color: tokens.gold, size: 22),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: tokens.muted, size: 26),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             Text(
               title,
               textAlign: TextAlign.center,

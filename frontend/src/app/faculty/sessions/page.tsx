@@ -5,12 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Plus, ArrowLeft, ArrowRight, CalendarClock, ClipboardList, FileDown, FileText, Layers, X } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
-import type { User, Session, Subject, Section } from '@polycheck/shared'
+import { formatCampusDate, type User, type Session, type Subject, type Section } from '@polycheck/shared'
 import { formatDisplayDate, formatSectionHeading, formatTimeRange, listTerms } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
+import { CodeTile, DateTile } from '@/components/visual/visual'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
 import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
 import { RowMenu, type RowAction } from '@/components/list/RowMenu'
@@ -47,13 +48,6 @@ const FILTER_SCHEMA = {
 const STATUS_ORDER: SessionListStatus[] = ['active', 'scheduled', 'completed', 'rescheduled']
 
 const shortDate = (date: string) => formatDisplayDate(date, { year: false })
-
-const STATUS_BADGE_CLASSES: Record<ReturnType<typeof deriveSessionStatus>, string> = {
-  active: 'bg-golden text-maroon-dark',
-  scheduled: 'border border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300',
-  completed: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
-  rescheduled: 'bg-maroon-dark text-golden border border-golden',
-}
 
 function SessionsContent() {
   const router = useRouter()
@@ -473,9 +467,12 @@ function SessionsContent() {
             .map(([subjectName, group]) => {
               const subject = allSubjects.find((s) => s.id === group.subjectId)
               return (
-                <Card key={subjectName} className="mb-8 border-t-4 border-t-maroon dark:border-t-golden">
-                  <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
-                    <CardTitle className="min-w-0 text-lg">{subjectName}</CardTitle>
+                <Card key={subjectName} className="reveal mb-6 border-t-4 border-t-maroon dark:border-t-golden">
+                  <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 bg-[linear-gradient(90deg,rgba(123,17,19,0.07),rgba(123,17,19,0)_62%)] pb-3 dark:bg-[linear-gradient(90deg,rgba(255,223,0,0.08),rgba(255,223,0,0)_62%)]">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {subject ? <CodeTile code={subject.code} /> : null}
+                      <CardTitle className="min-w-0 text-lg">{subjectName}</CardTitle>
+                    </div>
                     {subject && (
                       <Link
                         href={sectionContextHref(`/faculty/subjects/${subject.id}/sessions`, '', sectionId)}
@@ -521,7 +518,10 @@ function SessionsContent() {
                                   }}
                                 >
                                   <td className="px-3 py-3 sm:px-6 text-zinc-900 dark:text-zinc-100">
-                                    {formatDisplayDate(session.date)}
+                                    <span className="flex items-center gap-3">
+                                      <DateTile date={session.date} today={session.date === formatCampusDate()} className="max-sm:hidden" />
+                                      <span className="font-semibold">{formatDisplayDate(session.date)}</span>
+                                    </span>
                                     {session.isRescheduled && session.rescheduledFromDate ? (
                                       <span className="mt-0.5 block text-xs font-medium text-maroon dark:text-golden">
                                         Rescheduled from {shortDate(session.rescheduledFromDate)}
@@ -536,9 +536,7 @@ function SessionsContent() {
                                     {session.room || '\u2014'}
                                   </td>
                                   <td className="px-3 py-3 sm:px-6">
-                                    <Badge className={STATUS_BADGE_CLASSES[sessionStatus]}>
-                                      {SESSION_STATUS_LABELS[sessionStatus]}
-                                    </Badge>
+                                    <SessionStatusPill status={sessionStatus} label={SESSION_STATUS_LABELS[sessionStatus]} />
                                   </td>
                                   <td className="px-3 py-3 sm:px-6 text-right">
                                     <div className="flex items-center justify-end gap-2">

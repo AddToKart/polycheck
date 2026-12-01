@@ -7,6 +7,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, AttendanceRecord, Subject, Section, Session, DisputePageQuery, DisputeReason, ReviewSort, ReviewState } from '@polycheck/shared'
 import { formatDateTime, formatDisplayDate, formatSectionHeading, formatTimeRange } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
+import { EmptyState, Monogram } from '@/components/visual/visual'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { PaginationBar } from '@/components/ui/pagination-bar'
@@ -308,12 +309,16 @@ function DisputesContent() {
             chips.length > 0 || q ? (
               <NoMatches things="disputes" active={chips} search={q} onClearAll={clearFilters} />
             ) : (
-              <Card className="rounded-none">
-                <CardContent className="p-12 text-center">
-                  <CheckCircle className="w-10 h-10 text-zinc-300 dark:text-zinc-600 mx-auto mb-3" aria-hidden="true" />
-                  <p className="text-lg font-heading font-bold">No {state} disputes</p>
-                </CardContent>
-              </Card>
+              <EmptyState
+                icon={<CheckCircle />}
+                title={`No ${state} disputes`}
+                message={
+                  state === 'pending'
+                    ? 'Nothing is waiting on you. A student’s report or a check-in that fails a rule appears here.'
+                    : 'Disputes you decide are kept here with their history.'
+                }
+                className="border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+              />
             )
           ) : (
             <>
@@ -322,16 +327,17 @@ function DisputesContent() {
                   const Icon = disputeReasonIcon(record.disputeReason)
                   const detail = describe(record)
                   return (
-                    <li key={record.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                    <li key={record.id} className="reveal lift-row flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                       <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
-                        <Icon className="mt-0.5 w-4 h-4 shrink-0 text-maroon dark:text-golden" aria-hidden="true" />
+                        <Monogram name={record.studentName} />
                         <div className="min-w-0">
                           <p className="break-words text-sm font-bold text-foreground">{record.studentName}</p>
                           {detail.classLabel ? (
                             <p className="break-words text-sm text-zinc-700 dark:text-zinc-300">{detail.classLabel}</p>
                           ) : null}
                           <p className="text-xs text-zinc-500 dark:text-zinc-400">{detail.when}</p>
-                          <p className="mt-1 text-xs font-semibold text-maroon dark:text-golden">
+                          <p className="mt-1.5 inline-flex items-center gap-1.5 border border-maroon/25 bg-maroon/[0.06] px-2 py-0.5 text-xs font-bold text-maroon dark:border-golden/35 dark:bg-golden/10 dark:text-golden">
+                            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             {disputeReasonLabel(record.disputeReason)}
                           </p>
                           <SecurityDisputeBadge reason={record.disputeReason} />

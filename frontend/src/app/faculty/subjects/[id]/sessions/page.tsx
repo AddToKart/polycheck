@@ -12,7 +12,9 @@ import { PageHeader } from '@/components/list/ListParts'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
+import { DateTile, EmptyState } from '@/components/visual/visual'
+import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
 import { Input } from '@/components/ui/input'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 
@@ -235,15 +237,19 @@ function SubjectSessionsContent() {
 
           {/* Sessions by Section */}
           {subjectSections.length === 0 ? (
-            <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50/50 dark:bg-zinc-900/20">
-              <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO SECTIONS FOUND</p>
-              <p className="text-xs uppercase tracking-widest text-zinc-500">This subject has no sections yet.</p>
-            </div>
+            <EmptyState
+              icon={<CalendarDays />}
+              title="No sections yet"
+              message="This subject has no sections, so there are no class meetings to show."
+              className="border border-dashed border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+            />
           ) : filtered.length === 0 ? (
-            <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50/50 dark:bg-zinc-900/20">
-              <p className="text-xl font-heading font-bold text-zinc-400 mb-2">No sessions match your filters</p>
-              <p className="text-xs uppercase tracking-widest text-zinc-500">Try adjusting the filters above.</p>
-            </div>
+            <EmptyState
+              icon={<CalendarDays />}
+              title="No sessions match your filters"
+              message="Change or clear the filters above to see more."
+              className="border border-dashed border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+            />
           ) : (
             Array.from(groupedBySection.entries()).map(([sectionId, sectionSessions]) => {
               const sec = subjectSections.find((s) => s.id === sectionId)
@@ -278,7 +284,10 @@ function SubjectSessionsContent() {
                             onClick={() => router.push(`/faculty/sessions/${session.id}`)}
                           >
                             <td className="px-3 py-3 sm:px-6 text-zinc-900 dark:text-zinc-100">
-                              {formatDisplayDate(session.date)}
+                              <span className="flex items-center gap-3">
+                                <DateTile date={session.date} className="max-sm:hidden" />
+                                <span className="font-semibold">{formatDisplayDate(session.date)}</span>
+                              </span>
                             </td>
                             <td className="px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400">
                               {formatTimeRange(session.startTime, session.endTime)}
@@ -287,12 +296,13 @@ function SubjectSessionsContent() {
                               {session.room || '\u2014'}
                             </td>
                             <td className="px-3 py-3 sm:px-6">
-                              <Badge variant={session.isActive ? 'active' : 'inactive'}>
-                                {session.isActive ? 'Active' : 'Inactive'}
-                              </Badge>
+                              <SessionStatusPill
+                                status={deriveSessionStatus(session)}
+                                label={SESSION_STATUS_LABELS[deriveSessionStatus(session)]}
+                              />
                             </td>
                             <td className="px-3 py-3 sm:px-6 text-right">
-                              {!session.isActive && (
+                              {!session.isActive && deriveSessionStatus(session) !== 'completed' && (
                                 <Button
                                   size="sm"
                                   onClick={(e) => {

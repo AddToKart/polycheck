@@ -692,6 +692,8 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                             ),
                             child: Row(
                               children: [
+                                NameMonogram(entry.student.fullName, size: 36),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:

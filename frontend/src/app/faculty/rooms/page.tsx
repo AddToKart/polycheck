@@ -2,12 +2,13 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, Loader2, Pencil, Plus, Power, Trash2 } from 'lucide-react'
+import { CalendarDays, Loader2, Pencil, Plus, Power, Trash2, DoorOpen } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import type { CreateRoomInput, Room, RoomLiveStatus, RoomStatusEntry, UpdateRoomInput, User } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { LiveDot } from '@/components/visual/visual'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { PaginationBar } from '@/components/ui/pagination-bar'
@@ -67,6 +68,19 @@ const roomDescription = (room: Room) =>
   ]
     .filter(Boolean)
     .join(' · ')
+
+/** A door in the color of what the room is doing, so a busy room stands out in the list. */
+function RoomGlyph({ status }: { status?: keyof typeof ROOM_STATUS_STYLES }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative flex h-10 w-10 shrink-0 items-center justify-center ${status ? ROOM_STATUS_STYLES[status] : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'}`}
+    >
+      <DoorOpen className="h-5 w-5" />
+      {status === 'occupied' ? <LiveDot className="absolute -right-1 -top-1" /> : null}
+    </span>
+  )
+}
 
 function StatusPill({ status }: { status: RoomLiveStatus | undefined }) {
   if (!status) return <span className="text-zinc-400">—</span>
@@ -483,8 +497,13 @@ function RoomsContent() {
                           className="border-b border-zinc-100 align-top hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                         >
                           <td className="px-4 py-3">
-                            <span className="block font-medium text-zinc-900 dark:text-zinc-100">{room.code}</span>
-                            <span className="block text-xs text-zinc-500">{roomDescription(room)}</span>
+                            <span className="flex items-center gap-3">
+                              <RoomGlyph status={statusOf(room)} />
+                              <span className="min-w-0">
+                                <span className="block font-semibold text-zinc-900 dark:text-zinc-100">{room.code}</span>
+                                <span className="block text-xs text-zinc-500">{roomDescription(room)}</span>
+                              </span>
+                            </span>
                           </td>
                           <td className="px-4 py-3">
                             <StatusPill status={statusOf(room)} />
@@ -515,9 +534,12 @@ function RoomsContent() {
                   {shown.map((room) => (
                     <div key={room.id} className="space-y-3 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 basis-40">
-                          <p className="break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">{room.code}</p>
-                          <p className="break-words text-xs text-zinc-500">{roomDescription(room)}</p>
+                        <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+                          <RoomGlyph status={statusOf(room)} />
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">{room.code}</p>
+                            <p className="break-words text-xs text-zinc-500">{roomDescription(room)}</p>
+                          </div>
                         </div>
                         <StatusPill status={statusOf(room)} />
                       </div>

@@ -1,18 +1,20 @@
 'use client'
-/* eslint-disable */
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, BookOpen, CalendarDays, MapPin, User, GraduationCap, Clock, LogOut, Plus, Camera, Play, Crown } from 'lucide-react'
+import { BookOpen, CalendarDays, MapPin, User, GraduationCap, Clock, Plus, Camera, Crown } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
-import type { Student, Section, Session, SectionRole, SessionPermission } from '@polycheck/shared'
+import { formatCampusDate, type Student, type Section, type Session, type SectionRole, type SessionPermission } from '@polycheck/shared'
 import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/list/ListParts'
+import { Panel } from '@/components/layout/Panel'
+import { DateTile, EmptyState } from '@/components/visual/visual'
+import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
 import { Sidebar } from '@/components/layout/sidebar'
 import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { SESSION_STATUS_LABELS, deriveSessionStatus } from '@/lib/session-status'
@@ -146,127 +148,103 @@ export default function StudentSubjectDetailPage() {
 
           {/* President - Create Session Button */}
           {isPresident && (
-            <Card className="rounded-none border-zinc-300 dark:border-zinc-800 shadow-none mb-6">
-              <CardContent className="py-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Crown className="w-5 h-5 shrink-0 text-maroon dark:text-golden" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-foreground">Section President</p>
-                      <p id="president-permission" className="text-xs text-zinc-500">
-                        {permissionText}
-                      </p>
-                    </div>
-                  </div>
-                  {/* Greyed out once the allowed sessions or the time run out. */}
-                  <Button
-                    className="min-h-11 bg-maroon hover:bg-maroon-dark text-white disabled:bg-zinc-300 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 md:min-h-0"
-                    size="sm"
-                    disabled={sessionsLeft === 0}
-                    aria-describedby="president-permission"
-                    onClick={() => router.push(`/student/subjects/${id}/create-session`)}
-                  >
-                    <Plus className="w-4 h-4 mr-1" /> Create Session
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          <Card className="rounded-none border-zinc-300 dark:border-zinc-800 shadow-none mb-6">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider">
-                <BookOpen className="w-4 h-4 text-maroon dark:text-golden" /> Subject Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="flex items-start gap-3">
-                  <User className="w-4 h-4 text-zinc-400 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Instructor</p>
-                    <p className="text-sm font-bold text-foreground">{section.teacherName}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <MapPin className="w-4 h-4 text-zinc-400 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Room</p>
-                    <p className="text-sm font-bold text-foreground">{section.room}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <GraduationCap className="w-4 h-4 text-zinc-400 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Semester</p>
-                    <p className="text-sm font-bold text-foreground">{section.semester}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Clock className="w-4 h-4 text-zinc-400 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Schedule</p>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {section.schedule.map((sd, i) => (
-                        <span key={i} className="text-xs bg-zinc-100 dark:bg-zinc-800 text-maroon dark:text-golden px-2 py-0.5 border border-zinc-200 dark:border-zinc-700">
-                          {sd.day} {formatTimeRange(sd.startTime, sd.endTime)}{sd.room ? ` (${sd.room})` : ''}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+            <section className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-l-4 border-zinc-200 border-l-golden bg-white px-4 py-4 dark:border-zinc-800 dark:border-l-golden dark:bg-zinc-900">
+              <div className="flex min-w-0 items-center gap-3">
+                <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center bg-maroon text-golden">
+                  <Crown className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-heading text-base font-bold text-foreground">Section President</p>
+                  <p id="president-permission" className="text-xs text-zinc-600 dark:text-zinc-400">
+                    {permissionText}
+                  </p>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+              {/* Greyed out once the allowed sessions or the time run out. */}
+              <Button
+                className="min-h-11 disabled:bg-zinc-300 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 md:min-h-0"
+                size="sm"
+                disabled={sessionsLeft === 0}
+                aria-describedby="president-permission"
+                onClick={() => router.push(`/student/subjects/${id}/create-session`)}
+              >
+                <Plus className="w-4 h-4 mr-1" /> Create Session
+              </Button>
+            </section>
+          )}
 
-          {/* Sessions List */}
-          <Card className="rounded-none border-zinc-300 dark:border-zinc-800 shadow-none mb-6">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider">
-                <Play className="w-4 h-4 text-maroon dark:text-golden" /> Sessions
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {sessions.length === 0 ? (
-                <p className="text-sm text-zinc-400 text-center py-4">No sessions yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {[...sessions].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((session) => (
-                    <div key={session.id}>
-                    <Link
-                      href={`/student/subjects/${id}/sessions/${session.id}`}
-                      className="block bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-maroon/30 dark:hover:border-golden/30 transition-colors p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                            {formatDisplayDate(session.date)}
-                          </p>
-                          <p className="text-xs text-zinc-500">{formatTimeRange(session.startTime, session.endTime)}{session.room ? ` · ${session.room}` : ''}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {session.isActive && <span className="w-2 h-2 bg-green-500 rounded-full" />}
-                          {session.hostStudentId === user.id && (
-                            <span className="flex items-center gap-1 text-xs text-maroon dark:text-golden font-bold">
-                              <Crown className="w-3 h-3" /> You run this
-                            </span>
-                          )}
-                          <span className="text-xs text-zinc-400">{SESSION_STATUS_LABELS[deriveSessionStatus(session)]}</span>
-                          {isQac && (
-                            <span className="flex items-center gap-1 text-xs text-maroon dark:text-golden font-medium">
-                              <Camera className="w-3 h-3" /> Upload
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </Link>
-                    <JoinClassButton session={session} className="w-full sm:w-auto" />
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+            <Panel title="Subject Information" id="subject-information" icon={<BookOpen />} flush>
+              <dl className="grid gap-px bg-zinc-200 sm:grid-cols-2 xl:grid-cols-1 dark:bg-zinc-800">
+                {[
+                  { icon: <User />, label: 'Instructor', value: section.teacherName },
+                  { icon: <MapPin />, label: 'Room', value: section.room },
+                  { icon: <GraduationCap />, label: 'Semester', value: section.semester },
+                  {
+                    icon: <Clock />,
+                    label: 'Schedule',
+                    value: (
+                      <span className="flex flex-wrap gap-1.5">
+                        {section.schedule.map((sd, i) => (
+                          <span key={i} className="border border-maroon/25 bg-maroon/[0.06] px-2 py-0.5 text-xs font-bold text-maroon dark:border-golden/35 dark:bg-golden/10 dark:text-golden">
+                            {sd.day} {formatTimeRange(sd.startTime, sd.endTime)}{sd.room ? ` (${sd.room})` : ''}
+                          </span>
+                        ))}
+                      </span>
+                    ),
+                  },
+                ].map((fact) => (
+                  <div key={fact.label} className="flex items-start gap-3 bg-white px-4 py-3 dark:bg-zinc-900">
+                    <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center bg-maroon/[0.07] text-maroon dark:bg-golden/10 dark:text-golden [&_svg]:h-4 [&_svg]:w-4">
+                      {fact.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{fact.label}</dt>
+                      <dd className="break-words text-sm font-bold text-foreground">{fact.value}</dd>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
+              </dl>
+            </Panel>
+
+            {/* Sessions List */}
+            <Panel title="Sessions" id="sessions" icon={<CalendarDays />} flush>
+              {sessions.length === 0 ? (
+                <EmptyState icon={<CalendarDays />} title="No sessions yet." message="Class meetings appear here once they are created." />
+              ) : (
+                <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {[...sessions].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((session) => {
+                    const state = deriveSessionStatus(session)
+                    return (
+                      <li key={session.id}>
+                        <Link href={`/student/subjects/${id}/sessions/${session.id}`} className={`lift-row flex flex-wrap items-center gap-3 px-4 py-3 ${session.isActive ? 'bg-golden/10' : ''}`}>
+                          <DateTile date={session.date} today={session.date === formatCampusDate()} />
+                          <span className="min-w-0 flex-1 basis-40">
+                            <span className="block text-sm font-bold text-foreground">{formatDisplayDate(session.date)}</span>
+                            <span className="block text-xs text-zinc-600 dark:text-zinc-400">{formatTimeRange(session.startTime, session.endTime)}{session.room ? ` · ${session.room}` : ''}</span>
+                          </span>
+                          <span className="flex flex-wrap items-center gap-2">
+                            {session.hostStudentId === user.id && (
+                              <span className="flex items-center gap-1 text-xs text-maroon dark:text-golden font-bold">
+                                <Crown className="w-3 h-3" /> You run this
+                              </span>
+                            )}
+                            <SessionStatusPill status={state} label={SESSION_STATUS_LABELS[state]} />
+                            {isQac && (
+                              <span className="flex items-center gap-1 text-xs text-maroon dark:text-golden font-bold">
+                                <Camera className="w-3 h-3" /> Upload
+                              </span>
+                            )}
+                          </span>
+                        </Link>
+                        <JoinClassButton session={session} className="w-full sm:w-auto" />
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
-            </CardContent>
-          </Card>
+            </Panel>
+          </div>
         </div>
       </main>
     </div>

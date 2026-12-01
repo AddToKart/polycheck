@@ -101,6 +101,53 @@ class StudentDashboardScreen extends ConsumerWidget {
               StudentStandingBanner(userId: user.id, standing: standing),
               const SizedBox(height: 12),
             ],
+            if (todayClasses.isNotEmpty) ...<Widget>[
+              NowCard(
+                classes: <SpotlightClass>[
+                  for (final item in todayClasses)
+                    SpotlightClass(
+                      id: '${item.section.id}-${item.slot.startTime}',
+                      title: item.subjectName,
+                      detail: item.sectionLabel,
+                      room: item.roomLabel,
+                      startTime: item.slot.startTime,
+                      endTime: item.slot.endTime,
+                      state: switch (item.status) {
+                        TodayClassStatus.active => SpotlightState.running,
+                        TodayClassStatus.completed => SpotlightState.done,
+                        _ => SpotlightState.waiting,
+                      },
+                      settled:
+                          item.status == TodayClassStatus.active &&
+                              item.record != null &&
+                              item.record!.status != AttendanceStatus.pending
+                          ? item.record!.isSynced
+                                ? 'You are marked '
+                                      '${attendanceStatusLabels[item.record!.status]}'
+                                : 'Your check-in is saved on this device'
+                          : null,
+                    ),
+                ],
+                nowMinutes: () =>
+                    campusMinutesOf(ref.read(trustedClockProvider).now()),
+                runningAction: 'Check in now',
+                nextAction: 'See this subject',
+                onOpen: (picked) {
+                  final item = todayClasses.firstWhere(
+                    (candidate) =>
+                        '${candidate.section.id}-'
+                            '${candidate.slot.startTime}' ==
+                        picked.id,
+                  );
+                  context.push(
+                    item.status == TodayClassStatus.active
+                        ? StudentPaths.scan
+                        : StudentPaths.subject(item.section.id),
+                  );
+                },
+              ),
+              const SizedBox(height: 14),
+            ],
             _QuickActions(
               onScan: () => context.push(StudentPaths.scan),
               onEnroll: () => showEnrollmentCodeDialog(context),
@@ -164,6 +211,14 @@ class StudentDashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 10),
               ],
             const SizedBox(height: 8),
+            if (standings.isNotEmpty) ...<Widget>[
+              _MyStanding(
+                standings: standings,
+                onOpen: (sectionId) =>
+                    context.push(StudentPaths.subject(sectionId)),
+              ),
+              const SizedBox(height: 12),
+            ],
             _AttendanceSnapshot(
               totals: totals,
               rate: rate,
@@ -337,6 +392,108 @@ class _CredentialCard extends StatelessWidget {
             variant: CampusButtonVariant.outline,
             onPressed: onViewId,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a standing means for the student, in plain words.
+String standingWords(AttendanceStanding standing) {
+  if (standing.attendanceRate == null) return 'No class has counted yet.';
+  if (standing.status == AttendanceStandingStatus.belowThreshold) {
+    return 'Below the required ${standing.thresholdPercent}%.';
+  }
+  final spare = standing.absencesBeforeBelowThreshold;
+  if (spare == null) return 'Meets the required ${standing.thresholdPercent}%.';
+  if (spare == 0) return 'One more absence puts you below the requirement.';
+  return 'You can miss $spare more ${spare == 1 ? 'class' : 'classes'} and '
+      'stay above ${standing.thresholdPercent}%.';
+}
+
+/// The student's standing in every subject, against the required rate.
+class _MyStanding extends StatelessWidget {
+  const _MyStanding({required this.standings, required this.onOpen});
+
+  final List<AttendanceStanding> standings;
+  final void Function(String sectionId) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BrandTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    return TitledPanel(
+      title: 'Where I stand',
+      icon: Icons.speed_outlined,
+      description: 'Each subject against the required rate.',
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: <Widget>[
+          for (final standing in standings)
+            InkWell(
+              onTap: () => onOpen(standing.sectionId),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: tokens.borderSubtle),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    CodeTile(standing.subjectCode, size: 44),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  standing.subjectName,
+                                  style: text.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                standing.attendanceRate == null
+                                    ? '—'
+                                    : '${standing.attendanceRate!.round()}%',
+                                style: text.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          RateMeter(
+                            rate: standing.attendanceRate ?? 0,
+                            target: standing.thresholdPercent.toDouble(),
+                            warn:
+                                standing.status ==
+                                    AttendanceStandingStatus.atRisk ||
+                                standing.status ==
+                                    AttendanceStandingStatus.belowThreshold,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            standingWords(standing),
+                            style: text.bodySmall?.copyWith(
+                              color: tokens.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

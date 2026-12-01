@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, BookOpen, CalendarCheck, Inbox, Percent, Users } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarCheck, CalendarX2, ClipboardCheck, Gavel, History, Inbox, LineChart, Percent, Users } from 'lucide-react'
 import type { CalendarEvent, DashboardOverview, Section, StudentAtRisk, Subject, User } from '@polycheck/shared'
 import {
   formatDateTime,
@@ -21,6 +21,9 @@ import { Input } from '@/components/ui/input'
 import { PageHeader, SummaryStrip } from '@/components/list/ListParts'
 import { Panel } from '@/components/layout/Panel'
 import { DailyRateChart } from '@/components/charts/DailyRateChart'
+import { NowCard, campusMinutes, type TodayClass } from '@/components/dashboard/NowCard'
+import { clockParts } from '@/components/dashboard/AdminHome'
+import { CodeTile, EmptyState, LiveDot, Monogram } from '@/components/visual/visual'
 import StatusBadge from '@/components/StatusBadge'
 import { StudentsAtRiskCard } from '@/components/faculty/StudentsAtRiskCard'
 import { LoadingSpinner } from '@/lib/hooks'
@@ -189,41 +192,33 @@ export function ProfessorHome({ user }: { user: User }) {
   // ── Empty state when teacher has no sections yet ──
   if (sections.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-        <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 max-w-md mx-auto">
-          <div className="w-12 h-12 border-2 border-maroon dark:border-golden flex items-center justify-center mx-auto mb-6">
-            <BookOpen className="w-6 h-6 text-maroon dark:text-golden" />
-          </div>
-          <h2 className="text-xl font-heading font-bold text-foreground mb-2">
-            {adminManaged ? 'No classes assigned yet' : 'No Subjects Assigned Yet'}
-          </h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-6 leading-relaxed">
-            {adminManaged
+      <div className="py-10">
+        <EmptyState
+          icon={<BookOpen />}
+          title={adminManaged ? 'No classes assigned yet' : 'No Subjects Assigned Yet'}
+          message={
+            adminManaged
               ? 'Your administrator has not assigned classes yet. They appear here once your schedule is uploaded.'
-              : 'You have no sections assigned for this semester. Create a subject and add a section to get started with attendance tracking.'}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            {adminManaged ? null : (
-              <Link href="/faculty/subjects/create">
-                <Button className="rounded-none bg-maroon text-white hover:bg-maroon-dark font-bold uppercase tracking-wider text-xs h-9 px-6">
-                  Create Subject
-                </Button>
-              </Link>
-            )}
-            <Link href="/faculty/subjects">
-              <Button variant="outline" className="rounded-none font-bold uppercase tracking-wider text-xs h-9 px-6">
-                View All Subjects
-              </Button>
-            </Link>
-          </div>
-        </div>
+              : 'You have no sections assigned for this semester. Create a subject and add a section to get started with attendance tracking.'
+          }
+          className="mx-auto max-w-xl border border-dashed border-zinc-300 bg-white py-14 dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          {adminManaged ? null : (
+            <Button asChild>
+              <Link href="/faculty/subjects/create">Create Subject</Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link href="/faculty/subjects">View All Subjects</Link>
+          </Button>
+        </EmptyState>
       </div>
     )
   }
 
   const waiting = [
-    { label: 'Disputes to review', count: overview?.counts.pendingDisputes ?? null, href: '/faculty/disputes' },
-    { label: 'Excuse requests to review', count: pendingExcuses, href: '/faculty/excuses' },
+    { label: 'Disputes to review', count: overview?.counts.pendingDisputes ?? null, href: '/faculty/disputes', icon: <Gavel /> },
+    { label: 'Excuse requests to review', count: pendingExcuses, href: '/faculty/excuses', icon: <ClipboardCheck /> },
   ]
   const periodLabel =
     period !== 'semester'
@@ -237,11 +232,29 @@ export function ProfessorHome({ user }: { user: User }) {
   const startedToday = todayEvents.filter((event) => event.status === 'active' || event.status === 'completed').length
   const runningNow = todayEvents.find((event) => event.status === 'active' && event.type === 'session')
   const toReview = (overview?.counts.pendingDisputes ?? 0) + (pendingExcuses ?? 0)
+  const spotlight: TodayClass[] = todayEvents
+    .filter((event) => event.status !== 'moved')
+    .map((event) => {
+      const eventSection = sectionMap.get(event.sectionId)
+      return {
+        id: event.id,
+        title: event.subjectName,
+        detail: eventSection ? formatSectionHeading(eventSection) : `Section ${event.sectionName}`,
+        room: event.room,
+        startTime: event.startTime,
+        endTime: event.endTime,
+        state: event.status === 'active' ? 'running' : event.status === 'completed' ? 'done' : 'waiting',
+        href: event.type === 'session' ? `/faculty/sessions/${event.id}` : `/faculty/sessions/create?sectionId=${event.sectionId}`,
+      }
+    })
+  const hour = Math.floor(campusMinutes() / 60)
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
   return (
     <>
       <PageHeader
         title="Faculty Dashboard"
+        eyebrow={greeting}
         description={`${user.fullName} · ${formatDisplayDate(campusDate(), { weekday: true })}`}
         actions={
           <>
@@ -255,6 +268,14 @@ export function ProfessorHome({ user }: { user: User }) {
             </Button>
           </>
         }
+      />
+
+      <NowCard
+        classes={spotlight}
+        runningAction="Go to this class"
+        nextAction="Get this class ready"
+        rest={{ href: '/faculty/schedule', label: 'See my schedule' }}
+        className="mb-5"
       />
 
       <div className="mb-5">
@@ -292,9 +313,9 @@ export function ProfessorHome({ user }: { user: User }) {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">
           {/* Today's classes come first: this is what is monitored now. */}
-          <Panel title="Today's Schedule" id="today" flush>
+          <Panel title="Today's Schedule" id="today" icon={<CalendarCheck />} flush>
             {todayEvents.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-zinc-600 dark:text-zinc-400">No classes scheduled for today</p>
+              <EmptyState icon={<CalendarX2 />} title="No classes scheduled for today" />
             ) : (
               <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {todayEvents.map((ev) => {
@@ -309,20 +330,30 @@ export function ProfessorHome({ user }: { user: User }) {
                   return (
                     <li
                       key={ev.id}
-                      className={`flex flex-wrap items-center justify-between gap-3 border-l-4 px-4 py-3 ${
+                      className={`lift-row flex flex-wrap items-center justify-between gap-3 border-l-4 px-4 py-3 ${
                         isActive ? 'border-l-golden bg-golden/10' : 'border-l-transparent'
                       }`}
                     >
-                      <p className="w-36 shrink-0 text-sm font-bold text-foreground">{formatTimeRange(ev.startTime, ev.endTime)}</p>
-                      <div className="min-w-0 flex-1 basis-56">
+                      <span
+                        aria-hidden="true"
+                        className={`flex w-14 shrink-0 flex-col items-center py-1.5 leading-tight ${
+                          isActive ? 'bg-maroon-dark text-golden' : 'border border-zinc-200 text-foreground dark:border-zinc-700'
+                        } ${isCompleted ? 'opacity-60' : ''}`}
+                      >
+                        <span className="font-heading text-base font-bold tabular-nums">{clockParts(ev.startTime).clock}</span>
+                        <span className="text-[10px] font-bold tracking-widest opacity-70">{clockParts(ev.startTime).half}</span>
+                      </span>
+                      <div className="min-w-0 flex-1 basis-44">
                         <p className="break-words text-sm font-bold text-foreground">{ev.subjectName}</p>
                         <p className="text-sm text-zinc-700 dark:text-zinc-300">
                           {sectionLabel}
                           {ev.room ? ` · ${ev.room}` : ''}
                         </p>
+                        <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{formatTimeRange(ev.startTime, ev.endTime)}</p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-xs font-bold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+                          {isActive ? <LiveDot /> : null}
                           {isActive ? 'In progress' : isCompleted ? 'Ended' : isMoved ? 'Moved' : 'Not started'}
                         </span>
                         {isMoved ? null : (
@@ -341,6 +372,7 @@ export function ProfessorHome({ user }: { user: User }) {
           <Panel
             title="Attendance"
             id="attendance"
+            icon={<LineChart />}
             description={
               countedRecords > 0
                 ? `${periodRate}% attended across ${countedRecords} record${countedRecords === 1 ? '' : 's'}${periodLabel ? ` · ${periodLabel}` : ''}`
@@ -419,6 +451,7 @@ export function ProfessorHome({ user }: { user: User }) {
           <Panel
             title="Recent Class Activity"
             id="recent-class-activity"
+            icon={<History />}
             actions={
               <Link href="/faculty/attendance" className={quietLink}>
                 Full Log <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -428,7 +461,8 @@ export function ProfessorHome({ user }: { user: User }) {
           >
             <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {overview?.recentAttendance.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
+                <li key={r.id} className="lift-row flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+                  <Monogram name={r.studentName} size="sm" />
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="break-words text-sm font-bold text-foreground">{r.studentName}</p>
                     <p className="break-words text-xs text-zinc-600 dark:text-zinc-400">{r.subjectName}</p>
@@ -445,15 +479,23 @@ export function ProfessorHome({ user }: { user: User }) {
         </div>
 
         <div className="min-w-0 space-y-5">
-          <Panel title="Waiting for you" id="waiting" flush>
+          <Panel title="Waiting for you" id="waiting" icon={<Inbox />} flush>
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {waiting.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="flex min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                    className="lift-row flex min-h-14 items-center gap-3 px-4 py-2.5 text-sm"
                   >
-                    <span className="font-semibold text-foreground">{item.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4 ${
+                        (item.count ?? 0) > 0 ? 'bg-golden text-maroon-dark' : 'bg-maroon/[0.07] text-maroon dark:bg-golden/10 dark:text-golden'
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="min-w-0 flex-1 font-semibold text-foreground">{item.label}</span>
                     <span className="flex items-center gap-2">
                       <span className="font-heading text-2xl font-bold tabular-nums">{item.count ?? '—'}</span>
                       <ArrowRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
@@ -477,6 +519,7 @@ export function ProfessorHome({ user }: { user: User }) {
           <Panel
             title="My Subjects"
             id="my-sections"
+            icon={<BookOpen />}
             actions={
               <Link href="/faculty/subjects" className={quietLink}>
                 View All <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -489,8 +532,9 @@ export function ProfessorHome({ user }: { user: User }) {
                 const subj = subjectMap.get(sec.subjectId)
                 return (
                   <li key={sec.id}>
-                    <Link href={`/faculty/sections/${sec.id}`} className="group flex items-center justify-between gap-4 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                      <span className="min-w-0">
+                    <Link href={`/faculty/sections/${sec.id}`} className="lift-row group flex items-center gap-3 px-4 py-3">
+                      <CodeTile code={subj?.code ?? '—'} />
+                      <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold text-foreground group-hover:text-maroon dark:group-hover:text-golden">{subj?.name}</span>
                         <span className="block text-xs text-zinc-600 dark:text-zinc-400">
                           {subj?.code} · {formatSectionHeading(sec)}

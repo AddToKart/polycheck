@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, BookOpen, Clock, DoorOpen, Download, FileUp, Loader2, Plus, Users } from 'lucide-react'
+import { AlertTriangle, BookOpen, ChevronRight, Clock, DoorOpen, Download, FileUp, Loader2, Plus, Users } from 'lucide-react'
 import { formatCampusDate } from '@polycheck/shared'
 import type {
   CalendarEvent,
@@ -19,6 +19,7 @@ import { formatTimeRange } from '@polycheck/shared/utils'
 import { api, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import { isInstitutionAdmin } from '@/lib/admin-users'
 import { Sidebar } from '@/components/layout/sidebar'
+import { Monogram } from '@/components/visual/visual'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
@@ -52,15 +53,6 @@ const FILTER_SCHEMA = {
 
 const PROFESSORS_PER_PAGE = 12
 const CLASHES_SHOWN = 4
-
-const initials = (name: string) =>
-  name
-    .replace(/^(prof|dr|engr|mr|ms|mrs)\.?\s+/i, '')
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('')
 
 const distinct = (values: string[]) =>
   [...new Set(values.filter(Boolean))]
@@ -447,18 +439,23 @@ function ClassSchedulesContent() {
                       <button
                         type="button"
                         onClick={() => filters.setFilters({ professorId: item.id, q: '' })}
-                        className="flex h-full w-full items-center gap-3 border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-3 text-left hover:bg-zinc-50 focus-visible:bg-zinc-50 dark:border-zinc-800 dark:border-t-golden/60 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+                        className="lift-card group flex h-full w-full items-center gap-3 border border-zinc-200 border-t-[3px] border-t-maroon bg-white bg-[linear-gradient(180deg,rgba(123,17,19,0.04),rgba(123,17,19,0)_60%)] p-3 text-left dark:border-zinc-800 dark:border-t-golden/60 dark:bg-zinc-900"
                       >
-                        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center bg-maroon-dark font-heading text-sm font-bold text-golden">
-                          {initials(item.fullName)}
-                        </span>
+                        <Monogram name={item.fullName} className="h-12 w-12" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold text-foreground">{item.fullName}</span>
                           <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{item.email}</span>
-                          <span className={item.classCount ? 'text-xs font-semibold text-foreground' : 'text-xs font-semibold text-amber-800 dark:text-amber-300'}>
+                          <span
+                            className={`mt-1 inline-block px-1.5 py-0.5 text-xs font-bold ${
+                              item.classCount
+                                ? 'bg-maroon text-white dark:bg-golden dark:text-maroon-dark'
+                                : 'border border-amber-600/50 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
                             {item.classCount ? `${item.classCount} class${item.classCount === 1 ? '' : 'es'}` : 'No classes yet'}
                           </span>
                         </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-zinc-300 transition-all group-hover:translate-x-0.5 group-hover:text-maroon dark:text-zinc-600 dark:group-hover:text-golden" aria-hidden="true" />
                       </button>
                     </li>
                   ))}

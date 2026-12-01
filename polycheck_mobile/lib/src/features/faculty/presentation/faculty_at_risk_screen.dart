@@ -532,6 +532,8 @@ class _AtRiskCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              NameMonogram(row.studentName, size: 36),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   row.studentName,

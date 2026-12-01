@@ -1,3 +1,4 @@
+import { FiguresSkeleton, RowsSkeleton } from '@/components/visual/visual'
 import { useState, useCallback, useEffect, useRef } from 'react'
 
 interface UseApiState<T, Args extends unknown[]> {
@@ -57,11 +58,26 @@ export function useApi<T, Args extends unknown[]>(
   return { data, loading, error, execute, reset }
 }
 
+/**
+ * Waiting for data. A small one is a spinner; anything bigger draws the outline of what is coming,
+ * so the page does not jump when it arrives.
+ */
 export function LoadingSpinner({ size = 'md', className = '' }: { size?: 'sm' | 'md' | 'lg', className?: string }) {
-  const sizeMap = { sm: 'w-4 h-4', md: 'w-8 h-8', lg: 'w-12 h-12' }
+  if (size === 'sm') {
+    return (
+      <div role="status" className={`flex items-center justify-center ${className}`}>
+        <span className="sr-only">Loading</span>
+        <div aria-hidden="true" className="w-4 h-4 border-2 border-maroon/20 border-t-maroon dark:border-golden/20 dark:border-t-golden rounded-full animate-spin" />
+      </div>
+    )
+  }
   return (
-    <div className={`flex items-center justify-center ${className}`}>
-      <div className={`${sizeMap[size]} border-2 border-maroon/20 border-t-maroon dark:border-golden/20 dark:border-t-golden rounded-full animate-spin`} />
+    <div role="status" className={`w-full space-y-4 ${className}`}>
+      <span className="sr-only">Loading</span>
+      <div aria-hidden="true" className="space-y-4">
+        {size === 'lg' ? <FiguresSkeleton /> : null}
+        <RowsSkeleton rows={size === 'lg' ? 5 : 3} />
+      </div>
     </div>
   )
 }

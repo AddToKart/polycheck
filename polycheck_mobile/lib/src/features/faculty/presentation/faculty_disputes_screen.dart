@@ -254,7 +254,7 @@ class _DisputeCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(reasonIcon, size: 18, color: tokens.maroon),
+          NameMonogram(record.studentName),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -278,12 +278,24 @@ class _DisputeCard extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(color: tokens.muted),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  reasonLabel,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: tokens.isDark ? tokens.gold : tokens.maroon,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Icon(
+                      reasonIcon,
+                      size: 14,
+                      color: tokens.isDark ? tokens.gold : tokens.maroon,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        reasonLabel,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: tokens.isDark ? tokens.gold : tokens.maroon,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 if ((record.disputeDescription ?? '').trim().isNotEmpty) ...[
                   const SizedBox(height: 4),

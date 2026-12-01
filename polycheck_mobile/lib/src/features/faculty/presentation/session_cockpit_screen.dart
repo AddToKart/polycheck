@@ -1206,6 +1206,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           onTap: () => _changeStatus(row),
                           child: Row(
                             children: [
+                              NameMonogram(row.studentName, size: 34),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,

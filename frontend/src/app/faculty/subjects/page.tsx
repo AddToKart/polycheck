@@ -10,6 +10,7 @@ const SUBJECTS_PAGE_SIZE = 9
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Subject } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
+import { FinderMark } from '@/components/visual/visual'
 import { useScheduleMode } from '@/lib/hooks/use-schedule-mode'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -285,16 +286,15 @@ function SubjectsContent() {
                 aria-label={subject.archivedAt ? `${subject.name}, archived` : `Open ${subject.name}`}
                 className="block group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon dark:focus-visible:ring-golden"
               >
-                <Card className="rounded-none border-zinc-300/80 dark:border-zinc-800 border-l-4 border-l-maroon dark:border-l-golden hover:border-maroon dark:hover:border-golden transition-colors bg-zinc-50 dark:bg-zinc-900/50 flex flex-col h-full">
-                  <CardHeader className="pb-4 pt-6 px-6">
-                    <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 px-2 py-1">
-                        {subject.code}
-                      </span>
-                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                        {subject.archivedAt ? 'Archived' : `${sectionCount} Section${sectionCount !== 1 ? 's' : ''}`}
-                      </span>
-                    </div>
+                <Card className="lift-card rounded-none border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col h-full overflow-hidden">
+                  <div className={`masthead flex flex-wrap items-end justify-between gap-2 border-b-[3px] border-golden px-5 pb-3 pt-5 text-white ${subject.archivedAt ? 'grayscale' : ''}`}>
+                    <FinderMark className="-right-8 -top-12 -z-10 h-32 w-32" />
+                    <span className="font-heading text-2xl font-bold text-golden">{subject.code}</span>
+                    <span className="border border-white/30 bg-black/25 px-2 py-0.5 text-xs font-bold uppercase tracking-wider">
+                      {subject.archivedAt ? 'Archived' : `${sectionCount} Section${sectionCount !== 1 ? 's' : ''}`}
+                    </span>
+                  </div>
+                  <CardHeader className="pb-3 pt-4 px-5">
                     {subject.archivedAt && (
                       <p className="mb-2 text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
                         {subject.evidencePurgedAt
@@ -336,7 +336,7 @@ function SubjectsContent() {
                       {subject.name}
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="px-6 pb-6 flex-1 flex flex-col">
+                  <CardContent className="px-5 pb-5 flex-1 flex flex-col">
                     {subject.description && (
                       <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-6 flex-1 leading-relaxed line-clamp-3">
                         {subject.description}
