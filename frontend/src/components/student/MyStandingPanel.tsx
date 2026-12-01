@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { Gauge } from 'lucide-react'
 import type { AttendanceStanding } from '@polycheck/shared'
-import { api } from '@/lib/api-client'
 import { Panel } from '@/components/layout/Panel'
 import { CodeTile, RateMeter, RowsSkeleton } from '@/components/visual/visual'
+import { useRemembered } from '@/lib/remembered'
+import { loadMyStanding } from '@/lib/my-standing'
 
 /** What this standing means for the student, in plain words. */
 export function standingWords(standing: AttendanceStanding) {
@@ -20,19 +21,18 @@ export function standingWords(standing: AttendanceStanding) {
 
 /** The student's own standing in every subject, against the required rate. */
 export function MyStandingPanel() {
-  const [standings, setStandings] = useState<AttendanceStanding[] | null>(null)
+  const [standings, setStandings] = useRemembered<AttendanceStanding[] | null>('my-standing', null)
 
   useEffect(() => {
     let active = true
-    Promise.resolve()
-      .then(() => api.getMyStanding())
+    loadMyStanding()
       .then((result) => active && setStandings(result))
       // This panel is extra: the dashboard works without it.
-      .catch(() => active && setStandings([]))
+      .catch(() => active && setStandings((last) => last ?? []))
     return () => {
       active = false
     }
-  }, [])
+  }, [setStandings])
 
   if (standings && standings.length === 0) return null
 

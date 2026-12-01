@@ -8,7 +8,7 @@ import type { User, Student, Session, AttendanceRecord, AttendanceStatus, Editab
 import { Card, CardContent } from '@/components/ui/card'
 import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import { Button } from '@/components/ui/button'
-import { ErrorDisplay, LoadingSpinner } from '@/lib/hooks'
+import { ErrorDisplay } from '@/lib/hooks'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { PageHeader } from '@/components/list/ListParts'
 import { Panel } from '@/components/layout/Panel'
@@ -22,6 +22,10 @@ import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { useNotifications } from '@/lib/notifications'
 import { reviewQueueFor } from '@/lib/manual-status'
 import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { useRemembered } from '@/lib/remembered'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useStickySide } from '@/lib/hooks/use-sticky-side'
 
 const statusConfig: Record<AttendanceStatus, { label: string; bg: string; text: string }> = {
   present: { label: 'Present', bg: 'bg-golden', text: 'text-maroon-dark' },
@@ -45,14 +49,16 @@ export default function StudentDetailPage() {
   const router = useRouter()
   const studentId = params.id as string
   const sectionId = searchParams.get('sectionId') || ''
-  const [user, setUser] = useState<User | null>(null)
-  const [student, setStudent] = useState<Student | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [records, setRecords] = useState<AttendanceRecord[]>([])
-  const [ready, setReady] = useState(false)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
+  const seen = `student:${studentId}:${sectionId}`
+  const [student, setStudent] = useRemembered<Student | null>(seen, null)
+  const [sessions, setSessions] = useRemembered<Session[]>(`${seen}:meetings`, [])
+  const [records, setRecords] = useRemembered<AttendanceRecord[]>(`${seen}:records`, [])
+  const [ready, setReady] = useRemembered(`${seen}:ready`, false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [sessionPage, setSessionPage] = useState(0)
+  const stickySide = useStickySide()
   const [flipped, setFlipped] = useState(false)
   const { run, isPending } = useRunMutation()
   const { addNotification } = useNotifications()
@@ -112,7 +118,7 @@ export default function StudentDetailPage() {
     return () => {
       active = false
     }
-  }, [studentId, sectionId, router, reloadKey])
+  }, [studentId, sectionId, router, reloadKey, setStudent, setSessions, setRecords, setReady])
 
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
@@ -218,14 +224,7 @@ export default function StudentDetailPage() {
       </div>
     )
   }
-  if (!ready) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-brand-black">
-        <LoadingSpinner size="lg" />
-      </div>
-    )
-  }
-  if (!user || !student) return null
+  if (!ready || !user || !student) return <PageLoading />
   const isTeacher = user.role === 'teacher'
   const marksOf = (status: AttendanceStatus) => records.filter((record) => record.status === status).length
   const attended = marksOf('present') + marksOf('late')
@@ -241,12 +240,12 @@ export default function StudentDetailPage() {
         backLabel="Back to Subject"
       />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader back={{ href: `/faculty/sections/${sectionId}`, label: 'Subject' }} title={student.fullName} />
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
-          <div className="min-w-0">
+          <div ref={stickySide} className="min-w-0 xl:sticky">
           {/* Flippable Virtual ID Card */}
           <div className="mb-6 flex flex-col items-center">
             {/* Flip Card Container */}

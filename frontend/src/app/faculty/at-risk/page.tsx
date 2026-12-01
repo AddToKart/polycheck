@@ -41,6 +41,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const AT_RISK_PAGE_SIZE = 20
 
@@ -112,7 +114,7 @@ type AtRiskView = 'list' | 'referrals'
 
 function AtRiskContent() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const [view, setView] = useState<AtRiskView>('list')
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { term, course, sectionId, subjectId, professorId, status, sort, q } = filters.values
@@ -153,7 +155,7 @@ function AtRiskContent() {
         pageSize: AT_RISK_PAGE_SIZE,
       }
     : null
-  const list = usePagedList(query, (next) => api.getAtRiskPage(next), 'Unable to load at-risk students')
+  const list = usePagedList(query, (next) => api.getAtRiskPage(next), 'Unable to load at-risk students', 'at-risk')
   const rows = list.data?.items ?? []
   const facets = list.data?.facets ?? EMPTY_FACETS
   const counts = list.data?.statusCounts ?? {}
@@ -288,12 +290,12 @@ function AtRiskContent() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="At-risk students"
@@ -688,7 +690,7 @@ function AtRiskContent() {
 
 export default function AtRiskStudentsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <AtRiskContent />
     </Suspense>
   )

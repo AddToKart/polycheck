@@ -38,6 +38,10 @@ import { matchesQuery } from '@/lib/list-search'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError } from '@/lib/run-mutation'
 import { SCHEDULE_TEMPLATE_PATH, readScheduleFile, toPreviewRequest } from '@/lib/schedule-upload'
+import { signedInAs, isSuperAdmin } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
+import { RowsSkeleton } from '@/components/visual/visual'
 
 const FILTER_SCHEMA = {
   term: { defaultValue: '' },
@@ -66,8 +70,8 @@ function ClassSchedulesContent() {
   const { term, professorId, course, section, subjectId, day, room, q, view } = filters.values
   const { terms, currentTermKey, ready: termsReady } = useTerms()
 
-  const [user, setUser] = useState<User | null>(null)
-  const [professors, setProfessors] = useState<ScheduleProfessor[] | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isSuperAdmin))
+  const [professors, setProfessors] = useRemembered<ScheduleProfessor[] | null>('class-schedules:professors', null)
   const [schedule, setSchedule] = useState<ProfessorSchedule | null>(null)
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [roomNames, setRoomNames] = useState<string[]>([])
@@ -132,7 +136,7 @@ function ClassSchedulesContent() {
     return () => {
       active = false
     }
-  }, [user, termsReady, term, version])
+  }, [user, termsReady, term, version, setProfessors])
 
   useEffect(() => {
     setSchedule(null)
@@ -338,12 +342,12 @@ function ClassSchedulesContent() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title={professorId && professorName ? professorName : 'Class Schedules'}
@@ -428,7 +432,9 @@ function ClassSchedulesContent() {
           {!professorId ? (
             <>
               <ResultsBar shown={shownProfessors.length} total={professors?.length} noun="professor" busy={!professors} />
-              {professors && shownProfessors.length === 0 ? (
+              {!professors ? (
+                error ? null : <RowsSkeleton rows={4} />
+              ) : shownProfessors.length === 0 ? (
                 <p className="border border-dashed border-zinc-300 px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
                   {professors.length === 0 ? 'Add professor accounts in User Management first.' : 'No professor matches this search.'}
                 </p>
@@ -538,7 +544,10 @@ function ClassSchedulesContent() {
 
               <div className="mt-3">
                 {!schedule ? (
-                  <p role="status" className="py-12 text-center text-sm text-zinc-500">Loading the schedule…</p>
+                  <div role="status">
+                    <span className="sr-only">Loading the schedule…</span>
+                    <RowsSkeleton rows={4} />
+                  </div>
                 ) : classes.length === 0 ? (
                   <div className="border border-dashed border-zinc-300 px-4 py-10 text-center dark:border-zinc-700">
                     <p className="font-heading text-lg font-bold">No classes{termLabel ? ` in ${termLabel}` : ''}</p>
@@ -597,7 +606,7 @@ function ClassSchedulesContent() {
 
 export default function ClassSchedulesPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <ClassSchedulesContent />
     </Suspense>
   )

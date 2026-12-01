@@ -38,6 +38,7 @@ export function ClassMeetingsTable({ filters, threshold }: { filters: Attendance
     { filters, view: { search: settled || undefined, state: state || undefined, sort, page, pageSize: PAGE_SIZE } },
     (query) => api.getReportClasses(query.filters, query.view),
     'The class meetings could not load.',
+    'report-classes',
   )
 
   return (

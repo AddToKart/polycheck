@@ -27,6 +27,7 @@ import { CodeTile, EmptyState, LiveDot, Monogram } from '@/components/visual/vis
 import StatusBadge from '@/components/StatusBadge'
 import { StudentsAtRiskCard } from '@/components/faculty/StudentsAtRiskCard'
 import { LoadingSpinner } from '@/lib/hooks'
+import { useRemembered } from '@/lib/remembered'
 
 const campusDateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
@@ -55,16 +56,16 @@ const quietLink =
 
 export function ProfessorHome({ user }: { user: User }) {
   const adminManaged = useScheduleMode()
-  const [sections, setSections] = useState<Section[]>([])
-  const [todayEvents, setTodayEvents] = useState<CalendarEvent[]>([])
-  const [allSubjects, setAllSubjects] = useState<Subject[]>([])
-  const [overview, setOverview] = useState<DashboardOverview | null>(null)
+  const [sections, setSections, sectionsKnown] = useRemembered<Section[]>('professor-home:sections', [])
+  const [todayEvents, setTodayEvents] = useRemembered<CalendarEvent[]>(`professor-home:today:${campusDate()}`, [])
+  const [allSubjects, setAllSubjects] = useRemembered<Subject[]>('professor-home:subjects', [])
   const [loading, setLoading] = useState(true)
+  const [overviewFailed, setOverviewFailed] = useState(false)
   const [period, setPeriod] = useState<DashboardPeriod>('30d')
   const [customFrom, setCustomFrom] = useState(() => getRecentCampusDateRange(7).startDate)
   const [customTo, setCustomTo] = useState(() => getRecentCampusDateRange(1).endDate)
-  const [atRisk, setAtRisk] = useState<StudentAtRisk[]>([])
   const [riskSectionId, setRiskSectionId] = useState('')
+  const [atRisk, setAtRisk, riskKnown] = useRemembered<StudentAtRisk[]>(`professor-home:at-risk:${riskSectionId}`, [])
   const [riskLoading, setRiskLoading] = useState(true)
   const [riskError, setRiskError] = useState('')
   const [riskRetryKey, setRiskRetryKey] = useState(0)
@@ -75,6 +76,13 @@ export function ProfessorHome({ user }: { user: User }) {
     if (period === 'custom') return { startDate: customFrom, endDate: customTo }
     return getRecentCampusDateRange(period === '7d' ? 7 : 30)
   }, [period, customFrom, customTo])
+
+  // The figures for another period replace these when they arrive.
+  const [overview, setOverview] = useRemembered<DashboardOverview | null>(
+    `professor-home:overview:${JSON.stringify(reporting)}`,
+    null,
+    { keepPrevious: true },
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -87,9 +95,9 @@ export function ProfessorHome({ user }: { user: User }) {
           api.getCalendarEvents(user.id, todayStr, todayStr),
         ])
         if (cancelled) return
-        setSections(allSects.filter((section) => section.teacherId === user.id))
         setAllSubjects(subjects)
         setTodayEvents(evs.sort((a, b) => a.startTime.localeCompare(b.startTime)))
+        setSections(allSects.filter((section) => section.teacherId === user.id))
       } catch (error) {
         if (!cancelled && !isCancellationShapedError(error)) {
           console.error('Failed to load professor dashboard data', error)
@@ -102,7 +110,7 @@ export function ProfessorHome({ user }: { user: User }) {
     return () => {
       cancelled = true
     }
-  }, [user.id])
+  }, [user.id, setSections, setAllSubjects, setTodayEvents])
 
   useEffect(() => {
     let cancelled = false
@@ -118,11 +126,12 @@ export function ProfessorHome({ user }: { user: User }) {
         if (!cancelled && !isCancellationShapedError(error)) {
           console.error('Failed to load dashboard overview', error)
         }
+        if (!cancelled) setOverviewFailed(true)
       })
     return () => {
       cancelled = true
     }
-  }, [user.id, reporting])
+  }, [user.id, reporting, setOverview])
 
   // Waiting requests, whatever term they come from.
   const [pendingExcuses, setPendingExcuses] = useState<number | null>(null)
@@ -167,7 +176,7 @@ export function ProfessorHome({ user }: { user: User }) {
     return () => {
       cancelled = true
     }
-  }, [user.id, riskSectionId, riskRetryKey])
+  }, [user.id, riskSectionId, riskRetryKey, setAtRisk])
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, Subject>()
@@ -187,7 +196,8 @@ export function ProfessorHome({ user }: { user: User }) {
   const countedRecords = periodTotals.present + periodTotals.late + periodTotals.absent + periodTotals.incomplete
   const periodRate = countedRecords > 0 ? Math.round(((periodTotals.present + periodTotals.late) / countedRecords) * 100) : 0
 
-  if (loading) return <LoadingSpinner className="min-h-[400px]" />
+  // Wait for the figures too, so the page never shows zeros that are not real.
+  if ((loading && !sectionsKnown) || (!overview && !overviewFailed)) return <LoadingSpinner size="lg" />
 
   // ── Empty state when teacher has no sections yet ──
   if (sections.length === 0) {
@@ -510,7 +520,7 @@ export function ProfessorHome({ user }: { user: User }) {
             students={atRisk}
             sections={sections}
             sectionId={riskSectionId}
-            loading={riskLoading}
+            loading={riskLoading && !riskKnown}
             error={riskError}
             onSectionChange={setRiskSectionId}
             onRetry={() => setRiskRetryKey((key) => key + 1)}

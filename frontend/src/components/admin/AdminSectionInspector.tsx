@@ -114,7 +114,7 @@ export function AdminSectionInspector({
 
   if (loading) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-zinc-50 dark:bg-brand-black" role="status" aria-live="polite">
+      <div className="flex min-h-[70vh] flex-1 flex-col items-center justify-center gap-4 bg-zinc-50 px-6 dark:bg-brand-black" role="status" aria-live="polite">
         <LoadingSpinner size="lg" />
         <p className="text-sm font-semibold text-maroon-dark dark:text-golden">Loading section inspector…</p>
       </div>
@@ -144,7 +144,7 @@ export function AdminSectionInspector({
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/faculty/subjects/${section.subjectId}`, label: 'Back to subject' }}

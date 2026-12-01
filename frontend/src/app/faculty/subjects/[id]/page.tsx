@@ -17,15 +17,18 @@ import { PageHeader } from '@/components/list/ListParts'
 import { AdminSubjectInspector } from '@/components/admin/AdminSubjectInspector'
 import { ArchiveSubjectButton } from '@/components/subjects/ArchiveSubjectButton'
 import { ArchivedSubjectDialog } from '@/components/subjects/ArchivedSubjectDialog'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { useRemembered } from '@/lib/remembered'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 export default function SubjectDetailPage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const adminManaged = useScheduleMode(user?.role === 'teacher')
-  const [subject, setSubject] = useState<Subject | null>(null)
-  const [sections, setSections] = useState<Section[]>([])
+  const [subject, setSubject] = useRemembered<Subject | null>(`subject:${id}`, null)
+  const [sections, setSections, sectionsKnown] = useRemembered<Section[]>(`subject:${id}:sections`, [])
   const [copiedId, setCopiedId] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -49,15 +52,14 @@ export default function SubjectDetailPage() {
     const fn = async () => {
       setLoadError(null)
       try {
-        const subj = await api.getSubject(id)
+        const [subj, everySection] = await Promise.all([api.getSubject(id), api.getSections()])
         if (!subj) { router.push('/faculty/subjects'); return }
         if (!active) return
         setSubject(subj)
-        let secs = (await api.getSections()).filter((s) => s.subjectId === id)
+        let secs = everySection.filter((s) => s.subjectId === id)
         if (user && user.role === 'teacher') {
           secs = secs.filter((s) => s.teacherId === user.id)
         }
-        if (!active) return
         setSections(secs)
       } catch (error) {
         if (active) {
@@ -69,7 +71,7 @@ export default function SubjectDetailPage() {
     return () => {
       active = false
     }
-  }, [id, router, user, reloadKey])
+  }, [id, router, user, reloadKey, setSubject, setSections])
 
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
@@ -95,7 +97,7 @@ export default function SubjectDetailPage() {
     )
   }
 
-  if (!user || !subject) return null
+  if (!user || !subject || !sectionsKnown) return <PageLoading />
 
   // The super admin's Academic Catalog console gets its own descriptive,
   // extraction-focused inspector instead of the professor's classroom page.
@@ -119,7 +121,7 @@ export default function SubjectDetailPage() {
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
 
       {/* An archived subject is shown behind the archive screen, with nothing in it usable. */}
-      <main className={`min-w-0 flex-1 overflow-y-auto ${subject.archivedAt ? 'opacity-40' : ''}`} inert={Boolean(subject.archivedAt)}>
+      <main className={`min-w-0 flex-1 ${subject.archivedAt ? 'opacity-40' : ''}`} inert={Boolean(subject.archivedAt)}>
         <div className="page-shell">
           <PageHeader
             back={{ href: '/faculty/subjects', label: 'Subjects' }}

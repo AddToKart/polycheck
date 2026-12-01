@@ -24,6 +24,8 @@ import { DISPUTE_LABELS, disputeReasonIcon, disputeReasonLabel } from '@/lib/dis
 import { capitalizeStatus, disputePreviousStatusOf } from '@/lib/dispute-resolution'
 import { SecurityDisputeBadge } from './security-dispute-badge'
 import { DisputeTimeline } from '@/components/disputes/DisputeTimeline'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const DISPUTES_PER_PAGE = 20
 
@@ -49,7 +51,7 @@ const SORT_OPTIONS = [
 
 export default function DisputesPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <DisputesContent />
     </Suspense>
   )
@@ -63,7 +65,7 @@ function DisputesContent() {
   const state = filters.values.state as ReviewState
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
   const search = useSettled(q)
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [allSections, setAllSections] = useState<Section[]>([])
   const [allSessions, setAllSessions] = useState<Session[]>([])
@@ -117,7 +119,7 @@ function DisputesContent() {
         pageSize: DISPUTES_PER_PAGE,
       }
     : null
-  const list = usePagedList(query, (next) => api.getDisputePage(next), 'Unable to load disputes')
+  const list = usePagedList(query, (next) => api.getDisputePage(next), 'Unable to load disputes', 'disputes')
   const records = list.data?.items ?? []
   const facets = list.data?.facets ?? EMPTY_FACETS
   const counts = list.data?.statusCounts
@@ -255,12 +257,12 @@ function DisputesContent() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Disputed Records"

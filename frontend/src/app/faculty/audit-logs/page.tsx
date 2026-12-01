@@ -35,6 +35,8 @@ import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
 import { activeFilters, type FilterDefinition } from '@/lib/list-filters'
 import { LoadingSpinner } from '@/lib/hooks'
+import { signedInAs, isSuperAdmin } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const PAGE_SIZE = 25
 const emptyPage: AuditLogPage = { items: [], total: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 0 }
@@ -173,7 +175,7 @@ function Entry({ entry }: { entry: AuditLogEntry }) {
 
 function AuditLogsContent() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isSuperAdmin))
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { q, category, outcome, role, from, to, highlight, routine } = filters.values
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
@@ -207,7 +209,7 @@ function AuditLogsContent() {
         includeRoutine: routine === 'show' || undefined,
       }
     : null
-  const list = usePagedList(query, (next) => api.getAuditLogs(next), 'Unable to load the audit log')
+  const list = usePagedList(query, (next) => api.getAuditLogs(next), 'Unable to load the audit log', 'audit-log')
   const logs = list.data ?? emptyPage
 
   const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) =>
@@ -260,7 +262,7 @@ function AuditLogsContent() {
     }
   }, [])
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   // Older payloads (or the read-only Android client's fixtures) may omit the
   // status; derive it from `verified` the same way those clients do.
@@ -272,7 +274,7 @@ function AuditLogsContent() {
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Audit Log"
@@ -378,7 +380,7 @@ function AuditLogsContent() {
 
           {list.error ? <div role="alert" className="mb-5 border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{list.error}</div> : null}
           <div className="border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-            {list.loading ? (
+            {list.error && !list.data ? null : list.loading ? (
               <div className="flex min-h-64 items-center justify-center"><LoadingSpinner size="lg" /></div>
             ) : logs.items.length === 0 ? (
               chips.length > 0 || q || highlight ? (
@@ -422,7 +424,7 @@ function AuditLogsContent() {
 
 export default function AuditLogsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <AuditLogsContent />
     </Suspense>
   )

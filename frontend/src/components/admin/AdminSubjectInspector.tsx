@@ -66,7 +66,7 @@ export function AdminSubjectInspector({
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={onLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: '/faculty/subjects', label: 'Subjects' }}

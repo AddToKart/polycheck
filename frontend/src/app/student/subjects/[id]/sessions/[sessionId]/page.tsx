@@ -18,13 +18,15 @@ import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
+import { signedInAs, isStudent } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 export default function StudentSessionDetailPage() {
   const params = useParams()
   const router = useRouter()
   const sectionId = params.id as string
   const sessionId = params.sessionId as string
-  const [user, setUser] = useState<Student | null>(null)
+  const [user, setUser] = useState<Student | null>(signedInAs<Student>(isStudent))
   const [session, setSession] = useState<Session | null>(null)
   const [section, setSection] = useState<Section | null>(null)
   const [proofs, setProofs] = useState<ProofOfClass[]>([])
@@ -60,10 +62,11 @@ export default function StudentSessionDetailPage() {
     let active = true
     const fn = async () => {
       try {
-        const sess = await api.getSession(sessionId)
-        const sec = await api.getSection(sectionId)
-        const subj = sec ? await api.getSubject(sec.subjectId) : null
-        const p = await api.getProofsOfClass(sessionId)
+        const [sess, [sec, subj], p] = await Promise.all([
+          api.getSession(sessionId),
+          api.getSection(sectionId).then(async (found) => [found, found ? await api.getSubject(found.subjectId) : null] as const),
+          api.getProofsOfClass(sessionId),
+        ])
         if (!active) return
         setSession(sess ?? null)
         setSection(sec ?? null)
@@ -99,13 +102,13 @@ export default function StudentSessionDetailPage() {
     )
   }
 
-  if (!session || !section) return null
+  if (!session || !section) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background">
       <Sidebar user={{ ...user, email: user?.email || '' } as any} onLogout={handleLogout} backHref={`/student/subjects/${sectionId}`} backLabel="Back to Subject" />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/student/subjects/${sectionId}`, label: 'Back' }}

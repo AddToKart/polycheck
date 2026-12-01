@@ -16,6 +16,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 type Tab = 'catalog' | 'new'
 
@@ -29,7 +31,7 @@ const comparableCode = (code: string) => code.trim().replace(/\s+/g, ' ').toLowe
 
 function CreateSubjectContent() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const isTeacher = user?.role === 'teacher'
   const adminManaged = useScheduleMode(isTeacher)
 
@@ -54,7 +56,7 @@ function CreateSubjectContent() {
     setUser(cu)
   }, [router])
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const typedCode = comparableCode(code)
   const existing: Subject | undefined = typedCode
@@ -111,7 +113,7 @@ function CreateSubjectContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/subjects" backLabel="Back to Subjects" />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: '/faculty/subjects', label: 'Subjects' }}

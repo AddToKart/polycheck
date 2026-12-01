@@ -33,6 +33,11 @@ import {
   getEventsForDate,
   type CalendarEvent,
 } from '@/lib/calendar-utils'
+import { signedInAs, isTeacher } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
+import { RowsSkeleton } from '@/components/visual/visual'
+import { ErrorDisplay } from '@/lib/hooks/use-api'
 
 function getEventStyle(event: CalendarEvent): string {
   if (event.status === 'moved') return 'border-l-zinc-300 dark:border-l-zinc-600 bg-zinc-100/70 dark:bg-zinc-800/30 border-dashed opacity-60'
@@ -565,14 +570,16 @@ function NoClasses({ period }: { period: 'month' | 'week' }) {
 
 function FacultySchedulePageContent() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isTeacher))
   const [view, setView] = useState('month')
   const [currentDate, setCurrentDate] = useState(new Date())
   const [currentYear, setCurrentYear] = useState(currentDate.getFullYear())
   const [currentMonth, setCurrentMonth] = useState(currentDate.getMonth())
-  const [allSections, setAllSections] = useState<Section[]>([])
-  const [allSessions, setAllSessions] = useState<Session[]>([])
-  const [allSubjects, setAllSubjects] = useState<Subject[]>([])
+  const [allSections, setAllSections, loaded] = useRemembered<Section[]>('schedule:sections', [])
+  const [allSessions, setAllSessions] = useRemembered<Session[]>('schedule:meetings', [])
+  const [allSubjects, setAllSubjects] = useRemembered<Subject[]>('schedule:subjects', [])
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -595,17 +602,22 @@ function FacultySchedulePageContent() {
   useEffect(() => {
     if (!user) return
     const fetchData = async () => {
-      const [sections, sessions, subjects] = await Promise.all([
-        api.getSections(),
-        api.getSessions(),
-        api.getSubjects(),
-      ])
-      setAllSections(sections)
-      setAllSessions(sessions)
-      setAllSubjects(subjects)
+      setLoadError('')
+      try {
+        const [sections, sessions, subjects] = await Promise.all([
+          api.getSections(),
+          api.getSessions(),
+          api.getSubjects(),
+        ])
+        setAllSessions(sessions)
+        setAllSubjects(subjects)
+        setAllSections(sections)
+      } catch (cause) {
+        setLoadError(cause instanceof Error ? cause.message : 'Your schedule could not load.')
+      }
     }
-    fetchData()
-  }, [user])
+    void fetchData()
+  }, [user, reloadKey, setAllSections, setAllSessions, setAllSubjects])
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, { name: string; code: string }>()
@@ -708,7 +720,10 @@ function FacultySchedulePageContent() {
     },
   ]
 
-  const [allAttendanceRecords, setAllAttendanceRecords] = useState<AttendanceRecord[]>([])
+  const [allAttendanceRecords, setAllAttendanceRecords] = useRemembered<AttendanceRecord[]>(
+    `schedule:marks:${currentYear}-${currentMonth}`,
+    [],
+  )
 
   useEffect(() => {
     if (!user) return
@@ -719,8 +734,8 @@ function FacultySchedulePageContent() {
       const records = await api.getAttendanceRecords(undefined, startStr, endStr)
       setAllAttendanceRecords(records as AttendanceRecord[])
     }
-    fetchData()
-  }, [user, currentYear, currentMonth])
+    void fetchData().catch(() => undefined)
+  }, [user, currentYear, currentMonth, setAllAttendanceRecords])
 
   const attendanceRecords = allAttendanceRecords
 
@@ -764,7 +779,7 @@ function FacultySchedulePageContent() {
     return `${getMonthName(start.getMonth())} ${start.getDate()} - ${getMonthName(end.getMonth())} ${end.getDate()}, ${start.getFullYear()}`
   }, [view, currentMonth, currentYear, currentDate])
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
@@ -775,7 +790,7 @@ function FacultySchedulePageContent() {
             eyebrow="Faculty Schedule"
             title={headerLabel}
             description={
-              events.length === 0
+              !loaded || events.length === 0
                 ? 'Your classes, week by week and month by month.'
                 : `${events.filter((event) => event.status !== 'moved').length} class times in ${getMonthName(currentMonth)} · ${events.filter((event) => event.type === 'session').length} with a meeting created`
             }
@@ -830,7 +845,16 @@ function FacultySchedulePageContent() {
           </div>
 
           <div>
-            {view === 'month' ? (
+            {!loaded ? (
+              loadError ? (
+                <ErrorDisplay message={loadError} onRetry={() => setReloadKey((key) => key + 1)} />
+              ) : (
+                <div role="status">
+                  <span className="sr-only">Loading</span>
+                  <RowsSkeleton rows={5} />
+                </div>
+              )
+            ) : view === 'month' ? (
               events.length === 0 ? (
                 <NoClasses period="month" />
               ) : (
@@ -862,7 +886,7 @@ const FILTER_SCHEMA = {
 
 export default function FacultySchedulePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <FacultySchedulePageContent />
     </Suspense>
   )

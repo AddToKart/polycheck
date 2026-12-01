@@ -13,6 +13,9 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
 import { CodeTile, DateTile } from '@/components/visual/visual'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
+import { RowsSkeleton } from '@/components/visual/visual'
 import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
 import { RowMenu, type RowAction } from '@/components/list/RowMenu'
 import { RescheduleSessionDialog } from '@/components/faculty/RescheduleSessionDialog'
@@ -59,12 +62,11 @@ function SessionsContent() {
   const { addNotification } = useNotifications()
   const [rescheduling, setRescheduling] = useState<Session | null>(null)
   const [exportingKey, setExportingKey] = useState<string | null>(null)
-  const [user, setUser] = useState<User | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [allSubjects, setAllSubjects] = useState<Subject[]>([])
-  const [allSections, setAllSections] = useState<Section[]>([])
+  const [user, setUser] = useState<User | null>(() => api.getCurrentUser())
+  const [sessions, setSessions, loaded] = useRemembered<Session[]>('sessions:list', [])
+  const [allSubjects, setAllSubjects] = useRemembered<Subject[]>('sessions:subjects', [])
+  const [allSections, setAllSections] = useRemembered<Section[]>('sessions:sections', [])
   const [error, setError] = useState('')
-  const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState(1)
 
   useEffect(() => {
@@ -85,17 +87,15 @@ function SessionsContent() {
           api.getSubjects(),
           api.getSections(),
         ])
-        setSessions(sessions)
         setAllSubjects(subjects)
         setAllSections(sections)
+        setSessions(sessions)
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Sessions could not load.')
-      } finally {
-        setLoaded(true)
       }
     }
     void fetchData()
-  }, [router])
+  }, [router, setAllSections, setAllSubjects, setSessions])
 
   const sectionMap = useMemo(() => new Map(allSections.map((section) => [section.id, section])), [allSections])
 
@@ -352,13 +352,13 @@ function SessionsContent() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Sessions"
@@ -448,7 +448,7 @@ function SessionsContent() {
             shown={filteredSessions.length}
             total={sessions.length}
             noun="session"
-            busy={!loaded || !termsReady}
+            busy={(!loaded && !error) || !termsReady}
             sort={{
               id: 'session-sort',
               value: sort,
@@ -599,6 +599,13 @@ function SessionsContent() {
             </div>
           )}
 
+          {!loaded && !error ? (
+            <div role="status">
+              <span className="sr-only">Loading</span>
+              <RowsSkeleton rows={5} />
+            </div>
+          ) : null}
+
           {!loaded || filteredSessions.length > 0 ? null : sessions.length === 0 ? (
             <div className="text-center py-16 text-zinc-500 dark:text-zinc-400">
               <p className="text-lg mb-2">No sessions yet</p>
@@ -633,7 +640,7 @@ function SessionsContent() {
 
 export default function SessionsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <SessionsContent />
     </Suspense>
   )

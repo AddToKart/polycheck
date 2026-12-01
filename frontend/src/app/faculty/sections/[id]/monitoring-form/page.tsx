@@ -27,6 +27,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const CARD_CLASSES = 'mb-6 border-t-4 border-t-maroon dark:border-t-golden'
 
@@ -35,7 +37,7 @@ export default function MonitoringFormPage() {
   const router = useRouter()
   const sectionId = params.id as string
   const { addNotification } = useNotifications()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const [preview, setPreview] = useState<MonitoringFormPreview | null>(null)
   const [month, setMonth] = useState<string | undefined>()
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -95,7 +97,7 @@ export default function MonitoringFormPage() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const canEdit = preview?.canEdit ?? false
   const changed = preview !== null && printedName.trim() !== (preview.printedName ?? '')
@@ -153,7 +155,7 @@ export default function MonitoringFormPage() {
   return (
     <div className="flex min-h-screen flex-col bg-zinc-50 md:flex-row dark:bg-brand-black">
       <Sidebar user={user} onLogout={logout} backHref={`/faculty/sections/${sectionId}`} backLabel="Back to section" />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/faculty/sections/${sectionId}`, label: 'Back to section' }}

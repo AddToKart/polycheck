@@ -167,7 +167,7 @@ export default function MapPicker({
         )}
       </div>
 
-      <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-500 dark:text-zinc-400">
         <span>Drag the pin to set location</span>
         <span className="text-zinc-300 dark:text-zinc-600">|</span>
         <button

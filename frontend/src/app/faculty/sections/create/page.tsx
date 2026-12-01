@@ -21,6 +21,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RoomSelect, type RoomValue } from '@/components/rooms/RoomSelect'
 import { nextOccurrenceDate } from '@/lib/session-slots'
+import { signedInAs, isTeacher } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 const SEMESTERS = [
@@ -96,7 +98,7 @@ function CreateSectionForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const subjectIdParam = searchParams.get('subjectId')
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isTeacher))
   const adminManaged = useScheduleMode()
   const [subject, setSubject] = useState<Subject | null>(null)
   // Teachers arriving without a deep link start at the catalog picker.
@@ -168,7 +170,7 @@ function CreateSectionForm() {
     )
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const isCustomCourse = courseSelection === CUSTOM_COURSE_OPTION
   const resolvedCourse = (isCustomCourse ? customCourse : courseSelection).trim()
@@ -265,7 +267,7 @@ function CreateSectionForm() {
         backLabel={subject ? 'Back to Subject' : 'Back to Subjects'}
       />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: subject ? `/faculty/subjects/${subject.id}` : '/faculty/subjects', label: 'Back to subjects' }}
@@ -554,7 +556,7 @@ function CreateSectionForm() {
 
 export default function CreateSectionPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <CreateSectionForm />
     </Suspense>
   )

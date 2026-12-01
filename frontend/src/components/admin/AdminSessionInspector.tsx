@@ -111,7 +111,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
 
   if (loading) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-zinc-50 dark:bg-brand-black" role="status" aria-live="polite">
+      <div className="flex min-h-[70vh] flex-1 flex-col items-center justify-center gap-4 bg-zinc-50 px-6 dark:bg-brand-black" role="status" aria-live="polite">
         <LoadingSpinner size="lg" />
         <p className="text-sm font-semibold text-maroon-dark dark:text-golden">Loading session inspector…</p>
       </div>
@@ -138,7 +138,7 @@ export function AdminSessionInspector({ user, sessionId }: { user: User; session
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/sessions" backLabel="Back to Sessions" />
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/faculty/sections/${section.id}`, label: 'Back to section' }}

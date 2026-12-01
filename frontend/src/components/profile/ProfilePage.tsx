@@ -10,6 +10,7 @@ import { ChangePasswordForm } from './ChangePasswordForm'
 import { ContactSettingsForm, DevicePanel } from './ProfileSecurity'
 import { ReportIssueDialog } from '@/components/reports/ReportIssueDialog'
 import { MyReportsPanel } from '@/components/reports/MyReportsPanel'
+import { useStickySide } from '@/lib/hooks/use-sticky-side'
 
 type ProfileTab = 'security' | 'contacts' | 'device' | 'reports'
 
@@ -28,6 +29,7 @@ export function ProfilePage({
   const [tab, setTab] = useState<ProfileTab>('security')
   const [reportOpen, setReportOpen] = useState(false)
   const [reloadSignal, setReloadSignal] = useState(0)
+  const stickyIdentity = useStickySide<HTMLElement>()
   const isStudent = user.role === 'student'
   const canReport = user.role === 'student' || user.role === 'teacher'
 
@@ -64,7 +66,7 @@ export function ProfilePage({
   return (
     <div className="flex min-h-screen flex-col bg-zinc-50 md:flex-row dark:bg-brand-black">
       <Sidebar user={user} onLogout={onLogout} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="My Profile"
@@ -81,7 +83,7 @@ export function ProfilePage({
 
           <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
             {/* The identity card: deep maroon, a fine gold frame, square corners. */}
-            <section aria-label="Your identity" className="bg-maroon-dark p-2 text-white shadow-sm lg:sticky lg:top-4">
+            <section ref={stickyIdentity} aria-label="Your identity" className="bg-maroon-dark p-2 text-white shadow-sm lg:sticky">
               <div className="border border-golden/50 px-5 py-6">
                 <div className="flex flex-col items-center text-center">
                   <span

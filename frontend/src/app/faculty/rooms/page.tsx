@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, Loader2, Pencil, Plus, Power, Trash2, DoorOpen } from 'lucide-react'
+import { CalendarDays, Pencil, Plus, Power, Trash2, DoorOpen } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
@@ -23,6 +23,10 @@ import { PageHeader, StatusTabs } from '@/components/list/ListParts'
 import { RowMenu } from '@/components/list/RowMenu'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { matchesQuery } from '@/lib/list-search'
+import { signedInAs, isSuperAdmin } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
+import { RowsSkeleton } from '@/components/visual/visual'
 
 const DESKTOP_MEDIA_QUERY = '(min-width: 768px)'
 
@@ -145,9 +149,9 @@ function RoomsContent() {
   const router = useRouter()
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { status, building, q } = filters.values
-  const [user, setUser] = useState<User | null>(null)
-  const [rooms, setRooms] = useState<Room[]>([])
-  const [statuses, setStatuses] = useState<Map<string, RoomStatusEntry>>(new Map())
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isSuperAdmin))
+  const [rooms, setRooms, roomsKnown] = useRemembered<Room[]>('rooms:catalog', [])
+  const [statuses, setStatuses] = useRemembered<Map<string, RoomStatusEntry>>('rooms:statuses', new Map())
   const [statusError, setStatusError] = useState<string | null>(null)
   const [statusKey, setStatusKey] = useState(0)
   const [scheduleRoom, setScheduleRoom] = useState<Room | null>(null)
@@ -204,7 +208,7 @@ function RoomsContent() {
     return () => {
       active = false
     }
-  }, [user, reloadKey])
+  }, [user, reloadKey, setRooms])
 
   useEffect(() => {
     if (!user || user.role !== 'super_admin') return
@@ -227,7 +231,7 @@ function RoomsContent() {
       active = false
       window.clearInterval(timer)
     }
-  }, [user, reloadKey, statusKey])
+  }, [user, reloadKey, statusKey, setStatuses])
 
   // An inactive room needs no status check to be shown as inactive.
   const statusOf = useCallback(
@@ -257,7 +261,7 @@ function RoomsContent() {
   const currentPage = Math.min(page, totalPages)
   const shown = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const buildings = [...new Set(rooms.flatMap((room) => (room.building ? [room.building] : [])))].sort(byCode.compare)
 
@@ -377,7 +381,7 @@ function RoomsContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Rooms"
@@ -467,9 +471,9 @@ function RoomsContent() {
 
           <Card>
             <CardContent className="p-0">
-              {loading && rooms.length === 0 ? (
-                <div className="flex min-h-64 items-center justify-center">
-                  <Loader2 className="h-6 w-6 animate-spin text-zinc-400" aria-label="Loading rooms" />
+              {loading && !roomsKnown ? (
+                <div role="status" aria-label="Loading rooms">
+                  <RowsSkeleton rows={5} />
                 </div>
               ) : visible.length === 0 ? (
                 <div className="p-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
@@ -661,7 +665,7 @@ function RoomsContent() {
 /** `useUrlFilters` reads search params, so the content renders behind a Suspense boundary. */
 export default function RoomsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <RoomsContent />
     </Suspense>
   )

@@ -19,6 +19,32 @@ const canAccess = (user: User, area: DashboardArea) =>
     ? user.role === 'student'
     : user.role === 'teacher' || user.role === 'super_admin'
 
+/**
+ * The account the server has already confirmed in this tab. Moving between areas then shows the
+ * page at once and checks again behind it, instead of covering the screen each time.
+ */
+let verifiedUserId: string | null = null
+
+export function forgetVerifiedSession() {
+  verifiedUserId = null
+}
+
+/** Records an account another screen has just had confirmed by the server. */
+export function rememberVerifiedSession(user: User) {
+  verifiedUserId = user.id
+}
+
+/** The account already confirmed in this tab, or null (always null on a fresh load). */
+export function verifiedSessionUser(): User | null {
+  const user = api.getCurrentUser?.()
+  return user && user.id === verifiedUserId && !user.mustChangePassword ? user : null
+}
+
+const isVerified = (area: DashboardArea) => {
+  const user = api.getCurrentUser?.()
+  return Boolean(user && user.id === verifiedUserId && canAccess(user, area) && !user.mustChangePassword)
+}
+
 export function SessionGuard({
   area,
   children,
@@ -27,7 +53,8 @@ export function SessionGuard({
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const [state, setState] = useState<GuardState>('checking')
+  const [verifiedAtStart] = useState(() => isVerified(area))
+  const [state, setState] = useState<GuardState>(verifiedAtStart ? 'ready' : 'checking')
   const [pendingUser, setPendingUser] = useState<User | null>(null)
   const [maintenance, setMaintenance] = useState<{ message?: string; estimatedEnd?: string } | null>(null)
   const verificationInFlightRef = useRef(false)
@@ -39,6 +66,7 @@ export function SessionGuard({
     try {
       const user = await api.restoreSession()
       if (!user || !canAccess(user, area)) {
+        verifiedUserId = null
         setState('checking')
         router.replace('/')
         return
@@ -48,6 +76,7 @@ export function SessionGuard({
         setState('ready')
         return
       }
+      verifiedUserId = user.id
       setPendingUser(null)
       setMaintenance(null)
       setState('ready')
@@ -73,8 +102,8 @@ export function SessionGuard({
   }, [area, router])
 
   useEffect(() => {
-    void verifySession()
-  }, [verifySession])
+    void verifySession(verifiedAtStart)
+  }, [verifySession, verifiedAtStart])
 
   useEffect(() => {
     // WebSocket auth replacement events are best-effort because some proxies
@@ -103,6 +132,7 @@ export function SessionGuard({
   useEffect(() => {
     const onAuthChanged = () => {
       if (!api.getCurrentUser()) {
+        verifiedUserId = null
         // Unmount protected content immediately and let the login flow take over.
         setState('checking')
         router.replace('/')

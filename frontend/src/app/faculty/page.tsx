@@ -9,7 +9,8 @@ import { OfflineSyncPanel } from '@/components/OfflineSyncPanel'
 import { OutageSimulator } from '@/components/dev/OutageSimulator'
 import { AdminHome } from '@/components/dashboard/AdminHome'
 import { ProfessorHome } from '@/components/dashboard/ProfessorHome'
-import { LoadingSpinner } from '@/lib/hooks'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 // ============================================================================
 // Main Page Component
@@ -17,8 +18,7 @@ import { LoadingSpinner } from '@/lib/hooks'
 
 export default function FacultyPortalPage() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
 
   useEffect(() => {
     const fn = async () => {
@@ -31,7 +31,6 @@ export default function FacultyPortalPage() {
         return
       }
       setUser(cu)
-      setLoading(false)
     }
     fn()
   }, [router])
@@ -42,19 +41,14 @@ export default function FacultyPortalPage() {
     })
   }
 
-  if (loading) return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <LoadingSpinner size="lg" />
-    </div>
-  )
-  if (!user) return null
+  if (!user) return <PageLoading />
   
   const isSuper = user.role === 'super_admin'
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={user} onLogout={handleLogout} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           {isSuper ? (
             <AdminHome />

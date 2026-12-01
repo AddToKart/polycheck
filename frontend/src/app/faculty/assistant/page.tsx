@@ -7,10 +7,11 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { AssistantChat } from '@/components/Assistant/AssistantChat'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { LoadingSpinner } from '@/lib/hooks'
+import { signedInAs, isStaff } from '@/lib/signed-in'
 
 export default function FacultyAssistantPage() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
 
   useEffect(() => {
     let cancelled = false

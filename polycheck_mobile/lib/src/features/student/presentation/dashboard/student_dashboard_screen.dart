@@ -65,6 +65,14 @@ class StudentDashboardScreen extends ConsumerWidget {
         subjectsAsync.isLoading ||
         attendanceAsync.isLoading ||
         sessionsAsync.isLoading;
+    // Until the first answers are in, "no classes" and zero attendance are not
+    // yet true, so the screen shows its outline instead of them.
+    final firstLoad = <AsyncValue<Object?>>[
+      sectionsAsync,
+      subjectsAsync,
+      attendanceAsync,
+      sessionsAsync,
+    ].any((value) => value.isLoading && !value.hasValue);
     final hasHardError =
         sectionsAsync.hasError &&
         sectionsAsync.value == null &&
@@ -97,166 +105,172 @@ class StudentDashboardScreen extends ConsumerWidget {
               _ErrorCard(onRetry: () => _refresh(ref)),
               const SizedBox(height: 14),
             ],
-            if (standing != null) ...<Widget>[
-              StudentStandingBanner(userId: user.id, standing: standing),
-              const SizedBox(height: 12),
-            ],
-            if (todayClasses.isNotEmpty) ...<Widget>[
-              NowCard(
-                classes: <SpotlightClass>[
-                  for (final item in todayClasses)
-                    SpotlightClass(
-                      id: '${item.section.id}-${item.slot.startTime}',
-                      title: item.subjectName,
-                      detail: item.sectionLabel,
-                      room: item.roomLabel,
-                      startTime: item.slot.startTime,
-                      endTime: item.slot.endTime,
-                      state: switch (item.status) {
-                        TodayClassStatus.active => SpotlightState.running,
-                        TodayClassStatus.completed => SpotlightState.done,
-                        _ => SpotlightState.waiting,
-                      },
-                      settled:
-                          item.status == TodayClassStatus.active &&
-                              item.record != null &&
-                              item.record!.status != AttendanceStatus.pending
-                          ? item.record!.isSynced
-                                ? 'You are marked '
-                                      '${attendanceStatusLabels[item.record!.status]}'
-                                : 'Your check-in is saved on this device'
-                          : null,
-                    ),
-                ],
-                nowMinutes: () =>
-                    campusMinutesOf(ref.read(trustedClockProvider).now()),
-                runningAction: 'Check in now',
-                nextAction: 'See this subject',
-                onOpen: (picked) {
-                  final item = todayClasses.firstWhere(
-                    (candidate) =>
-                        '${candidate.section.id}-'
-                            '${candidate.slot.startTime}' ==
-                        picked.id,
-                  );
-                  context.push(
-                    item.status == TodayClassStatus.active
-                        ? StudentPaths.scan
-                        : StudentPaths.subject(item.section.id),
-                  );
-                },
+            if (firstLoad)
+              const CampusLoading(label: 'Loading your classes…')
+            else ...<Widget>[
+              if (standing != null) ...<Widget>[
+                StudentStandingBanner(userId: user.id, standing: standing),
+                const SizedBox(height: 12),
+              ],
+              if (todayClasses.isNotEmpty) ...<Widget>[
+                NowCard(
+                  classes: <SpotlightClass>[
+                    for (final item in todayClasses)
+                      SpotlightClass(
+                        id: '${item.section.id}-${item.slot.startTime}',
+                        title: item.subjectName,
+                        detail: item.sectionLabel,
+                        room: item.roomLabel,
+                        startTime: item.slot.startTime,
+                        endTime: item.slot.endTime,
+                        state: switch (item.status) {
+                          TodayClassStatus.active => SpotlightState.running,
+                          TodayClassStatus.completed => SpotlightState.done,
+                          _ => SpotlightState.waiting,
+                        },
+                        settled:
+                            item.status == TodayClassStatus.active &&
+                                item.record != null &&
+                                item.record!.status != AttendanceStatus.pending
+                            ? item.record!.isSynced
+                                  ? 'You are marked '
+                                        '${attendanceStatusLabels[item.record!.status]}'
+                                  : 'Your check-in is saved on this device'
+                            : null,
+                      ),
+                  ],
+                  nowMinutes: () =>
+                      campusMinutesOf(ref.read(trustedClockProvider).now()),
+                  runningAction: 'Check in now',
+                  nextAction: 'See this subject',
+                  onOpen: (picked) {
+                    final item = todayClasses.firstWhere(
+                      (candidate) =>
+                          '${candidate.section.id}-'
+                              '${candidate.slot.startTime}' ==
+                          picked.id,
+                    );
+                    context.push(
+                      item.status == TodayClassStatus.active
+                          ? StudentPaths.scan
+                          : StudentPaths.subject(item.section.id),
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+              ],
+              _QuickActions(
+                onScan: () => context.push(StudentPaths.scan),
+                onEnroll: () => showEnrollmentCodeDialog(context),
+                onHistory: () => context.go(StudentPaths.history),
               ),
-              const SizedBox(height: 14),
-            ],
-            _QuickActions(
-              onScan: () => context.push(StudentPaths.scan),
-              onEnroll: () => showEnrollmentCodeDialog(context),
-              onHistory: () => context.go(StudentPaths.history),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'TODAY',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: BrandTheme.of(context).muted,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.6,
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'TODAY',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: BrandTheme.of(context).muted,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.6,
+                              ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Your class schedule',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: BrandTheme.of(context).onSurface,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          'Your class schedule',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: BrandTheme.of(context).onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => context.go(StudentPaths.schedule),
-                  child: const Text('Full schedule'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (todayClasses.isEmpty)
-              CampusCard(
-                child: CampusEmptyState(
-                  icon: Icons.event_available_outlined,
-                  title: 'Your day is clear',
-                  message: 'There are no enrolled classes scheduled for today.',
-                ),
-              )
-            else
-              for (final item in todayClasses) ...<Widget>[
-                _TodayClassCard(
-                  item: item,
-                  onTap: () =>
-                      context.push(StudentPaths.subject(item.section.id)),
-                ),
-                if (item.session case final session?)
-                  JoinClassButton(
-                    session: session,
-                    padding: const EdgeInsets.only(top: 6),
+                  TextButton(
+                    onPressed: () => context.go(StudentPaths.schedule),
+                    child: const Text('Full schedule'),
                   ),
-                const SizedBox(height: 10),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (todayClasses.isEmpty)
+                CampusCard(
+                  child: CampusEmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: 'Your day is clear',
+                    message:
+                        'There are no enrolled classes scheduled for today.',
+                  ),
+                )
+              else
+                for (final item in todayClasses) ...<Widget>[
+                  _TodayClassCard(
+                    item: item,
+                    onTap: () =>
+                        context.push(StudentPaths.subject(item.section.id)),
+                  ),
+                  if (item.session case final session?)
+                    JoinClassButton(
+                      session: session,
+                      padding: const EdgeInsets.only(top: 6),
+                    ),
+                  const SizedBox(height: 10),
+                ],
+              const SizedBox(height: 8),
+              if (standings.isNotEmpty) ...<Widget>[
+                _MyStanding(
+                  standings: standings,
+                  onOpen: (sectionId) =>
+                      context.push(StudentPaths.subject(sectionId)),
+                ),
+                const SizedBox(height: 12),
               ],
-            const SizedBox(height: 8),
-            if (standings.isNotEmpty) ...<Widget>[
-              _MyStanding(
-                standings: standings,
-                onOpen: (sectionId) =>
+              _AttendanceSnapshot(
+                totals: totals,
+                rate: rate,
+                threshold: threshold,
+              ),
+              const SizedBox(height: 12),
+              const StudentOfflineSyncPanel(),
+              const SizedBox(height: 8),
+              const OfflineReadinessChip(),
+              const SizedBox(height: 18),
+              if (officers?.isOfficer == true) ...<Widget>[
+                _OfficerHint(
+                  isPresident: officers?.isPresident ?? false,
+                  isQac: officers?.isQac ?? false,
+                ),
+                const SizedBox(height: 14),
+              ],
+              _MyClassesSection(
+                cards: classCards,
+                onOpenAll: () => context.push(StudentPaths.classList),
+                onEnroll: () => showEnrollmentCodeDialog(context),
+                onOpenSection: (sectionId) =>
                     context.push(StudentPaths.subject(sectionId)),
               ),
-              const SizedBox(height: 12),
-            ],
-            _AttendanceSnapshot(
-              totals: totals,
-              rate: rate,
-              threshold: threshold,
-            ),
-            const SizedBox(height: 12),
-            const StudentOfflineSyncPanel(),
-            const SizedBox(height: 8),
-            const OfflineReadinessChip(),
-            const SizedBox(height: 18),
-            if (officers?.isOfficer == true) ...<Widget>[
-              _OfficerHint(
-                isPresident: officers?.isPresident ?? false,
-                isQac: officers?.isQac ?? false,
-              ),
-              const SizedBox(height: 14),
-            ],
-            _MyClassesSection(
-              cards: classCards,
-              onOpenAll: () => context.push(StudentPaths.classList),
-              onEnroll: () => showEnrollmentCodeDialog(context),
-              onOpenSection: (sectionId) =>
-                  context.push(StudentPaths.subject(sectionId)),
-            ),
-            const SizedBox(height: 18),
-            _CredentialCard(
-              studentNumber: user.studentId?.trim().isNotEmpty == true
-                  ? user.studentId!
-                  : user.id,
-              onViewId: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const StudentIdCardScreen(),
+              const SizedBox(height: 18),
+              _CredentialCard(
+                studentNumber: user.studentId?.trim().isNotEmpty == true
+                    ? user.studentId!
+                    : user.id,
+                onViewId: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const StudentIdCardScreen(),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            const SignOutFooterTile(),
-            const SizedBox(height: 8),
+              const SizedBox(height: 18),
+              const SignOutFooterTile(),
+              const SizedBox(height: 8),
+            ],
           ],
         ),
       ),

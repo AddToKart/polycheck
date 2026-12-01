@@ -40,6 +40,8 @@ import {
   sparklineSegments,
   type ServerHistorySample,
 } from '@/lib/server-status'
+import { signedInAs } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 interface ChartSeries {
   name: string
@@ -157,7 +159,7 @@ function MetricCard({
 
 export default function ServerStatusPage() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(canAccessItOperations))
   const [history, setHistory] = useState<ServerHistorySample[]>([])
   const [connected, setConnected] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -218,7 +220,7 @@ export default function ServerStatusPage() {
   const connectionLabel = connected ? 'Live' : latest ? 'Reconnecting…' : 'Connecting…'
   const lastTick = latest ? formatSnapshotTimestamp(latest.timestamp) : '—'
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   if (loading && !latest) {
     return (
@@ -268,7 +270,7 @@ export default function ServerStatusPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Server Status"

@@ -43,6 +43,7 @@ import { DailyRateChart } from '@/components/charts/DailyRateChart'
 import { MarkBreakdown } from '@/components/charts/MarkBreakdown'
 import { EmptyState, LiveDot, Monogram, RateMeter } from '@/components/visual/visual'
 import { LoadingSpinner } from '@/lib/hooks'
+import { useRemembered } from '@/lib/remembered'
 
 /** The page keeps itself current while someone is watching it. */
 const REFRESH_MS = 30_000
@@ -161,10 +162,11 @@ function ClassRow({ item, index }: { item: AdminTodayClass; index: number }) {
 
 /** The administrator's home watches today: classes, attendance, rooms and what is waiting. */
 export function AdminHome() {
-  const [overview, setOverview] = useState<AdminOverview | null>(null)
-  const [rooms, setRooms] = useState<RoomStatusEntry[] | null>(null)
-  const [catalog, setCatalog] = useState<Room[]>([])
-  const [trend, setTrend] = useState<DashboardOverview['trends'] | null>(null)
+  const [overview, setOverview] = useRemembered<AdminOverview | null>('admin-home:overview', null)
+  // `undefined` is still loading; `null` could not load.
+  const [rooms, setRooms] = useRemembered<RoomStatusEntry[] | null | undefined>('admin-home:rooms', undefined)
+  const [catalog, setCatalog] = useRemembered<Room[]>('admin-home:catalog', [])
+  const [trend, setTrend] = useRemembered<DashboardOverview['trends'] | null | undefined>('admin-home:trend', undefined)
   const [classTab, setClassTab] = useState('')
   const [showAllClasses, setShowAllClasses] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -194,7 +196,7 @@ export function AdminHome() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [setOverview, setRooms, setCatalog, setTrend])
 
   useEffect(() => {
     // One request per mount even under React StrictMode's double-invoked effects.
@@ -301,7 +303,7 @@ export function AdminHome() {
             {
               label: 'Rooms in use',
               value: rooms ? `${roomCount('occupied')}/${rooms.length - roomCount('inactive')}` : '—',
-              caption: rooms ? `${roomCount('reserved')} reserved for later` : 'Unavailable',
+              caption: rooms ? `${roomCount('reserved')} reserved for later` : rooms === null ? 'Unavailable' : 'Checking…',
               icon: <DoorOpen />,
               href: '/faculty/rooms',
             },
@@ -386,6 +388,11 @@ export function AdminHome() {
           >
             {trend ? (
               <DailyRateChart days={trend} label="Attendance rate for each of the last 14 days" />
+            ) : trend === undefined ? (
+              <div role="status">
+                <span className="sr-only">Loading the trend</span>
+                <span aria-hidden="true" className="skeleton block h-40 w-full" />
+              </div>
             ) : (
               <p className="py-10 text-center text-sm text-zinc-500">The trend is unavailable right now.</p>
             )}

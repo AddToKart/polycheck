@@ -15,6 +15,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { ProofPhotoGrid } from '@/components/proofs/ProofPhotoGrid'
 import { ProofUploader } from '@/components/proofs/ProofUploader'
 import { PhotoReportButton } from '@/components/proofs/PhotoReportButton'
+import { signedInAs, isStudent } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const heading = (section: QacSection) => formatSectionHeading({ section: section.section, course: section.course })
 const times = (slot: QacSessionSlot) => `${formatTime(slot.startTime)} to ${formatTime(slot.endTime)}`
@@ -70,7 +72,7 @@ function OpenSession({ section, slot, user, onChanged }: {
 
 export default function QacPhotosPage() {
   const router = useRouter()
-  const [user, setUser] = useState<Student | null>(null)
+  const [user, setUser] = useState<Student | null>(signedInAs<Student>(isStudent))
   const [sections, setSections] = useState<QacSection[] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -104,7 +106,7 @@ export default function QacPhotosPage() {
     })
   }
 
-  if (!user) return <LoadingSpinner />
+  if (!user) return <PageLoading />
 
   const section = sections?.find((item) => item.sectionId === selected) ?? null
   const open = section?.sessions.filter((slot) => slot.open) ?? []
@@ -113,7 +115,7 @@ export default function QacPhotosPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background md:flex-row">
       <Sidebar user={{ ...user, email: user.email ?? '' }} onLogout={handleLogout} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Class Photos"

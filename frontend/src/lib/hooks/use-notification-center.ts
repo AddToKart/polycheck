@@ -8,6 +8,7 @@ import {
   initialNotificationCenterState,
   notificationCenterReducer,
 } from '../notification-center'
+import { recall, remember } from '@/lib/remembered'
 
 const COUNT_POLL_MS = 30_000
 const LIST_LIMIT = 30
@@ -18,7 +19,10 @@ const LIST_LIMIT = 30
  * immediately. The list is loaded when the bell is opened.
  */
 export function useNotificationCenter(userId?: string) {
-  const [state, dispatch] = useReducer(notificationCenterReducer, initialNotificationCenterState)
+  const [state, dispatch] = useReducer(notificationCenterReducer, initialNotificationCenterState, (blank) => ({
+    ...blank,
+    unreadCount: recall<number>('unread-notifications')?.value ?? blank.unreadCount,
+  }))
 
   const refresh = useCallback(async () => {
     dispatch({ type: 'loading' })
@@ -60,6 +64,10 @@ export function useNotificationCenter(userId?: string) {
       unsubscribe()
     }
   }, [userId])
+
+  useEffect(() => {
+    if (userId) remember('unread-notifications', state.unreadCount)
+  }, [userId, state.unreadCount])
 
   const markRead = useCallback(async (notification: AppNotification) => {
     if (notification.readAt) return

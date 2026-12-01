@@ -43,6 +43,10 @@ import {
   type SettingsTabId,
 } from './settings-config'
 import { formatDateTime } from '@polycheck/shared/utils'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { signedInAs } from '@/lib/signed-in'
+import { useStickySide } from '@/lib/hooks/use-sticky-side'
+import { RowsSkeleton } from '@/components/visual/visual'
 
 interface TabFeedback {
   tone: 'success' | 'error'
@@ -402,7 +406,9 @@ function InstitutionSettingsPageInner() {
 
   const tabFromUrl = resolveSettingsTab(searchParams.get('tab'))
   const [activeTab, setActiveTab] = useState<SettingsTabId>(tabFromUrl)
-  const [user, setUser] = useState<(User & { scope?: string | null }) | null>(null)
+  const [user, setUser] = useState<(User & { scope?: string | null }) | null>(
+    signedInAs<User & { scope?: string | null }>(canAccessItOperations),
+  )
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...SETTING_DEFAULTS }))
   const [saved, setSaved] = useState<Record<string, string>>(() => ({ ...SETTING_DEFAULTS }))
   const [loading, setLoading] = useState(true)
@@ -415,6 +421,7 @@ function InstitutionSettingsPageInner() {
   const [capabilities, setCapabilities] = useState<AiCapabilities | null>(null)
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(true)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const stickyMenu = useStickySide()
 
   // IT coordinators see the System and Privacy tabs (the System-suite gate);
   // super admins keep the full console. Plain teachers never reach this page.
@@ -635,7 +642,7 @@ function InstitutionSettingsPageInner() {
     }
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const isSuperAdmin = user.role === 'super_admin'
   const canEdit = isSuperAdmin ? user.scope === 'institution' : user.isItCoordinator === true
@@ -676,7 +683,7 @@ function InstitutionSettingsPageInner() {
           })
         }}
       />
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Institution Settings"
@@ -700,10 +707,11 @@ function InstitutionSettingsPageInner() {
 
           <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <div
+            ref={stickyMenu}
             role="tablist"
             aria-label="Institution settings categories"
             onKeyDown={handleTabKeyDown}
-            className="flex snap-x gap-px overflow-x-auto border border-zinc-200 bg-zinc-200 lg:sticky lg:top-4 lg:flex-col lg:overflow-visible dark:border-zinc-800 dark:bg-zinc-800"
+            className="flex snap-x gap-px overflow-x-auto border border-zinc-200 bg-zinc-200 max-lg:sticky max-lg:z-20 max-md:top-16 md:max-lg:top-0 lg:sticky lg:flex-col lg:overflow-visible dark:border-zinc-800 dark:bg-zinc-800"
           >
             {visibleTabs.map((tab, index) => {
               const selected = tab.id === activeTab
@@ -746,11 +754,17 @@ function InstitutionSettingsPageInner() {
           </div>
 
           <div className="min-w-0 border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-4 dark:border-zinc-800 dark:border-t-golden dark:bg-zinc-900">
+              {loading && activeTab !== 'privacy' ? (
+                <div role="status">
+                  <span className="sr-only">Loading settings</span>
+                  <RowsSkeleton rows={4} />
+                </div>
+              ) : null}
               <div
                 id={`settings-panel-${activeTab}`}
                 role="tabpanel"
                 aria-labelledby={`settings-tab-${activeTab}`}
-                className="space-y-4"
+                className={cn('space-y-4', loading && activeTab !== 'privacy' && 'hidden')}
               >
                 {activeTab === 'institution' ? (
                   <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">

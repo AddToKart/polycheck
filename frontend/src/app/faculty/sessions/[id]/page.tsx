@@ -45,6 +45,7 @@ import { DocumentCard } from '@/components/documents/DocumentCard'
 import { SessionRoomCard } from '@/components/faculty/SessionRoomCard'
 import { OnlineMeetingCard } from '@/components/faculty/OnlineMeetingCard'
 import { formatDisplayDate, formatTimeOfDay, formatTimeRange } from '@polycheck/shared/utils'
+import { useStickySide } from '@/lib/hooks/use-sticky-side'
 
 // F2 radar opens as a cockpit dialog; maplibre and its worker chain load only
 // when the teacher actually opens it.
@@ -84,6 +85,7 @@ export default function SessionDetailPage() {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [records, setRecords] = useState<AttendanceRecord[]>([])
+  const stickySide = useStickySide()
   const [enrolledStudents, setEnrolledStudents] = useState<Student[]>([])
   const [filter, setFilter] = useState<AttendanceStatus | 'all'>('all')
   const [proofsOfClass, setProofsOfClass] = useState<ProofOfClass[]>([])
@@ -344,13 +346,13 @@ export default function SessionDetailPage() {
   }, [sessionIsActive, qrTokenExpiresAt, gracePeriodMinutes, trustedNowMs])
 
   if (loading) return (
-    <div className="flex h-screen flex-col gap-4 bg-zinc-100 dark:bg-brand-black items-center justify-center" role="status" aria-live="polite">
+    <div className="flex min-h-[70vh] flex-1 flex-col gap-4 bg-zinc-100 px-6 dark:bg-brand-black items-center justify-center" role="status" aria-live="polite">
       <LoadingSpinner size="lg" />
       <p className="text-sm font-semibold text-maroon-dark dark:text-golden">Loading session cockpit…</p>
     </div>
   )
   if (redirecting) return (
-    <div className="flex h-screen bg-zinc-100 dark:bg-brand-black items-center justify-center" role="status" aria-live="polite">
+    <div className="flex min-h-[70vh] flex-1 bg-zinc-100 px-6 dark:bg-brand-black items-center justify-center" role="status" aria-live="polite">
       <LoadingSpinner size="lg" />
     </div>
   )
@@ -742,7 +744,7 @@ export default function SessionDetailPage() {
 
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
           {/* Left: what the professor does during class. */}
-          <div className="min-w-0 space-y-6">
+          <div ref={stickySide} className="min-w-0 space-y-6 xl:sticky">
 
           {/* Completed sessions keep the final record only: no QR can be armed. */}
           {isTeacher && sessionStatus === 'completed' && (

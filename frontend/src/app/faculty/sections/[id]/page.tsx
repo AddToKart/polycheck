@@ -15,7 +15,7 @@ import { BulkImportDialog } from '@/components/import/BulkImportDialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { LoadingSpinner, ErrorDisplay } from '@/lib/hooks'
+import { ErrorDisplay } from '@/lib/hooks'
 import { useNotifications } from '@/lib/notifications'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { createSessionHref, sessionsListHref } from '@/lib/section-context'
@@ -26,6 +26,9 @@ import { Panel } from '@/components/layout/Panel'
 import { SectionDocuments } from '@/components/documents/SectionDocuments'
 import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
 import { DateTile, EmptyState, Monogram, RateMeter } from '@/components/visual/visual'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { useRemembered } from '@/lib/remembered'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const PAGE_SIZE = 15
 const SESSIONS_PAGE_SIZE = 10
@@ -42,10 +45,13 @@ export default function SectionDetailPage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
-  const [user, setUser] = useState<User | null>(null)
-  const [section, setSection] = useState<Section | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [students, setStudents] = useState<(Student & { attendance: { present: number; late: number; absent: number } })[]>([])
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
+  const [section, setSection] = useRemembered<Section | null>(`section:${id}`, null)
+  const [sessions, setSessions] = useRemembered<Session[]>(`section:${id}:meetings`, [])
+  const [students, setStudents, rosterKnown] = useRemembered<(Student & { attendance: { present: number; late: number; absent: number } })[]>(
+    `section:${id}:roster`,
+    [],
+  )
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [sessionPage, setSessionPage] = useState(1)
@@ -68,7 +74,7 @@ export default function SectionDetailPage() {
   const [enrollSearch, setEnrollSearch] = useState('')
   const [enrollSuccess, setEnrollSuccess] = useState('')
 
-  const [sectionRoles, setSectionRoles] = useState<SectionRole[]>([])
+  const [sectionRoles, setSectionRoles] = useRemembered<SectionRole[]>(`section:${id}:officers`, [])
   const [sessionPermissions, setSessionPermissions] = useState<SessionPermission[]>([])
   const [expiredPermissionIds, setExpiredPermissionIds] = useState<Set<string>>(new Set())
 
@@ -88,8 +94,8 @@ export default function SectionDetailPage() {
   const [permissionError, setPermissionError] = useState('')
   const [qacSelectOpen, setQacSelectOpen] = useState(false)
   const [allStudents, setAllStudents] = useState<Student[]>([])
-  const [subjectName, setSubjectName] = useState('')
-  const [subjectCode, setSubjectCode] = useState('')
+  const [subjectName, setSubjectName] = useRemembered(`section:${id}:subject-name`, '')
+  const [subjectCode, setSubjectCode] = useRemembered(`section:${id}:subject-code`, '')
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -130,26 +136,23 @@ export default function SectionDetailPage() {
         }
         if (!active) return
         setSection(sec)
-        const [sectionStudents, sectionSessions] = await Promise.all([
+        const [sectionStudents, sectionSessions, officers, subj] = await Promise.all([
           api.getSectionStudents(id),
           api.getSectionSessions(id),
+          cu?.role === 'teacher'
+            ? Promise.all([api.getSectionRoles(id), api.getActiveSessionPermissions(id)])
+            : Promise.resolve(null),
+          api.getSubject(sec.subjectId),
         ])
-        if (!active) return
-        setStudents(sectionStudents)
-        setSessions(sectionSessions)
-        if (cu?.role === 'teacher') {
-          const [roles, permissions] = await Promise.all([
-            api.getSectionRoles(id),
-            api.getActiveSessionPermissions(id),
-          ])
-          if (!active) return
-          setSectionRoles(roles)
-          applyPermissions(permissions)
-        }
-        const subj = await api.getSubject(sec.subjectId)
         if (!active) return
         setSubjectName(subj?.name ?? '')
         setSubjectCode(subj?.code ?? '')
+        setSessions(sectionSessions)
+        if (officers) {
+          setSectionRoles(officers[0])
+          applyPermissions(officers[1])
+        }
+        setStudents(sectionStudents)
       } catch (error) {
         if (active) {
           setLoadError(describeMutationError(error, 'Unable to load this section.'))
@@ -162,7 +165,7 @@ export default function SectionDetailPage() {
     return () => {
       active = false
     }
-  }, [id, router, reloadKey])
+  }, [id, router, reloadKey, setSection, setStudents, setSessions, setSectionRoles, setSubjectName, setSubjectCode])
 
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
@@ -445,11 +448,8 @@ export default function SectionDetailPage() {
     )
   }
 
-  if (loading) return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-brand-black">
-      <LoadingSpinner size="lg" />
-    </div>
-  )
+  // A section seen before shows at once; this visit's answer replaces it when it arrives.
+  if (loading && !(section && rosterKnown)) return <PageLoading />
   if (loadError) return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-brand-black p-6">
       <Card className="w-full max-w-md">
@@ -459,7 +459,7 @@ export default function SectionDetailPage() {
       </Card>
     </div>
   )
-  if (!user || !section) return null
+  if (!user || !section) return <PageLoading />
 
   const totalPresent = students.reduce((sum, s) => sum + s.attendance.present, 0)
   const totalLate = students.reduce((sum, s) => sum + s.attendance.late, 0)
@@ -479,7 +479,7 @@ export default function SectionDetailPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref={`/faculty/subjects/${section.subjectId}`} backLabel="Back to Subject" />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/faculty/subjects/${section.subjectId}`, label: 'Subject' }}
@@ -539,7 +539,9 @@ export default function SectionDetailPage() {
             ]}
           />
 
-          <StatusTabs label="Section pages" className="mb-5 mt-5" value={tab} tabs={tabs} onChange={openTab} />
+          <div className="sticky top-0 z-20 mb-5 mt-3 bg-zinc-50 pt-2 max-md:top-16 dark:bg-brand-black">
+            <StatusTabs label="Section pages" value={tab} tabs={tabs} onChange={openTab} />
+          </div>
 
           {tab === 'meetings' ? (
             <Panel

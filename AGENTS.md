@@ -907,6 +907,24 @@ import { haversineDistance } from '@polycheck/shared/utils'
     spinner. Calendars show planned classes by subject code, never "No session".
   - No database or server change.
 
+- **Steady page changes on the website (2026-12-01).** Rules for every signed-in page; breaking one brings
+  back a white screen, a false "nothing here" or a menu that stops sticking.
+  - **One menu.** `components/layout/AppShell.tsx` (in the faculty, student and profile layouts) keeps the
+    sidebar on screen. Pages still render `<Sidebar>`; inside the shell it only passes on the back link.
+  - **Never blank.** No `return null` or `fallback={null}` for a whole page: use `PageLoading`. Start the
+    page's user with `signedInAs(rule)` (`lib/signed-in.ts`), using the same rule as the page's redirect.
+    `SessionGuard` shows "Verifying your session" only for an account this tab has not confirmed yet.
+  - **Loading is not empty.** Page data lives in `useRemembered` (`lib/remembered.ts`) or a named
+    `usePagedList`. Until the third value is true, draw an outline: no empty message, zero or "unavailable".
+    Set the value the page waits on **last**. `keepPrevious` holds rows while a filter loads. The store is
+    memory only, per account, cleared at sign-out and after a `useRunMutation` success. Do not use it for
+    the live class screen, tokens or unsaved form values.
+  - **Sticky works only without a scroll box.** Do not put `overflow-y-auto` on a page's `<main>`; use
+    `min-w-0`. Side columns use `useStickySide()` with a `sticky` class.
+  - Ask for independent things together (`Promise.all`). The student standing comes from
+    `loadMyStanding()`. `staleTimes` in `next.config.ts` reuses visited routes.
+  - App: the student home waits for its first answers before it can say the day is clear.
+
 ### Blocked
 - (none)
 

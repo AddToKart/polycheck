@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Section } from '@polycheck/shared'
 import Link from 'next/link'
-import { Plus, ArrowRight } from 'lucide-react'
+import { Plus, ArrowRight, BookOpen } from 'lucide-react'
 
 const SUBJECTS_PAGE_SIZE = 9
 import { api, requestUserLogout } from '@/lib/api-client'
@@ -24,6 +24,10 @@ import { ApproveSubjectButton } from '@/components/subjects/ApproveSubjectButton
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { matchesQuery } from '@/lib/list-search'
 import { archiveEvidencePurgeAt, courseShortLabel } from '@polycheck/shared'
+import { useRemembered } from '@/lib/remembered'
+import { ErrorDisplay } from '@/lib/hooks/use-api'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { EmptyState, RowsSkeleton } from '@/components/visual/visual'
 
 const FILTER_SCHEMA = {
   view: { defaultValue: '', allowed: ['waiting', 'archived'] },
@@ -52,15 +56,14 @@ function SubjectsContent() {
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { view, q, course, sort, term, professorId } = filters.values
   const showArchived = view === 'archived'
-  const [archivedSubjects, setArchivedSubjects] = useState<Subject[]>([])
+  const [archivedSubjects, setArchivedSubjects] = useRemembered<Subject[]>('subjects:archived', [])
   const [openArchived, setOpenArchived] = useState<Subject | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(() => api.getCurrentUser())
   const adminManaged = useScheduleMode(user?.role === 'teacher')
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [sectionCounts, setSectionCounts] = useState<Record<string, number>>({})
-  const [allSections, setAllSections] = useState<Section[]>([])
-  const [sectionCourses, setSectionCourses] = useState<Record<string, string[]>>({})
+  const [subjects, setSubjects, loaded] = useRemembered<Subject[]>('subjects:current', [])
+  const [allSections, setAllSections] = useRemembered<Section[]>('subjects:sections', [])
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     const init = async () => {
@@ -70,31 +73,39 @@ function SubjectsContent() {
         return
       }
       setUser(cu)
-      const allSections = await api.getSections()
-      setAllSections(allSections)
-      const counts: Record<string, number> = {}
-      const courses: Record<string, Set<string>> = {}
-      for (const sec of allSections) {
-        counts[sec.subjectId] = (counts[sec.subjectId] || 0) + 1
-        const course = sec.course?.trim()
-        if (course) (courses[sec.subjectId] ??= new Set()).add(course)
+      setLoadError('')
+      try {
+        const [sections, current, archived] = await Promise.all([
+          api.getSections(),
+          api.getSubjects(),
+          // A failure here (or an older server) must not hide the current subjects.
+          api.getArchivedSubjects().catch(() => []),
+        ])
+        setAllSections(sections)
+        setArchivedSubjects(archived.filter((subject) => subject.archivedAt))
+        setSubjects(current)
+      } catch (cause) {
+        setLoadError(cause instanceof Error ? cause.message : 'Subjects could not load.')
       }
-      setSectionCounts(counts)
-      setSectionCourses(
-        Object.fromEntries(
-          Object.entries(courses).map(([subjectId, set]) => [subjectId, [...set].sort()]),
-        ),
-      )
-      const [current, archived] = await Promise.all([
-        api.getSubjects(),
-        // A failure here (or an older server) must not hide the current subjects.
-        api.getArchivedSubjects().catch(() => []),
-      ])
-      setSubjects(current)
-      setArchivedSubjects(archived.filter((subject) => subject.archivedAt))
     }
-    init()
-  }, [router, reloadKey])
+    void init()
+  }, [router, reloadKey, setAllSections, setArchivedSubjects, setSubjects])
+
+  const { sectionCounts, sectionCourses } = useMemo(() => {
+    const counts: Record<string, number> = {}
+    const courses: Record<string, Set<string>> = {}
+    for (const section of allSections) {
+      counts[section.subjectId] = (counts[section.subjectId] || 0) + 1
+      const course = section.course?.trim()
+      if (course) (courses[section.subjectId] ??= new Set()).add(course)
+    }
+    return {
+      sectionCounts: counts,
+      sectionCourses: Object.fromEntries(
+        Object.entries(courses).map(([subjectId, set]) => [subjectId, [...set].sort()]),
+      ) as Record<string, string[]>,
+    }
+  }, [allSections])
 
   const [page, setPage] = useState(1)
   useEffect(() => {
@@ -186,7 +197,7 @@ function SubjectsContent() {
     [visible, safePage]
   )
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const isSuper = user.role === 'super_admin'
 
@@ -200,11 +211,11 @@ function SubjectsContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title={isSuper ? 'All Subjects' : 'My Subjects'}
-            description={`${subjects.length} subject${subjects.length !== 1 ? 's' : ''}`}
+            description={loaded ? `${subjects.length} subject${subjects.length !== 1 ? 's' : ''}` : 'Loading your subjects…'}
             actions={
               isSuper ? (
                 <Button asChild>
@@ -230,9 +241,9 @@ function SubjectsContent() {
             value={view}
             onChange={(value) => filters.setFilter('view', value)}
             tabs={[
-              { value: '', label: 'Current', count: subjects.length },
-              { value: 'waiting', label: 'Waiting for approval', count: waitingSubjects.length },
-              { value: 'archived', label: 'Archived', count: archivedSubjects.length },
+              { value: '', label: 'Current', count: loaded ? subjects.length : undefined },
+              { value: 'waiting', label: 'Waiting for approval', count: loaded ? waitingSubjects.length : undefined },
+              { value: 'archived', label: 'Archived', count: loaded ? archivedSubjects.length : undefined },
             ]}
           />
           <FilterToolbar
@@ -246,6 +257,17 @@ function SubjectsContent() {
             filters={definitions}
             onClearAll={clearFilters}
           />
+          {!loaded ? (
+            loadError ? (
+              <ErrorDisplay message={loadError} onRetry={() => setReloadKey((key) => key + 1)} />
+            ) : (
+              <div role="status">
+                <span className="sr-only">Loading</span>
+                <RowsSkeleton rows={4} />
+              </div>
+            )
+          ) : (
+          <>
           <ResultsBar
             shown={visible.length}
             total={listed.length}
@@ -372,9 +394,12 @@ function SubjectsContent() {
             )}
 
             {!showArchived && view !== 'waiting' && subjects.length === 0 && (
-              <div className="col-span-full border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50/50 dark:bg-zinc-900/20">
-                <p className="text-xl font-heading font-bold text-zinc-400 mb-2">NO RECORDS FOUND</p>
-                {!isSuper && <p className="text-xs uppercase tracking-widest text-zinc-500">Add a subject to begin monitoring attendance.</p>}
+              <div className="col-span-full">
+                <EmptyState
+                  icon={<BookOpen />}
+                  title="No subjects yet"
+                  message={isSuper ? 'Subjects appear here once they are added.' : 'Add a subject to start monitoring attendance.'}
+                />
               </div>
             )}
           </div>
@@ -390,6 +415,8 @@ function SubjectsContent() {
               showNumbers
               className="mt-6 border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
             />
+          )}
+          </>
           )}
         </div>
       </main>
@@ -413,7 +440,7 @@ function SubjectsContent() {
 
 export default function SubjectsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <SubjectsContent />
     </Suspense>
   )

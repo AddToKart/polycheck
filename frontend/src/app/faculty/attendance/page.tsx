@@ -16,6 +16,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Sidebar } from '@/components/layout/sidebar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
 import { NoMatches, PageHeader, ResultsBar, SummaryStrip } from '@/components/list/ListParts'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { useTerms } from '@/lib/hooks/use-terms'
@@ -32,7 +34,7 @@ import { useNotifications } from '@/lib/notifications'
 import { Download, ChevronRight, RefreshCw } from 'lucide-react'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { matchesQuery } from '@/lib/list-search'
-import { RateMeter } from '@/components/visual/visual'
+import { FiguresSkeleton, RateMeter, RowsSkeleton } from '@/components/visual/visual'
 
 const ATTENDANCE_PAGE_SIZE = 10
 
@@ -107,10 +109,9 @@ function AttendanceOverviewContent() {
   const { term, subjectId, sectionId, course, mark, rate, from, to, q, sort } = filters.values
   const { terms, currentTermKey } = useTerms()
 
-  const [user, setUser] = useState<User | null>(null)
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [sections, setSections] = useState<Section[]>([])
-  const [report, setReport] = useState<AttendanceReport | null>(null)
+  const [user, setUser] = useState<User | null>(() => api.getCurrentUser())
+  const [subjects, setSubjects] = useRemembered<Subject[]>('attendance:subjects', [])
+  const [sections, setSections] = useRemembered<Section[]>('attendance:sections', [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retryKey, setRetryKey] = useState(0)
@@ -137,7 +138,7 @@ function AttendanceOverviewContent() {
       }
     }
     void fetchOptions()
-  }, [router])
+  }, [router, setSections, setSubjects])
 
   const request = useMemo<AttendanceReportFilters>(
     () => ({
@@ -152,6 +153,12 @@ function AttendanceOverviewContent() {
     [term, from, to, subjectId, sectionId, course],
   )
   const requestKey = useSettled(JSON.stringify(request), 150)
+  // The last answer stays on screen while a changed filter is on its way.
+  const [report, setReport, reportKnown] = useRemembered<AttendanceReport | null>(
+    `attendance:report:${requestKey}`,
+    null,
+    { keepPrevious: true },
+  )
 
   useEffect(() => {
     if (!user) return
@@ -172,7 +179,7 @@ function AttendanceOverviewContent() {
     return () => {
       active = false
     }
-  }, [user, requestKey, retryKey])
+  }, [user, requestKey, retryKey, setReport])
 
   const subjectMap = useMemo(() => new Map(subjects.map((subject) => [subject.id, subject])), [subjects])
   const sectionMap = useMemo(() => new Map(sections.map((section) => [section.id, section])), [sections])
@@ -242,7 +249,9 @@ function AttendanceOverviewContent() {
     [summaries, safePage]
   )
 
-  if (!user) return null
+  if (!user) return <PageLoading />
+  /** Nothing to show yet: not even a remembered or earlier answer. */
+  const firstLoad = !reportKnown && !error
   const totals = report?.totals ?? {
     totalRecords: 0,
     totalSessions: 0,
@@ -358,7 +367,7 @@ function AttendanceOverviewContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Attendance Overview"
@@ -397,6 +406,14 @@ function AttendanceOverviewContent() {
             </div>
           ) : null}
 
+          {firstLoad ? (
+            <div role="status" className="mb-4 space-y-4">
+              <span className="sr-only">Loading</span>
+              <FiguresSkeleton />
+              <RowsSkeleton rows={5} />
+            </div>
+          ) : (
+          <>
           <SummaryStrip
             label="Totals for these filters"
             figures={[
@@ -539,6 +556,8 @@ function AttendanceOverviewContent() {
               />
             )}
           </div>
+          </>
+          )}
         </div>
       </main>
     </div>
@@ -547,13 +566,7 @@ function AttendanceOverviewContent() {
 
 export default function AttendanceOverviewPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-background text-xs font-bold uppercase tracking-widest text-zinc-500">
-          Loading attendance…
-        </div>
-      }
-    >
+    <Suspense fallback={<PageLoading />}>
       <AttendanceOverviewContent />
     </Suspense>
   )

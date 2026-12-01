@@ -16,6 +16,7 @@ import { canAccessItOperations } from '@polycheck/shared'
 import { api, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import { API_BASE } from '@/lib/api-config'
 import { Sidebar } from '@/components/layout/sidebar'
+import { useRemembered } from '@/lib/remembered'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -38,6 +39,8 @@ import {
   severityBadgeClass,
   statusBadgeClass,
 } from '@/components/reports/system-reports-helpers'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { signedInAs } from '@/lib/signed-in'
 
 const PAGE_SIZE = 25
 
@@ -59,8 +62,8 @@ type CockpitUser = ReturnType<typeof api.getCurrentUser> & { scope?: string | nu
 function SystemReportsContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
-  const [user, setUser] = useState<CockpitUser | null>(null)
-  const [stats, setStats] = useState<SystemReportStats | null>(null)
+  const [user, setUser] = useState<CockpitUser | null>(signedInAs<CockpitUser>(canAccessItOperations))
+  const [stats, setStats] = useRemembered<SystemReportStats | null>('issue-reports:totals', null)
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { q, status, category, severity, role, from, to } = filters.values
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
@@ -97,7 +100,7 @@ function SystemReportsContent() {
         offset: (pageNumber - 1) * PAGE_SIZE,
       }
     : null
-  const list = usePagedList(query, (next) => api.getSystemReports(next), 'Unable to load system reports.')
+  const list = usePagedList(query, (next) => api.getSystemReports(next), 'Unable to load system reports.', 'issue-reports')
   const reports = list.data?.data ?? []
   const total = list.data?.total ?? 0
 
@@ -113,7 +116,7 @@ function SystemReportsContent() {
     return () => {
       active = false
     }
-  }, [user, statsKey])
+  }, [user, statsKey, setStats])
 
   const refresh = () => {
     list.reload()
@@ -197,7 +200,7 @@ function SystemReportsContent() {
 
   const canManage = useMemo(() => user?.scope !== 'department', [user])
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="flex min-h-screen flex-col bg-zinc-50 md:flex-row dark:bg-brand-black">
@@ -209,7 +212,7 @@ function SystemReportsContent() {
           })
         }}
       />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Issue Reports"
@@ -414,7 +417,7 @@ function SystemReportsContent() {
 
 export default function SystemReportsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <SystemReportsContent />
     </Suspense>
   )

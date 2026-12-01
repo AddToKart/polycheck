@@ -52,15 +52,20 @@ import {
   type BulkSlotRow,
   type SessionSlot,
 } from '@/lib/session-slots'
+import { signedInAs, isTeacher } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useStickySide } from '@/lib/hooks/use-sticky-side'
+import { useRemembered } from '@/lib/remembered'
 
 /** Availability preflight is bounded server-side; the UI sweeps at most this many windows. */
 const MAX_PREFLIGHT_WINDOWS = 40
 
 export default function CreateSessionPage() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [sections, setSections] = useState<Section[]>([])
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isTeacher))
+  const stickySide = useStickySide()
+  const [subjects, setSubjects] = useRemembered<Subject[]>('create-session:subjects', [])
+  const [sections, setSections, sectionsKnown] = useRemembered<Section[]>('create-session:sections', [])
 
   const [subjectId, setSubjectId] = useState('')
   const [sectionId, setSectionId] = useState('')
@@ -162,7 +167,6 @@ export default function CreateSessionPage() {
         if (!active) return
         const ownSections = allSections.filter((s) => s.teacherId === cu.id)
         setSubjects(subjectList)
-        setSections(ownSections)
         // "Create Session" on a section or its dashboard card passes the class along.
         const requested = new URLSearchParams(window.location.search).get('sectionId')
         const preselected = ownSections.find((item) => item.id === requested)
@@ -177,6 +181,7 @@ export default function CreateSessionPage() {
         if (configuredRadius && configuredRadius >= 10 && configuredRadius <= 500) setRadius(configuredRadius)
         if (configuredValidity && configuredValidity >= 1 && configuredValidity <= 15) setDefaultQrValidity(configuredValidity)
         if (configuredGrace !== undefined && configuredGrace >= 0 && configuredGrace <= 60) setDefaultGracePeriod(configuredGrace)
+        setSections(ownSections)
       } catch (error) {
         if (active) {
           setInitError(describeMutationError(error, 'Unable to load sections and defaults.'))
@@ -187,7 +192,7 @@ export default function CreateSessionPage() {
     return () => {
       active = false
     }
-  }, [router, initRetry])
+  }, [router, initRetry, setSubjects, setSections])
 
   const selectedSection = sections.find((s) => s.id === sectionId)
   const selectedSubject = subjects.find((s) => s.id === subjectId)
@@ -574,7 +579,7 @@ export default function CreateSessionPage() {
     })
   }
 
-  if (!user) return null
+  if (!user || (!sectionsKnown && !initError)) return <PageLoading />
 
   if (initError) {
     return (
@@ -592,7 +597,7 @@ export default function CreateSessionPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref="/faculty/sessions" backLabel="Back to Sessions" />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader back={{ href: '/faculty/sessions', label: 'Sessions' }} title="Create Session" description="One class meeting, or every meeting in a date range." />
 
@@ -943,7 +948,7 @@ export default function CreateSessionPage() {
               </CardContent>
             </Card>
 
-            <div className="min-w-0 space-y-5 xl:sticky xl:top-4">
+            <div ref={stickySide} className="min-w-0 space-y-5 xl:sticky">
             {mode === 'in_person' ? (
               <Card>
                 <CardHeader>

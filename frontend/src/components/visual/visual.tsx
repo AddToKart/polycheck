@@ -210,6 +210,9 @@ export function SquareGauge({
 
 const NUMBER = /^(\d{1,7})(\.\d+)?(%?)$/
 
+/** Figures already counted up on a page, so going back to it shows them at once. */
+const counted = new Set<string>()
+
 function mayAnimate() {
   if (process.env.NODE_ENV === 'test') return false
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -229,7 +232,10 @@ export function CountUp({ value, duration = 700 }: { value: ReactNode; duration?
     const target = Number(`${match[1]}${match[2] ?? ''}`)
     const start = previous.current
     previous.current = target
-    if (start === target || !mayAnimate()) return
+    const seen = `${window.location.pathname}|${text}`
+    const replay = start === 0 && counted.has(seen)
+    counted.add(seen)
+    if (replay || start === target || !mayAnimate()) return
     const decimals = match[2] ? match[2].length - 1 : 0
     const format = (current: number) => `${current.toFixed(decimals)}${match[3]}`
     const began = performance.now()

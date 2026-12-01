@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState } from 'react'
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { useIsQac } from '@/lib/hooks/use-is-qac'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
@@ -133,7 +133,43 @@ interface SidebarProps {
   backLabel?: string
 }
 
-export function Sidebar({ user, onLogout, backHref, backLabel }: SidebarProps) {
+export interface SidebarBack {
+  href: string
+  label: string
+}
+
+/** Set by the app shell, which keeps one menu on screen for every page. */
+export const SidebarShellContext = createContext<{ setBack: (back: SidebarBack | null) => void } | null>(null)
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+function SidebarBackSlot({
+  setBack,
+  href,
+  label,
+}: {
+  setBack: (back: SidebarBack | null) => void
+  href?: string
+  label?: string
+}) {
+  useIsoLayoutEffect(() => {
+    setBack(href && label ? { href, label } : null)
+    return () => setBack(null)
+  }, [setBack, href, label])
+  return null
+}
+
+/**
+ * A page's menu. Inside the app shell the shell's menu is already there, so this only passes on
+ * the page's "back" link; anywhere else it draws the menu itself.
+ */
+export function Sidebar(props: SidebarProps) {
+  const shell = useContext(SidebarShellContext)
+  if (shell) return <SidebarBackSlot setBack={shell.setBack} href={props.backHref} label={props.backLabel} />
+  return <SidebarView {...props} />
+}
+
+export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const activeTabQuery = searchParams.get('tab')

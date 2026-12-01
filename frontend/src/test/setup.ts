@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
 import { configure } from '@testing-library/react'
+import { afterEach } from 'vitest'
 import { webcrypto } from 'node:crypto'
 
 // Waiting for the screen shares the loaded-machine problem the test timeout allows for (see vitest.config).
@@ -44,4 +45,15 @@ class MemoryStorage implements Storage {
 Object.defineProperty(globalThis, 'localStorage', {
   value: new MemoryStorage(),
   configurable: true,
+})
+
+// What a page remembered, and the account the guard confirmed, must not leak into the next test.
+// Imported when needed so a test's own module mocks are never loaded early.
+afterEach(async () => {
+  const [remembered, guard] = await Promise.all([
+    import('@/lib/remembered').catch(() => null),
+    import('@/components/auth/SessionGuard').catch(() => null),
+  ])
+  remembered?.forgetRememberedPages?.()
+  guard?.forgetVerifiedSession?.()
 })

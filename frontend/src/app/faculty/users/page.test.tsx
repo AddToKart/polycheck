@@ -99,8 +99,9 @@ describe('Users console revalidation churn (WEB-13)', () => {
     // on the account id, not the object identity, or every poll refetches the
     // whole paginated table.
     apiMock.getCurrentUser.mockImplementation(() => ({ ...admin }))
+    const readsBefore = apiMock.getCurrentUser.mock.calls.length
     window.dispatchEvent(new Event('polycheck-auth-changed'))
-    await waitFor(() => expect(apiMock.getCurrentUser).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(apiMock.getCurrentUser.mock.calls.length).toBeGreaterThan(readsBefore))
     // Let any (wrong) effect-triggered refetch land before asserting absence.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100))

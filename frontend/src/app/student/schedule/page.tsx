@@ -29,6 +29,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Sidebar } from '@/components/layout/sidebar'
 import { PageHeader } from '@/components/list/ListParts'
+import { signedInAs, isStudent } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
+import { RowsSkeleton } from '@/components/visual/visual'
 
 function getStudentEventStyle(event: CalendarEvent): string {
   if (event.status === 'moved') return 'border-l-zinc-300 dark:border-l-zinc-600 bg-zinc-100/70 dark:bg-zinc-800/30 border-dashed opacity-60'
@@ -528,15 +532,15 @@ const LEGEND = [
 
 function StudentScheduleContent() {
   const router = useRouter()
-  const [user, setUser] = useState<Student | null>(null)
+  const [user, setUser] = useState<Student | null>(signedInAs<Student>(isStudent))
   const [view, setView] = useState('month')
   const [currentDate, setCurrentDate] = useState(new Date())
   const [currentYear, setCurrentYear] = useState(currentDate.getFullYear())
   const [currentMonth, setCurrentMonth] = useState(currentDate.getMonth())
-  const [allSections, setAllSections] = useState<Section[]>([])
-  const [allSessions, setAllSessions] = useState<Session[]>([])
-  const [allSubjects, setAllSubjects] = useState<Subject[]>([])
-  const [records, setRecords] = useState<AttendanceRecord[]>([])
+  const [allSections, setAllSections, loaded] = useRemembered<Section[]>('my-schedule:sections', [])
+  const [allSessions, setAllSessions] = useRemembered<Session[]>('my-schedule:meetings', [])
+  const [allSubjects, setAllSubjects] = useRemembered<Subject[]>('my-schedule:subjects', [])
+  const [records, setRecords] = useRemembered<AttendanceRecord[]>('my-schedule:records', [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -560,9 +564,9 @@ function StudentScheduleContent() {
         ])
         if (!active) return
         setRecords(studentRecords)
-        setAllSections(sections)
         setAllSessions(sessions)
         setAllSubjects(subjects)
+        setAllSections(sections)
       } catch (error) {
         if (active) {
           setLoadError(describeMutationError(error, 'Unable to load your schedule right now.'))
@@ -573,7 +577,7 @@ function StudentScheduleContent() {
     return () => {
       active = false
     }
-  }, [router, reloadKey])
+  }, [router, reloadKey, setAllSections, setAllSessions, setAllSubjects, setRecords])
 
   const handleLogout = useCallback(() => {
     void requestUserLogout().then((outcome) => {
@@ -656,7 +660,7 @@ function StudentScheduleContent() {
     return `${start.toLocaleDateString('en-US', { month: 'short' })} ${start.getDate()} - ${end.toLocaleDateString('en-US', { month: 'short' })} ${end.getDate()}, ${start.getFullYear()}`
   }, [view, currentMonth, currentYear, weekDays])
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
@@ -712,6 +716,11 @@ function StudentScheduleContent() {
                   Retry
                 </Button>
               </div>
+            ) : !loaded ? (
+              <div role="status">
+                <span className="sr-only">Loading</span>
+                <RowsSkeleton rows={5} />
+              </div>
             ) : allSections.length === 0 ? (
               <div className="border border-dashed border-zinc-300 dark:border-zinc-700 p-16 text-center bg-zinc-50 dark:bg-zinc-900/20 shrink-0">
                 <BookOpen className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mx-auto mb-4" />
@@ -743,7 +752,7 @@ function StudentScheduleContent() {
 
 export default function StudentSchedulePage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center min-h-screen bg-background text-zinc-500 uppercase tracking-widest text-xs font-bold">Loading schedule...</div>}>
+    <Suspense fallback={<PageLoading />}>
       <StudentScheduleContent />
     </Suspense>
   )

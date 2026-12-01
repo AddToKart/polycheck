@@ -43,6 +43,9 @@ import {
   type FilterDefinition,
 } from '@/lib/list-filters'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
+import { signedInAs } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
 
 const FILTER_SCHEMA = {
   term: { defaultValue: '' },
@@ -85,10 +88,10 @@ function safeFileSegment(value: string): string {
 function ReportsContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
-  const [user, setUser] = useState<User | null>(null)
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [sections, setSections] = useState<Section[]>([])
-  const [teachers, setTeachers] = useState<Teacher[]>([])
+  const [user, setUser] = useState<User | null>(signedInAs<User>(canAccessAcademicOversight))
+  const [subjects, setSubjects] = useRemembered<Subject[]>('reports:subjects', [])
+  const [sections, setSections] = useRemembered<Section[]>('reports:sections', [])
+  const [teachers, setTeachers] = useRemembered<Teacher[]>('reports:professors', [])
   const filters = useUrlFilters(FILTER_SCHEMA)
   const {
     term,
@@ -113,7 +116,6 @@ function ReportsContent() {
   const { run, isPending } = useRunMutation()
   const exporting = isPending('export')
 
-  const [report, setReport] = useState<ReportOverview | null>(null)
 
   useEffect(() => {
     let active = true
@@ -147,7 +149,7 @@ function ReportsContent() {
     return () => {
       active = false
     }
-  }, [router, loadRetry])
+  }, [router, loadRetry, setSubjects, setSections, setTeachers])
 
   // The server applies these to every record, and the export uses exactly the same ones.
   const request: AttendanceReportFilters = {
@@ -163,6 +165,10 @@ function ReportsContent() {
     mode: (selectedMode || undefined) as AttendanceReportFilters['mode'],
   }
   const requestKey = JSON.stringify(request)
+  // The last report stays on screen while a changed filter is on its way.
+  const [report, setReport] = useRemembered<ReportOverview | null>(`reports:overview:${requestKey}`, null, {
+    keepPrevious: true,
+  })
 
   useEffect(() => {
     if (!user) return
@@ -181,7 +187,7 @@ function ReportsContent() {
     return () => {
       active = false
     }
-  }, [user, requestKey, reportRetry])
+  }, [user, requestKey, reportRetry, setReport])
 
   const termChoices = terms.length > 0 ? terms : listTerms(sections.map((section) => section.semester))
   const termKey = effectiveTermKey(term, currentTermKey, selectedSection)
@@ -416,7 +422,7 @@ function ReportsContent() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   if (loadError) {
     return (
@@ -437,7 +443,7 @@ function ReportsContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Attendance Reports"
@@ -604,7 +610,7 @@ function ReportsContent() {
 
 export default function ReportsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <ReportsContent />
     </Suspense>
   )

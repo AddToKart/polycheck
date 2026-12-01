@@ -91,7 +91,7 @@ export function StatusTabs({ label, value, tabs, onChange, className }: StatusTa
       <div
         role="group"
         aria-label={label}
-        className="flex gap-1 overflow-x-auto border-b border-zinc-200 max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] dark:border-zinc-800"
+        className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-zinc-200 max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] dark:border-zinc-800"
       >
         {tabs.map((tab) => (
           <button
@@ -150,8 +150,15 @@ export function ResultsBar({ shown, total, noun, plural, sort, actions, busy }: 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-3">
       <p className="text-sm font-semibold text-foreground" role="status" aria-live="polite">
-        {countLabel(shown, total, noun, plural)}
-        {busy ? <span className="ml-2 font-normal text-zinc-500">Updating…</span> : null}
+        {/* Never "0" while the answer is still on its way. */}
+        {busy && shown === 0 ? (
+          <span className="font-normal text-zinc-500">Loading {plural ?? `${noun}s`}…</span>
+        ) : (
+          <>
+            {countLabel(shown, total, noun, plural)}
+            {busy ? <span className="ml-2 font-normal text-zinc-500">Updating…</span> : null}
+          </>
+        )}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {sort ? (

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { useNotifications } from '@/lib/notifications'
+import { forgetRememberedPages } from '@/lib/remembered'
 
 /**
  * DD-4 locked decision: every page mutation goes through one helper so a
@@ -69,6 +70,8 @@ export function useRunMutation(): MutationController {
       setPending((current) => ({ ...current, [action]: true }))
       try {
         const result = await task()
+        // Other pages may show what just changed, so they load afresh next time.
+        forgetRememberedPages()
         if (options.success) {
           addNotification('success', options.success.title, options.success.message)
         }

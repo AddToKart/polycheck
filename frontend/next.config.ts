@@ -3,6 +3,10 @@ import { withSentryConfig } from '@sentry/nextjs';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Every page is a client screen that loads its own data, so what the server sends for a route
+  // holds nothing about the account. Keeping it makes going back to a page instant. The proxy's
+  // nonce still applies to every full page load.
+  experimental: { staleTimes: { dynamic: 300, static: 300 } },
   headers: async () => [
     {
       source: '/(.*)',

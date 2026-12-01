@@ -15,12 +15,14 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { signedInAs, isStudent } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 export default function StudentCreateSessionPage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStudent))
   const [section, setSection] = useState<Section | null>(null)
   const [subject, setSubject] = useState<Subject | null>(null)
 
@@ -165,13 +167,13 @@ export default function StudentCreateSessionPage() {
     )
   }
 
-  if (!user || !section) return null
+  if (!user || !section) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={{ ...user, email: '' } as any} onLogout={handleLogout} backHref={`/student/subjects/${id}`} backLabel="Back to Subject" />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/student/subjects/${id}`, label: 'Back' }}

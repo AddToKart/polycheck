@@ -27,6 +27,10 @@ import {
   describeDisputeSubmitError,
   isDisputeDescriptionValid,
 } from '@/lib/student-dispute'
+import { signedInAs, isStudent } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
+import { RowsSkeleton } from '@/components/visual/visual'
 
 const loadScanQrModal = () => import('@/components/ScanQrModal')
 const ScanQrModal = lazy(loadScanQrModal)
@@ -53,11 +57,11 @@ const HISTORY_SCHEMA = {
 function StudentDashboardContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const [user, setUser] = useState<Student | null>(null)
-  const [sections, setSections] = useState<Section[]>([])
-  const [records, setRecords] = useState<AttendanceRecord[]>([])
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [allSubjects, setAllSubjects] = useState<Subject[]>([])
+  const [user, setUser] = useState<Student | null>(signedInAs<Student>(isStudent))
+  const [sections, setSections] = useRemembered<Section[]>('home:sections', [])
+  const [records, setRecords, loaded] = useRemembered<AttendanceRecord[]>('home:records', [])
+  const [sessions, setSessions] = useRemembered<Session[]>('home:meetings', [])
+  const [allSubjects, setAllSubjects] = useRemembered<Subject[]>('home:subjects', [])
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard')
   const [attendancePage, setAttendancePage] = useState(0)
   // Kept in the address, so a link can open the history already filtered.
@@ -113,9 +117,9 @@ function StudentDashboardContent() {
         ])
         if (!active) return
         setSections(studentSections)
-        setRecords(studentRecords)
         setSessions(allSessions)
         setAllSubjects(subjects)
+        setRecords(studentRecords)
       } catch (error) {
         if (active) {
           setLoadError(describeMutationError(error, 'Unable to load your dashboard right now.'))
@@ -127,7 +131,7 @@ function StudentDashboardContent() {
     return () => {
       active = false
     }
-  }, [router, reloadKey])
+  }, [router, reloadKey, setSections, setRecords, setSessions, setAllSubjects])
 
   useEffect(() => setAttendancePage(0), [activeTab, status, term, subjectId, from, to])
 
@@ -318,12 +322,12 @@ function StudentDashboardContent() {
     }
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
+    <div className="min-h-screen flex flex-col md:flex-row bg-background selection:bg-golden selection:text-maroon">
       <Sidebar user={{ ...user, email: user.email || '' }} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title={TAB_TITLES[activeTab]}
@@ -367,10 +371,16 @@ function StudentDashboardContent() {
               <OfflineSyncPanel />
             </div>
           ) : null}
-          {activeTab === 'dashboard' ? <StudentDashboardOverview user={user} stats={stats} todayEvents={todayEvents} sessions={sessions} records={records} isIdOpen={isIdModalOpen} isIdFlipped={isIdFlipped} onOpenId={() => setIsIdModalOpen(true)} onCloseId={() => setIsIdModalOpen(false)} onFlipId={() => setIsIdFlipped((value) => !value)} onOpenSchedule={() => router.push('?tab=schedule')} onOpenScanner={openScanner} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} /> : null}
-          {activeTab === 'subjects' ? <StudentSubjectsGrid sections={sections} subjectMap={subjectMap} /> : null}
-          {activeTab === 'schedule' ? <StudentWeeklySchedule date={scheduleDate} onDateChange={setScheduleDate} sections={sections} sessions={sessions} records={records} subjectMap={subjectMap} /> : null}
-          {activeTab === 'attendance' ? <StudentAttendanceAudit records={pagedRecords} filteredCount={filteredRecords.length} totalCount={records.length} status={status || 'all'} statusTabs={statusTabs} page={attendancePage} pageCount={attendancePageCount} pageSize={ATTENDANCE_PAGE_SIZE} filters={historyFilters} onStatusChange={(value) => history.setFilter('status', value === 'all' ? '' : value)} onPageChange={setAttendancePage} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} onClearFilters={clearAttendanceFilters} /> : null}
+          {!loaded && !loadError ? (
+            <div role="status">
+              <span className="sr-only">Loading</span>
+              <RowsSkeleton rows={4} />
+            </div>
+          ) : null}
+          {loaded && activeTab === 'dashboard' ? <StudentDashboardOverview user={user} stats={stats} todayEvents={todayEvents} sessions={sessions} records={records} isIdOpen={isIdModalOpen} isIdFlipped={isIdFlipped} onOpenId={() => setIsIdModalOpen(true)} onCloseId={() => setIsIdModalOpen(false)} onFlipId={() => setIsIdFlipped((value) => !value)} onOpenSchedule={() => router.push('?tab=schedule')} onOpenScanner={openScanner} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} /> : null}
+          {loaded && activeTab === 'subjects' ? <StudentSubjectsGrid sections={sections} subjectMap={subjectMap} /> : null}
+          {loaded && activeTab === 'schedule' ? <StudentWeeklySchedule date={scheduleDate} onDateChange={setScheduleDate} sections={sections} sessions={sessions} records={records} subjectMap={subjectMap} /> : null}
+          {loaded && activeTab === 'attendance' ? <StudentAttendanceAudit records={pagedRecords} filteredCount={filteredRecords.length} totalCount={records.length} status={status || 'all'} statusTabs={statusTabs} page={attendancePage} pageCount={attendancePageCount} pageSize={ATTENDANCE_PAGE_SIZE} filters={historyFilters} onStatusChange={(value) => history.setFilter('status', value === 'all' ? '' : value)} onPageChange={setAttendancePage} onReportIssue={openDispute} onRequestExcuse={openExcuse} sectionSubjectName={sectionSubjectName} onClearFilters={clearAttendanceFilters} /> : null}
 
           <StudentDisputeDialog record={disputeRecord} reason={disputeReason} description={disputeDescription} feedback={disputeFeedback} subjectName={disputeRecord ? sectionSubjectName(disputeRecord.sectionId) : ''} submitting={disputeSubmitting} onClose={() => { setDisputeRecord(null); setDisputeFeedback(null) }} onReasonChange={setDisputeReason} onDescriptionChange={setDisputeDescription} onSubmit={() => void handleSubmitDispute()} />
           <StudentExcuseDialog record={excuseRecord} subjectName={excuseRecord ? sectionSubjectName(excuseRecord.sectionId) : ''} onClose={() => setExcuseRecord(null)} onSubmitted={() => { setExcuseRecord(null); void refreshAttendance() }} />
@@ -388,5 +398,5 @@ function StudentDashboardContent() {
 }
 
 export default function StudentDashboardPage() {
-  return <Suspense fallback={<div className="flex items-center justify-center min-h-screen bg-background text-zinc-500 uppercase tracking-widest text-xs font-bold">Loading portal...</div>}><StudentDashboardContent /></Suspense>
+  return <Suspense fallback={<PageLoading />}><StudentDashboardContent /></Suspense>
 }

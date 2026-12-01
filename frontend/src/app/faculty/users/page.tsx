@@ -60,6 +60,9 @@ import {
   type UserRoleTab,
   type UserStatusFilter,
 } from '@/lib/admin-users'
+import { recall, remember, useRemembered } from '@/lib/remembered'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { signedInAs } from '@/lib/signed-in'
 
 const FILTER_SCHEMA = {
   tab: { defaultValue: 'teacher', allowed: ['teacher', 'student', 'super_admin'] },
@@ -155,7 +158,7 @@ function UserRowActions({
 function UsersContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(canAccessUserAdmin))
   const urlFilters = useUrlFilters(FILTER_SCHEMA)
   const { q: searchInput, course, year, sectionId, department: departmentChoice } = urlFilters.values
   const tab = urlFilters.values.tab as UserRoleTab
@@ -163,9 +166,11 @@ function UsersContent() {
   const offset = (Math.max(1, Number(urlFilters.values.page) || 1) - 1) * USER_PAGE_SIZE
   // Typing waits a moment before asking the server.
   const search = useSettled(searchInput)
-  const [sections, setSections] = useState<Section[]>([])
-  const [departments, setDepartments] = useState<string[]>([])
+  const [sections, setSections] = useRemembered<Section[]>('users:sections', [])
+  const [departments, setDepartments] = useRemembered<string[]>('users:departments', [])
+  // The rows on screen stay while another tab, filter or page is on its way.
   const [page, setPage] = useState<AdminUserPage>(emptyUserPage)
+  const [pageKnown, setPageKnown] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshToken, setRefreshToken] = useState(0)
@@ -240,7 +245,7 @@ function UsersContent() {
     return () => {
       active = false
     }
-  }, [userId])
+  }, [userId, setDepartments, setSections])
 
   useEffect(() => {
     if (!userId) return
@@ -248,24 +253,31 @@ function UsersContent() {
     let active = true
     setLoading(true)
     setError('')
+    const asked = buildUserFilters(
+      tab,
+      {
+        q: search,
+        department: effectiveDepartment,
+        status: tab !== 'student' && status === 'pending' ? '' : status,
+        course,
+        yearLevel: Number(year) || undefined,
+        sectionId,
+      },
+      offset,
+    )
+    const slot = `users:page:${JSON.stringify(asked)}`
+    const earlier = recall<AdminUserPage>(slot)
+    if (earlier) {
+      setPage(earlier.value)
+      setPageKnown(true)
+    }
     api
-      .getUsers(
-        buildUserFilters(
-          tab,
-          {
-            q: search,
-            department: effectiveDepartment,
-            status: tab !== 'student' && status === 'pending' ? '' : status,
-            course,
-            yearLevel: Number(year) || undefined,
-            sectionId,
-          },
-          offset,
-        ),
-        { signal: controller.signal },
-      )
+      .getUsers(asked, { signal: controller.signal })
       .then((nextPage) => {
-        if (active) setPage(nextPage)
+        if (!active) return
+        remember(slot, nextPage)
+        setPage(nextPage)
+        setPageKnown(true)
       })
       .catch((cause) => {
         if (!active || controller.signal.aborted) return
@@ -294,7 +306,7 @@ function UsersContent() {
     }
   }, [refreshToken, userId])
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const refresh = () => setRefreshToken((value) => value + 1)
 
@@ -625,7 +637,7 @@ function UsersContent() {
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="User Management"
@@ -729,7 +741,7 @@ function UsersContent() {
 
           <Card>
             <CardContent className="p-0">
-              {loading && page.data.length === 0 ? (
+              {(loading && page.data.length === 0) || (!pageKnown && !error) ? (
                 <div className="flex min-h-64 items-center justify-center">
                   <LoadingSpinner size="lg" />
                 </div>
@@ -874,7 +886,7 @@ function UsersContent() {
                 </div>
               )}
               <div className="flex flex-col gap-3 border-t border-zinc-200 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
-                <span className="text-zinc-500 dark:text-zinc-400">{userRangeLabel(page)}</span>
+                <span className="text-zinc-500 dark:text-zinc-400">{pageKnown ? userRangeLabel(page) : 'Loading accounts…'}</span>
                 <div className="flex flex-wrap items-center gap-3">
                   <Button
                     variant="outline"
@@ -1044,7 +1056,7 @@ function UsersContent() {
 
 export default function UsersPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <UsersContent />
     </Suspense>
   )

@@ -63,6 +63,32 @@ describe('SessionGuard storage failure handling', () => {
     )
   })
 
+  it('shows the page at once for an account it has already confirmed in this tab', async () => {
+    const first = render(<SessionGuard area="faculty"><div>Protected page</div></SessionGuard>)
+    expect(await screen.findByText('Protected page')).toBeInTheDocument()
+    first.unmount()
+
+    render(<SessionGuard area="faculty"><div>Protected page</div></SessionGuard>)
+
+    // No "Verifying your session" screen in between.
+    expect(screen.getByText('Protected page')).toBeInTheDocument()
+    await act(async () => { await Promise.resolve() })
+  })
+
+  it('covers the page again after the confirmed session is rejected', async () => {
+    const first = render(<SessionGuard area="faculty"><div>Protected page</div></SessionGuard>)
+    expect(await screen.findByText('Protected page')).toBeInTheDocument()
+    vi.mocked(fetch).mockImplementation(async () => response({ message: 'Session expired' }, 401))
+    await expect(api.getSubjects()).rejects.toThrow('Session expired')
+    await waitFor(() => expect(screen.queryByText('Protected page')).not.toBeInTheDocument())
+    first.unmount()
+
+    render(<SessionGuard area="faculty"><div>Protected page</div></SessionGuard>)
+
+    expect(screen.queryByText('Protected page')).not.toBeInTheDocument()
+    await act(async () => { await Promise.resolve() })
+  })
+
   it('periodically revalidates over HTTP and hides content after session replacement', async () => {
     vi.useFakeTimers()
     render(<SessionGuard area="faculty"><div>Protected QR content</div></SessionGuard>)

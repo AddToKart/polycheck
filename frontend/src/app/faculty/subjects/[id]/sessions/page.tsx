@@ -17,6 +17,9 @@ import { DateTile, EmptyState } from '@/components/visual/visual'
 import { deriveSessionStatus, SESSION_STATUS_LABELS } from '@/lib/session-status'
 import { Input } from '@/components/ui/input'
 import { PaginationBar } from '@/components/ui/pagination-bar'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
 
 const SESSIONS_PER_PAGE = 10
 
@@ -28,14 +31,14 @@ function SubjectSessionsContent() {
   const router = useRouter()
   const id = params.id as string
 
-  const [user, setUser] = useState<User | null>(null)
-  const [subject, setSubject] = useState<Subject | null>(null)
-  const [subjectSections, setSubjectSections] = useState<Section[]>([])
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
+  const [subject, setSubject] = useRemembered<Subject | null>(`subject:${id}`, null)
+  const [subjectSections, setSubjectSections, sectionsKnown] = useRemembered<Section[]>(`subject:${id}:sections`, [])
   const [sectionFilter, setSectionFilter] = useState(searchParams.get('sectionId') || '')
   const [dayFilter, setDayFilter] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [activating, setActivating] = useState('')
-  const [allSessions, setAllSessions] = useState<Session[]>([])
+  const [allSessions, setAllSessions, sessionsKnown] = useRemembered<Session[]>('sessions:list', [])
   const [page, setPage] = useState(1)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -59,16 +62,14 @@ function SubjectSessionsContent() {
     const fn = async () => {
       setLoadError(null)
       try {
-        const subj = await api.getSubject(id)
+        const [subj, everySection] = await Promise.all([api.getSubject(id), api.getSections()])
         if (!subj) { router.push('/faculty/subjects'); return }
         if (!active) return
         setSubject(subj)
-        const all = await api.getSections()
-        let secs = all.filter((s) => s.subjectId === id)
+        let secs = everySection.filter((s) => s.subjectId === id)
         if (user && user.role === 'teacher') {
           secs = secs.filter((s) => s.teacherId === user.id)
         }
-        if (!active) return
         setSubjectSections(secs)
       } catch (error) {
         if (active) {
@@ -80,7 +81,7 @@ function SubjectSessionsContent() {
     return () => {
       active = false
     }
-  }, [id, router, user, reloadKey])
+  }, [id, router, user, reloadKey, setSubject, setSubjectSections])
 
   useEffect(() => {
     let active = true
@@ -98,7 +99,7 @@ function SubjectSessionsContent() {
     return () => {
       active = false
     }
-  }, [reloadKey])
+  }, [reloadKey, setAllSessions])
 
   const filtered = useMemo(() => {
     const sectionIds = subjectSections.map((sec) => sec.id)
@@ -162,13 +163,13 @@ function SubjectSessionsContent() {
     )
   }
 
-  if (!user || !subject) return null
+  if (!user || !subject || (!loadError && (!sectionsKnown || !sessionsKnown))) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref={`/faculty/subjects/${id}`} backLabel="Back to Subject" />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: `/faculty/subjects/${id}`, label: 'Subject' }}
@@ -344,7 +345,7 @@ function SubjectSessionsContent() {
 
 export default function SubjectSessionsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <SubjectSessionsContent />
     </Suspense>
   )

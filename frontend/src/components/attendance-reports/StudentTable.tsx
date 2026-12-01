@@ -44,6 +44,7 @@ export function StudentTable({
     { filters, view: { search: settled || undefined, belowOnly, sort, page, pageSize: PAGE_SIZE } },
     (query) => api.getReportStudents(query.filters, query.view),
     'The students could not load.',
+    'report-students',
   )
 
   return (

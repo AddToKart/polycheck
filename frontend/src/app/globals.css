@@ -157,6 +157,13 @@ body {
     transform: translateY(10px);
   }
 }
+/* A whole page arriving: short, and never from fully blank, so changing pages does not flash. */
+@keyframes page-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+}
 @keyframes grow-x {
   from {
     transform: scaleX(0);
@@ -257,21 +264,15 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   @layer components {
-    /* A page assembles from the top down. */
-    :where(.page-shell) > * {
-      animation: rise-in 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    /* A page assembles from the top down. The banner stays put. */
+    :where(.page-shell:not(.page-shell-still)) > :not(.masthead) {
+      animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
     }
-    :where(.page-shell) > :nth-child(2) {
+    :where(.page-shell:not(.page-shell-still)) > :nth-child(3) {
+      animation-delay: 30ms;
+    }
+    :where(.page-shell:not(.page-shell-still)) > :nth-child(n + 4) {
       animation-delay: 60ms;
-    }
-    :where(.page-shell) > :nth-child(3) {
-      animation-delay: 120ms;
-    }
-    :where(.page-shell) > :nth-child(4) {
-      animation-delay: 170ms;
-    }
-    :where(.page-shell) > :nth-child(n + 5) {
-      animation-delay: 210ms;
     }
     .reveal {
       animation: rise-in 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
@@ -301,6 +302,12 @@ body {
       transform: translateY(-3px);
     }
   }
+}
+
+/* A page fills the space beside (or under) the menu without adding a screen of its own. */
+.app-content > .min-h-screen {
+  min-height: 0;
+  flex: 1 0 auto;
 }
 
 /* iOS Safari auto-zooms a focused control below 16px on touch widths. */

@@ -13,6 +13,9 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { CodeTile, DateTile, EmptyState, LiveDot, Monogram } from '@/components/visual/visual'
 import { Input } from '@/components/ui/input'
 import { Search, Users, BookOpen, CalendarCheck, GraduationCap, X } from 'lucide-react'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
+import { useRemembered } from '@/lib/remembered'
 
 type SearchResult = {
   students: Student[]
@@ -28,11 +31,11 @@ function SearchPageInner() {
   const searchParams = useSearchParams()
   const initialQ = searchParams.get('q') ?? ''
 
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const [query, setQuery] = useState(initialQ)
   const [results, setResults] = useState<SearchResult>(EMPTY_RESULTS)
   const [searched, setSearched] = useState(false)
-  const [subjects, setSubjects] = useState<Subject[]>([])
+  const [subjects, setSubjects] = useRemembered<Subject[]>('search:subjects', [])
   const [searchError, setSearchError] = useState<string | null>(null)
   const [subjectsError, setSubjectsError] = useState<string | null>(null)
   const [subjectsRetry, setSubjectsRetry] = useState(0)
@@ -64,7 +67,7 @@ function SearchPageInner() {
     }
     void fn()
     return () => { active = false }
-  }, [subjectsRetry])
+  }, [subjectsRetry, setSubjects])
 
   const runSearch = useCallback(async (raw: string) => {
     const term = raw.trim()
@@ -128,13 +131,13 @@ function SearchPageInner() {
     })
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader title="Global Search" description="Find a student, subject, section or class meeting." />
           <div className="mb-6">
@@ -325,7 +328,7 @@ function SearchPageInner() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <SearchPageInner />
     </Suspense>
   )

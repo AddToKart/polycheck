@@ -31,6 +31,8 @@ import { resolveEvidenceUrl } from '@/lib/evidence-url'
 import { useNotifications } from '@/lib/notifications'
 import { LoadingSpinner } from '@/lib/hooks'
 import { PaginationBar } from '@/components/ui/pagination-bar'
+import { signedInAs, isStaff } from '@/lib/signed-in'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 const EXCUSES_PER_PAGE = 20
 
@@ -74,7 +76,7 @@ function ExcusesContent() {
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
   const search = useSettled(q)
 
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStaff))
   const [sections, setSections] = useState<Section[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [selected, setSelected] = useState<QueuedExcuse | null>(null)
@@ -119,7 +121,7 @@ function ExcusesContent() {
         pageSize: EXCUSES_PER_PAGE,
       }
     : null
-  const list = usePagedList(query, (next) => api.getExcusePage(next), 'The excuse queue could not load.')
+  const list = usePagedList(query, (next) => api.getExcusePage(next), 'The excuse queue could not load.', 'excuses')
   const records = (list.data?.items ?? []) as QueuedExcuse[]
   const facets = list.data?.facets ?? EMPTY_FACETS
   const counts = list.data?.statusCounts
@@ -227,7 +229,7 @@ function ExcusesContent() {
     }
   }
 
-  if (!user) return null
+  if (!user) return <PageLoading />
 
   const isTeacher = user.role === 'teacher'
   const selectedSection = selected ? sectionMap.get(selected.sectionId) : undefined
@@ -237,7 +239,7 @@ function ExcusesContent() {
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-zinc-100 dark:bg-brand-black">
       <Sidebar user={user} onLogout={() => { void requestUserLogout().then((outcome) => { if (outcome.loggedOut) router.push('/') }) }} />
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             title="Excuse Requests"
@@ -508,7 +510,7 @@ function ExcusesContent() {
 
 export default function ExcusesPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <ExcusesContent />
     </Suspense>
   )

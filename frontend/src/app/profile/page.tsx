@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { User } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
-import { LoadingSpinner } from '@/lib/hooks'
 import { PendingPasswordChange } from '@/components/auth/PendingPasswordChange'
 import { ProfilePage } from '@/components/profile/ProfilePage'
+import { rememberVerifiedSession, verifiedSessionUser } from '@/components/auth/SessionGuard'
+import { AppShell } from '@/components/layout/AppShell'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 /**
  * Universal profile route for students, teachers, and super admins. Restores
@@ -15,9 +17,11 @@ import { ProfilePage } from '@/components/profile/ProfilePage'
  */
 export default function ProfileRoute() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(verifiedSessionUser)
   const [pendingUser, setPendingUser] = useState<User | null>(null)
-  const [state, setState] = useState<'checking' | 'ready' | 'unavailable'>('checking')
+  const [state, setState] = useState<'checking' | 'ready' | 'unavailable'>(() =>
+    verifiedSessionUser() ? 'ready' : 'checking',
+  )
 
   const load = useCallback(async () => {
     try {
@@ -31,6 +35,7 @@ export default function ProfileRoute() {
         setState('ready')
         return
       }
+      rememberVerifiedSession(current)
       setPendingUser(null)
       setUser(current)
       setState('ready')
@@ -91,17 +96,19 @@ export default function ProfileRoute() {
 
   if (!user || state === 'checking') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-brand-black">
-        <LoadingSpinner />
+      <div className="flex min-h-screen flex-col bg-zinc-50 dark:bg-brand-black">
+        <PageLoading />
       </div>
     )
   }
 
   return (
-    <ProfilePage
-      user={user}
-      onUpdated={(updated) => setUser(updated)}
-      onLogout={logout}
-    />
+    <AppShell>
+      <ProfilePage
+        user={user}
+        onUpdated={(updated) => setUser(updated)}
+        onLogout={logout}
+      />
+    </AppShell>
   )
 }

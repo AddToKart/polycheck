@@ -1,11 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
 import Link from 'next/link'
 import type { AttendanceStanding } from '@polycheck/shared'
 import { AlertCircle, ArrowRight, X } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { pickStandingAlert, standingSessionDismissKey } from '@/lib/standing-alert'
+import { useRemembered } from '@/lib/remembered'
+import { loadMyStanding } from '@/lib/my-standing'
 
 function formatRate(rate: number): string {
   // Floor to one decimal so a below-threshold rate never displays as the minimum.
@@ -32,7 +34,7 @@ function dismissForSession(userId: string, sectionId: string) {
 }
 
 export function StudentStandingBanner({ userId }: { userId: string }) {
-  const [alert, setAlert] = useState<AttendanceStanding | null>(null)
+  const [alert, setAlert] = useRemembered<AttendanceStanding | null>('standing-alert', null)
 
   useEffect(() => {
     let cancelled = false
@@ -43,7 +45,7 @@ export function StudentStandingBanner({ userId }: { userId: string }) {
       const studentId = userId || current.id
       if (!studentId) return
       try {
-        const standings = await api.getMyStanding()
+        const standings = await loadMyStanding()
         if (cancelled) return
         const standing = pickStandingAlert(standings)
         if (!standing || wasDismissed(studentId, standing.sectionId)) return
@@ -57,13 +59,13 @@ export function StudentStandingBanner({ userId }: { userId: string }) {
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, setAlert])
 
   const handleDismiss = useCallback(() => {
     if (!alert) return
     dismissForSession(userId, alert.sectionId)
     setAlert(null)
-  }, [alert, userId])
+  }, [alert, userId, setAlert])
 
   if (!alert || alert.attendanceRate === null) return null
 

@@ -8,10 +8,11 @@ import { AssistantChat } from '@/components/Assistant/AssistantChat'
 import { STUDENT_STARTER_PROMPTS } from '@/components/Assistant/suggestions'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { LoadingSpinner } from '@/lib/hooks'
+import { signedInAs, isStudent } from '@/lib/signed-in'
 
 export default function StudentAssistantPage() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(signedInAs<User>(isStudent))
 
   useEffect(() => {
     let cancelled = false

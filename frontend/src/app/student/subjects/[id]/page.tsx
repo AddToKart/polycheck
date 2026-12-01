@@ -18,17 +18,20 @@ import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
 import { Sidebar } from '@/components/layout/sidebar'
 import { JoinClassButton } from '@/components/student/JoinClassButton'
 import { SESSION_STATUS_LABELS, deriveSessionStatus } from '@/lib/session-status'
+import { signedInAs, isStudent } from '@/lib/signed-in'
+import { useRemembered } from '@/lib/remembered'
+import { PageLoading } from '@/components/layout/PageLoading'
 
 export default function StudentSubjectDetailPage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
-  const [user, setUser] = useState<Student | null>(null)
-  const [section, setSection] = useState<Section | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
+  const [user, setUser] = useState<Student | null>(signedInAs<Student>(isStudent))
+  const [section, setSection] = useRemembered<Section | null>(`my-subject:${id}`, null)
+  const [sessions, setSessions, sessionsKnown] = useRemembered<Session[]>(`my-subject:${id}:meetings`, [])
   const [roles, setRoles] = useState<SectionRole[]>([])
   const [permission, setPermission] = useState<SessionPermission | null>(null)
-  const [subject, setSubject] = useState<{ name: string; code: string } | null>(null)
+  const [subject, setSubject] = useRemembered<{ name: string; code: string } | null>(`my-subject:${id}:name`, null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -68,14 +71,18 @@ export default function StudentSubjectDetailPage() {
     let active = true
     const fn = async () => {
       try {
+        const meetings = api.getSessions(id)
+        // Awaited below; this only stops an early failure being reported twice.
+        meetings.catch(() => undefined)
         const sec = await api.getSection(id)
         if (!active) return
         if (sec) {
-          setSection(sec)
           const subj = await api.getSubject(sec.subjectId)
-          if (active && subj) setSubject({ name: subj.name, code: subj.code })
+          if (!active) return
+          if (subj) setSubject({ name: subj.name, code: subj.code })
+          setSection(sec)
         }
-        const sess = await api.getSessions(id)
+        const sess = await meetings
         if (active) setSessions(sess)
       } catch (error) {
         if (active) {
@@ -87,7 +94,7 @@ export default function StudentSubjectDetailPage() {
     return () => {
       active = false
     }
-  }, [id, reloadKey])
+  }, [id, reloadKey, setSection, setSubject, setSessions])
 
   const handleLogout = () => {
     void requestUserLogout().then((outcome) => {
@@ -107,7 +114,7 @@ export default function StudentSubjectDetailPage() {
     )
   }
 
-  if (!user || !section) return null
+  if (!user || !section || !sessionsKnown) return <PageLoading />
   const studentRoles = roles.filter(r => r.sectionId === id)
   const isPresident = studentRoles.some(r => r.role === 'president')
   const isQac = studentRoles.some(r => r.role === 'qac')
@@ -122,7 +129,7 @@ export default function StudentSubjectDetailPage() {
     <div className="min-h-screen flex flex-col md:flex-row bg-background">
       <Sidebar user={{ ...user, email: user.email || '' } as any} onLogout={handleLogout} backHref="/student/dashboard" backLabel="Back to Dashboard" />
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
             back={{ href: '/student/dashboard', label: 'My Subjects' }}
