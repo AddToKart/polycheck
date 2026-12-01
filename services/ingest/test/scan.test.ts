@@ -180,6 +180,41 @@ describe('validateScan — in-person parity', () => {
   })
 })
 
+describe('validateScan — QR codes the API has activated', () => {
+  // The shape the API hands out: the professor's QR, a key version and the API's own proof.
+  const activated = (token: string) => `${token}.0.${'A'.repeat(86)}`
+
+  it('accepts one, whether the stored copy carries the proof or not', async () => {
+    const token = signInPerson()
+
+    for (const stored of [token, activated(token), null]) {
+      const result = await run(completeEvidence({ qrToken: activated(token) }), inPersonSnapshot({ qrToken: stored }))
+      expect(result.status).toBe('present')
+    }
+    const plain = await run(completeEvidence({ qrToken: token }), inPersonSnapshot({ qrToken: activated(token) }))
+    expect(plain.status).toBe('present')
+  })
+
+  it('still refuses another QR, or one the professor did not sign, with a proof attached', async () => {
+    const other = await run(
+      completeEvidence({ qrToken: activated(signInPerson()) }),
+      inPersonSnapshot({ qrToken: activated(signInPerson({ issuedAt: issuedAt - 1_000 })) }),
+    )
+    expect(other.reason).toBe('token_mismatch')
+
+    const forged = await validateScan({
+      snapshot: inPersonSnapshot(),
+      teacherPublicKey: otherKeys.publicKey,
+      userId: 'student-1',
+      evidence: completeEvidence({ qrToken: activated(signInPerson()) }),
+      offline: false,
+      receivedAt: now,
+      consumePinAttempt: allowPin,
+    })
+    expect(forged.reason).toBe('invalid_signature')
+  })
+})
+
 describe('validateScan — scannedAt provenance', () => {
   it('times a live scan by the receive clock so a forged in-window scannedAt cannot dodge lateness', async () => {
     // Received at issuedAt+16min: past the 15-minute validity, inside grace.

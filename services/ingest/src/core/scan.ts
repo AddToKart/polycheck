@@ -12,7 +12,7 @@
  */
 import { verifyMeetingPin, type QRTokenPayload } from '@polycheck/shared'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
-import { haversineDistance } from '@polycheck/shared/utils'
+import { haversineDistance, originalQrToken } from '@polycheck/shared/utils'
 
 export const MAX_QR_VALIDITY_MINUTES = 15
 export const MAX_QR_GRACE_MINUTES = 60
@@ -195,7 +195,10 @@ export async function validateScan({
 
   mode = session.mode ?? 'in_person'
 
-  const payload: QRTokenPayload | null = verifyQRTokenNative(evidence.qrToken, teacherPublicKey)
+  // The API adds its own proof to a QR it has activated. The gateway does not use that proof:
+  // it checks the professor's signature on the QR inside it, exactly as before.
+  const scannedToken = originalQrToken(evidence.qrToken)
+  const payload: QRTokenPayload | null = verifyQRTokenNative(scannedToken, teacherPublicKey)
   if (!payload) return failed('disputed', 'invalid_signature', 'QR token signature is invalid')
 
   // ── Mode parity ──
@@ -253,11 +256,11 @@ export async function validateScan({
       if (!tokenMatchesSession) {
         return failed('disputed', 'token_mismatch', 'QR token does not match this session')
       }
-    } else if (evidence.qrToken !== armedToken || !tokenMatchesSession) {
+    } else if (scannedToken !== originalQrToken(armedToken) || !tokenMatchesSession) {
       return failed('disputed', 'token_mismatch', 'QR token does not match this session')
     }
   } else if (
-    (session.qrToken && evidence.qrToken !== session.qrToken) ||
+    (session.qrToken && scannedToken !== originalQrToken(session.qrToken)) ||
     payload.sessionId !== session.id ||
     payload.sectionId !== session.sectionId ||
     payload.teacherId !== session.teacherId

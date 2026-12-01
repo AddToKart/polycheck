@@ -23,6 +23,7 @@ import { randomUUID } from 'node:crypto'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
+import { originalQrToken } from '@polycheck/shared/utils'
 import { computeRecordHash, generateLedgerSalt } from '@polycheck/shared/ledger'
 import type { AttendanceWriter, BufferedScan } from './queue'
 import { PermanentWriteError } from './queue'
@@ -482,7 +483,7 @@ export function createPgWriter(pool: Pool, options: PgWriterOptions = {}): Atten
           // Authoritative signature gate. A missing or rotated key fails closed,
           // and it takes precedence over every membership re-check.
           const signatureValid = teacherPublicKey
-            ? verifyQRTokenNative(scan.qrToken, teacherPublicKey) !== null
+            ? verifyQRTokenNative(originalQrToken(scan.qrToken), teacherPublicKey) !== null
             : false
 
           // ING-02: membership/cooldown gates, applied only to otherwise-valid
