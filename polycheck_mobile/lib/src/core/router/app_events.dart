@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/widgets/privacy_consent_gate.dart';
+import '../onboarding/app_tour_host.dart';
 import '../providers/maintenance_provider.dart';
 import '../providers/session_provider.dart';
 import '../theme/brand_theme.dart';
@@ -16,9 +17,10 @@ import 'routes/app_routes.dart';
 /// * shows the persistent maintenance-exemption notice for exempt staff,
 /// * hosts the app-wide privacy-consent overlay.
 class AppRootShell extends ConsumerWidget {
-  const AppRootShell({super.key, required this.child});
+  const AppRootShell({super.key, required this.child, this.location});
 
   final Widget child;
+  final String? location;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,9 +30,9 @@ class AppRootShell extends ConsumerWidget {
         maintenance.enabled && user != null && isMaintenanceExempt(user);
     final topInset = MediaQuery.paddingOf(context).top;
 
-    final content = Stack(
-      fit: StackFit.expand,
-      children: [child, const PrivacyConsentGate()],
+    final content = PrivacyConsentGate(
+      contentBuilder: (context, needsConsent) =>
+          AppTourHost(location: location, blocked: needsConsent, child: child),
     );
 
     return CampusToastBinder(

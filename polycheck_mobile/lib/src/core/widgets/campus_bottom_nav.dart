@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/brand_theme.dart';
+import '../onboarding/app_tour_target.dart';
 
 /// One destination of a [CampusBottomNav].
 class CampusBottomNavItem {
@@ -11,6 +12,7 @@ class CampusBottomNavItem {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.tourId,
   });
 
   /// Stable identifier used for test keys (`campus-nav-<id>` /
@@ -21,6 +23,7 @@ class CampusBottomNavItem {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final String? tourId;
 }
 
 /// Shared full-width flat bottom navigation bar (student geometry).
@@ -70,66 +73,68 @@ class _CampusBottomNavItemCell extends StatelessWidget {
     final color = item.selected
         ? (tokens.isDark ? tokens.gold : tokens.maroon)
         : tokens.muted;
-    return Expanded(
-      child: Semantics(
-        selected: item.selected,
-        button: true,
-        label: item.label,
-        child: InkWell(
-          key: ValueKey<String>('campus-nav-${item.id}'),
-          onTap: item.selected ? null : item.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            color: item.selected
-                ? (tokens.isDark ? tokens.gold : tokens.maroon).withValues(
-                    alpha: 0.08,
-                  )
-                : Colors.transparent,
-            child: Column(
-              children: [
-                AnimatedContainer(
-                  key: item.selected
-                      ? ValueKey<String>('campus-nav-selected-${item.id}')
-                      : null,
-                  duration: const Duration(milliseconds: 220),
-                  height: 3,
-                  color: item.selected ? tokens.gold : Colors.transparent,
-                ),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedScale(
-                        scale: item.selected ? 1.12 : 1,
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutBack,
-                        child: Icon(
-                          item.selected ? item.activeIcon : item.icon,
-                          size: 21,
-                          color: color,
-                        ),
+    final cell = Semantics(
+      selected: item.selected,
+      button: true,
+      label: item.label,
+      child: InkWell(
+        key: ValueKey<String>('campus-nav-${item.id}'),
+        onTap: item.selected ? null : item.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          color: item.selected
+              ? (tokens.isDark ? tokens.gold : tokens.maroon).withValues(
+                  alpha: 0.08,
+                )
+              : Colors.transparent,
+          child: Column(
+            children: [
+              AnimatedContainer(
+                key: item.selected
+                    ? ValueKey<String>('campus-nav-selected-${item.id}')
+                    : null,
+                duration: const Duration(milliseconds: 220),
+                height: 3,
+                color: item.selected ? tokens.gold : Colors.transparent,
+              ),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedScale(
+                      scale: item.selected ? 1.12 : 1,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutBack,
+                      child: Icon(
+                        item.selected ? item.activeIcon : item.icon,
+                        size: 21,
+                        color: color,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: color,
-                          fontWeight: item.selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          fontSize: 10,
-                        ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: color,
+                        fontWeight: item.selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        fontSize: 10,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    final tourId = item.tourId;
+    return Expanded(
+      child: tourId == null ? cell : AppTourTarget(id: tourId, child: cell),
     );
   }
 }

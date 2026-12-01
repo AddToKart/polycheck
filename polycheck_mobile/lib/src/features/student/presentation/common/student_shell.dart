@@ -59,6 +59,7 @@ class StudentShell extends ConsumerWidget {
             label: 'Dashboard',
             selected: currentIndex == 0,
             onTap: () => context.go(StudentPaths.dashboard),
+            tourId: 'student-nav-dashboard',
           ),
           CampusBottomNavItem(
             id: 'schedule',
@@ -67,6 +68,7 @@ class StudentShell extends ConsumerWidget {
             label: 'Schedule',
             selected: currentIndex == 1,
             onTap: () => context.go(StudentPaths.schedule),
+            tourId: 'student-nav-schedule',
           ),
           CampusBottomNavItem(
             id: 'scan',
@@ -75,6 +77,7 @@ class StudentShell extends ConsumerWidget {
             label: 'Scan',
             selected: false,
             onTap: () => context.push(StudentPaths.scan),
+            tourId: 'student-nav-scan',
           ),
           if (isQac)
             CampusBottomNavItem(
@@ -84,6 +87,7 @@ class StudentShell extends ConsumerWidget {
               label: 'Photos',
               selected: currentIndex == 4,
               onTap: () => context.go(StudentPaths.qac),
+              tourId: 'student-nav-qac',
             ),
           CampusBottomNavItem(
             id: 'history',
@@ -92,6 +96,7 @@ class StudentShell extends ConsumerWidget {
             label: 'History',
             selected: currentIndex == 3,
             onTap: () => context.go(StudentPaths.history),
+            tourId: 'student-nav-history',
           ),
         ],
       ),

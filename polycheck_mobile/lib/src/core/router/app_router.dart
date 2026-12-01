@@ -27,7 +27,8 @@ GoRouter createAppRouter(RouterNotifier notifier) {
         const RouterSeamScreen(title: 'Page not found'),
     routes: <RouteBase>[
       ShellRoute(
-        builder: (context, state, child) => AppRootShell(child: child),
+        builder: (context, state, child) =>
+            AppRootShell(location: state.uri.path, child: child),
         routes: <RouteBase>[
           ...authRoutes,
           ...studentRoutes,

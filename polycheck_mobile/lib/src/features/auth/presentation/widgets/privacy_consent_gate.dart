@@ -35,7 +35,10 @@ String describeConsentError(Object error) {
 /// submission is meaningful. The gate sits above every authenticated route and
 /// disappears as soon as the accepted version matches the server's notice.
 class PrivacyConsentGate extends ConsumerStatefulWidget {
-  const PrivacyConsentGate({super.key});
+  const PrivacyConsentGate({super.key, this.contentBuilder});
+
+  final Widget Function(BuildContext context, bool needsConsent)?
+  contentBuilder;
 
   @override
   ConsumerState<PrivacyConsentGate> createState() => _PrivacyConsentGateState();
@@ -55,7 +58,7 @@ class _PrivacyConsentGateState extends ConsumerState<PrivacyConsentGate> {
         user.role != UserRole.student ||
         user.mustChangePassword) {
       _userId = null;
-      return const SizedBox.shrink();
+      return _layout(context);
     }
 
     if (_userId != user.id) {
@@ -69,26 +72,38 @@ class _PrivacyConsentGateState extends ConsumerState<PrivacyConsentGate> {
     final requiresConsent = _notice != null
         ? user.privacyConsentVersion != _notice!.version
         : user.privacyConsentedAt == null;
-    if (!requiresConsent) return const SizedBox.shrink();
+    if (!requiresConsent) return _layout(context);
 
-    return Positioned.fill(
-      child: Material(
-        color: Colors.black.withValues(alpha: 0.8),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 540),
-                child: CampusCard(
-                  padding: EdgeInsets.zero,
-                  child: _gateBody(context, user),
+    return _layout(
+      context,
+      Positioned.fill(
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.8),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 540),
+                  child: CampusCard(
+                    padding: EdgeInsets.zero,
+                    child: _gateBody(context, user),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _layout(BuildContext context, [Widget? gate]) {
+    final builder = widget.contentBuilder;
+    if (builder == null) return gate ?? const SizedBox.shrink();
+    return Stack(
+      fit: StackFit.expand,
+      children: [builder(context, gate != null), ?gate],
     );
   }
 

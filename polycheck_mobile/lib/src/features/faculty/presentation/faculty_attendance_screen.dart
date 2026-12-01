@@ -190,16 +190,19 @@ class _FacultyAttendanceScreenState
           ? null
           : '${report.range.startDate} → ${report.range.endDate}',
       actions: [
-        IconButton(
-          tooltip: 'Export CSV',
-          onPressed: _exporting ? null : _exportCsv,
-          icon: _exporting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.download_outlined),
+        AppTourTarget(
+          id: 'faculty-export',
+          child: IconButton(
+            tooltip: 'Export CSV',
+            onPressed: _exporting ? null : _exportCsv,
+            icon: _exporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_outlined),
+          ),
         ),
       ],
       body: _loading

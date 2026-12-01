@@ -134,6 +134,7 @@ class FacultyShell extends ConsumerWidget {
               label: tab.label,
               selected: tab == facultyTabFor(location),
               onTap: () => context.go(tab.route),
+              tourId: 'faculty-nav-${tab.name}',
             ),
         ],
       ),
@@ -173,16 +174,22 @@ class FacultyScaffold extends ConsumerWidget {
         actions: [
           ...actions,
           if (showDefaultActions) ...<Widget>[
-            IconButton(
-              tooltip: 'Notifications',
-              icon: const Icon(Icons.notifications_none),
-              onPressed: () => context.push('/notifications'),
+            AppTourTarget(
+              id: 'faculty-notifications',
+              child: IconButton(
+                tooltip: 'Notifications',
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () => context.push('/notifications'),
+              ),
             ),
-            IconButton(
-              key: const ValueKey<String>('faculty-more-button'),
-              tooltip: 'More',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => showFacultyMoreSheet(context, ref),
+            AppTourTarget(
+              id: 'faculty-more',
+              child: IconButton(
+                key: const ValueKey<String>('faculty-more-button'),
+                tooltip: 'More',
+                icon: const Icon(Icons.more_vert),
+                onPressed: () => showFacultyMoreSheet(context, ref),
+              ),
             ),
           ],
         ],

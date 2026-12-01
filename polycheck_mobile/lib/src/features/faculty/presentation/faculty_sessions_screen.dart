@@ -401,13 +401,16 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
       subtitle: _subject == null
           ? '${_sessions.length} session(s) · $activeCount live'
           : '${_subject!.code} · ${_sessions.length} session(s)',
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Create session',
-        backgroundColor: tokens.maroon,
-        foregroundColor: Colors.white,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        onPressed: () => context.push(_createPath()),
-        child: const Icon(Icons.add),
+      floatingActionButton: AppTourTarget(
+        id: 'faculty-create-session',
+        child: FloatingActionButton(
+          tooltip: 'Create session',
+          backgroundColor: tokens.maroon,
+          foregroundColor: Colors.white,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          onPressed: () => context.push(_createPath()),
+          child: const Icon(Icons.add),
+        ),
       ),
       body: _loading
           ? const FacultyLoading(label: 'Loading sessions.')

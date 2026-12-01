@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/models/ai.dart';
 import '../../../core/models/user.dart';
+import '../../../core/onboarding/app_tour_replay_card.dart';
 import '../../../core/providers/session_provider.dart';
 import '../../../core/router/router_decision.dart';
 import '../../../core/router/routes/app_routes.dart';
@@ -247,6 +248,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               PasswordSecurityPanel(user: user, onUpdated: _updateUser),
               const SizedBox(height: 12),
+              if (user.role == UserRole.student ||
+                  user.role == UserRole.teacher) ...[
+                const AppTourReplayCard(),
+                const SizedBox(height: 12),
+              ],
               const ProfileSignOutTile(),
             ],
           ),

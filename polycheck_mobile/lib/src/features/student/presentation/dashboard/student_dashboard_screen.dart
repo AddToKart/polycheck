@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:polycheck_mobile/src/core/polycheck_core.dart';
@@ -90,6 +91,9 @@ class StudentDashboardScreen extends ConsumerWidget {
         color: BrandTheme.of(context).maroon,
         onRefresh: () => _refresh(ref),
         child: ListView(
+          scrollCacheExtent: AppTourActivity.isActive(context)
+              ? const ScrollCacheExtent.pixels(2400)
+              : null,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: <Widget>[
@@ -238,9 +242,17 @@ class StudentDashboardScreen extends ConsumerWidget {
                 threshold: threshold,
               ),
               const SizedBox(height: 12),
-              const StudentOfflineSyncPanel(),
-              const SizedBox(height: 8),
-              const OfflineReadinessChip(),
+              const AppTourTarget(
+                id: 'student-offline-tools',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    StudentOfflineSyncPanel(),
+                    SizedBox(height: 8),
+                    OfflineReadinessChip(),
+                  ],
+                ),
+              ),
               const SizedBox(height: 18),
               if (officers?.isOfficer == true) ...<Widget>[
                 _OfficerHint(
@@ -257,13 +269,16 @@ class StudentDashboardScreen extends ConsumerWidget {
                     context.push(StudentPaths.subject(sectionId)),
               ),
               const SizedBox(height: 18),
-              _CredentialCard(
-                studentNumber: user.studentId?.trim().isNotEmpty == true
-                    ? user.studentId!
-                    : user.id,
-                onViewId: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const StudentIdCardScreen(),
+              AppTourTarget(
+                id: 'student-digital-id',
+                child: _CredentialCard(
+                  studentNumber: user.studentId?.trim().isNotEmpty == true
+                      ? user.studentId!
+                      : user.id,
+                  onViewId: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const StudentIdCardScreen(),
+                    ),
                   ),
                 ),
               ),
@@ -731,21 +746,27 @@ class _QuickActions extends StatelessWidget {
     return Row(
       children: <Widget>[
         Expanded(
-          child: _QuickAction(
-            key: const ValueKey('student-scan-action'),
-            icon: Icons.qr_code_scanner,
-            label: 'Scan QR',
-            onTap: onScan,
-            emphasize: true,
+          child: AppTourTarget(
+            id: 'student-scan-action',
+            child: _QuickAction(
+              key: const ValueKey('student-scan-action'),
+              icon: Icons.qr_code_scanner,
+              label: 'Scan QR',
+              onTap: onScan,
+              emphasize: true,
+            ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: _QuickAction(
-            key: const ValueKey('student-enroll-action'),
-            icon: Icons.playlist_add,
-            label: 'Enroll',
-            onTap: onEnroll,
+          child: AppTourTarget(
+            id: 'student-enroll-action',
+            child: _QuickAction(
+              key: const ValueKey('student-enroll-action'),
+              icon: Icons.playlist_add,
+              label: 'Enroll',
+              onTap: onEnroll,
+            ),
           ),
         ),
         const SizedBox(width: 10),

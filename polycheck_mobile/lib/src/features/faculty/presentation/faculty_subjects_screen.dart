@@ -165,15 +165,18 @@ class _FacultySubjectsScreenState extends ConsumerState<FacultySubjectsScreen> {
       subtitle: '${_subjects.length} subject(s)',
       floatingActionButton: managed
           ? null
-          : FloatingActionButton(
-              tooltip: 'Create subject',
-              backgroundColor: tokens.maroon,
-              foregroundColor: Colors.white,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.zero,
+          : AppTourTarget(
+              id: 'faculty-add-subject',
+              child: FloatingActionButton(
+                tooltip: 'Create subject',
+                backgroundColor: tokens.maroon,
+                foregroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                ),
+                onPressed: _openCatalog,
+                child: const Icon(Icons.add),
               ),
-              onPressed: _openCatalog,
-              child: const Icon(Icons.add),
             ),
       body: _loading
           ? const FacultyLoading(label: 'Loading subjects.')
