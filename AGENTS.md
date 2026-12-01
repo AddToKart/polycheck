@@ -941,6 +941,18 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - Every spreadsheet goes through `common/utils/spreadsheet.ts` (BOM, formula-safe). Master list, class
     record and monthly list all offer CSV. No database migration.
 
+- **Guided tour (2026-12-01, website and app; APK 1.5.0):** students and professors, not administrators.
+  - It opens on the first visit to the home page, **once per account on each browser or phone**, after
+    password change and privacy consent. Existing accounts see it too. Replay it from Profile.
+  - Website: `components/onboarding/`, targets marked `data-tour`. App: `core/onboarding/`, targets wrapped
+    in `AppTourTarget` or given `tourId`. A step's text and target live in each side's `tour-content`
+    file. Raise `APP_TOUR_VERSION` / `appTourVersion` only to show the tour to everyone again.
+  - **The tour locks the page, so Next must always be reachable.** The website places the card by its
+    measured height; the app's buttons wrap. Both broke on small phones before release; keep the
+    narrow-screen tests.
+  - Browser tests skip it through `skipAppTour` in `e2e/helpers.ts` (called by `installSessionCleanup`
+    and the sign-in helpers).
+
 ### Blocked
 - (none)
 
