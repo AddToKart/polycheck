@@ -51,6 +51,83 @@ describe('EvidenceDocsService', () => {
     expect(philippineDateTime(new Date('2026-11-27T16:02:13Z'))).toBe('Nov 28, 2026, 12:02:13 AM')
   })
 
+  describe('choosing classes', () => {
+    it('asks for only the chosen classes of a section the user may export', async () => {
+      const { service, prisma } = setup([photo('p1', 's1', '2026-11-02')])
+
+      await service.proofPhotos(teacher, { sectionId: 'sec-4-2', sessionIds: ['s1', 's3'] })
+
+      expect(prisma.proofOfClass.count).toHaveBeenCalledWith({
+        where: { AND: [{ sectionId: { in: ['sec-4-2'] } }, { sessionId: { in: ['s1', 's3'] } }, {}] },
+      })
+    })
+
+    it('refuses chosen classes without their section', async () => {
+      const { service } = setup()
+      await expect(service.proofPhotos(teacher, { subjectId: 'sub-1', sessionIds: ['s1'] })).rejects.toThrow(
+        'Choose the section the classes belong to',
+      )
+    })
+
+    it('lists held classes with their photo counts, showing a meeting for online ones only', async () => {
+      const { service, prisma } = setup()
+      const base = {
+        startTime: '09:00',
+        endTime: '10:30',
+        room: 'Lab 1',
+        heldOnline: false,
+        isActive: false,
+        endedAt: new Date('2026-11-02T03:00:00Z'),
+        onlinePlatform: null,
+        meetingLink: null,
+      }
+      Object.assign(prisma.section, {
+        findUnique: jest.fn().mockResolvedValue({ room: 'Lab 1', onlinePlatform: null, meetingLink: null }),
+      })
+      Object.assign(prisma, {
+        session: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              ...base,
+              id: 'online',
+              date: '2026-11-09',
+              mode: 'online',
+              meetingLink: 'https://meet.google.com/abc-defg-hij',
+              _count: { attendanceRecords: 3, proofsOfClass: 0 },
+            },
+            {
+              ...base,
+              id: 'room',
+              date: '2026-11-02',
+              mode: 'in_person',
+              _count: { attendanceRecords: 3, proofsOfClass: 2 },
+            },
+            // Only scheduled: nothing happened, so there is nothing to export.
+            {
+              ...base,
+              id: 'planned',
+              date: '2026-11-01',
+              mode: 'in_person',
+              endedAt: null,
+              _count: { attendanceRecords: 0, proofsOfClass: 0 },
+            },
+          ]),
+        },
+      })
+
+      const list = await service.photoSessions(teacher, 'sec-4-2', new Date('2026-11-20T00:00:00Z'))
+
+      expect(list.map((item) => item.sessionId)).toEqual(['online', 'room'])
+      expect(list[0]).toMatchObject({ online: true, platform: 'Google Meet', photoCount: 0 })
+      expect(list[1]).toMatchObject({ online: false, platform: null, meetingLink: null, photoCount: 2 })
+    })
+
+    it('keeps the list from a classmate who is not the QAC', async () => {
+      const { service } = setup([], [])
+      await expect(service.photoSessions(officer, 'sec-4-2')).rejects.toBeInstanceOf(ForbiddenException)
+    })
+  })
+
   describe('class photo PDF', () => {
     it('builds a PDF named after the subject, section and dates, reading every photo', async () => {
       const photos = Array.from({ length: 9 }, (_, index) =>

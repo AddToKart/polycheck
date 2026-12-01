@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
+  canProfessorAddProof,
   formatCampusDate,
   isProofWindowOpen,
   PROOF_PHOTO_MAX_BYTES,
@@ -66,7 +67,17 @@ export class ProofsService {
     const sessions = await this.prisma.session.findMany({
       where: { sectionId: { in: sectionIds }, OR: [{ date: formatCampusDate(now) }, { isActive: true }] },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-      select: { id: true, sectionId: true, date: true, startTime: true, endTime: true, room: true, isActive: true },
+      select: {
+        id: true,
+        sectionId: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        room: true,
+        isActive: true,
+        mode: true,
+        heldOnline: true,
+      },
     })
     const mine = sessions.length
       ? await this.prisma.proofOfClass.findMany({
@@ -93,6 +104,7 @@ export class ProofsService {
             startTime: session.startTime,
             endTime: session.endTime,
             room: session.room ?? undefined,
+            online: session.mode === 'online' || Boolean(session.heldOnline),
             open: isProofWindowOpen(session, now),
             myPhotoCount: photoCount.get(session.id) ?? 0,
           })),
@@ -104,8 +116,15 @@ export class ProofsService {
     const session = await this.prisma.session.findUnique({ where: { id: dto.sessionId } })
     if (!session || session.sectionId !== dto.sectionId)
       throw new NotFoundException('Session not found for this section')
-    if (!isProofWindowOpen(session)) {
-      throw new BadRequestException('Photos can only be uploaded while the class is ongoing')
+    // The professor often files the screenshot of an online meeting after class. Officers upload
+    // only while the class is on, so their photo shows it was happening.
+    const professor = user.role === 'teacher' && session.teacherId === user.id
+    if (professor ? !canProfessorAddProof(session) : !isProofWindowOpen(session)) {
+      throw new BadRequestException(
+        professor
+          ? 'Photos can be added on the day of the class or after it'
+          : 'Photos can only be uploaded while the class is ongoing',
+      )
     }
     await this.access(user, session.sectionId, session.teacherId)
     const permitted = await this.canUpload(user, session)

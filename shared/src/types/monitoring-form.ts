@@ -92,6 +92,8 @@ export interface MonitoringFormClass {
   platform: string | null;
   meetingLink: string | null;
   details: ClassDetails;
+  /** A face-to-face record nobody checked in to may be marked as held online. Absent from older servers. */
+  canMarkHeldOnline?: boolean;
   attendance: MonitoringFormAttendance;
   photoCount: number;
   /** Things worth fixing before the form is handed in, in plain words. */

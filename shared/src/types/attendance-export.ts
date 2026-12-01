@@ -1,9 +1,9 @@
 export const ATTENDANCE_EXPORT_LAYOUTS = [
-  { value: 'week', label: 'Week only' },
-  { value: 'date', label: 'Date only' },
+  { value: 'date', label: 'Class dates' },
   { value: 'week-date', label: 'Week and date' },
-  { value: 'meeting', label: 'Meeting number' },
-  { value: 'summary', label: 'Summary only' },
+  { value: 'week', label: 'Weeks' },
+  { value: 'meeting', label: 'Meeting numbers' },
+  { value: 'summary', label: 'Totals only' },
 ] as const
 
 export const ATTENDANCE_EXPORT_DETAILS = [
@@ -22,11 +22,26 @@ export interface AttendanceExportOptions {
   details: AttendanceExportDetail[]
 }
 
+/** What a download holds when the professor has not chosen anything. */
+export const DEFAULT_ATTENDANCE_EXPORT: AttendanceExportOptions = {
+  layout: 'date',
+  details: ['totals', 'rate', 'legend'],
+}
+
 export const ATTENDANCE_EXPORT_PRESETS: Array<{ label: string; options: AttendanceExportOptions }> = [
   { label: 'Weekly Register', options: { layout: 'week', details: ['totals', 'rate', 'legend', 'signatures'] } },
-  { label: 'Session-by-Date', options: { layout: 'date', details: ['totals', 'rate', 'legend'] } },
+  { label: 'Session-by-Date', options: DEFAULT_ATTENDANCE_EXPORT },
   { label: 'Summary Report', options: { layout: 'summary', details: ['totals', 'rate', 'signatures'] } },
 ]
+
+/** How the class record heads its attendance columns. */
+export const CLASS_RECORD_LAYOUTS = [
+  { value: 'week', label: 'Weeks (W1, W2, …)' },
+  { value: 'date', label: 'Class dates' },
+  { value: 'week-date', label: 'Week and date' },
+] as const
+
+export type ClassRecordLayout = (typeof CLASS_RECORD_LAYOUTS)[number]['value']
 
 export interface AttendanceExportPreview {
   title: string

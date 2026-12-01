@@ -1,6 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import PDFDocument from 'pdfkit'
-import { campusHeading, courseShortLabel, resolveBranding, INSTITUTION_CAMPUS_KEY } from '@polycheck/shared'
+import {
+  campusHeading,
+  courseShortLabel,
+  formatCampusDate,
+  resolveBranding,
+  INSTITUTION_CAMPUS_KEY,
+  type PhotoSession,
+} from '@polycheck/shared'
+import { printedMeeting, wasHeld, wasOnline } from '../monitoring-form/monitoring-form.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { adminSectionWhere, adminSubjectWhere } from '../common/admin-scope'
 import type { Prisma } from '../prisma/client'
@@ -54,6 +62,8 @@ export interface ProofReportScope {
   subjectId?: string
   from?: string
   to?: string
+  /** With `sectionId`: only these classes of it. */
+  sessionIds?: string[]
 }
 
 const photoSelect = {
@@ -63,7 +73,17 @@ const photoSelect = {
   uploadedByStudentName: true,
   description: true,
   session: {
-    select: { id: true, date: true, startTime: true, endTime: true, room: true },
+    select: {
+      id: true,
+      date: true,
+      startTime: true,
+      endTime: true,
+      room: true,
+      mode: true,
+      heldOnline: true,
+      onlinePlatform: true,
+      meetingLink: true,
+    },
   },
   section: {
     select: {
@@ -71,6 +91,8 @@ const photoSelect = {
       section: true,
       course: true,
       semester: true,
+      onlinePlatform: true,
+      meetingLink: true,
       teacher: { select: { fullName: true } },
       subject: { select: { name: true, code: true } },
     },
@@ -78,6 +100,9 @@ const photoSelect = {
 } satisfies Prisma.ProofOfClassSelect
 
 type ReportPhoto = Prisma.ProofOfClassGetPayload<{ select: typeof photoSelect }>
+
+/** An online class needs a second line for its meeting link. */
+const sessionBarHeight = (photo: ReportPhoto) => SESSION_BAR_HEIGHT + (wasOnline(photo.session) ? 12 : 0)
 
 @Injectable()
 export class EvidenceDocsService {
@@ -131,6 +156,57 @@ export class EvidenceDocsService {
         generatedBy: requester?.fullName ?? 'PolyCheck user',
       }),
     }
+  }
+
+  /**
+   * The classes of a section that were held, newest first, with how many photos each one has. Open
+   * to the same people as the photo PDF itself.
+   */
+  async photoSessions(user: RequestUser, sectionId: string, now = new Date()): Promise<PhotoSession[]> {
+    // The same access rule as the export: the professor, a scoped administrator or the section QAC.
+    await this.photoScope(user, { sectionId })
+    const section = await this.prisma.section.findUnique({
+      where: { id: sectionId },
+      select: { room: true, onlinePlatform: true, meetingLink: true },
+    })
+    if (!section) throw new NotFoundException('Section not found')
+    const today = formatCampusDate(now)
+    const sessions = await this.prisma.session.findMany({
+      where: { sectionId, date: { lte: today } },
+      select: {
+        id: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        room: true,
+        mode: true,
+        heldOnline: true,
+        onlinePlatform: true,
+        meetingLink: true,
+        isActive: true,
+        endedAt: true,
+        _count: { select: { attendanceRecords: true, proofsOfClass: true } },
+      },
+      orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+    })
+    return sessions
+      .filter(
+        (session) => session._count.proofsOfClass > 0 || wasHeld(session, session._count.attendanceRecords, today),
+      )
+      .map((session) => {
+        const meeting = printedMeeting(session, section)
+        return {
+          sessionId: session.id,
+          date: session.date,
+          startTime: session.startTime,
+          endTime: session.endTime,
+          online: wasOnline(session),
+          room: session.room ?? section.room,
+          platform: meeting.platform,
+          meetingLink: meeting.meetingLink,
+          photoCount: session._count.proofsOfClass,
+        }
+      })
   }
 
   /** Every attendance record of a subject as one spreadsheet, for keeping before a delete. */
@@ -228,6 +304,9 @@ export class EvidenceDocsService {
   private async photoScope(user: RequestUser, scope: ProofReportScope): Promise<Prisma.ProofOfClassWhereInput> {
     const chosen = [scope.sessionId, scope.sectionId, scope.subjectId].filter(Boolean)
     if (chosen.length !== 1) throw new BadRequestException('Choose one session, section or subject')
+    if (scope.sessionIds && !scope.sectionId) {
+      throw new BadRequestException('Choose the section the classes belong to')
+    }
     if (scope.from && scope.to && scope.to < scope.from) {
       throw new BadRequestException('The end date must be on or after the start date')
     }
@@ -269,6 +348,7 @@ export class EvidenceDocsService {
       AND: [
         { sectionId: { in: allowed.map((section) => section.id) } },
         ...(scope.sessionId ? [{ sessionId: scope.sessionId }] : []),
+        ...(scope.sessionIds ? [{ sessionId: { in: scope.sessionIds } }] : []),
         dated,
       ],
     }
@@ -337,14 +417,14 @@ export class EvidenceDocsService {
         currentSession = photo.session.id
         number = 0
         endRow()
-        if (y + SESSION_BAR_HEIGHT + CELL_HEIGHT > bottomLimit()) newPage(photo.section)
+        if (y + sessionBarHeight(photo) + CELL_HEIGHT > bottomLimit()) newPage(photo.section)
         this.drawSessionBar(doc, photo, y)
-        y += SESSION_BAR_HEIGHT + 8
+        y += sessionBarHeight(photo) + 8
       }
       if (column === 0 && y + CELL_HEIGHT > bottomLimit()) {
         newPage(photo.section)
         this.drawSessionBar(doc, photo, y, true)
-        y += SESSION_BAR_HEIGHT + 8
+        y += sessionBarHeight(photo) + 8
       }
       number += 1
       await this.drawPhoto(doc, photo, number, MARGIN + column * (CELL_WIDTH + COLUMN_GAP), y)
@@ -362,9 +442,17 @@ export class EvidenceDocsService {
 
   private drawSessionBar(doc: PDFKit.PDFDocument, photo: ReportPhoto, y: number, continued = false) {
     const { session } = photo
-    doc.rect(MARGIN, y, WIDTH, SESSION_BAR_HEIGHT).fill('#F3EDED')
-    doc.rect(MARGIN, y, 4, SESSION_BAR_HEIGHT).fill(MAROON)
-    const room = session.room ? ` · ${session.room}` : ''
+    const online = wasOnline(session)
+    const meeting = printedMeeting(session, photo.section)
+    const height = sessionBarHeight(photo)
+    doc.rect(MARGIN, y, WIDTH, height).fill('#F3EDED')
+    doc.rect(MARGIN, y, 4, height).fill(MAROON)
+    // An online class is placed by its platform and link instead of a room.
+    const room = online
+      ? ` · Online class${meeting.platform ? ` · ${meeting.platform}` : ''}`
+      : session.room
+        ? ` · ${session.room}`
+        : ''
     doc
       .font('Helvetica-Bold')
       .fontSize(9.5)
@@ -375,6 +463,18 @@ export class EvidenceDocsService {
         y + 6,
         { width: WIDTH - 20, lineBreak: false, ellipsis: true },
       )
+    if (!online) return
+    const link = meeting.meetingLink
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor(link ? '#0B3D91' : '#444444')
+      .text(`Proof of meeting · ${link ?? 'No meeting link was saved'}`, MARGIN + 12, y + 19, {
+        width: WIDTH - 20,
+        lineBreak: false,
+        ellipsis: true,
+        ...(link ? { link, underline: true } : { link: null, underline: false }),
+      })
   }
 
   private async drawPhoto(doc: PDFKit.PDFDocument, photo: ReportPhoto, number: number, x: number, y: number) {

@@ -71,6 +71,19 @@ export class MonitoringFormController {
     return { saved: true }
   }
 
+  /** The month's classes as rows, with each online class's platform and link. */
+  @Get('sections/:sectionId/csv')
+  async monthlyCsv(
+    @Param('sectionId') sectionId: string,
+    @Request() req: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+    @Query('month') month?: string,
+  ) {
+    const chosen = parseMonth(month)
+    if (!chosen) throw new BadRequestException('Choose the month, formatted as YYYY-MM')
+    return attachment(response, await this.forms.monthlySpreadsheet(req.user, sectionId, chosen))
+  }
+
   @Get('sections/:sectionId/pdf')
   async monthlyPdf(
     @Param('sectionId') sectionId: string,

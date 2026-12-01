@@ -130,7 +130,7 @@ describe('DocsController (F4/F6)', () => {
 
     await controller.classRecord(request, 'sec-1', mockResponse, 'docx', '2026-08-14')
 
-    expect(docs.classRecord).toHaveBeenCalledWith(user, 'sec-1', 'docx', '2026-08-14')
+    expect(docs.classRecord).toHaveBeenCalledWith(user, 'sec-1', 'docx', '2026-08-14', 'week')
   })
 
   it('defaults the class-record format to pdf and clears an empty anchor', async () => {
@@ -138,11 +138,22 @@ describe('DocsController (F4/F6)', () => {
 
     await controller.classRecord(request, 'sec-1', mockResponse, undefined, '  ')
 
-    expect(docs.classRecord).toHaveBeenCalledWith(user, 'sec-1', 'pdf', null)
+    expect(docs.classRecord).toHaveBeenCalledWith(user, 'sec-1', 'pdf', null, 'week')
+  })
+
+  it('passes on a class record headed by date, and refuses a heading it does not know', async () => {
+    const { controller, docs } = makeController()
+
+    await controller.classRecord(request, 'sec-1', mockResponse, 'csv', undefined, 'week-date')
+    expect(docs.classRecord).toHaveBeenCalledWith(user, 'sec-1', 'csv', null, 'week-date')
+
+    await expect(controller.classRecord(request, 'sec-1', mockResponse, 'pdf', undefined, 'monthly')).rejects.toThrow(
+      'layout must be one of: week, date, week-date',
+    )
   })
 
   it.each([
-    ['nope', 'format must be one of: pdf, docx'],
+    ['nope', 'format must be one of: pdf, docx, csv'],
     ['not-a-date', 'from must be an ISO calendar date formatted as YYYY-MM-DD'],
   ])('rejects unsupported class-record parameters: %s', async (source, message) => {
     const { controller } = makeController()

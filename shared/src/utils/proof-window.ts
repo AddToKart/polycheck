@@ -28,6 +28,14 @@ const minutesOf = (value: string): number | null => {
 }
 
 /**
+ * Whether the professor may add a photo or a proof of meeting to a class: on its day or any time
+ * after. Officers are held to the class window below; the professor often files proof later.
+ */
+export function canProfessorAddProof(session: { date: string }, now: Date = new Date()): boolean {
+  return session.date <= new Date(now.getTime() + CAMPUS_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/**
  * Whether a class counts as ongoing. The QR code closes a few minutes into a class, long before the class
  * ends, so the scheduled time counts too. Times are campus (Asia/Manila) times.
  */

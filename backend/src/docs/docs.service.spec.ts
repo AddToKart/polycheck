@@ -7,6 +7,7 @@ import {
   AT_RISK_NOTICE_SIGNOFFS,
   AT_RISK_NOTICE_TITLE,
   buildClassRecordGrid,
+  buildClassRecordSheet,
   buildNoticeLedgerRows,
   buildSectionAttendanceRows,
   CLASS_RECORD_WEEK_SYMBOLS,
@@ -171,6 +172,18 @@ describe('DocsService', () => {
       where: { key: 'institution_name' },
       select: { value: true },
     })
+  })
+
+  it('saves the master list as a spreadsheet that Excel reads correctly', async () => {
+    const service = new DocsService(createPrisma() as never)
+
+    const document = await service.masterList(teacher, 'sec-1', 'csv')
+    const body = document.body.toString('utf8')
+
+    expect(document.filename).toMatch(/\.csv$/)
+    expect(document.contentType).toContain('text/csv')
+    expect(body.startsWith('\uFEFF')).toBe(true)
+    expect(body.split('\n')[0]).toBe('\uFEFF"No.","Student Number","Full Name","Course","Year Level"')
   })
 
   it('renders a valid DOCX master list', async () => {
@@ -418,32 +431,59 @@ describe('DocsService', () => {
     const reportPrisma = () =>
       createPrisma(reportSection, session, { sessionList: reportSessions, records: reportRecords })
 
-    it('ranges the export, lists per-date rows, and appends per-student calculations', async () => {
+    it('ranges the export with one row per student, one column per class, and the totals beside them', async () => {
       const prisma = reportPrisma()
       const service = new DocsService(prisma as never)
 
       const document = await service.sectionAttendance(teacher, 'sec-1', 'csv', '30')
       const csv = document.body.toString('utf8')
-      const lines = csv.split('\n')
+      const lines = csv.replace(/^\uFEFF/, '').split('\n')
 
       expect(document.filename).toBe('attendance-BSIT-1-A-COMP-20043-last30days.csv')
-      expect(lines[0]).toBe('"Date","Time","Student Number","Full Name","Status"')
-      // Kept sessions only: the ended one and the active one, both inside 30 days.
-      expect(csv).toContain(`"${dayOffset(-2)}","09:00-10:30","2023-0001","Alpha, Juan","Present"`)
-      expect(csv).toContain(`"${today}","13:00-14:30","2023-0002","Beta, Maria","Late"`)
-      expect(csv).toContain(`"${today}","13:00-14:30","2023-0003","Gamma, Ana","Pending"`)
-      expect(csv).toContain(`"${dayOffset(-2)}","09:00-10:30","2022-9999"`)
-      // 40 days back is outside the range; a future session is never exported.
-      expect(csv).not.toContain(dayOffset(-40))
-      expect(csv).not.toContain(dayOffset(5))
-      // Per-student summary: present 2 → 100%; Beta late+absent → 50%; excused Gamma → no counted sessions.
-      expect(csv).toContain('"1","2023-0001","Alpha, Juan","2","0","0","0","0","100%"')
-      expect(csv).toContain('"2","2023-0002","Beta, Maria","0","1","1","0","0","50%"')
-      expect(csv).toContain('"3","2023-0003","Gamma, Ana","0","0","0","1","0","—"')
-      expect(csv).toContain('"4","2022-9999","\'=REMOVED, Eve","0","0","1","0","0","0%"')
-      expect(lines).toContain('"Present","2"')
-      expect(lines).toContain('"Pending","1"')
-      expect(lines).toContain('"Disputed","0"')
+      // Kept classes only: the ended one and the active one, both inside 30 days.
+      const header = lines[0].split(',')
+      expect(header).toHaveLength(2 + 2 + 6)
+      expect(header.slice(-6)).toEqual(['"Present"', '"Late"', '"Absent"', '"Excused"', '"Incomplete"', '"Rate"'])
+      // Present twice → 100%; Beta late and absent → 50%; excused Gamma has no counted class.
+      expect(lines).toContain('"2023-0001","Alpha, Juan","P","P","2","0","0","0","0","100%"')
+      expect(lines).toContain('"2023-0002","Beta, Maria","A","L","0","1","1","0","0","50%"')
+      expect(lines).toContain('"2023-0003","Gamma, Ana","E","–","0","0","0","1","0","—"')
+      expect(lines).toContain('"2022-9999","\'=REMOVED, Eve","A","–","0","0","1","0","0","0%"')
+      // Every student is named once, however many classes there are.
+      for (const name of ['Alpha, Juan', 'Beta, Maria', 'Gamma, Ana']) {
+        expect(lines.filter((line) => line.includes(name))).toHaveLength(1)
+      }
+    })
+
+    it('keeps a whole term of a full class to a few pages', async () => {
+      const students = Array.from({ length: 45 }, (_, index) =>
+        rosterStudent(`stu-${index}`, `2023-${index}`, `Student ${String(index).padStart(2, '0')}`),
+      )
+      const meetings = Array.from({ length: 32 }, (_, index) => ({
+        ...reportSessions[1],
+        id: `m-${index}`,
+        date: dayOffset(-(32 - index) * 3),
+      }))
+      const records = meetings.flatMap((meeting) =>
+        students.map(({ student }) => ({
+          sessionId: meeting.id,
+          studentId: student.id,
+          studentName: student.fullName,
+          status: 'present',
+          student,
+        })),
+      )
+      const service = new DocsService(
+        createPrisma({ ...reportSection, enrollments: students }, session, {
+          sessionList: meetings,
+          records,
+        }) as never,
+      )
+
+      const pdf = await service.sectionAttendance(teacher, 'sec-1', 'pdf', 'all')
+
+      const pages = pdf.body.toString('latin1').match(/\/Type \/Page\b/g) ?? []
+      expect(pages).toHaveLength(2)
     })
 
     it('uses the same grid for preview and CSV and preserves meeting numbers across date filters', async () => {
@@ -454,9 +494,10 @@ describe('DocsService', () => {
       const csv = (await service.sectionAttendance(teacher, 'sec-1', 'csv', '30', selected)).body.toString('utf8')
 
       expect(preview.columns).toEqual(['Student number', 'Student', 'Meeting 2', 'Meeting 3', 'Rate'])
-      expect(preview.rows).toContainEqual(['2023-0003', 'Gamma, Ana', 'E', 'Pnd', '—'])
+      expect(preview.rows).toContainEqual(['2023-0003', 'Gamma, Ana', 'E', '–', '—'])
       expect(preview.rows).toContainEqual(['2022-9999', '=REMOVED, Eve', 'A', '–', '0%'])
-      expect(preview.legend).toContain('Pnd · Pending')
+      expect(preview.legend).toContain('? · Not yet final')
+      expect(preview).not.toHaveProperty('grid')
       expect(preview.notes).toEqual([`Meeting 3 (${today}) — Lab practicum`])
       expect(preview.signatureLines).toHaveLength(2)
       expect(csv).toContain('"Student number","Student","Meeting 2","Meeting 3","Rate"')
@@ -535,17 +576,16 @@ describe('DocsService', () => {
       ['7', 7],
       ['30', 30],
     ])('applies the last-%s-days cutoff from the campus calendar', async (range, days) => {
-      const prisma = reportPrisma()
-      const service = new DocsService(prisma as never)
+      const service = new DocsService(reportPrisma() as never)
 
-      await service.sectionAttendance(teacher, 'sec-1', 'csv', range as '7' | '30')
+      const preview = await service.sectionAttendancePreview(teacher, 'sec-1', range as '7' | '30', {
+        layout: 'meeting',
+        details: [],
+      })
 
-      const firstCall = prisma.session.findMany.mock.calls[0][0] as {
-        where: { date?: { gte?: string; lte?: string } }
-      }
-      const { startDate } = getRecentCampusDateRange(days)
-      expect(firstCall.where.date?.gte).toBe(startDate)
-      expect(firstCall.where.date?.lte).toBe(today)
+      // The 40-day-old class is outside, yet it still counts as Meeting 1 of the term.
+      expect(getRecentCampusDateRange(days).startDate > dayOffset(-40)).toBe(true)
+      expect(preview.columns).toEqual(['Student number', 'Student', 'Meeting 2', 'Meeting 3'])
     })
 
     it('forbids other teachers and out-of-scope administrators', async () => {
@@ -695,13 +735,71 @@ describe('DocsService', () => {
       { studentId: 'stu-3', studentNumber: '2023-0003', fullName: 'Gamma, Ana' },
     ]
 
-    it('derives 18 Monday-anchored weeks from the earliest session', () => {
-      const grid = buildClassRecordGrid(classRecordSection.sessions, classRecords, roster, CLASS_RECORD_WEEKS)
+    it('derives 18 Monday-anchored weeks from the week of the first class', () => {
+      const inTerm = classRecordSection.sessions.filter((item) => item.id !== 'sess-beyond')
+      const grid = buildClassRecordGrid(inTerm, classRecords, roster, CLASS_RECORD_WEEKS)
 
       expect(grid.weeks).toBe(18)
       expect(grid.startIso).toBe('2026-08-10')
       expect(grid.endIso).toBe('2026-12-13')
       expect(grid.weekHeaders).toEqual(Array.from({ length: 18 }, (_, index) => `W${index + 1}`))
+    })
+
+    it('keeps the first week of a term that starts in the middle of one', () => {
+      const midWeek = [
+        { id: 'wed', date: '2026-08-12', startTime: '08:00' },
+        { id: 'next', date: '2026-08-19', startTime: '08:00' },
+      ]
+      const marks = midWeek.map((item) => ({ studentId: 'stu-1', status: 'present', sessionId: item.id }))
+
+      const grid = buildClassRecordGrid(midWeek, marks, roster, CLASS_RECORD_WEEKS)
+
+      expect(grid.startIso).toBe('2026-08-10')
+      expect(grid.rows[0].cells.slice(0, 2)).toEqual(['P', 'P'])
+      expect(grid.rows[0].totals.present).toBe(2)
+    })
+
+    it('adds columns for a term longer than 18 weeks instead of dropping its last classes', () => {
+      const grid = buildClassRecordGrid(classRecordSection.sessions, classRecords, roster, CLASS_RECORD_WEEKS)
+
+      expect(grid.weeks).toBe(19)
+      expect(grid.rows[0].cells[18]).toBe('A')
+      expect(grid.rows[0].totals.absent).toBe(3)
+    })
+
+    it('heads the same marks by class date, or by week and date', () => {
+      const inTerm = classRecordSection.sessions.filter((item) => item.id !== 'sess-beyond')
+      const grid = buildClassRecordGrid(inTerm, classRecords, roster, CLASS_RECORD_WEEKS)
+
+      const byDate = buildClassRecordSheet(grid, inTerm, classRecords, 'date', '2026-12-31')
+      expect(byDate.headings).toEqual(['Aug 10', 'Aug 11', 'Aug 17', 'Aug 24', 'Sep 14'])
+      expect(byDate.columns.map((column) => column.band)).toEqual(['August', 'August', 'August', 'August', 'September'])
+      expect(byDate.rows[0].cells).toEqual(['P', 'A', 'A', 'E', 'I'])
+      expect(byDate.rows[1].cells).toEqual(['P', '–', '–', '–', '–'])
+      // The figures are the same under every heading.
+      expect(byDate.rows.map((row) => row.rate)).toEqual(grid.rows.map((row) => row.rate))
+
+      const both = buildClassRecordSheet(grid, inTerm, classRecords, 'week-date', '2026-12-31')
+      expect(both.headings).toEqual(['W1 / Aug 10', 'W1 / Aug 11', 'W2 / Aug 17', 'W3 / Aug 24', 'W6 / Sep 14'])
+
+      // A class that has not happened yet has no column.
+      const early = buildClassRecordSheet(grid, inTerm, [], 'date', '2026-08-31')
+      expect(early.headings).toEqual([])
+    })
+
+    it('saves the class record as a spreadsheet', async () => {
+      const service = new DocsService(createClassRecordPrisma() as never)
+
+      const document = await service.classRecord(teacher, 'sec-1', 'csv', null, 'date')
+      const lines = document.body
+        .toString('utf8')
+        .replace(/^\uFEFF/, '')
+        .split('\n')
+
+      expect(document.filename).toMatch(/\.csv$/)
+      expect(lines[0].startsWith('"No.","Student Number","Full Name","Aug 10"')).toBe(true)
+      expect(lines[0].endsWith('"P","L","A","E","Rate %"')).toBe(true)
+      expect(lines.filter((line) => line.includes('Alpha, Juan'))).toHaveLength(1)
     })
 
     it('maps statuses to week symbols, joins multi-session weeks, and keeps no-session dashes', () => {
@@ -735,9 +833,9 @@ describe('DocsService', () => {
       const grid = buildClassRecordGrid(classRecordSection.sessions, classRecords, roster, CLASS_RECORD_WEEKS)
       const [alpha, beta, gamma] = grid.rows
 
-      expect(alpha.totals).toEqual({ present: 1, late: 0, absent: 2, excused: 1 })
-      // counted = P1 + A2 + I1 = 4, attended = P1 → 25%; excused excluded, incomplete included.
-      expect(alpha.rate).toBe('25%')
+      expect(alpha.totals).toEqual({ present: 1, late: 0, absent: 3, excused: 1 })
+      // counted = P1 + A3 + I1 = 5, attended = P1 → 20%; excused excluded, incomplete included.
+      expect(alpha.rate).toBe('20%')
       expect(beta.totals).toEqual({ present: 1, late: 0, absent: 0, excused: 0 })
       expect(beta.rate).toBe('100%')
       expect(gamma.rate).toBe('–')

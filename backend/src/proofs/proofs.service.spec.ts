@@ -44,6 +44,62 @@ describe('ProofsService', () => {
     expect(prisma.proofOfClass.create).not.toHaveBeenCalled()
   })
 
+  describe('the professor’s own proof', () => {
+    const photoData =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWMjWwAAAABJRU5ErkJggg=='
+    const professor = { id: 'teacher-1', role: 'teacher' as const }
+
+    function build(date: string) {
+      const prisma = {
+        session: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 's1',
+            sectionId: 'sec1',
+            teacherId: 'teacher-1',
+            date,
+            startTime: '09:00',
+            endTime: '10:30',
+            isActive: false,
+          }),
+        },
+        sectionRole: { findFirst: jest.fn().mockResolvedValue(null) },
+        enrollment: { findUnique: jest.fn().mockResolvedValue(null) },
+        user: { findUnique: jest.fn().mockResolvedValue({ fullName: 'Professor' }) },
+        proofOfClass: { create: jest.fn().mockResolvedValue({ id: 'p1', photoUrl: '/uploads/p1.png' }) },
+      }
+      const store = {
+        store: jest.fn().mockResolvedValue('/uploads/p1.png'),
+        read: jest.fn(),
+        remove: jest.fn().mockResolvedValue(undefined),
+      }
+      return { service: new ProofsService(prisma as never, config as never, store as never), prisma }
+    }
+
+    beforeEach(() => jest.useFakeTimers().setSystemTime(new Date('2026-11-30T20:00:00+08:00')))
+    afterEach(() => jest.useRealTimers())
+
+    it('can be added days after the class, such as a screenshot of an online meeting', async () => {
+      const { service, prisma } = build('2026-11-20')
+      await service.upload(professor, { sectionId: 'sec1', sessionId: 's1', photoData })
+      expect(prisma.proofOfClass.create).toHaveBeenCalled()
+    })
+
+    it('cannot be added before the day of the class', async () => {
+      const { service, prisma } = build('2026-12-01')
+      await expect(service.upload(professor, { sectionId: 'sec1', sessionId: 's1', photoData })).rejects.toThrow(
+        'on the day of the class or after it',
+      )
+      expect(prisma.proofOfClass.create).not.toHaveBeenCalled()
+    })
+
+    it('does not open the late upload to another professor', async () => {
+      const { service } = build('2026-11-20')
+      await expect(
+        service.upload({ id: 'teacher-2', role: 'teacher' }, { sectionId: 'sec1', sessionId: 's1', photoData }),
+      ).rejects.toThrow('while the class is ongoing')
+    })
+  })
+
   describe('QAC uploads', () => {
     // 2026-11-27 10:00 campus time, inside a 09:00-10:30 class whose QR code has already closed.
     const during = new Date('2026-11-27T10:00:00+08:00')

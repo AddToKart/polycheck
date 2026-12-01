@@ -20,18 +20,21 @@ import {
   ATTENDANCE_EXPORT_DETAILS,
   ATTENDANCE_EXPORT_LAYOUTS,
   ATTENDANCE_EXPORT_PRESETS,
+  CLASS_RECORD_LAYOUTS,
+  PHOTO_REPORT_SESSION_LIMIT,
+  type ClassRecordLayout,
   type AttendanceExportDetail,
   type AttendanceExportLayout,
   type AttendanceExportOptions,
 } from '@polycheck/shared'
 
 const MAX_IDENTIFIER_LENGTH = 128
-const MASTER_LIST_FORMATS = ['pdf', 'docx'] as const
+const MASTER_LIST_FORMATS = ['pdf', 'docx', 'csv'] as const
 const SESSION_ATTENDANCE_FORMATS = ['csv', 'pdf'] as const
 const SECTION_ATTENDANCE_FORMATS = ['csv', 'pdf'] as const
 const SECTION_ATTENDANCE_RANGES = ['7', '30', 'all'] as const
 const DPO_SUMMARY_FORMATS = ['pdf', 'docx'] as const
-const CLASS_RECORD_FORMATS = ['pdf', 'docx'] as const
+const CLASS_RECORD_FORMATS = ['pdf', 'docx', 'csv'] as const
 const AT_RISK_NOTICE_FORMATS = ['pdf', 'docx'] as const
 
 @Controller('docs')
@@ -40,6 +43,14 @@ export class DocsController {
     private readonly docs: DocsService,
     private readonly evidence: EvidenceDocsService,
   ) {}
+
+  /** A section's held classes and how many photos each has, for choosing what goes in the photo PDF. */
+  @Get('proof-photos/sessions')
+  @Roles('teacher', 'super_admin', 'student')
+  proofPhotoSessions(@Request() req: AuthenticatedRequest, @Query('sectionId') sectionId?: string) {
+    assertIdentifier(sectionId ?? '', 'sectionId')
+    return this.evidence.photoSessions(req.user, sectionId!)
+  }
 
   /** Class photos with their time stamps as one PDF: professor, administrator or the section QAC. */
   @Get('proof-photos')
@@ -52,6 +63,7 @@ export class DocsController {
     @Query('subjectId') subjectId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('sessionIds') sessionIds?: string,
   ): Promise<StreamableFile> {
     for (const [value, label] of [
       [sessionId, 'sessionId'],
@@ -66,6 +78,7 @@ export class DocsController {
       subjectId,
       from: parseDateQuery(from, 'from'),
       to: parseDateQuery(to, 'to'),
+      ...(parseSessionIds(sessionIds) ? { sessionIds: parseSessionIds(sessionIds) } : {}),
     })
     return sendAttachment(response, document)
   }
@@ -183,6 +196,7 @@ export class DocsController {
     @Res({ passthrough: true }) response: Response,
     @Query('format') format?: string,
     @Query('from') from?: string,
+    @Query('layout') layout?: string,
   ): Promise<StreamableFile> {
     assertIdentifier(sectionId, 'sectionId')
     const document = await this.docs.classRecord(
@@ -190,6 +204,7 @@ export class DocsController {
       sectionId,
       parseFormat(format, CLASS_RECORD_FORMATS, 'pdf'),
       parseFromOverride(from),
+      parseClassRecordLayout(layout),
     )
     return sendAttachment(response, document)
   }
@@ -214,6 +229,26 @@ export class DocsController {
     )
     return sendAttachment(response, document)
   }
+}
+
+function parseClassRecordLayout(value: string | undefined): ClassRecordLayout {
+  if (value === undefined || value === '') return 'week'
+  const found = CLASS_RECORD_LAYOUTS.find((layout) => layout.value === value)
+  if (!found) {
+    throw new BadRequestException(`layout must be one of: ${CLASS_RECORD_LAYOUTS.map((l) => l.value).join(', ')}`)
+  }
+  return found.value
+}
+
+function parseSessionIds(value: string | undefined): string[] | undefined {
+  if (value === undefined || value === '') return undefined
+  if (typeof value !== 'string') throw new BadRequestException('sessionIds must be a list of class ids')
+  const ids = [...new Set(value.split(',').filter(Boolean))]
+  if (!ids.length || ids.length > PHOTO_REPORT_SESSION_LIMIT) {
+    throw new BadRequestException(`Choose from 1 to ${PHOTO_REPORT_SESSION_LIMIT} classes`)
+  }
+  ids.forEach((id) => assertIdentifier(id, 'sessionIds'))
+  return ids
 }
 
 function parseAttendanceExportOptions(

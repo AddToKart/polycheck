@@ -42,15 +42,28 @@ import { GEOLOCATION_RETENTION_DAYS_KEY } from '../common/constants/privacy'
 import { classifyAtRiskRow, type AtRiskClassification } from '../attendance/attendance-at-risk.service'
 import { computeAttendanceRate } from '../common/utils/attendance-rate'
 import { PrismaService } from '../prisma/prisma.service'
-import type { AttendanceExportOptions, AttendanceExportPreview } from '@polycheck/shared'
-import { buildAttendanceRegister, type AttendanceRegister } from './attendance-register'
+import {
+  DEFAULT_ATTENDANCE_EXPORT,
+  type AttendanceExportOptions,
+  type AttendanceExportPreview,
+  type ClassRecordLayout,
+} from '@polycheck/shared'
+import {
+  buildAttendanceRegister,
+  isOnlineMeeting,
+  meetingHeading,
+  numberMeetings,
+  type AttendanceRegister,
+} from './attendance-register'
+import { drawAttendanceGrid, type GridColumn } from './register-grid'
+import { escapeCsv, spreadsheet } from '../common/utils/spreadsheet'
 
-export type MasterListFormat = 'pdf' | 'docx'
+export type MasterListFormat = 'pdf' | 'docx' | 'csv'
 export type SessionAttendanceFormat = 'csv' | 'pdf'
 export type SectionAttendanceFormat = 'csv' | 'pdf'
 export type SectionAttendanceRange = '7' | '30' | 'all'
 export type DpoSummaryFormat = 'pdf' | 'docx'
-export type ClassRecordFormat = 'pdf' | 'docx'
+export type ClassRecordFormat = 'pdf' | 'docx' | 'csv'
 export type AtRiskNoticeFormat = 'pdf' | 'docx'
 
 export interface GeneratedDocument {
@@ -78,6 +91,8 @@ const campusLine = campusHeading
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 /** The official grading sheet covers an 18-week semester (WF-LD6 / F4). */
 export const CLASS_RECORD_WEEKS = 18
+/** The most weeks one sheet will stretch to for a longer term. */
+export const CLASS_RECORD_MAX_WEEKS = 53
 /**
  * Footer sign-off of the official class record; one boxed area each with
  * signature and date lines (rendered identically from the constant).
@@ -100,9 +115,11 @@ const BRAND_MAROON = '#7B1113'
 const ZEBRA_FILL = '#F3EDED'
 const LANDSCAPE_MARGIN_X = 50
 const LANDSCAPE_CONTENT_WIDTH = 742
-const LANDSCAPE_BODY_TOP = 150
-const CLASS_RECORD_ROW_HEIGHT = 13
-const CLASS_RECORD_HEADER_HEIGHT = 16
+/** Landscape attendance sheets use nearly the whole width, so a term fits on one grid. */
+const SHEET_X = 28
+const SHEET_WIDTH = 786
+const SHEET_BODY_TOP = 148
+const SHEET_BOTTOM = 52
 const SIGNOFF_BOX_GAP = 16
 const CLASS_RECORD_SECTION_HEIGHT = 74
 const SIGNATURE_LINES = [
@@ -213,21 +230,6 @@ export const CLASS_RECORD_WEEK_SYMBOLS: Record<string, string> = {
   incomplete: 'I',
 } as const
 
-/** Landscape column plan: 740pt total inside the 742pt A4-landscape body. */
-const CLASS_RECORD_FIXED_COLUMNS = [
-  { header: 'No.', width: 24 },
-  { header: 'Student Number', width: 78 },
-  { header: 'Full Name', width: 140 },
-] as const
-const CLASS_RECORD_WEEK_COLUMN_WIDTH = 20
-const CLASS_RECORD_TOTAL_COLUMNS = [
-  { header: 'P', width: 23 },
-  { header: 'L', width: 23 },
-  { header: 'A', width: 23 },
-  { header: 'E', width: 23 },
-  { header: 'Rate %', width: 46 },
-] as const
-
 interface MasterListRow {
   index: string
   studentNumber: string
@@ -321,6 +323,8 @@ export interface SectionAttendanceSource {
     endTime: string
     endedAt: Date | null
     isActive: boolean
+    mode?: string | null
+    heldOnline?: boolean | null
   }>
   records: Array<{
     sessionId: string
@@ -440,6 +444,21 @@ export class DocsService {
       section.subject.code,
     )}.${format}`
 
+    if (format === 'csv') {
+      return {
+        filename,
+        contentType: CSV_CONTENT_TYPE,
+        body: spreadsheet([
+          MASTER_LIST_COLUMNS.map((column) => column.header),
+          ...rows.map((row) => MASTER_LIST_COLUMNS.map((column) => row[column.key])),
+          [],
+          [`Subject: ${meta.subjectName} (${meta.subjectCode})`],
+          [`Section: ${meta.sectionName}`],
+          [`Semester: ${meta.semester}`],
+          [`Professor: ${meta.professorName}`],
+        ]),
+      }
+    }
     if (format === 'docx') {
       return {
         filename,
@@ -542,30 +561,27 @@ export class DocsService {
     sectionId: string,
     format: SectionAttendanceFormat,
     range: SectionAttendanceRange,
-    options?: AttendanceExportOptions,
+    options: AttendanceExportOptions = DEFAULT_ATTENDANCE_EXPORT,
   ): Promise<GeneratedDocument> {
-    const { section, meta, built, source, schedule } = await this.loadSectionAttendance(
-      user,
-      sectionId,
-      range,
-      Boolean(options),
-    )
+    const { section, meta, built, source, schedule } = await this.loadSectionAttendance(user, sectionId, range)
     const rangeKey = range === 'all' ? 'semester' : `last${range}days`
     const filename = `attendance-${sanitizeFilenamePart(section.section)}-${sanitizeFilenamePart(section.subject.code)}-${rangeKey}.${format}`
-    const register = options ? buildAttendanceRegister(meta, built, source, schedule, options) : null
+    const register = buildAttendanceRegister(meta, built, source, schedule, options)
 
     return {
       filename,
       contentType: format === 'csv' ? CSV_CONTENT_TYPE : PDF_CONTENT_TYPE,
       body:
         format === 'csv'
-          ? Buffer.from(
-              register ? this.renderAttendanceRegisterCsv(register) : this.renderSectionAttendanceCsv(built),
-              'utf8',
-            )
-          : await (register
-              ? this.renderAttendanceRegisterPdf(register)
-              : this.renderSectionAttendancePdf(meta, built)),
+          ? spreadsheet([
+              register.columns,
+              ...register.rows,
+              [],
+              ...register.context.map((line) => [line]),
+              ...(register.legend.length ? [[], ['Status legend'], ...register.legend.map((line) => [line])] : []),
+              ...(register.notes.length ? [[], ['Class activity notes'], ...register.notes.map((line) => [line])] : []),
+            ])
+          : await this.renderAttendanceRegisterPdf(register, meta),
     }
   }
 
@@ -575,16 +591,17 @@ export class DocsService {
     range: SectionAttendanceRange,
     options: AttendanceExportOptions,
   ): Promise<AttendanceExportPreview> {
-    const { meta, built, source, schedule } = await this.loadSectionAttendance(user, sectionId, range, true)
-    return buildAttendanceRegister(meta, built, source, schedule, options, true)
+    const { meta, built, source, schedule } = await this.loadSectionAttendance(user, sectionId, range)
+    // The drawing plan and the institution header are for the file, not the screen.
+    const {
+      grid: _grid,
+      institutionName: _institution,
+      ...preview
+    } = buildAttendanceRegister(meta, built, source, schedule, options, true)
+    return preview
   }
 
-  private async loadSectionAttendance(
-    user: RequestUser,
-    sectionId: string,
-    range: SectionAttendanceRange,
-    register: boolean,
-  ) {
+  private async loadSectionAttendance(user: RequestUser, sectionId: string, range: SectionAttendanceRange) {
     const section = await this.prisma.section.findUnique({
       where: { id: sectionId },
       select: {
@@ -609,11 +626,9 @@ export class DocsService {
 
     const today = formatCampusDate()
     const cutoff = range === 'all' ? undefined : getRecentCampusDateRange(Number(range)).startDate
+    // The whole term is read so a shorter period keeps the same week and meeting numbers.
     const schedule = await this.prisma.session.findMany({
-      where: {
-        sectionId: section.id,
-        date: { gte: register ? undefined : cutoff, lte: today },
-      },
+      where: { sectionId: section.id, date: { lte: today } },
       select: {
         id: true,
         date: true,
@@ -621,11 +636,14 @@ export class DocsService {
         endTime: true,
         endedAt: true,
         isActive: true,
-        ...(register ? { activities: true, _count: { select: { attendanceRecords: true } } } : {}),
+        mode: true,
+        heldOnline: true,
+        activities: true,
+        _count: { select: { attendanceRecords: true } },
       },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
     })
-    const sessions = register && cutoff ? schedule.filter((meeting) => meeting.date >= cutoff) : schedule
+    const sessions = cutoff ? schedule.filter((meeting) => meeting.date >= cutoff) : schedule
     const records =
       sessions.length === 0
         ? []
@@ -717,6 +735,7 @@ export class DocsService {
     sectionId: string,
     format: ClassRecordFormat,
     fromOverride?: string | null,
+    layout: ClassRecordLayout = 'week',
   ): Promise<GeneratedDocument> {
     const section = await this.prisma.section.findUnique({
       where: { id: sectionId },
@@ -734,7 +753,16 @@ export class DocsService {
           orderBy: { student: { fullName: 'asc' } },
         },
         sessions: {
-          select: { id: true, date: true, startTime: true },
+          select: {
+            id: true,
+            date: true,
+            startTime: true,
+            endTime: true,
+            endedAt: true,
+            isActive: true,
+            mode: true,
+            heldOnline: true,
+          },
           orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
         },
       },
@@ -775,10 +803,27 @@ export class DocsService {
     const filename = `${sanitizeFilenamePart(meta.shortName)}-ClassRecord-${sanitizeFilenamePart(section.subject.code)}-${sanitizeFilenamePart(
       section.section,
     )}-${sanitizeFilenamePart(section.semester)}.${format}`
-    if (format === 'docx') {
-      return { filename, contentType: DOCX_CONTENT_TYPE, body: await this.renderClassRecordDocx(meta, grid) }
+    const sheet = buildClassRecordSheet(grid, section.sessions, records, layout, formatCampusDate())
+    if (format === 'csv') {
+      return {
+        filename,
+        contentType: CSV_CONTENT_TYPE,
+        body: spreadsheet([
+          [...CLASS_RECORD_FIXED_HEADERS, ...sheet.headings, ...CLASS_RECORD_TOTAL_HEADERS],
+          ...classRecordRowCells(sheet),
+          [],
+          [`Subject: ${meta.subjectName} (${meta.subjectCode})`],
+          [`Section: ${meta.sectionName}`],
+          [`Semester: ${meta.semester}`],
+          [`Instructor: ${meta.professorName}`],
+          [sheet.footnote],
+        ]),
+      }
     }
-    return { filename, contentType: PDF_CONTENT_TYPE, body: await this.renderClassRecordPdf(meta, grid) }
+    if (format === 'docx') {
+      return { filename, contentType: DOCX_CONTENT_TYPE, body: await this.renderClassRecordDocx(meta, sheet) }
+    }
+    return { filename, contentType: PDF_CONTENT_TYPE, body: await this.renderClassRecordPdf(meta, sheet) }
   }
 
   /**
@@ -977,172 +1022,68 @@ export class DocsService {
     })
   }
 
-  private renderSectionAttendanceCsv(built: SectionAttendanceRows): string {
-    const summaryHeader = SECTION_ATTENDANCE_SUMMARY_COLUMNS.map((column) => escapeCsv(column.header)).join(',')
-    const lines = [
-      SECTION_ATTENDANCE_DETAIL_COLUMNS.map((column) => escapeCsv(column.header)).join(','),
-      ...built.detail.map((row) =>
-        SECTION_ATTENDANCE_DETAIL_COLUMNS.map((column) => escapeCsv(row[column.key])).join(','),
-      ),
-      '',
-      escapeCsv(`Attendance summary per student (${built.summary.length})`),
-      summaryHeader,
-      ...built.summary.map((row) =>
-        SECTION_ATTENDANCE_SUMMARY_COLUMNS.map((column) => escapeCsv(row[column.key])).join(','),
-      ),
-      '',
-      [escapeCsv('Status'), escapeCsv('Count')].join(','),
-      ...[
-        ['Present', built.counts.present ?? 0],
-        ['Late', built.counts.late ?? 0],
-        ['Absent', built.counts.absent ?? 0],
-        ['Incomplete', built.counts.incomplete ?? 0],
-        ['Excused', built.counts.excused ?? 0],
-        ['Pending', built.counts.pending ?? 0],
-        ['Disputed', built.counts.disputed ?? 0],
-      ].map(([label, count]) => [escapeCsv(label), escapeCsv(count)].join(',')),
-    ]
-    return lines.join('\n')
-  }
-
-  private renderAttendanceRegisterCsv(register: AttendanceRegister): string {
-    const lines = [register.columns, ...register.rows, [], ...register.context.map((line) => [line])]
-    if (register.legend.length) lines.push([], ['Status legend'], ...register.legend.map((line) => [line]))
-    if (register.notes.length) lines.push([], ['Class activity notes'], ...register.notes.map((line) => [line]))
-    return lines.map((row) => row.map(escapeCsv).join(',')).join('\n')
-  }
-
-  private renderAttendanceRegisterPdf(register: AttendanceRegister): Promise<Buffer> {
+  private async renderAttendanceRegisterPdf(
+    register: AttendanceRegister,
+    meta: SectionAttendanceMeta,
+  ): Promise<Buffer> {
+    const branding = await this.brandingMeta()
     const doc = new PDFDocument({
       size: 'A4',
-      margins: { top: PDF_BODY_TOP, bottom: PDF_BOTTOM, left: PDF_MARGIN_X, right: PDF_MARGIN_X },
+      layout: 'landscape',
+      margins: { top: SHEET_BODY_TOP, bottom: SHEET_BOTTOM, left: SHEET_X, right: SHEET_X },
       bufferPages: true,
-      info: { Title: SECTION_ATTENDANCE_TITLE, Author: register.institutionName, Creator: 'PolyCheck' },
+      info: { Title: SECTION_ATTENDANCE_TITLE, Author: branding.institutionName, Creator: 'PolyCheck' },
     })
     const completed = this.openPdfSink(doc)
-    let y = PDF_BODY_TOP
-    const studentNumberWidth = 82
-    const studentNameWidth = 138
-    const detailWidth = PDF_CONTENT_WIDTH - studentNumberWidth - studentNameWidth
-    const headerWidths = register.columns.map((header) =>
-      Math.max(30, doc.font(PDF_FONT_BOLD).fontSize(8.5).widthOfString(header) + 12),
-    )
-    const totalWidth = (widths: number[]) => widths.reduce((total, width) => total + width, 0)
-    const addTable = (title: string, start: number, end: number) => {
-      if (y + 62 > doc.page.height - PDF_BOTTOM) {
-        doc.addPage()
-        y = PDF_BODY_TOP
-      }
-      y = this.drawPdfSectionHeading(doc, title, y)
-      const headings = register.columns.slice(start, end)
-      const widths = headerWidths.slice(start, end)
-      const nameWidth = headings.length ? studentNameWidth : PDF_CONTENT_WIDTH - studentNumberWidth
-      const padding = (detailWidth - totalWidth(widths)) / Math.max(1, widths.length)
-      y =
-        this.drawPdfTable(
-          doc,
-          [
-            { header: register.columns[0], width: studentNumberWidth },
-            { header: register.columns[1], width: nameWidth },
-            ...headings.map((header, index) => ({ header, width: widths[index] + padding })),
-          ],
-          register.rows.map((row) => [...row.slice(0, 2), ...row.slice(start, end)]),
-          y,
-        ) + 12
-    }
-    const endMeetings = 2 + register.shownMeetings
-    const meetingsPerTable = 5
-    for (let start = 2; start < endMeetings;) {
-      let end = Math.min(start + meetingsPerTable, endMeetings)
-      while (end > start + 1 && totalWidth(headerWidths.slice(start, end)) > detailWidth) end -= 1
-      addTable(start === 2 ? 'Class meetings' : 'Class meetings continued', start, end)
-      start = end
-    }
-    if (register.columns.length > endMeetings) {
-      addTable('Attendance summary', endMeetings, register.columns.length)
-    }
-    if (register.columns.length === 2) addTable('Class roster', 2, 2)
-
-    const drawDetails = (title: string, lines: string[]) => {
-      if (!lines.length) return
-      y += 12
-      if (y + 38 > doc.page.height - PDF_BOTTOM) {
-        doc.addPage()
-        y = PDF_BODY_TOP
-      }
-      y = this.drawPdfSectionHeading(doc, title, y)
-      for (const line of lines) {
-        doc.font(PDF_FONT).fontSize(9).fillColor('#202020')
-        const height = doc.heightOfString(line, { width: PDF_CONTENT_WIDTH })
-        if (y + height > doc.page.height - PDF_BOTTOM) {
-          doc.addPage()
-          y = PDF_BODY_TOP
-        }
-        doc.text(line, PDF_MARGIN_X, y, { width: PDF_CONTENT_WIDTH })
-        y = doc.y + 4
-      }
-    }
-    drawDetails('Status legend', register.legend)
-    drawDetails('Class activity notes', register.notes)
-    drawDetails('Sign-off', register.signatureLines)
-    this.decoratePdfPages(doc, {
-      institutionName: register.institutionName,
-      title: SECTION_ATTENDANCE_TITLE,
-      metaLines: register.context,
-    })
-    doc.end()
-    return completed
-  }
-
-  private async renderSectionAttendancePdf(meta: SectionAttendanceMeta, built: SectionAttendanceRows): Promise<Buffer> {
-    const doc = new PDFDocument({
-      size: 'A4',
-      margins: { top: PDF_BODY_TOP, bottom: PDF_BOTTOM, left: PDF_MARGIN_X, right: PDF_MARGIN_X },
-      bufferPages: true,
-      info: { Title: SECTION_ATTENDANCE_TITLE, Author: meta.institutionName, Creator: 'PolyCheck' },
-    })
-    const completed = this.openPdfSink(doc)
-    let y = this.drawPdfSectionHeading(doc, 'Attendance summary — per student', PDF_BODY_TOP)
-    y = this.drawPdfTable(
+    const limit = () => doc.page.height - SHEET_BOTTOM
+    let y = drawAttendanceGrid(
       doc,
-      SECTION_ATTENDANCE_SUMMARY_COLUMNS,
-      built.summary.map((row) => SECTION_ATTENDANCE_SUMMARY_COLUMNS.map((column) => row[column.key])),
-      y,
+      register.grid,
+      { x: SHEET_X, width: SHEET_WIDTH, top: SHEET_BODY_TOP, bottom: limit() },
+      SHEET_BODY_TOP,
     )
-    y += 14
-    if (y + PDF_TABLE_HEADER_HEIGHT + 24 > doc.page.height - PDF_BOTTOM) {
-      doc.addPage()
-      y = doc.page.margins.top
+
+    const write = (line: string, bold = false, gap = 3) => {
+      doc.font(bold ? PDF_FONT_BOLD : PDF_FONT).fontSize(8.5)
+      const height = doc.heightOfString(line, { width: SHEET_WIDTH })
+      if (y + height > limit()) {
+        doc.addPage()
+        y = SHEET_BODY_TOP
+      }
+      doc.fillColor('#111111').text(line, SHEET_X, y, { width: SHEET_WIDTH })
+      y += height + gap
     }
-    y = this.drawPdfSectionHeading(doc, `Daily record — ${built.detail.length} row(s)`, y)
-    y = this.drawPdfTable(
-      doc,
-      SECTION_ATTENDANCE_DETAIL_COLUMNS,
-      built.detail.map((row) => SECTION_ATTENDANCE_DETAIL_COLUMNS.map((column) => row[column.key])),
-      y,
-    )
-    y += 12
-    if (y + 60 > doc.page.height - PDF_BOTTOM) {
-      doc.addPage()
-      y = doc.page.margins.top
+    if (register.notes.length) {
+      y += 10
+      write('Class activity notes', true)
+      for (const note of register.notes) write(note)
     }
-    y = this.drawPdfSectionHeading(doc, 'Totals', y)
-    this.drawPdfLines(doc, y, [
-      `Sessions included: ${built.sessions.length}   Rows: ${built.detail.length}`,
-      `Present: ${built.counts.present ?? 0}   Late: ${built.counts.late ?? 0}   Absent: ${built.counts.absent ?? 0}   Incomplete: ${built.counts.incomplete ?? 0}`,
-      `Excused: ${built.counts.excused ?? 0}   Pending: ${built.counts.pending ?? 0}   Disputed: ${built.counts.disputed ?? 0}`,
-    ])
-    this.decoratePdfPages(doc, {
-      institutionName: meta.institutionName,
-      title: SECTION_ATTENDANCE_TITLE,
-      metaLines: [
-        `Subject: ${meta.subjectName} (${meta.subjectCode})`,
+    if (register.signatureLines.length) {
+      if (y + 56 > limit()) {
+        doc.addPage()
+        y = SHEET_BODY_TOP
+      }
+      y += 24
+      const half = SHEET_WIDTH / 2
+      register.signatureLines.forEach((line, index) => {
+        doc
+          .font(PDF_FONT)
+          .fontSize(9)
+          .fillColor('#111111')
+          .text(line, SHEET_X + index * half, y, { width: half - 12, lineBreak: false })
+      })
+    }
+
+    this.decorateSheetPdf(doc, branding, SECTION_ATTENDANCE_TITLE, {
+      lines: [
+        `Subject: ${meta.subjectCode} — ${meta.subjectName}`,
         `Section: ${meta.sectionName}   Semester: ${meta.semester}   Room: ${meta.room}`,
         meta.sectionCourse
-          ? `Professor: ${meta.professorName}   Course: ${meta.sectionCourse}`
-          : `Professor: ${meta.professorName}`,
-        meta.rangeLabel,
+          ? `Instructor: ${meta.professorName}   Course: ${meta.sectionCourse}`
+          : `Instructor: ${meta.professorName}`,
+        `${meta.rangeLabel}   Classes: ${register.meetingCount}   Students: ${register.studentCount}`,
       ],
+      legend: register.legend.join('   '),
     })
     doc.end()
     return completed
@@ -1353,121 +1294,48 @@ export class DocsService {
     return Packer.toBuffer(document)
   }
 
-  private classRecordColumns(weeks: number): PdfColumn[] {
-    return [
-      ...CLASS_RECORD_FIXED_COLUMNS,
-      ...Array.from({ length: weeks }, (_, index) => ({
-        header: `W${index + 1}`,
-        width: CLASS_RECORD_WEEK_COLUMN_WIDTH,
-      })),
-      ...CLASS_RECORD_TOTAL_COLUMNS,
-    ]
-  }
-
-  private classRecordRowCells(grid: ClassRecordGrid): string[][] {
-    return grid.rows.map((row) => [
-      String(row.index),
-      row.studentNumber,
-      row.fullName,
-      ...row.cells,
-      String(row.totals.present),
-      String(row.totals.late),
-      String(row.totals.absent),
-      String(row.totals.excused),
-      row.rate,
-    ])
-  }
-
-  private renderClassRecordPdf(meta: ClassRecordMeta, grid: ClassRecordGrid): Promise<Buffer> {
+  private renderClassRecordPdf(meta: ClassRecordMeta, sheet: ClassRecordSheet): Promise<Buffer> {
     const doc = new PDFDocument({
       size: 'A4',
       layout: 'landscape',
-      margins: { top: LANDSCAPE_BODY_TOP, bottom: PDF_BOTTOM, left: LANDSCAPE_MARGIN_X, right: LANDSCAPE_MARGIN_X },
+      margins: { top: SHEET_BODY_TOP, bottom: SHEET_BOTTOM, left: SHEET_X, right: SHEET_X },
       bufferPages: true,
       info: { Title: CLASS_RECORD_TITLE, Author: meta.institutionName, Creator: 'PolyCheck' },
     })
     const completed = this.openPdfSink(doc)
-    const columns = this.classRecordColumns(grid.weeks)
-    let y = this.drawClassRecordTable(doc, columns, this.classRecordRowCells(grid), doc.page.margins.top)
-    const requiredHeight = CLASS_RECORD_SECTION_HEIGHT + 18
-    if (y + requiredHeight > doc.page.height - PDF_BOTTOM) {
+    const bottom = doc.page.height - SHEET_BOTTOM
+    let y = drawAttendanceGrid(
+      doc,
+      {
+        columns: sheet.columns,
+        totals: [...CLASS_RECORD_TOTAL_HEADERS],
+        rows: sheet.rows.map((row) => ({
+          number: row.studentNumber,
+          name: row.fullName,
+          cells: row.cells,
+          totals: classRecordTotals(row),
+        })),
+      },
+      { x: SHEET_X, width: SHEET_WIDTH, top: SHEET_BODY_TOP, bottom },
+      SHEET_BODY_TOP,
+    )
+    if (y + CLASS_RECORD_SECTION_HEIGHT + 18 > bottom + 12) {
       doc.addPage()
-      y = doc.page.margins.top
+      y = SHEET_BODY_TOP
     }
     this.drawSignoffBoxes(doc, y + 18)
-    this.decorateClassRecordPdf(doc, meta, grid)
+    this.decorateSheetPdf(doc, meta, CLASS_RECORD_TITLE, {
+      lines: [
+        `Subject: ${meta.subjectCode} — ${meta.subjectName}`,
+        `Section: ${meta.sectionName}   Semester: ${meta.semester}   Room: ${meta.room}`,
+        meta.sectionCourse
+          ? `Instructor: ${meta.professorName}   Course: ${meta.sectionCourse}`
+          : `Instructor: ${meta.professorName}`,
+        sheet.footnote,
+      ],
+    })
     doc.end()
     return completed
-  }
-
-  private drawClassRecordTable(
-    doc: PDFKit.PDFDocument,
-    columns: readonly PdfColumn[],
-    rows: readonly (readonly string[])[],
-    startY: number,
-  ): number {
-    let y = startY
-    const totalWidth = columns.reduce((total, column) => total + column.width, 0)
-    const bottomLimit = doc.page.height - PDF_BOTTOM - 24
-
-    const drawHeaderRow = () => {
-      let column = LANDSCAPE_MARGIN_X
-      doc.rect(LANDSCAPE_MARGIN_X, y, totalWidth, CLASS_RECORD_HEADER_HEIGHT).fillColor('#EFEAEA').fill()
-      for (const item of columns) {
-        const alignment = this.classRecordCellAlignment(item.header)
-        doc
-          .font(PDF_FONT_BOLD)
-          .fontSize(6.5)
-          .fillColor('#111111')
-          .text(item.header, column + 2, y + 5, {
-            width: item.width - 4,
-            height: CLASS_RECORD_HEADER_HEIGHT - 6,
-            ellipsis: true,
-            lineBreak: false,
-            align: alignment,
-          })
-        doc.rect(column, y, item.width, CLASS_RECORD_HEADER_HEIGHT).lineWidth(0.5).strokeColor('#7A7A7A').stroke()
-        column += item.width
-      }
-      y += CLASS_RECORD_HEADER_HEIGHT
-    }
-
-    drawHeaderRow()
-    for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-      if (y + CLASS_RECORD_ROW_HEIGHT > bottomLimit) {
-        doc.addPage()
-        y = doc.page.margins.top
-        drawHeaderRow()
-      }
-      if (rowIndex % 2 === 1) {
-        doc.rect(LANDSCAPE_MARGIN_X, y, totalWidth, CLASS_RECORD_ROW_HEIGHT).fillColor(ZEBRA_FILL).fill()
-      }
-      let x = LANDSCAPE_MARGIN_X
-      const values = rows[rowIndex] ?? []
-      columns.forEach((column, columnIndex) => {
-        doc
-          .font(PDF_FONT)
-          .fontSize(6.5)
-          .fillColor('#111111')
-          .text(values[columnIndex] ?? '', x + 2, y + 3.5, {
-            width: column.width - 4,
-            height: CLASS_RECORD_ROW_HEIGHT - 4,
-            ellipsis: true,
-            lineBreak: false,
-            align: this.classRecordCellAlignment(column.header),
-          })
-        doc.rect(x, y, column.width, CLASS_RECORD_ROW_HEIGHT).lineWidth(0.5).strokeColor('#C4C4C4').stroke()
-        x += column.width
-      })
-      y += CLASS_RECORD_ROW_HEIGHT
-    }
-    return y
-  }
-
-  private classRecordCellAlignment(header: string): 'left' | 'center' | 'right' {
-    if (header === 'No.' || /^W\d+$/.test(header) || /^[PLAE]$/.test(header)) return 'center'
-    if (header === 'Rate %') return 'right'
-    return 'left'
   }
 
   private drawSignoffBoxes(doc: PDFKit.PDFDocument, startY: number): void {
@@ -1523,70 +1391,59 @@ export class DocsService {
       })
   }
 
-  private decorateClassRecordPdf(doc: PDFKit.PDFDocument, meta: ClassRecordMeta, grid: ClassRecordGrid): void {
+  /** The seal and title block on every page of a landscape sheet, with its legend and page number. */
+  private decorateSheetPdf(
+    doc: PDFKit.PDFDocument,
+    branding: { institutionName: string; shortName: string; campus: string },
+    title: string,
+    page: { lines: string[]; legend?: string },
+  ): void {
     const range = doc.bufferedPageRange()
     for (let index = 0; index < range.count; index++) {
       doc.switchToPage(range.start + index)
-      this.drawClassRecordPageHeader(doc, meta, grid)
       const bottomMargin = doc.page.margins.bottom
       doc.page.margins.bottom = 0
-      doc
-        .font(PDF_FONT)
-        .fontSize(8)
-        .fillColor('#555555')
-        .text(`Page ${index + 1} of ${range.count}`, LANDSCAPE_MARGIN_X, doc.page.height - 36, {
-          width: LANDSCAPE_CONTENT_WIDTH,
-          align: 'center',
-          lineBreak: false,
-        })
+      this.drawSheetHeader(doc, branding, title, page.lines)
+      const footer = (line: string, y: number, size: number) =>
+        doc
+          .font(PDF_FONT)
+          .fontSize(size)
+          .fillColor('#555555')
+          .text(line, SHEET_X, y, { width: SHEET_WIDTH, align: 'center', lineBreak: false, ellipsis: true })
+      if (page.legend) footer(page.legend, doc.page.height - 42, 7.5)
+      footer(`Page ${index + 1} of ${range.count}`, doc.page.height - 28, 8)
       doc.page.margins.bottom = bottomMargin
     }
   }
 
-  private drawClassRecordPageHeader(doc: PDFKit.PDFDocument, meta: ClassRecordMeta, grid: ClassRecordGrid): void {
+  private drawSheetHeader(
+    doc: PDFKit.PDFDocument,
+    branding: { institutionName: string; shortName: string; campus: string },
+    title: string,
+    lines: string[],
+  ): void {
     const centerX = doc.page.width / 2
-    const contentWidth = LANDSCAPE_CONTENT_WIDTH
     const centered = (text: string, y: number, size: number, bold: boolean, color: string) => {
       doc
         .font(bold ? PDF_FONT_BOLD : PDF_FONT)
         .fontSize(size)
         .fillColor(color)
-        .text(text, LANDSCAPE_MARGIN_X, y, { width: contentWidth, align: 'center', lineBreak: false, ellipsis: true })
+        .text(text, SHEET_X, y, { width: SHEET_WIDTH, align: 'center', lineBreak: false, ellipsis: true })
     }
     centered('Republic of the Philippines', 16, 9, false, '#333333')
     // Vector seal: maroon monogram medallion of the institution's short name (no bitmap asset is embedded).
     doc.circle(centerX, 42, 14).lineWidth(1.25).strokeColor(BRAND_MAROON).stroke()
-    centered(brandingMonogram(meta.shortName), 37.5, 8, true, BRAND_MAROON)
-    centered(meta.institutionName, 58, 12, true, BRAND_MAROON)
-    centered(campusLine(meta.campus), 71, 9, false, '#333333')
-    centered(CLASS_RECORD_TITLE, 82, 13, true, '#111111')
-    centered(`Subject: ${meta.subjectCode} — ${meta.subjectName}`, 97, 8.5, false, '#111111')
-    centered(
-      `Section: ${meta.sectionName}   Semester: ${meta.semester}   Room: ${meta.room}`,
-      107,
-      8.5,
-      false,
-      '#111111',
-    )
-    centered(
-      meta.sectionCourse
-        ? `Instructor: ${meta.professorName}   Course: ${meta.sectionCourse}`
-        : `Instructor: ${meta.professorName}`,
-      117,
-      8.5,
-      false,
-      '#111111',
-    )
-    centered(
-      `Weeks covered: ${grid.startIso} to ${grid.endIso}   Symbols: P present · L late · A absent · E excused · I incomplete · – no session`,
-      127,
-      7.5,
-      false,
-      '#555555',
-    )
+    centered(brandingMonogram(branding.shortName), 37.5, 8, true, BRAND_MAROON)
+    centered(branding.institutionName, 58, 12, true, BRAND_MAROON)
+    centered(campusLine(branding.campus), 71, 9, false, '#333333')
+    centered(title, 82, 13, true, '#111111')
+    lines.forEach((line, index) => {
+      const note = index === 3
+      centered(line, 97 + index * 10, note ? 7.5 : 8.5, false, note ? '#555555' : '#111111')
+    })
     doc
-      .moveTo(LANDSCAPE_MARGIN_X, 138)
-      .lineTo(LANDSCAPE_MARGIN_X + contentWidth, 138)
+      .moveTo(SHEET_X, 138)
+      .lineTo(SHEET_X + SHEET_WIDTH, 138)
       .lineWidth(0.75)
       .strokeColor(BRAND_MAROON)
       .stroke()
@@ -1797,8 +1654,14 @@ export class DocsService {
     return Packer.toBuffer(document)
   }
 
-  private renderClassRecordDocx(meta: ClassRecordMeta, grid: ClassRecordGrid): Promise<Buffer> {
-    const columns = this.classRecordColumns(grid.weeks)
+  private renderClassRecordDocx(meta: ClassRecordMeta, sheet: ClassRecordSheet): Promise<Buffer> {
+    const columns: PdfColumn[] = [
+      { header: CLASS_RECORD_FIXED_HEADERS[0], width: 24 },
+      { header: CLASS_RECORD_FIXED_HEADERS[1], width: 78 },
+      { header: CLASS_RECORD_FIXED_HEADERS[2], width: 140 },
+      ...sheet.headings.map((header) => ({ header, width: 20 })),
+      ...CLASS_RECORD_TOTAL_HEADERS.map((header) => ({ header, width: header === 'Rate %' ? 46 : 23 })),
+    ]
     const centered = (text: string, size: number, bold: boolean, color?: string) =>
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -1833,20 +1696,12 @@ export class DocsService {
                   15,
                   false,
                 ),
-                centered(
-                  `Weeks covered: ${grid.startIso} to ${grid.endIso}   Symbols: P present · L late · A absent · E excused · I incomplete · – no session`,
-                  13,
-                  false,
-                  '555555',
-                ),
+                centered(sheet.footnote, 13, false, '555555'),
               ],
             }),
           },
           footers: { default: this.docxFooter() },
-          children: [
-            this.docxClassRecordTable(columns, this.classRecordRowCells(grid)),
-            ...this.docxClassRecordSignoff(),
-          ],
+          children: [this.docxClassRecordTable(columns, classRecordRowCells(sheet)), ...this.docxClassRecordSignoff()],
         },
       ],
     })
@@ -2381,12 +2236,6 @@ function sanitizeFilenamePart(value: string): string {
   return sanitized || 'untitled'
 }
 
-function escapeCsv(value: unknown): string {
-  const text = String(value ?? '')
-  const formulaSafe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-  return `"${formulaSafe.replaceAll('"', '""')}"`
-}
-
 // ── At-risk notice ledger (F5, pure) ─────────────────────────────────────────
 
 export interface NoticeLedgerSource {
@@ -2560,6 +2409,7 @@ export interface ClassRecordRosterEntry {
 }
 
 export interface ClassRecordRow {
+  studentId: string
   index: number
   studentNumber: string
   fullName: string
@@ -2597,7 +2447,13 @@ function isoDayOf(dayMs: number): string {
   return new Date(dayMs).toISOString().slice(0, 10)
 }
 
-/** Monday anchor of the grid: the first Monday strictly on/after `dayMs`. */
+/** The Monday of the week that holds `dayMs`, Monday to Sunday. */
+function mondayOfWeek(dayMs: number): number {
+  const weekday = new Date(dayMs).getUTCDay() // 0 Sun … 6 Sat
+  return dayMs - ((weekday + 6) % 7) * MS_PER_DAY
+}
+
+/** The first Monday on or after `dayMs`, for a starting date the reader chose. */
 function firstMondayOnOrAfter(dayMs: number): number {
   const weekday = new Date(dayMs).getUTCDay() // 0 Sun … 6 Sat
   return dayMs + ((8 - weekday) % 7) * MS_PER_DAY
@@ -2632,8 +2488,18 @@ export function buildClassRecordGrid(
     .filter((dayMs): dayMs is number => dayMs !== null)
   const overrideMs = fromOverride ? parseIsoDay(fromOverride) : null
   const earliestMs = validSessionDays.length > 0 ? Math.min(...validSessionDays) : null
-  const anchorMs = overrideMs ?? earliestMs ?? firstMondayOnOrAfter(parseIsoDay(isoDayOf(Date.now())) ?? Date.now())
-  const startMs = firstMondayOnOrAfter(anchorMs)
+  // A term that starts in the middle of a week keeps that week: its first classes must be on the record.
+  const startMs =
+    overrideMs !== null
+      ? firstMondayOnOrAfter(overrideMs)
+      : mondayOfWeek(earliestMs ?? parseIsoDay(isoDayOf(Date.now())) ?? Date.now())
+  // A term longer than the usual sheet gets more columns rather than losing its last classes.
+  const marked = new Set(records.filter((record) => CLASS_RECORD_WEEK_SYMBOLS[record.status]).map((r) => r.sessionId))
+  const lastMarked = sessions.reduce((last, session) => {
+    const dayMs = parseIsoDay(session.date)
+    return dayMs !== null && marked.has(session.id) ? Math.max(last, Math.floor((dayMs - startMs) / MS_PER_WEEK)) : last
+  }, -1)
+  weeks = Math.min(CLASS_RECORD_MAX_WEEKS, Math.max(weeks, lastMarked + 1))
 
   const sessionsByWeek = new Map<number, ClassRecordSession[]>()
   for (const session of sessions) {
@@ -2702,6 +2568,7 @@ export function buildClassRecordGrid(
       incomplete,
     })
     return {
+      studentId: entry.studentId,
       index: index + 1,
       studentNumber: entry.studentNumber ?? '',
       fullName: entry.fullName,
@@ -2717,5 +2584,86 @@ export function buildClassRecordGrid(
     endIso: isoDayOf(startMs + weeks * MS_PER_WEEK - MS_PER_DAY),
     weekHeaders: Array.from({ length: weeks }, (_, index) => `W${index + 1}`),
     rows,
+  }
+}
+
+// ── Class record sheet: the same marks under week or date headings ───────────
+
+const CLASS_RECORD_FIXED_HEADERS = ['No.', 'Student Number', 'Full Name'] as const
+const CLASS_RECORD_TOTAL_HEADERS = ['P', 'L', 'A', 'E', 'Rate %'] as const
+
+export interface ClassRecordSheet {
+  /** One name per attendance column, for Word and spreadsheet headings. */
+  headings: string[]
+  columns: GridColumn[]
+  rows: ClassRecordRow[]
+  /** What the columns cover and what the letters mean. */
+  footnote: string
+}
+
+type ClassRecordMeeting = ClassRecordSession & {
+  endTime?: string
+  endedAt?: Date | null
+  isActive?: boolean
+  mode?: string | null
+  heldOnline?: boolean | null
+}
+
+const classRecordTotals = (row: ClassRecordRow) => [
+  String(row.totals.present),
+  String(row.totals.late),
+  String(row.totals.absent),
+  String(row.totals.excused),
+  row.rate,
+]
+
+const classRecordRowCells = (sheet: ClassRecordSheet): string[][] =>
+  sheet.rows.map((row) => [String(row.index), row.studentNumber, row.fullName, ...row.cells, ...classRecordTotals(row)])
+
+export function buildClassRecordSheet(
+  grid: ClassRecordGrid,
+  sessions: readonly ClassRecordMeeting[],
+  records: readonly ClassRecordRecord[],
+  layout: ClassRecordLayout,
+  today: string,
+): ClassRecordSheet {
+  const symbols = 'Symbols: P present · L late · A absent · E excused · I incomplete'
+  if (layout === 'week') {
+    return {
+      headings: grid.weekHeaders,
+      columns: grid.weekHeaders.map((header) => ({ band: 'Week', label: [header] })),
+      rows: grid.rows,
+      footnote: `Weeks covered: ${grid.startIso} to ${grid.endIso}   ${symbols} · – no class`,
+    }
+  }
+  // By date, every class that was held has its own column, inside the same weeks as the totals.
+  const marked = new Set(records.map((record) => record.sessionId))
+  const held = sessions
+    .filter(
+      (session) =>
+        session.date >= grid.startIso &&
+        session.date <= grid.endIso &&
+        session.date <= today &&
+        (session.endedAt != null || session.isActive === true || marked.has(session.id)),
+    )
+    .slice()
+    .sort((left, right) => left.date.localeCompare(right.date) || left.startTime.localeCompare(right.startTime))
+  const headings = numberMeetings(
+    held.map((session) => ({ ...session, endTime: session.endTime ?? '', endedAt: null, isActive: false })),
+    grid.startIso,
+  ).map((item) => meetingHeading(item, layout))
+  const status = new Map(records.map((record) => [`${record.studentId}\u0000${record.sessionId}`, record.status]))
+  const anyOnline = held.some(isOnlineMeeting)
+  return {
+    headings: headings.map(({ label }) => label),
+    columns: headings.map(({ column }) => column),
+    rows: grid.rows.map((row) => ({
+      ...row,
+      cells: held.map(
+        (session) =>
+          CLASS_RECORD_WEEK_SYMBOLS[status.get(`${row.studentId}\u0000${session.id}`) ?? ''] ?? NO_SESSION_SYMBOL,
+      ),
+    })),
+    footnote: `Classes held: ${held.length}   ${symbols} · – no mark${anyOnline ? ' · shaded date: online class' : ''}`,
   }
 }

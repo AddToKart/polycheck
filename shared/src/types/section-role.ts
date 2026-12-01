@@ -83,6 +83,8 @@ export interface QacSessionSlot {
   startTime: string
   endTime: string
   room?: string
+  /** An online class, whose photo is a screenshot of the meeting. Absent from older servers. */
+  online?: boolean
   /** Photos can be uploaded right now. */
   open: boolean
   /** How many photos this officer already added to the session. */

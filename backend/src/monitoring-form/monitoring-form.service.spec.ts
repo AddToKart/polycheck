@@ -194,6 +194,42 @@ describe('monitoring forms', () => {
     })
   })
 
+  describe('the month as a spreadsheet', () => {
+    it('puts one class on each row, with a meeting for online classes only', async () => {
+      const { service } = setup([
+        session(),
+        session({
+          id: 'ses-2',
+          date: '2026-10-10',
+          mode: 'online',
+          onlinePlatform: 'Google Meet',
+          meetingLink: 'https://meet.google.com/abc-defg-hij',
+          activities: 'Reporting\n=HYPERLINK("x")',
+        }),
+      ])
+
+      const file = await service.monthlySpreadsheet(TEACHER, 'sec-1', '2026-10', NOW)
+      const lines = file.body
+        .toString('utf8')
+        .replace(/^\uFEFF/, '')
+        .split('\n')
+
+      expect(file.filename).toMatch(/2026-10\.csv$/)
+      expect(file.contentType).toContain('text/csv')
+      expect(lines[0]).toContain('"Platform Used (If Online)","Conference Meeting Link (If Online)"')
+      expect(lines[1]).toContain('"Face to face","N/A","N/A"')
+      expect(lines[2]).toContain('"Online","Google Meet","https://meet.google.com/abc-defg-hij"')
+      expect(lines[2]).toContain('"Reporting; =HYPERLINK(""x"")"')
+    })
+
+    it('is refused to another professor', async () => {
+      const { service } = setup()
+      await expect(service.monthlySpreadsheet(OTHER, 'sec-1', '2026-10', NOW)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
+    })
+  })
+
   describe('saving', () => {
     it('changes only what was sent, and the printed name only on the professor’s own account', async () => {
       const { service, prisma } = setup()

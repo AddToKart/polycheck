@@ -32,10 +32,11 @@ import {
   type SheetData,
   type SheetPhoto,
 } from './logic/forms-pdf'
+import { spreadsheet } from '../common/utils/spreadsheet'
 
 export interface FormDocument {
   filename: string
-  contentType: 'application/pdf'
+  contentType: 'application/pdf' | 'text/csv; charset=utf-8'
   body: Buffer
 }
 
@@ -277,6 +278,7 @@ export class MonitoringFormService {
           platform: meeting.platform,
           meetingLink: meeting.meetingLink,
           details: ownDetails(session),
+          canMarkHeldOnline: canMarkHeldOnline(session),
           attendance,
           photoCount: session._count.proofsOfClass,
           warnings: warningsFor(session, meeting, attendance),
@@ -335,6 +337,69 @@ export class MonitoringFormService {
       filename: fileName('class-monitoring-form', section.subject.code, section.section, session.date),
       contentType: 'application/pdf',
       body: await finish(),
+    }
+  }
+
+  /** What the monthly form says about each class held, one row each, for a spreadsheet. */
+  async monthlySpreadsheet(
+    user: RequestUser,
+    sectionId: string,
+    month: string,
+    now = new Date(),
+  ): Promise<FormDocument> {
+    const form = await this.preview(user, sectionId, month, now)
+    if (!form.classes.length) {
+      throw new NotFoundException(`No classes were held in ${monitoringMonthLabel(month)}`)
+    }
+    const oneLine = (value: string | null) => (value ?? '').replace(/\s*\r?\n\s*/g, '; ')
+    const rows = form.classes.map((item) => [
+      item.date,
+      item.startTime,
+      item.endTime,
+      form.courseSection,
+      form.subjectCode,
+      form.subjectName,
+      item.online ? 'Online' : 'Face to face',
+      item.online ? (item.platform ?? '') : 'N/A',
+      item.online ? (item.meetingLink ?? '') : 'N/A',
+      oneLine(item.details.activities),
+      oneLine(item.details.teachingStrategy),
+      item.attendance.present,
+      item.attendance.late,
+      item.attendance.absent,
+      item.attendance.excused,
+      item.attendance.incomplete,
+      item.photoCount,
+    ])
+    return {
+      filename: fileName('monitoring-form', form.subjectCode, form.courseSection, month).replace(/\.pdf$/, '.csv'),
+      contentType: 'text/csv; charset=utf-8',
+      body: spreadsheet([
+        [
+          'Session Date',
+          'Start',
+          'End',
+          'Course, Year & Section',
+          'Course Code',
+          'Subject Description',
+          'Delivery',
+          'Platform Used (If Online)',
+          'Conference Meeting Link (If Online)',
+          'Activities',
+          'Teaching Strategy',
+          'Present',
+          'Late',
+          'Absent',
+          'Excused',
+          'Incomplete',
+          'Photos',
+        ],
+        ...rows,
+        [],
+        [`Name of faculty: ${form.facultyName}`],
+        [`Semester: ${form.semester}`],
+        [`Month: ${monitoringMonthLabel(month)}`],
+      ]),
     }
   }
 
