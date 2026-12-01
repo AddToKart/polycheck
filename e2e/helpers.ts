@@ -1,4 +1,4 @@
-import { expect, request as pwRequest, test, Page, type APIRequestContext, type APIResponse } from '@playwright/test'
+import { expect, request as pwRequest, test, Page, type APIRequestContext, type APIResponse, type BrowserContext } from '@playwright/test'
 
 export const API_BASE = 'http://localhost:4000/api'
 
@@ -148,9 +148,28 @@ export async function revokeBrowserSession(page: Page) {
  * tests must call `revokeBrowserSession(page)` first.
  */
 export function installSessionCleanup() {
+  test.beforeEach(async ({ context }) => {
+    await skipAppTour(context)
+  })
   test.afterEach(async ({ context, request }) => {
     await apiLogout(context.request).catch(() => undefined)
     await apiLogout(request).catch(() => undefined)
+  })
+}
+
+/**
+ * The guided tour opens on an account's first visit and covers the page, and every test browser is
+ * a first visit. Report it as already skipped. Replaying it from Profile still works, and the tour
+ * has its own unit tests.
+ */
+export async function skipAppTour(context: BrowserContext) {
+  await context.addInitScript(() => {
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith('polycheck-app-tour:')
+        ? '{"version":1,"outcome":"skipped"}'
+        : read.call(this, key)
+    }
   })
 }
 
@@ -168,6 +187,7 @@ export async function attemptStudentLogin(
   page: Page,
   options: { studentId?: string; password?: string } = {},
 ) {
+  await skipAppTour(page.context())
   await page.goto('/login/student')
   await page.getByLabel('Student Number').fill(options.studentId ?? STUDENT_ID)
   await page.getByLabel('Password').fill(options.password ?? SEED_PASSWORD)
@@ -345,6 +365,7 @@ export async function hideDevOverlay(page: Page) {
 }
 
 export async function loginFaculty(page: Page, email = FACULTY_EMAIL) {
+  await skipAppTour(page.context())
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.goto('/login/faculty')
     await page.getByLabel('Email Address').fill(email)
@@ -382,6 +403,7 @@ export async function loginFaculty(page: Page, email = FACULTY_EMAIL) {
  * teacher's Emergency Device Release and the attempt is retried.
  */
 export async function loginStudent(page: Page) {
+  await skipAppTour(page.context())
   let healed = false
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.goto('/login/student')

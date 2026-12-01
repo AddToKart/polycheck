@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Flag, Mail, ShieldCheck, Smartphone } from 'lucide-react'
+import { Compass, Flag, Mail, ShieldCheck, Smartphone } from 'lucide-react'
 import type { User } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { PageHeader } from '@/components/list/ListParts'
@@ -11,6 +11,7 @@ import { ContactSettingsForm, DevicePanel } from './ProfileSecurity'
 import { ReportIssueDialog } from '@/components/reports/ReportIssueDialog'
 import { MyReportsPanel } from '@/components/reports/MyReportsPanel'
 import { useStickySide } from '@/lib/hooks/use-sticky-side'
+import { useAppTour } from '@/components/onboarding/AppTourProvider'
 
 type ProfileTab = 'security' | 'contacts' | 'device' | 'reports'
 
@@ -30,6 +31,7 @@ export function ProfilePage({
   const [reportOpen, setReportOpen] = useState(false)
   const [reloadSignal, setReloadSignal] = useState(0)
   const stickyIdentity = useStickySide<HTMLElement>()
+  const appTour = useAppTour()
   const isStudent = user.role === 'student'
   const canReport = user.role === 'student' || user.role === 'teacher'
 
@@ -146,7 +148,23 @@ export function ProfilePage({
                   {current?.label}
                 </h2>
                 <div className="mt-4 max-w-3xl">
-                  {tab === 'security' ? <ChangePasswordForm user={user} onUpdated={onUpdated} /> : null}
+                  {tab === 'security' ? (
+                    <div className="flex flex-col gap-5">
+                      <ChangePasswordForm user={user} onUpdated={onUpdated} />
+                      {canReport ? (
+                        <section className="border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900">
+                          <h3 className="font-heading text-base font-bold text-foreground">Guided app tour</h3>
+                          <p className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+                            Review the tools available to your account and where each attendance task belongs.
+                          </p>
+                          <Button type="button" variant="outline" className="mt-3" onClick={() => appTour?.replay()}>
+                            <Compass aria-hidden="true" />
+                            Replay guided tour
+                          </Button>
+                        </section>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {tab === 'contacts' ? <ContactSettingsForm user={user} onUpdated={onUpdated} /> : null}
                   {tab === 'device' && isStudent ? (
                     <DevicePanel user={user} onUpdated={onUpdated} onLoggedOut={onLogout} />

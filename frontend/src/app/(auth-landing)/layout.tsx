@@ -1,27 +1,13 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { ArrowLeft } from 'lucide-react'
 import ThemeToggle from '@/components/ThemeToggle'
 import { LegalLinks } from '@/components/legal/LegalLinks'
 import { useBranding } from '@/components/branding/BrandingProvider'
-
-// Shared Landing Layout Context
-const LandingContext = createContext<{
-  hoveredIndex: number | null
-  setHoveredIndex: (idx: number | null) => void
-  exitingRoute: string | null
-  setExitingRoute: (route: string | null) => void
-}>({
-  hoveredIndex: null,
-  setHoveredIndex: () => {},
-  exitingRoute: null,
-  setExitingRoute: () => {}
-})
-
-export const useLanding = () => useContext(LandingContext)
+import { LandingContext } from './landing-context'
 
 function BrandStar({ className, darkColor }: { className?: string; darkColor?: boolean }) {
   return (

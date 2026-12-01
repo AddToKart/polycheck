@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { GraduationCap, BookOpen, ArrowRight } from 'lucide-react'
-import { useLanding } from './layout'
+import { useLanding } from './landing-context'
 import { useBranding } from '@/components/branding/BrandingProvider'
 
 export default function HomePage() {

@@ -365,7 +365,7 @@ function SessionsContent() {
             description="Class meetings and their attendance."
             actions={
               user.role === 'teacher' ? (
-                <Button asChild>
+                <Button asChild data-tour="faculty-new-session">
                   <Link href={createSessionHref(sectionId)}>
                     <Plus className="w-4 h-4" />
                     New Session

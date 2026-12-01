@@ -44,19 +44,24 @@ import { ReportIssueDialog } from '@/components/reports/ReportIssueDialog'
 import { BrandLogo } from '@/components/branding/BrandingProvider'
 import { Monogram } from '@/components/visual/visual'
 
-type NavItem = { label: string; href: string; icon: any; group?: string }
+type NavItem = { label: string; href: string; icon: any; group?: string; tourId?: string }
 
 // Navigation for students. Profile lives in the account row at the bottom.
 const studentNav: NavItem[] = [
-  { label: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard },
-  { label: 'My Subjects', href: '/student/dashboard?tab=subjects', icon: BookOpen },
-  { label: 'Schedule', href: '/student/schedule', icon: Calendar },
-  { label: 'Attendance History', href: '/student/dashboard?tab=attendance', icon: Clock },
-  { label: 'Assistant', href: '/student/assistant', icon: Sparkles },
+  { label: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard, tourId: 'nav-student-dashboard' },
+  { label: 'My Subjects', href: '/student/dashboard?tab=subjects', icon: BookOpen, tourId: 'nav-student-subjects' },
+  { label: 'Schedule', href: '/student/schedule', icon: Calendar, tourId: 'nav-student-schedule' },
+  { label: 'Attendance History', href: '/student/dashboard?tab=attendance', icon: Clock, tourId: 'nav-student-attendance' },
+  { label: 'Assistant', href: '/student/assistant', icon: Sparkles, tourId: 'nav-student-assistant' },
 ]
 
 // Shown only to students a professor has made Quality Assurance Coordinator.
-const qacNavItem: NavItem = { label: 'Class Photos (QAC)', href: '/student/qac', icon: Camera }
+const qacNavItem: NavItem = {
+  label: 'Class Photos (QAC)',
+  href: '/student/qac',
+  icon: Camera,
+  tourId: 'nav-student-qac',
+}
 
 /** The student menu, with the QAC page after Schedule when the student holds that role. */
 const withQac = (items: NavItem[]) => {
@@ -66,15 +71,15 @@ const withQac = (items: NavItem[]) => {
 
 // Professors: what is happening today first, then the records, then the requests waiting on them.
 const teacherNav: NavItem[] = [
-  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Today' },
-  { label: 'Schedule', href: '/faculty/schedule', icon: Calendar, group: 'Today' },
-  { label: 'Class Sessions', href: '/faculty/sessions', icon: CalendarCheck, group: 'My classes' },
-  { label: 'My Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'My classes' },
-  { label: 'Attendance Log', href: '/faculty/attendance', icon: ClipboardList, group: 'My classes' },
-  { label: 'Disputes', href: '/faculty/disputes', icon: Gavel, group: 'Requests' },
-  { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck, group: 'Requests' },
-  { label: 'Search', href: '/faculty/search', icon: Search, group: 'Tools' },
-  { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools' },
+  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Today', tourId: 'nav-faculty-dashboard' },
+  { label: 'Schedule', href: '/faculty/schedule', icon: Calendar, group: 'Today', tourId: 'nav-faculty-schedule' },
+  { label: 'Class Sessions', href: '/faculty/sessions', icon: CalendarCheck, group: 'My classes', tourId: 'nav-faculty-sessions' },
+  { label: 'My Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'My classes', tourId: 'nav-faculty-subjects' },
+  { label: 'Attendance Log', href: '/faculty/attendance', icon: ClipboardList, group: 'My classes', tourId: 'nav-faculty-attendance' },
+  { label: 'Disputes', href: '/faculty/disputes', icon: Gavel, group: 'Requests', tourId: 'nav-faculty-disputes' },
+  { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck, group: 'Requests', tourId: 'nav-faculty-excuses' },
+  { label: 'Search', href: '/faculty/search', icon: Search, group: 'Tools', tourId: 'nav-faculty-search' },
+  { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools', tourId: 'nav-faculty-assistant' },
 ]
 
 // Concurrent administrative designations append grouped suites below the
@@ -92,9 +97,9 @@ const itOperationsNav: NavItem[] = [
 ]
 
 const academicOversightNav: NavItem[] = [
-  { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck, group: 'Academic Course Oversight' },
-  { label: 'Course Reports', href: '/faculty/reports', icon: BarChart3, group: 'Academic Course Oversight' },
-  { label: 'At-Risk Students', href: '/faculty/at-risk', icon: ClipboardCheck, group: 'Academic Course Oversight' },
+  { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck, group: 'Academic Course Oversight', tourId: 'nav-faculty-excuses' },
+  { label: 'Course Reports', href: '/faculty/reports', icon: BarChart3, group: 'Academic Course Oversight', tourId: 'nav-faculty-reports' },
+  { label: 'At-Risk Students', href: '/faculty/at-risk', icon: ClipboardCheck, group: 'Academic Course Oversight', tourId: 'nav-faculty-at-risk' },
 ]
 
 function buildTeacherNavigation(user: User): NavItem[] {
@@ -209,6 +214,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
         </div>
         <div className="flex items-center gap-2">
           <NotificationBell
+            tourTarget={canReport}
             notifications={notificationCenter.notifications}
             unreadCount={notificationCenter.unreadCount}
             loading={notificationCenter.status === 'loading'}
@@ -289,6 +295,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
                 ) : null}
                 <Link
                   href={item.href}
+                  data-tour={item.tourId}
                   onClick={() => setIsOpen(false)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`group flex min-h-8 items-center gap-3 px-5 py-1.5 text-sm font-semibold transition-colors border-l-4 max-md:min-h-11 ${
@@ -315,6 +322,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
         <div className="flex items-center gap-2">
           <Link
             href="/profile"
+            data-tour={user.role === 'student' || user.role === 'teacher' ? 'account-profile' : undefined}
             onClick={() => setIsOpen(false)}
             aria-label="Profile"
             title="Profile"
@@ -333,6 +341,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
             <Button
               variant="outline"
               size="sm"
+              data-tour="report-issue"
               className="flex-1 justify-center gap-1.5 text-xs font-semibold text-maroon hover:bg-maroon hover:text-white dark:text-golden max-md:min-h-11"
               aria-label="Report an Issue"
               onClick={() => {
@@ -367,6 +376,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
         </div>
         <div className="flex items-center gap-1">
           <NotificationBell
+            tourTarget={canReport}
             notifications={notificationCenter.notifications}
             unreadCount={notificationCenter.unreadCount}
             loading={notificationCenter.status === 'loading'}

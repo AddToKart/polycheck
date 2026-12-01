@@ -334,10 +334,10 @@ function StudentDashboardContent() {
             description={`${user.fullName} · ${formatDisplayDate(formatCampusDate(), { weekday: true })}`}
             actions={
               <>
-                <Button onClick={() => openScanner()} className="rounded-none bg-maroon text-white hover:bg-maroon-dark font-bold h-11 px-6 max-sm:w-full">
+                <Button data-tour="student-scan" onClick={() => openScanner()} className="rounded-none bg-maroon text-white hover:bg-maroon-dark font-bold h-11 px-6 max-sm:w-full">
                   <QrCode className="w-4 h-4 mr-2" />Scan Attendance QR
                 </Button>
-                <Button variant="outline" onClick={() => { setIsEnrollModalOpen(true); setEnrollError(''); setEnrollSuccess(false); setEnrollCode('') }} className="rounded-none font-semibold h-11 px-4 max-sm:w-full">
+                <Button data-tour="student-enroll" variant="outline" onClick={() => { setIsEnrollModalOpen(true); setEnrollError(''); setEnrollSuccess(false); setEnrollCode('') }} className="rounded-none font-semibold h-11 px-4 max-sm:w-full">
                   <GraduationCap className="w-4 h-4 mr-2" />Enroll in Subject
                 </Button>
               </>
@@ -363,7 +363,7 @@ function StudentDashboardContent() {
           <StudentStandingBanner userId={user.id} />
 
           {activeTab === 'dashboard' ? (
-            <div className="mb-4 space-y-2">
+            <div data-tour="student-offline" className="mb-4 space-y-2">
               <IosInstallCallout />
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <OfflineReadinessChip />

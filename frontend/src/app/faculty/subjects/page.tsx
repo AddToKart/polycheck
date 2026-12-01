@@ -226,7 +226,7 @@ function SubjectsContent() {
               ) : adminManaged ? (
                 <p className="max-w-xs text-sm text-white/80">Your classes come from your administrator.</p>
               ) : (
-                <Button asChild>
+                <Button asChild data-tour="faculty-add-subject">
                   <Link href="/faculty/subjects/create">
                     <Plus /> Add subject
                   </Link>

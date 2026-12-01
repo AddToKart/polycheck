@@ -15,7 +15,7 @@ import {
   type StudentLoginGate,
 } from "@/components/auth/StudentLoginDeviceGate";
 import { MaintenancePage } from "@/components/maintenance/MaintenancePage";
-import { useLanding } from "../../layout";
+import { useLanding } from "../../landing-context";
 import type { User } from "@polycheck/shared";
 
 export default function StudentLoginPage() {

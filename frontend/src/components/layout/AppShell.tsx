@@ -4,6 +4,7 @@ import { Suspense, useCallback, useMemo, useState, useSyncExternalStore } from '
 import { usePathname, useRouter } from 'next/navigation'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { SidebarShellContext, SidebarView, type SidebarBack } from '@/components/layout/sidebar'
+import { AppTourProvider } from '@/components/onboarding/AppTourProvider'
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener('polycheck-auth-changed', onChange)
@@ -35,18 +36,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!user || hasNoMenu(pathname)) return <>{children}</>
 
   return (
-    <SidebarShellContext.Provider value={slot}>
-      <div className="flex min-h-screen flex-col md:flex-row">
-        <Suspense fallback={<div className="hidden w-64 shrink-0 border-r border-zinc-300 md:block dark:border-zinc-800" />}>
-          <SidebarView
-            user={{ ...user, email: user.email ?? '' }}
-            onLogout={logout}
-            backHref={back?.href}
-            backLabel={back?.label}
-          />
-        </Suspense>
-        <div className="app-content flex min-w-0 flex-1 flex-col">{children}</div>
-      </div>
-    </SidebarShellContext.Provider>
+    <AppTourProvider key={`${user.role}:${user.id}`} user={user}>
+      <SidebarShellContext.Provider value={slot}>
+        <div className="flex min-h-screen flex-col md:flex-row">
+          <Suspense fallback={<div className="hidden w-64 shrink-0 border-r border-zinc-300 md:block dark:border-zinc-800" />}>
+            <SidebarView
+              user={{ ...user, email: user.email ?? '' }}
+              onLogout={logout}
+              backHref={back?.href}
+              backLabel={back?.label}
+            />
+          </Suspense>
+          <div className="app-content flex min-w-0 flex-1 flex-col">{children}</div>
+        </div>
+      </SidebarShellContext.Provider>
+    </AppTourProvider>
   )
 }

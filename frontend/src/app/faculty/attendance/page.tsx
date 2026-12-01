@@ -373,7 +373,7 @@ function AttendanceOverviewContent() {
             title="Attendance Overview"
             description="Marks by class section."
             actions={
-              <Button onClick={handleExport} variant="outline">
+              <Button data-tour="faculty-export" onClick={handleExport} variant="outline">
                 <Download className="w-4 h-4" />
                 Export CSV
               </Button>

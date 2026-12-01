@@ -47,7 +47,7 @@ export function StudentDigitalId({ user, isOpen, isFlipped, onOpen, onClose, onF
             </div>
           </div>
           <div className="mt-8 pt-4 border-t border-dashed border-zinc-300 dark:border-zinc-700 flex justify-between items-center">
-            <button onClick={onOpen} className="group flex items-center gap-3 hover:opacity-80 transition-opacity w-full justify-between">
+            <button data-tour="student-digital-id" onClick={onOpen} className="group flex items-center gap-3 hover:opacity-80 transition-opacity w-full justify-between">
               <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest group-hover:text-maroon dark:group-hover:text-golden transition-colors">View Valid ID</span>
               <div className="w-8 h-8 rounded-none border-2 border-foreground flex items-center justify-center group-hover:border-maroon dark:group-hover:border-golden transition-colors">
                 <div className="w-4 h-4 bg-foreground group-hover:bg-maroon dark:group-hover:bg-golden transition-colors" />

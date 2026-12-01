@@ -21,6 +21,7 @@ interface NotificationBellProps {
   onMarkAll: () => void
   onMarkRead: (notification: AppNotification) => Promise<void> | void
   triggerClassName?: string
+  tourTarget?: boolean
 }
 
 function badgeLabel(count: number) {
@@ -40,6 +41,7 @@ export function NotificationBell({
   onMarkAll,
   onMarkRead,
   triggerClassName,
+  tourTarget,
 }: NotificationBellProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -64,6 +66,7 @@ export function NotificationBell({
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-tour={tourTarget ? 'notifications' : undefined}
           aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
           className={cn(
             'relative inline-flex h-9 w-9 items-center justify-center rounded-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden focus-visible:ring-offset-2 focus-visible:ring-offset-maroon',

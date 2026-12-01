@@ -15,7 +15,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
   return { ...actual, api: apiMock }
 })
 vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
-vi.mock('../../layout', () => ({ useLanding: () => ({ exitingRoute: null }) }))
+vi.mock('../../landing-context', () => ({ useLanding: () => ({ exitingRoute: null }) }))
 
 const studentUser = {
   id: 'student-1',
