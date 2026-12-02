@@ -81,6 +81,11 @@ export interface QRTokenPayload {
   pinRequired: boolean
   pinHash?: string
   validitySeconds?: number
+  /**
+   * The professor allowed students to type or upload this class's QR code instead of scanning it live.
+   * Signed into the code, so it cannot be changed after the fact. Face-to-face classes only; absent = no.
+   */
+  allowCodeEntry?: boolean
 }
 
 // ── F1/F2 (WF-LD3/LD4): realtime event names + session finale contracts ──

@@ -23,7 +23,7 @@ const MAX_SCREENSHOT_BYTES = 5_000_000
 
 const CATEGORY_HINTS: Record<ReportCategory, string> = {
   scanner_camera: 'QR camera not opening, unreadable codes, black screen.',
-  geofence_gps: 'False outside-geofence, poor location accuracy, GPS timeout.',
+  geofence_gps: 'Wrongly marked outside the class area, poor location accuracy, GPS timeout.',
   ui_display: 'Layout glitch, cut-off text, dark mode contrast.',
   enrollment_roster: 'Invalid section code, missing from the class list.',
   account_login: 'Session dropped, device binding / cooldown.',

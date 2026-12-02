@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/student/data/offline_readiness.dart';
 import '../models/user.dart';
 import '../network/session_replacement.dart';
 import '../providers/session_provider.dart';
@@ -69,6 +70,12 @@ class _SyncLifecycleBinderState extends ConsumerState<SyncLifecycleBinder>
   );
   bool _online = true;
   bool _monitorSignedIn = false;
+
+  /// When the classes on this phone were last refreshed on their own. A class created after that is not on the
+  /// phone yet, so a student who goes offline would be turned away: refresh again whenever the app opens, comes
+  /// back, or regains a connection, at most this often.
+  DateTime? _lastAutoPrepare;
+  static const Duration _autoPrepareEvery = Duration(minutes: 8);
 
   /// Captured in `initState` because `ref` must never be read from `dispose()`
   /// (Riverpod 3 throws once the widget is deactivated).
@@ -146,8 +153,24 @@ class _SyncLifecycleBinderState extends ConsumerState<SyncLifecycleBinder>
         }();
     if (user?.role == UserRole.student) {
       unawaited(ref.read(syncControllerProvider.notifier).drainNow());
+      if (_online) unawaited(_refreshClassesQuietly(user!));
     } else if (user?.role == UserRole.teacher && _online) {
       unawaited(_drainFacultyActivations(user!.id));
+    }
+  }
+
+  /// Keeps the student's classes, class areas and teacher keys on the phone up to date without any button, so
+  /// offline check-in works for a class created a moment ago. Silent: a failure just tries again later.
+  Future<void> _refreshClassesQuietly(User user) async {
+    final now = DateTime.now();
+    final last = _lastAutoPrepare;
+    if (last != null && now.difference(last) < _autoPrepareEvery) return;
+    _lastAutoPrepare = now;
+    try {
+      await ref.read(offlinePreparationProvider).prepareForOfflineClass(user);
+    } on Object catch (error) {
+      _lastAutoPrepare = null;
+      debugPrint('Unable to refresh classes on this phone: $error');
     }
   }
 

@@ -239,7 +239,7 @@ export class AttendanceForensicsService {
       events.push({
         kind: 'signature',
         at: new Date(payload.issuedAt).toISOString(),
-        label: 'Local ED25519 signature generated',
+        label: 'QR code created on the phone',
         source: 'token',
       })
       return {

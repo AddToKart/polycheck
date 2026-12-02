@@ -165,31 +165,43 @@ describe('service worker cache policy', () => {
 
   // ── WEB-09: authenticated documents must never enter the shell cache ─────
 
-  it('does not cache a credentialed (cookie-carrying) app document', async () => {
+  it('does not cache a request that carries an Authorization header', async () => {
     const worker = bootWorker()
     const request = documentRequest('https://polycheck.test/faculty/dashboard', {
-      cookie: 'better-auth.session_token=abc',
+      authorization: 'Bearer abc',
     })
     const { event, response } = fetchEvent(request)
     dispatch(worker, 'fetch', event)
     await response
 
-    const shell = worker.caches.get('polycheck-v4-shell') ?? []
+    const shell = worker.caches.get('polycheck-v5-shell') ?? []
     expect(shell.some((entry) => entry.url.includes('/faculty/dashboard'))).toBe(false)
-    expect(worker.fetchCalls).toContain('https://polycheck.test/faculty/dashboard')
   })
 
-  it('does not cache an app route document even without an explicit cookie header', async () => {
+  // Reloading a signed-in page with no connection used to show the error page. The server renders nothing
+  // account-specific into these documents, so they are cached like any other page and purged on sign-out.
+  it('caches a signed-in page so a reload still works offline', async () => {
     const worker = bootWorker()
-    // Browsers omit `Cookie` from request headers in production (forbidden
-    // header), so auth-route detection must not depend on it alone.
     const request = documentRequest('https://polycheck.test/student/dashboard')
     const { event, response } = fetchEvent(request)
     dispatch(worker, 'fetch', event)
     await response
+    await settleCacheWrites()
 
-    const shell = worker.caches.get('polycheck-v4-shell') ?? []
-    expect(shell.some((entry) => entry.url.includes('/student/dashboard'))).toBe(false)
+    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    expect(shell.some((entry) => entry.url.includes('/student/dashboard'))).toBe(true)
+  })
+
+  it('never stores API responses as documents', async () => {
+    const worker = bootWorker()
+    const request = documentRequest('https://polycheck.test/api/users')
+    const { event, response } = fetchEvent(request)
+    dispatch(worker, 'fetch', event)
+    await response
+    await settleCacheWrites()
+
+    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    expect(shell.some((entry) => entry.url.includes('/api/users'))).toBe(false)
   })
 
   it('still caches public documents and static assets (offline shell preserved)', async () => {
@@ -200,7 +212,7 @@ describe('service worker cache policy', () => {
     await response
     await settleCacheWrites()
 
-    const shell = worker.caches.get('polycheck-v4-shell') ?? []
+    const shell = worker.caches.get('polycheck-v5-shell') ?? []
     expect(shell.some((entry) => entry.url.endsWith('/login'))).toBe(true)
 
     const iconRequest = new Request('https://polycheck.test/icons/icon-192.png')
@@ -209,7 +221,7 @@ describe('service worker cache policy', () => {
     await iconEvent.response
     await settleCacheWrites()
     expect(
-      (worker.caches.get('polycheck-v4-shell') ?? []).some((entry) =>
+      (worker.caches.get('polycheck-v5-shell') ?? []).some((entry) =>
         entry.url.endsWith('/icons/icon-192.png'),
       ),
     ).toBe(true)
@@ -219,8 +231,8 @@ describe('service worker cache policy', () => {
     const worker = bootWorker()
     // Write a legacy authenticated document into the shell cache plus the
     // precache markers that must survive.
-    const shell = worker.caches.get('polycheck-v4-shell') ?? []
-    worker.caches.set('polycheck-v4-shell', shell)
+    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    worker.caches.set('polycheck-v5-shell', shell)
     shell.push(
       { url: 'https://polycheck.test/faculty/users' },
       { url: 'https://polycheck.test/icons/icon-192.png' },
@@ -234,7 +246,7 @@ describe('service worker cache policy', () => {
     })
     await Promise.all(waits)
 
-    const remaining = worker.caches.get('polycheck-v4-shell') ?? []
+    const remaining = worker.caches.get('polycheck-v5-shell') ?? []
     expect(remaining.some((entry) => entry.url.endsWith('/faculty/users'))).toBe(false)
     expect(remaining.some((entry) => entry.url.endsWith('/icons/icon-192.png'))).toBe(true)
     expect(remaining.some((entry) => entry.url.endsWith('/offline'))).toBe(true)
@@ -242,8 +254,8 @@ describe('service worker cache policy', () => {
 
   it('keeps immutable /_next/static and font assets through the clear (static caching unchanged)', async () => {
     const worker = bootWorker()
-    const shell = worker.caches.get('polycheck-v4-shell') ?? []
-    worker.caches.set('polycheck-v4-shell', shell)
+    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    worker.caches.set('polycheck-v5-shell', shell)
     shell.push(
       { url: 'https://polycheck.test/_next/static/chunks/app.js' },
       { url: 'https://polycheck.test/fonts/dm-sans.woff2' },
@@ -258,7 +270,7 @@ describe('service worker cache policy', () => {
     })
     await Promise.all(waits)
 
-    const remaining = worker.caches.get('polycheck-v4-shell') ?? []
+    const remaining = worker.caches.get('polycheck-v5-shell') ?? []
     expect(remaining.some((entry) => entry.url.endsWith('/_next/static/chunks/app.js'))).toBe(true)
     expect(remaining.some((entry) => entry.url.endsWith('/fonts/dm-sans.woff2'))).toBe(true)
     expect(remaining.some((entry) => entry.url.endsWith('/brand-mark.png'))).toBe(true)
@@ -269,7 +281,7 @@ describe('service worker cache policy', () => {
   it('bumps the cache version so older unsafe files are purged on activate', () => {
     // The document-caching fix requires a version bump; a stale v2 shell would
     // keep serving cached authenticated HTML.
-    expect(source).toContain("const VERSION = 'polycheck-v4'")
+    expect(source).toContain("const VERSION = 'polycheck-v5'")
   })
 
   it('leaves the /api/health read behaviour unchanged', () => {

@@ -199,12 +199,12 @@ describe('radar shaping helpers', () => {
   it('builds the exact distance copy variants from the plan', () => {
     expect(
       radarDistanceCopy({ studentNumber: '2021-00042-MN-0', distanceMeters: 124, denied: true, outsideMeters: 74 }),
-    ).toBe('2021-00042-MN-0: 124m away · 74m outside geofence')
+    ).toBe('124 m from the center — 74 m outside the class area')
     expect(
       radarDistanceCopy({ studentNumber: '2021-00042-MN-0', distanceMeters: 21, denied: false }),
-    ).toBe('2021-00042-MN-0: 21m inside geofence')
+    ).toBe('21 m from the center — inside the class area')
     expect(radarDistanceCopy({ studentNumber: '  ', distanceMeters: null, denied: false })).toBe(
-      'Unknown: verified · no distance telemetry',
+      'Checked in · distance not known',
     )
   })
 
@@ -278,6 +278,25 @@ describe('radar shaping helpers', () => {
     expect(data.insideCount).toBe(1)
     expect(data.noGps).toHaveLength(1)
     expect(data.noGps[0]).toMatchObject({ studentName: 'No Fix Mate', denied: false, key: 'attempt:a-3' })
+  })
+
+  // The "ghost student": starting a class gives everyone who has not scanned a pending row that sits on the center
+  // of the class area. It is not a check-in and must never become a pin.
+  it('does not plot a student who has not checked in, even though their placeholder row has coordinates', () => {
+    const placeholder: AttendanceRecord = {
+      id: 'record-ghost',
+      sessionId: 'session-1',
+      sectionId: 'section-1',
+      studentId: 'student-9',
+      studentName: 'Has Not Scanned',
+      timestamp: '2026-08-06T08:00:00.000Z',
+      status: 'pending',
+      coordinates: { latitude: geofenceConfig.latitude, longitude: geofenceConfig.longitude },
+      isSynced: true,
+    }
+    const data = shapeRadarData(geofenceConfig, [], [placeholder], [student])
+    expect(data.pins).toHaveLength(0)
+    expect(data.insideCount).toBe(0)
   })
 
   // ── WEB-05: refetch must not double a live denial ────────────────────────
@@ -363,8 +382,8 @@ describe('GeofenceRadarModal', () => {
     await flush()
 
     expect(apiMock.getScanAttempts).toHaveBeenCalledWith('session-1')
-    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Inside: 1')
-    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Denied: 1')
+    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Checked in: 1')
+    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Not accepted: 1')
 
     // Radix portals dialog content into document.body — query globally.
     const pins = document.body.querySelectorAll('[data-testid="radar-pin"]')
@@ -373,11 +392,11 @@ describe('GeofenceRadarModal', () => {
     expect(pins[1]).toHaveAttribute('data-denied', 'true')
 
     const copies = screen.getAllByTestId('radar-distance-copy')
-    expect(copies[0]).toHaveTextContent('2021-00042-MN-0: 34m inside geofence')
-    expect(copies[1]).toHaveTextContent('2021-00095-MN-0: 124m away · 74m outside geofence')
+    expect(copies[0]).toHaveTextContent('34 m from the center — inside the class area')
+    expect(copies[1]).toHaveTextContent('124 m from the center — 74 m outside the class area')
     const popup = copies[1].closest('[data-testid="marker-popup"]')
-    expect(popup).toHaveTextContent('Denied: outside geofence')
-    expect(popup).toHaveTextContent('screenshot')
+    expect(popup).toHaveTextContent('Why: the student was outside the class area')
+    expect(popup).toHaveTextContent('Uploaded a QR photo')
 
     // Geofence perimeter rendered from the session config (the mock records
     // per re-render; identity matters, not push count).
@@ -396,7 +415,7 @@ describe('GeofenceRadarModal', () => {
     rerender(
       <GeofenceRadarModalDefault open onOpenChange={() => undefined} session={session} records={[]} students={[student]} />,
     )
-    await screen.findByText('No verified pins yet')
+    await screen.findByText('Nobody has scanned yet')
   })
 
   it('renders the RA 10173 notice for online sessions (no geofence)', async () => {
@@ -443,10 +462,10 @@ describe('GeofenceRadarModal', () => {
       await Promise.resolve()
     })
 
-    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Denied: 1')
+    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Not accepted: 1')
     const deniedCopy = screen.getAllByTestId('radar-distance-copy')
     expect(deniedCopy).toHaveLength(2)
-    expect(deniedCopy[1]).toHaveTextContent('2021-00077-MN-0: 210m away · 160m outside geofence')
+    expect(deniedCopy[1]).toHaveTextContent('210 m from the center — 160 m outside the class area')
 
     const before = apiMock.getScanAttempts.mock.calls.length
     await act(async () => {
@@ -486,7 +505,7 @@ describe('GeofenceRadarModal', () => {
     expect(entries).toHaveLength(1)
     expect(entries[0]).toHaveTextContent('Broken GPS')
     expect(entries[0]).toHaveTextContent('emulator detected')
-    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Denied: 1')
+    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Not accepted: 1')
   })
 
   it('does not double-count a live anomaly once the refetch returns its stored attempt (WEB-05)', async () => {
@@ -513,7 +532,7 @@ describe('GeofenceRadarModal', () => {
       emitToSocket(ATTENDANCE_ANOMALY_EVENT, anomaly)
       await Promise.resolve()
     })
-    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Denied: 1')
+    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Not accepted: 1')
 
     // The server has now persisted it; the next fetch returns the stored row.
     apiMock.getScanAttempts.mockResolvedValue([
@@ -536,7 +555,7 @@ describe('GeofenceRadarModal', () => {
     })
 
     // Still exactly one denial: the anomaly is represented by the stored row.
-    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Denied: 1')
+    expect(screen.getByTestId('radar-counters')).toHaveTextContent('Not accepted: 1')
     expect(document.body.querySelectorAll('[data-testid="radar-pin"]')).toHaveLength(1)
     expect(screen.getAllByTestId('radar-distance-copy')).toHaveLength(1)
   })

@@ -162,7 +162,7 @@ describe('AttendanceForensicsService.buildTimeline', () => {
     expect(kinds).toEqual(['activation', 'signature', 'scan', 'queue', 'network', 'sync'])
     const signature = timeline.events.find((event) => event.kind === 'signature')
     expect(signature?.at).toBe(new Date(T0).toISOString())
-    expect(signature?.label).toBe('Local ED25519 signature generated')
+    expect(signature?.label).toBe('QR code created on the phone')
     const queue = timeline.events.find((event) => event.kind === 'queue')
     expect(queue?.detail?.receiptId).toBe('attempt-')
     const scanEvent = timeline.events.find((event) => event.kind === 'scan')

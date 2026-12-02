@@ -292,8 +292,9 @@ class OfflinePreparation {
             OfflinePrepStep.teacherKey,
             ApiRequestError(
               message:
-                  '${keylessSessions.length} class(es) in the next two days have '
-                  'no offline verification key. Reconnect and prepare again.',
+                  '${keylessSessions.length} class(es) in the next two days are not '
+                  'fully saved on your phone yet. Connect to the internet once '
+                  'and open PolyCheck.',
               status: 0,
             ),
           ),

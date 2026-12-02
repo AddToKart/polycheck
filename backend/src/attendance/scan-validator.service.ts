@@ -31,6 +31,10 @@ import { presidentSigningKey } from './session-signing-key'
 
 const MAX_QR_VALIDITY_MINUTES = 15
 const MAX_QR_GRACE_MINUTES = 60
+const CODE_ENTRY_NOT_ALLOWED_MESSAGE =
+  'Your professor did not allow typing or uploading the code for this class. Scan the QR code on the screen with the camera.'
+const CODE_ENTRY_OFF_MESSAGE =
+  'Typing or uploading the code is turned off. Scan the QR code on the screen with the camera.'
 
 @Injectable()
 export class ScanValidatorService {
@@ -39,6 +43,15 @@ export class ScanValidatorService {
     private readonly redis: RedisService,
     private readonly geofence: GeofenceService,
   ) {}
+
+  /** The school-wide switch for typed or uploaded codes. On unless an administrator turned it off. */
+  private async codeEntryEnabled(): Promise<boolean> {
+    const row = await this.prisma.institutionSetting.findUnique({
+      where: { key: 'allow_code_entry' },
+      select: { value: true },
+    })
+    return row ? row.value === 'true' : true
+  }
 
   async findReplay(studentId: string, evidence: ScanEvidence, tokenHash: string) {
     if (!evidence.clientAttemptId) return null
@@ -253,6 +266,16 @@ export class ScanValidatorService {
       return failed('disputed', 'invalid_timestamp', 'Scan timestamp is invalid', ['implausible_client_timestamp'])
 
     if (!online) {
+      // Typing or uploading the code is the professor's choice per class (signed into the QR), and the school
+      // can switch it off for everyone. A live scan is never affected.
+      if (evidence.inputChannel === 'manual' || evidence.inputChannel === 'image') {
+        if (payload.allowCodeEntry !== true) {
+          return failed('absent', 'code_entry_not_allowed', CODE_ENTRY_NOT_ALLOWED_MESSAGE, ['code_entry_not_allowed'])
+        }
+        if (!(await this.codeEntryEnabled())) {
+          return failed('absent', 'code_entry_off', CODE_ENTRY_OFF_MESSAGE, ['code_entry_off'])
+        }
+      }
       // ── Zero-GPS exception: geometry checks run for in-person sessions only ──
       if (evidence.latitude === undefined || evidence.longitude === undefined) {
         return failed('disputed', 'missing_location', 'Location evidence is required for in-person attendance')

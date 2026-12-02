@@ -134,12 +134,12 @@ test.describe('Wow-factor suite (F1–F9)', () => {
     await page.goto(`/faculty/sessions/${sessionId}`)
     await expect(page.getByRole('heading', { name: 'Software Engineering' })).toBeVisible({ timeout: 20_000 })
 
-    await page.getByRole('button', { name: 'Open live geofence radar' }).click()
+    await page.getByRole('button', { name: 'Open the live check-in map' }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('Live geofence radar')
+    await expect(dialog).toContainText('Live check-in map')
     const counters = dialog.getByTestId('radar-counters')
-    await expect(counters).toContainText(/Inside: \d+/, { timeout: 20_000 })
-    await expect(counters).toContainText(/Denied: \d+/)
+    await expect(counters).toContainText(/Checked in: \d+/, { timeout: 20_000 })
+    await expect(counters).toContainText(/Not accepted: \d+/)
     // The geofence circle paints into the MapLibre canvas surface.
     await expect(dialog.locator('canvas.maplibregl-canvas')).toBeVisible({ timeout: 20_000 })
     await expect(dialog.getByTestId('radar-nogps-list')).toBeVisible()

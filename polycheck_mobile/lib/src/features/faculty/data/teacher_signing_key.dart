@@ -279,6 +279,7 @@ QRTokenPayload buildInPersonTokenPayload({
   required int issuedAtMs,
   required int validityMinutes,
   required int gracePeriodMinutes,
+  bool allowCodeEntry = false,
 }) {
   if (validityMinutes < 1 || validityMinutes > 15) {
     throw ArgumentError.value(
@@ -305,6 +306,7 @@ QRTokenPayload buildInPersonTokenPayload({
     teacherName: teacher.fullName,
     mode: SessionMode.inPerson,
     pinRequired: false,
+    allowCodeEntry: allowCodeEntry,
   );
 }
 

@@ -222,7 +222,6 @@ export function AdminSubjectInspector({
         canManage
         onClose={() => router.push('/faculty/subjects?view=archived')}
         onRestored={onChanged}
-        onDeleted={() => router.replace('/faculty/subjects')}
       />
       {editOpen ? (
         <EditSubjectDialog

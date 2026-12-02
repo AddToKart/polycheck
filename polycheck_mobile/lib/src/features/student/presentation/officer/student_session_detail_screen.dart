@@ -42,7 +42,7 @@ class _StudentSessionDetailScreenState
     if (!mounted) return;
     CampusToast.showIn(
       context,
-      'Class token copied. Share it with your classmates.',
+      'Class code copied. Share it with your classmates.',
       tone: CampusToastTone.success,
     );
   }
@@ -50,13 +50,13 @@ class _StudentSessionDetailScreenState
   Future<void> _shareToken(String token) async {
     try {
       await SharePlus.instance.share(
-        ShareParams(text: token, subject: 'PolyCheck class token'),
+        ShareParams(text: token, subject: 'PolyCheck class code'),
       );
     } on Object {
       if (!mounted) return;
       CampusToast.showIn(
         context,
-        'The class token could not be shared.',
+        'The class code could not be shared.',
         tone: CampusToastTone.error,
       );
     }
@@ -238,7 +238,7 @@ class _SessionBody extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Live while this session is active. Classmates scan this QR with the PolyCheck scanner, or copy the manual-entry token below.',
+                  'Live while this session is active. Classmates scan this QR with the PolyCheck scanner, or copy the class code below (only if the professor allowed typing it).',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: tokens.muted),
@@ -292,14 +292,14 @@ class _SessionBody extends ConsumerWidget {
                 const SizedBox(height: 8),
                 CampusButton(
                   key: const ValueKey('copy-class-token'),
-                  label: 'Copy class token',
+                  label: 'Copy class code',
                   icon: Icons.copy_outlined,
                   variant: CampusButtonVariant.outline,
                   onPressed: () => onCopyToken(activeToken),
                 ),
                 const SizedBox(height: 6),
                 CampusButton(
-                  label: 'Share class token',
+                  label: 'Share class code',
                   icon: Icons.ios_share,
                   variant: CampusButtonVariant.outline,
                   onPressed: () => onShareToken(activeToken),

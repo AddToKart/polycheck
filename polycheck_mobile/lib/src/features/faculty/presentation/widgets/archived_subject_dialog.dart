@@ -7,7 +7,7 @@ import '../../../../core/polycheck_core.dart';
 import 'faculty_shell.dart';
 
 /// How the archive pop-up was closed.
-enum ArchiveOutcome { closed, restored, deleted }
+enum ArchiveOutcome { closed, restored }
 
 /// Whole days, hours, minutes and seconds left; never negative.
 ({int days, int hours, int minutes, int seconds}) countdownParts(
@@ -59,12 +59,10 @@ class ArchivedSubjectDialog extends ConsumerStatefulWidget {
 }
 
 class _ArchivedSubjectDialogState extends ConsumerState<ArchivedSubjectDialog> {
-  final TextEditingController _code = TextEditingController();
   Timer? _ticker;
   SubjectLifecycle? _lifecycle;
   String? _error;
   String? _busy;
-  bool _confirmingDelete = false;
 
   @override
   void initState() {
@@ -79,7 +77,6 @@ class _ArchivedSubjectDialogState extends ConsumerState<ArchivedSubjectDialog> {
   @override
   void dispose() {
     _ticker?.cancel();
-    _code.dispose();
     super.dispose();
   }
 
@@ -139,8 +136,6 @@ class _ArchivedSubjectDialogState extends ConsumerState<ArchivedSubjectDialog> {
     final busy = _busy != null;
     final subjects = ref.read(subjectsApiProvider);
     final docs = ref.read(docsApiProvider);
-    final codeMatches =
-        _code.text.trim().toLowerCase() == subject.code.trim().toLowerCase();
 
     return PopScope(
       canPop: !busy,
@@ -210,58 +205,7 @@ class _ArchivedSubjectDialogState extends ConsumerState<ArchivedSubjectDialog> {
                   style: text.bodySmall?.copyWith(color: tokens.muted),
                 ),
                 const SizedBox(height: 14),
-                if (_confirmingDelete) ...[
-                  Text(
-                    'Delete this subject for good?',
-                    style: text.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'This deletes its sections, class meetings, photos and all '
-                    'attendance records right now. It cannot be undone. Export '
-                    'the attendance records first if anyone may need them.',
-                    style: text.bodySmall,
-                  ),
-                  const SizedBox(height: 10),
-                  CampusTextField(
-                    key: const ValueKey<String>('confirm-subject-code'),
-                    controller: _code,
-                    label: 'Type ${subject.code} to confirm',
-                    textCapitalization: TextCapitalization.characters,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 10),
-                  CampusButton(
-                    key: const ValueKey<String>('confirm-delete-subject'),
-                    label: 'Delete permanently',
-                    variant: CampusButtonVariant.destructive,
-                    loading: _busy == 'delete',
-                    onPressed: codeMatches && !busy
-                        ? () => _run(
-                            'delete',
-                            () => subjects.deletePermanently(
-                              subject.id,
-                              _code.text.trim(),
-                            ),
-                            then: ArchiveOutcome.deleted,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 8),
-                  CampusButton(
-                    label: 'Keep it',
-                    variant: CampusButtonVariant.outline,
-                    onPressed: busy
-                        ? null
-                        : () => setState(() {
-                            _confirmingDelete = false;
-                            _code.clear();
-                          }),
-                  ),
-                ] else ...[
+                ...[
                   CampusButton(
                     label: 'Export attendance',
                     icon: Icons.download_outlined,
@@ -314,17 +258,6 @@ class _ArchivedSubjectDialogState extends ConsumerState<ArchivedSubjectDialog> {
                       textAlign: TextAlign.center,
                       style: text.labelSmall?.copyWith(color: tokens.muted),
                     ),
-                  ),
-                  TextButton.icon(
-                    key: const ValueKey<String>('start-delete-subject'),
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => _confirmingDelete = true),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
-                    ),
-                    icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                    label: const Text('Delete permanently…'),
                   ),
                 ],
               ],

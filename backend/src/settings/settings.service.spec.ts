@@ -80,7 +80,12 @@ describe('SettingsService', () => {
       expect(prisma.institutionSetting.findMany).toHaveBeenCalledWith({
         where: {
           key: {
-            in: ['default_geofence_radius_meters', 'default_qr_validity_minutes', 'default_grace_period_minutes'],
+            in: [
+              'default_geofence_radius_meters',
+              'default_qr_validity_minutes',
+              'default_grace_period_minutes',
+              'allow_code_entry',
+            ],
           },
         },
         orderBy: { key: 'asc' },
@@ -94,7 +99,14 @@ describe('SettingsService', () => {
       // widen the read.
       await service.list({ role: 'teacher', isItCoordinator: false })
       expect(prisma.institutionSetting.findMany.mock.calls[0][0].where).toEqual({
-        key: { in: ['default_geofence_radius_meters', 'default_qr_validity_minutes', 'default_grace_period_minutes'] },
+        key: {
+          in: [
+            'default_geofence_radius_meters',
+            'default_qr_validity_minutes',
+            'default_grace_period_minutes',
+            'allow_code_entry',
+          ],
+        },
       })
     })
   })

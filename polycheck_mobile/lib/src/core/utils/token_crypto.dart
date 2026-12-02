@@ -90,6 +90,7 @@ class QRTokenExtras {
     this.pinRequired,
     this.pinHash,
     this.validitySeconds,
+    this.allowCodeEntry,
   });
 
   final SessionMode? mode;
@@ -97,6 +98,7 @@ class QRTokenExtras {
   final bool? pinRequired;
   final String? pinHash;
   final int? validitySeconds;
+  final bool? allowCodeEntry;
 }
 
 /// Normalizes a decoded JSON payload. Legacy tokens (pre-hybrid) have no
@@ -184,6 +186,7 @@ String createQRTokenData(
     pinRequired: extras?.pinRequired ?? false,
     pinHash: extras?.pinHash,
     validitySeconds: extras?.validitySeconds,
+    allowCodeEntry: extras?.allowCodeEntry ?? false,
   );
   return encodeTokenPayload(payload);
 }

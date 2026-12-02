@@ -78,7 +78,16 @@ export function normalizeQRTokenPayload(raw: unknown): QRTokenPayload | null {
     ...payload,
     mode: payload.mode ?? 'in_person',
     pinRequired: payload.pinRequired ?? false,
+    allowCodeEntry: payload.allowCodeEntry === true,
   } as QRTokenPayload
+}
+
+/**
+ * Whether a student may type or upload this code instead of scanning it live. Online classes always allow it
+ * (the code is shown on a shared screen); a face-to-face class only when its professor turned it on.
+ */
+export function codeEntryAllowed(payload: Pick<QRTokenPayload, 'mode' | 'allowCodeEntry'>): boolean {
+  return (payload.mode ?? 'in_person') === 'online' || payload.allowCodeEntry === true
 }
 
 export function verifyQRToken(token: string, publicKey: string): QRTokenPayload | null {
@@ -170,6 +179,7 @@ export interface QRTokenExtras {
   pinRequired?: boolean
   pinHash?: string
   validitySeconds?: number
+  allowCodeEntry?: boolean
 }
 
 export function createQRTokenData(
@@ -196,6 +206,7 @@ export function createQRTokenData(
     ...(extras?.checkpoint !== undefined ? { checkpoint: extras.checkpoint } : {}),
     ...(extras?.pinHash !== undefined ? { pinHash: extras.pinHash } : {}),
     ...(extras?.validitySeconds !== undefined ? { validitySeconds: extras.validitySeconds } : {}),
+    ...(extras?.allowCodeEntry === true ? { allowCodeEntry: true } : {}),
   }
   return encodeTokenPayload(payload)
 }

@@ -645,7 +645,7 @@ export default function CreateSessionPage() {
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {mode === 'online'
                       ? 'Dual checkpoints: a start-of-class check-in and an end-of-class check-out.'
-                      : 'Single QR check-in verified inside a campus geofence.'}
+                      : 'Students scan one QR code, and must be inside the class area.'}
                   </p>
                 </div>
 

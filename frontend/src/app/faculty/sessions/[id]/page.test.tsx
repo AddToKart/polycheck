@@ -5,6 +5,7 @@ import type { Session } from '@polycheck/shared'
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getSession: vi.fn(),
+  getSettings: vi.fn(),
   getAttendanceRecords: vi.fn(),
   getProofsOfClass: vi.fn(),
   getSection: vi.fn(),
@@ -90,6 +91,7 @@ describe('faculty session cockpit', () => {
     Object.values(apiMock).forEach((mock) => mock.mockReset())
     vi.clearAllMocks()
     apiMock.getCurrentUser.mockReturnValue(teacher)
+    apiMock.getSettings.mockResolvedValue([])
     apiMock.getSession.mockResolvedValue(session)
     apiMock.getAttendanceRecords.mockResolvedValue([])
     apiMock.getProofsOfClass.mockResolvedValue([])
@@ -222,6 +224,41 @@ describe('faculty session cockpit', () => {
     await act(async () => {
       resolveTrailingRead({ ...inactiveSession, isActive: true, qrToken: 'authoritative-token' })
       await Promise.resolve()
+    })
+  })
+
+  describe('letting students type or upload the code', () => {
+    const open = async () => {
+      const inactiveSession = { ...session, qrToken: undefined }
+      apiMock.getSession.mockResolvedValueOnce(inactiveSession)
+      apiMock.generateQrCode.mockResolvedValue({ ...inactiveSession, isActive: true, qrToken: 'token' })
+      render(<SessionDetailPage />)
+      await screen.findByRole('heading', { name: 'Software Engineering' })
+      fireEvent.click(screen.getByRole('button', { name: /Generate QR Code/i }))
+    }
+
+    it('is off unless the professor turns it on', async () => {
+      await open()
+      expect(await screen.findByRole('switch', { name: /Let students type or upload the code/i })).not.toBeChecked()
+      fireEvent.click(await screen.findByRole('button', { name: /^Generate$/ }))
+      await waitFor(() => expect(apiMock.generateQrCode).toHaveBeenCalled())
+      expect(apiMock.generateQrCode.mock.calls[0][4]).toEqual({ allowCodeEntry: false })
+    })
+
+    it('signs the choice into the QR when the professor turns it on', async () => {
+      await open()
+      fireEvent.click(await screen.findByRole('switch', { name: /Let students type or upload the code/i }))
+      fireEvent.click(await screen.findByRole('button', { name: /^Generate$/ }))
+      await waitFor(() => expect(apiMock.generateQrCode).toHaveBeenCalled())
+      expect(apiMock.generateQrCode.mock.calls[0][4]).toEqual({ allowCodeEntry: true })
+    })
+
+    it('is hidden, and never sent, when the school switched it off', async () => {
+      apiMock.getSettings.mockResolvedValue([{ key: 'allow_code_entry', value: 'false', updatedAt: '' }])
+      await open()
+      await waitFor(() => expect(apiMock.getSettings).toHaveBeenCalled())
+      await screen.findByRole('button', { name: /^Generate$/ })
+      expect(screen.queryByRole('switch', { name: /Let students type or upload the code/i })).not.toBeInTheDocument()
     })
   })
 

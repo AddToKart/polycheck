@@ -96,7 +96,7 @@ function evidenceChips(event: RecordTimelineEvent): TimelineChip[] {
   const detail = event.detail
 
   if (event.kind === 'signature') {
-    chips.push({ text: 'ED25519 signature verified', tone: 'positive' })
+    chips.push({ text: 'QR code checked', tone: 'positive' })
   }
   if (detail?.distanceMeters != null && detail.insideGeofence != null) {
     const meters = Math.round(detail.distanceMeters)

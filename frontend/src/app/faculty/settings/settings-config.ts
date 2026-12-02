@@ -306,6 +306,14 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     defaultValue: 'false',
   },
   {
+    key: 'allow_code_entry',
+    tab: 'sessions',
+    label: 'Let professors allow typing or uploading the QR code',
+    caption:
+      'When on, a professor can allow students to type the class code or upload a QR photo for a class (off by default for each class). When off, students must scan the live QR, in every class.',
+    defaultValue: 'true',
+  },
+  {
     key: 'allow_teacher_password_reset',
     tab: 'accounts',
     label: 'Allow professor password resets',

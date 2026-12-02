@@ -8,10 +8,14 @@ class InPersonQrSettings {
   const InPersonQrSettings({
     required this.validityMinutes,
     required this.gracePeriodMinutes,
+    this.allowCodeEntry = false,
   });
 
   final int validityMinutes;
   final int gracePeriodMinutes;
+
+  /// Students may type or upload the code instead of scanning it live.
+  final bool allowCodeEntry;
 }
 
 Future<InPersonQrSettings?> showInPersonQrDialog(
@@ -19,6 +23,9 @@ Future<InPersonQrSettings?> showInPersonQrDialog(
   required int initialValidity,
   required int initialGrace,
   required bool regenerating,
+
+  /// False when the school switched typed and uploaded codes off for everyone.
+  bool codeEntryAvailable = true,
 }) {
   return showDialog<InPersonQrSettings>(
     context: context,
@@ -26,6 +33,7 @@ Future<InPersonQrSettings?> showInPersonQrDialog(
       initialValidity: initialValidity,
       initialGrace: initialGrace,
       regenerating: regenerating,
+      codeEntryAvailable: codeEntryAvailable,
     ),
   );
 }
@@ -35,11 +43,13 @@ class _InPersonQrDialog extends StatefulWidget {
     required this.initialValidity,
     required this.initialGrace,
     required this.regenerating,
+    required this.codeEntryAvailable,
   });
 
   final int initialValidity;
   final int initialGrace;
   final bool regenerating;
+  final bool codeEntryAvailable;
 
   @override
   State<_InPersonQrDialog> createState() => _InPersonQrDialogState();
@@ -53,6 +63,7 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
     text: '${widget.initialGrace}',
   );
   String? _error;
+  bool _allowCodeEntry = false;
 
   @override
   void dispose() {
@@ -73,7 +84,11 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
       return;
     }
     Navigator.of(context).pop(
-      InPersonQrSettings(validityMinutes: validity, gracePeriodMinutes: grace),
+      InPersonQrSettings(
+        validityMinutes: validity,
+        gracePeriodMinutes: grace,
+        allowCodeEntry: _allowCodeEntry && widget.codeEntryAvailable,
+      ),
     );
   }
 
@@ -82,8 +97,8 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
     return CampusDialog(
       title: widget.regenerating ? 'Regenerate QR' : 'Generate QR',
       description:
-          'The QR opens a signed attendance window. Scans inside the window '
-          'are Present; scans inside the grace window are Late.',
+          'Students who scan while the QR is valid are Present; during the '
+          'grace period they are Late.',
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -112,6 +127,21 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
             errorText: rangeIssue(_grace.text, 0, 60),
             onChanged: (_) => setState(() => _error = null),
           ),
+          if (widget.codeEntryAvailable) ...[
+            const SizedBox(height: 12),
+            SwitchListTile(
+              key: const ValueKey<String>('allow-code-entry'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Let students type or upload the code'),
+              subtitle: const Text(
+                'Off: students must scan the QR on the screen with the '
+                'camera. On: they can also paste the class code or upload a '
+                'QR photo (they still need to be in the class area).',
+              ),
+              value: _allowCodeEntry,
+              onChanged: (value) => setState(() => _allowCodeEntry = value),
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 10),
             Text(

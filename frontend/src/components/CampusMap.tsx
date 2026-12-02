@@ -4,10 +4,11 @@ import { useEffect, useId } from 'react'
 import { Map, useMap, MapMarker, MarkerContent, MarkerPopup } from '@/components/ui/map'
 import GeofenceCircle from '@/components/GeofenceCircle'
 import { defaultCampus, type CampusConfig } from '@polycheck/shared/map'
-import type { Session, AttendanceRecord, AttendanceStatus } from '@polycheck/shared'
+import { hasCheckedIn, haversineDistance, type Session, type AttendanceRecord, type AttendanceStatus } from '@polycheck/shared'
 import { MapPin } from 'lucide-react'
 import { brandColors } from '@/lib/colors'
 import { formatTimeOfDay } from '@polycheck/shared/utils'
+import { distanceText, scanMethodText, statusText } from '@/lib/map-copy'
 
 const STATUS_MARKER_COLORS: Record<string, string> = {
   present: brandColors.present,
@@ -125,25 +126,39 @@ interface StudentPopoverCardProps {
   studentProgram?: string
   status: AttendanceStatus
   timestamp: string
-  deviceId?: string
+  distanceMeters: number | null
+  radiusMeters: number | null
+  channel?: string | null
 }
 
-function StudentPopoverCard({ studentName, studentId, studentProgram, status, timestamp, deviceId }: StudentPopoverCardProps) {
+/** What a professor sees when they tap a dot: who, how it went, when, and how far from the class area. */
+function StudentPopoverCard({
+  studentName,
+  studentId,
+  studentProgram,
+  status,
+  timestamp,
+  distanceMeters,
+  radiusMeters,
+  channel,
+}: StudentPopoverCardProps) {
+  const method = scanMethodText(channel)
   return (
-    <div className="min-w-[180px]">
+    <div className="min-w-[210px] max-w-[260px]">
       <p className="text-sm font-bold text-maroon-dark dark:text-white">{studentName}</p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{studentId}{studentProgram ? ` · ${studentProgram}` : ''}</p>
-      <div className="flex items-center gap-2 mt-1.5">
-        <span className={`px-1.5 py-0.5 text-xs font-semibold ${STATUS_TEXT_CLASSES[status] || ''}`}>
-          {status.charAt(0).toUpperCase() + status.slice(1)}
-        </span>
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">
-          {formatTimeOfDay(timestamp)}
-        </span>
-      </div>
-      {deviceId && deviceId !== 'manual' && (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Device: {deviceId}</p>
-      )}
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        {studentId}
+        {studentProgram ? ` · ${studentProgram}` : ''}
+      </p>
+      <p className={`mt-2 text-sm font-bold ${STATUS_TEXT_CLASSES[status] || ''}`}>{statusText(status)}</p>
+      <dl className="mt-1 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-300">
+        <div className="flex gap-1.5">
+          <dt className="font-semibold">Checked in at</dt>
+          <dd>{formatTimeOfDay(timestamp)}</dd>
+        </div>
+        <div>{distanceText(distanceMeters, radiusMeters)}</div>
+        {method ? <div>{method}</div> : null}
+      </dl>
     </div>
   )
 }
@@ -160,9 +175,14 @@ interface CampusMapProps {
 }
 
 export default function CampusMap({ session, records, isActive, refreshLabel }: CampusMapProps) {
+  // Only students who actually checked in are shown. Starting a class gives every student a placeholder row with
+  // the class area's center as its position; plotting those piled "ghost" students in the middle of the map.
+  const online = session.mode === 'online'
   const recordsWithCoords = records
+    .filter((r) => hasCheckedIn(r, online))
     .filter((r) => r.coordinates.latitude !== null && r.coordinates.longitude !== null)
     .filter((r) => r.coordinates.latitude !== 0 || r.coordinates.longitude !== 0)
+  const waiting = records.filter((r) => !hasCheckedIn(r, online)).length
 
   if (!session.geofence) {
     return (
@@ -238,8 +258,10 @@ export default function CampusMap({ session, records, isActive, refreshLabel }: 
                     studentId={record.studentId}
                     studentProgram={record.studentProgram}
                     status={record.status}
-                    timestamp={record.timestamp}
-                    deviceId={record.deviceId}
+                    timestamp={record.checkInTime ?? record.timestamp}
+                    distanceMeters={Math.round(haversineDistance(latitude, longitude, geofence.latitude, geofence.longitude))}
+                    radiusMeters={geofence.radiusMeters}
+                    channel={record.deviceId === 'manual' ? 'manual' : null}
                   />
                 </MarkerPopup>
               </MapMarker>
@@ -248,26 +270,31 @@ export default function CampusMap({ session, records, isActive, refreshLabel }: 
         </Map>
       </div>
 
-      <div className="flex items-center gap-4 text-xs">
+      <p className="text-xs text-zinc-600 dark:text-zinc-300">
+        Each dot is a student who checked in, shown where their phone was. Tap a dot to see who it is and how far
+        from the class area they were.
+        {waiting > 0 ? ` ${waiting} student${waiting === 1 ? ' has' : 's have'} not checked in yet, so ${waiting === 1 ? 'is' : 'are'} not on the map.` : ''}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.present }} />
-          Present
+          On time
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.late }} />
           Late
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.absent }} />
-          Absent
+          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.disputed }} />
+          Under review
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.excused }} />
           Excused
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.pending }} />
-          Pending
+          <span className="w-4 h-0 border-t-2 border-dashed border-maroon" aria-hidden="true" />
+          Class area
         </span>
       </div>
     </div>

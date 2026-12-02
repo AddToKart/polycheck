@@ -718,7 +718,9 @@ $GeofenceConfigCopyWith<$Res>? get geofence {
 /// @nodoc
 mixin _$QRTokenPayload {
 
- int get version; String get sessionId; String get sectionId; int get issuedAt; int get validityMinutes; int get gracePeriodMinutes; String get teacherId; String get teacherName; SessionMode get mode; CheckpointType? get checkpoint; bool get pinRequired; String? get pinHash; int? get validitySeconds;
+ int get version; String get sessionId; String get sectionId; int get issuedAt; int get validityMinutes; int get gracePeriodMinutes; String get teacherId; String get teacherName; SessionMode get mode; CheckpointType? get checkpoint; bool get pinRequired; String? get pinHash; int? get validitySeconds;/// The professor allowed students to type or upload this class's QR code
+/// instead of scanning it live. Signed into the code; absent means no.
+ bool get allowCodeEntry;
 /// Create a copy of QRTokenPayload
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -731,16 +733,16 @@ $QRTokenPayloadCopyWith<QRTokenPayload> get copyWith => _$QRTokenPayloadCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is QRTokenPayload&&(identical(other.version, version) || other.version == version)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.issuedAt, issuedAt) || other.issuedAt == issuedAt)&&(identical(other.validityMinutes, validityMinutes) || other.validityMinutes == validityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.checkpoint, checkpoint) || other.checkpoint == checkpoint)&&(identical(other.pinRequired, pinRequired) || other.pinRequired == pinRequired)&&(identical(other.pinHash, pinHash) || other.pinHash == pinHash)&&(identical(other.validitySeconds, validitySeconds) || other.validitySeconds == validitySeconds));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is QRTokenPayload&&(identical(other.version, version) || other.version == version)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.issuedAt, issuedAt) || other.issuedAt == issuedAt)&&(identical(other.validityMinutes, validityMinutes) || other.validityMinutes == validityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.checkpoint, checkpoint) || other.checkpoint == checkpoint)&&(identical(other.pinRequired, pinRequired) || other.pinRequired == pinRequired)&&(identical(other.pinHash, pinHash) || other.pinHash == pinHash)&&(identical(other.validitySeconds, validitySeconds) || other.validitySeconds == validitySeconds)&&(identical(other.allowCodeEntry, allowCodeEntry) || other.allowCodeEntry == allowCodeEntry));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,version,sessionId,sectionId,issuedAt,validityMinutes,gracePeriodMinutes,teacherId,teacherName,mode,checkpoint,pinRequired,pinHash,validitySeconds);
+int get hashCode => Object.hash(runtimeType,version,sessionId,sectionId,issuedAt,validityMinutes,gracePeriodMinutes,teacherId,teacherName,mode,checkpoint,pinRequired,pinHash,validitySeconds,allowCodeEntry);
 
 @override
 String toString() {
-  return 'QRTokenPayload(version: $version, sessionId: $sessionId, sectionId: $sectionId, issuedAt: $issuedAt, validityMinutes: $validityMinutes, gracePeriodMinutes: $gracePeriodMinutes, teacherId: $teacherId, teacherName: $teacherName, mode: $mode, checkpoint: $checkpoint, pinRequired: $pinRequired, pinHash: $pinHash, validitySeconds: $validitySeconds)';
+  return 'QRTokenPayload(version: $version, sessionId: $sessionId, sectionId: $sectionId, issuedAt: $issuedAt, validityMinutes: $validityMinutes, gracePeriodMinutes: $gracePeriodMinutes, teacherId: $teacherId, teacherName: $teacherName, mode: $mode, checkpoint: $checkpoint, pinRequired: $pinRequired, pinHash: $pinHash, validitySeconds: $validitySeconds, allowCodeEntry: $allowCodeEntry)';
 }
 
 
@@ -751,7 +753,7 @@ abstract mixin class $QRTokenPayloadCopyWith<$Res>  {
   factory $QRTokenPayloadCopyWith(QRTokenPayload value, $Res Function(QRTokenPayload) _then) = _$QRTokenPayloadCopyWithImpl;
 @useResult
 $Res call({
- int version, String sessionId, String sectionId, int issuedAt, int validityMinutes, int gracePeriodMinutes, String teacherId, String teacherName, SessionMode mode, CheckpointType? checkpoint, bool pinRequired, String? pinHash, int? validitySeconds
+ int version, String sessionId, String sectionId, int issuedAt, int validityMinutes, int gracePeriodMinutes, String teacherId, String teacherName, SessionMode mode, CheckpointType? checkpoint, bool pinRequired, String? pinHash, int? validitySeconds, bool allowCodeEntry
 });
 
 
@@ -768,7 +770,7 @@ class _$QRTokenPayloadCopyWithImpl<$Res>
 
 /// Create a copy of QRTokenPayload
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? version = null,Object? sessionId = null,Object? sectionId = null,Object? issuedAt = null,Object? validityMinutes = null,Object? gracePeriodMinutes = null,Object? teacherId = null,Object? teacherName = null,Object? mode = null,Object? checkpoint = freezed,Object? pinRequired = null,Object? pinHash = freezed,Object? validitySeconds = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? version = null,Object? sessionId = null,Object? sectionId = null,Object? issuedAt = null,Object? validityMinutes = null,Object? gracePeriodMinutes = null,Object? teacherId = null,Object? teacherName = null,Object? mode = null,Object? checkpoint = freezed,Object? pinRequired = null,Object? pinHash = freezed,Object? validitySeconds = freezed,Object? allowCodeEntry = null,}) {
   return _then(QRTokenPayload(
 version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as int,sessionId: null == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
@@ -783,7 +785,8 @@ as SessionMode,checkpoint: freezed == checkpoint ? _self.checkpoint : checkpoint
 as CheckpointType?,pinRequired: null == pinRequired ? _self.pinRequired : pinRequired // ignore: cast_nullable_to_non_nullable
 as bool,pinHash: freezed == pinHash ? _self.pinHash : pinHash // ignore: cast_nullable_to_non_nullable
 as String?,validitySeconds: freezed == validitySeconds ? _self.validitySeconds : validitySeconds // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,allowCodeEntry: null == allowCodeEntry ? _self.allowCodeEntry : allowCodeEntry // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -868,10 +871,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int version,  String sessionId,  String sectionId,  int issuedAt,  int validityMinutes,  int gracePeriodMinutes,  String teacherId,  String teacherName,  SessionMode mode,  CheckpointType? checkpoint,  bool pinRequired,  String? pinHash,  int? validitySeconds)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int version,  String sessionId,  String sectionId,  int issuedAt,  int validityMinutes,  int gracePeriodMinutes,  String teacherId,  String teacherName,  SessionMode mode,  CheckpointType? checkpoint,  bool pinRequired,  String? pinHash,  int? validitySeconds,  bool allowCodeEntry)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _QRTokenPayload() when $default != null:
-return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_that.validityMinutes,_that.gracePeriodMinutes,_that.teacherId,_that.teacherName,_that.mode,_that.checkpoint,_that.pinRequired,_that.pinHash,_that.validitySeconds);case _:
+return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_that.validityMinutes,_that.gracePeriodMinutes,_that.teacherId,_that.teacherName,_that.mode,_that.checkpoint,_that.pinRequired,_that.pinHash,_that.validitySeconds,_that.allowCodeEntry);case _:
   return orElse();
 
 }
@@ -889,10 +892,10 @@ return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int version,  String sessionId,  String sectionId,  int issuedAt,  int validityMinutes,  int gracePeriodMinutes,  String teacherId,  String teacherName,  SessionMode mode,  CheckpointType? checkpoint,  bool pinRequired,  String? pinHash,  int? validitySeconds)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int version,  String sessionId,  String sectionId,  int issuedAt,  int validityMinutes,  int gracePeriodMinutes,  String teacherId,  String teacherName,  SessionMode mode,  CheckpointType? checkpoint,  bool pinRequired,  String? pinHash,  int? validitySeconds,  bool allowCodeEntry)  $default,) {final _that = this;
 switch (_that) {
 case _QRTokenPayload():
-return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_that.validityMinutes,_that.gracePeriodMinutes,_that.teacherId,_that.teacherName,_that.mode,_that.checkpoint,_that.pinRequired,_that.pinHash,_that.validitySeconds);case _:
+return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_that.validityMinutes,_that.gracePeriodMinutes,_that.teacherId,_that.teacherName,_that.mode,_that.checkpoint,_that.pinRequired,_that.pinHash,_that.validitySeconds,_that.allowCodeEntry);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -909,10 +912,10 @@ return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int version,  String sessionId,  String sectionId,  int issuedAt,  int validityMinutes,  int gracePeriodMinutes,  String teacherId,  String teacherName,  SessionMode mode,  CheckpointType? checkpoint,  bool pinRequired,  String? pinHash,  int? validitySeconds)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int version,  String sessionId,  String sectionId,  int issuedAt,  int validityMinutes,  int gracePeriodMinutes,  String teacherId,  String teacherName,  SessionMode mode,  CheckpointType? checkpoint,  bool pinRequired,  String? pinHash,  int? validitySeconds,  bool allowCodeEntry)?  $default,) {final _that = this;
 switch (_that) {
 case _QRTokenPayload() when $default != null:
-return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_that.validityMinutes,_that.gracePeriodMinutes,_that.teacherId,_that.teacherName,_that.mode,_that.checkpoint,_that.pinRequired,_that.pinHash,_that.validitySeconds);case _:
+return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_that.validityMinutes,_that.gracePeriodMinutes,_that.teacherId,_that.teacherName,_that.mode,_that.checkpoint,_that.pinRequired,_that.pinHash,_that.validitySeconds,_that.allowCodeEntry);case _:
   return null;
 
 }
@@ -924,7 +927,7 @@ return $default(_that.version,_that.sessionId,_that.sectionId,_that.issuedAt,_th
 
 @JsonSerializable(fieldRename: FieldRename.none, explicitToJson: true, converters: [SessionModeConverter(), CheckpointTypeConverter()])
 class _QRTokenPayload implements QRTokenPayload {
-  const _QRTokenPayload({required this.version, required this.sessionId, required this.sectionId, required this.issuedAt, required this.validityMinutes, required this.gracePeriodMinutes, required this.teacherId, required this.teacherName, this.mode = SessionMode.inPerson, this.checkpoint, this.pinRequired = false, this.pinHash, this.validitySeconds});
+  const _QRTokenPayload({required this.version, required this.sessionId, required this.sectionId, required this.issuedAt, required this.validityMinutes, required this.gracePeriodMinutes, required this.teacherId, required this.teacherName, this.mode = SessionMode.inPerson, this.checkpoint, this.pinRequired = false, this.pinHash, this.validitySeconds, this.allowCodeEntry = false});
   factory _QRTokenPayload.fromJson(Map<String, dynamic> json) => _$QRTokenPayloadFromJson(json);
 
 @override final  int version;
@@ -940,6 +943,9 @@ class _QRTokenPayload implements QRTokenPayload {
 @override@JsonKey() final  bool pinRequired;
 @override final  String? pinHash;
 @override final  int? validitySeconds;
+/// The professor allowed students to type or upload this class's QR code
+/// instead of scanning it live. Signed into the code; absent means no.
+@override@JsonKey() final  bool allowCodeEntry;
 
 /// Create a copy of QRTokenPayload
 /// with the given fields replaced by the non-null parameter values.
@@ -954,16 +960,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _QRTokenPayload&&(identical(other.version, version) || other.version == version)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.issuedAt, issuedAt) || other.issuedAt == issuedAt)&&(identical(other.validityMinutes, validityMinutes) || other.validityMinutes == validityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.checkpoint, checkpoint) || other.checkpoint == checkpoint)&&(identical(other.pinRequired, pinRequired) || other.pinRequired == pinRequired)&&(identical(other.pinHash, pinHash) || other.pinHash == pinHash)&&(identical(other.validitySeconds, validitySeconds) || other.validitySeconds == validitySeconds));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _QRTokenPayload&&(identical(other.version, version) || other.version == version)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sectionId, sectionId) || other.sectionId == sectionId)&&(identical(other.issuedAt, issuedAt) || other.issuedAt == issuedAt)&&(identical(other.validityMinutes, validityMinutes) || other.validityMinutes == validityMinutes)&&(identical(other.gracePeriodMinutes, gracePeriodMinutes) || other.gracePeriodMinutes == gracePeriodMinutes)&&(identical(other.teacherId, teacherId) || other.teacherId == teacherId)&&(identical(other.teacherName, teacherName) || other.teacherName == teacherName)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.checkpoint, checkpoint) || other.checkpoint == checkpoint)&&(identical(other.pinRequired, pinRequired) || other.pinRequired == pinRequired)&&(identical(other.pinHash, pinHash) || other.pinHash == pinHash)&&(identical(other.validitySeconds, validitySeconds) || other.validitySeconds == validitySeconds)&&(identical(other.allowCodeEntry, allowCodeEntry) || other.allowCodeEntry == allowCodeEntry));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,version,sessionId,sectionId,issuedAt,validityMinutes,gracePeriodMinutes,teacherId,teacherName,mode,checkpoint,pinRequired,pinHash,validitySeconds);
+int get hashCode => Object.hash(runtimeType,version,sessionId,sectionId,issuedAt,validityMinutes,gracePeriodMinutes,teacherId,teacherName,mode,checkpoint,pinRequired,pinHash,validitySeconds,allowCodeEntry);
 
 @override
 String toString() {
-  return 'QRTokenPayload(version: $version, sessionId: $sessionId, sectionId: $sectionId, issuedAt: $issuedAt, validityMinutes: $validityMinutes, gracePeriodMinutes: $gracePeriodMinutes, teacherId: $teacherId, teacherName: $teacherName, mode: $mode, checkpoint: $checkpoint, pinRequired: $pinRequired, pinHash: $pinHash, validitySeconds: $validitySeconds)';
+  return 'QRTokenPayload(version: $version, sessionId: $sessionId, sectionId: $sectionId, issuedAt: $issuedAt, validityMinutes: $validityMinutes, gracePeriodMinutes: $gracePeriodMinutes, teacherId: $teacherId, teacherName: $teacherName, mode: $mode, checkpoint: $checkpoint, pinRequired: $pinRequired, pinHash: $pinHash, validitySeconds: $validitySeconds, allowCodeEntry: $allowCodeEntry)';
 }
 
 
@@ -974,7 +980,7 @@ abstract mixin class _$QRTokenPayloadCopyWith<$Res> implements $QRTokenPayloadCo
   factory _$QRTokenPayloadCopyWith(_QRTokenPayload value, $Res Function(_QRTokenPayload) _then) = __$QRTokenPayloadCopyWithImpl;
 @override @useResult
 $Res call({
- int version, String sessionId, String sectionId, int issuedAt, int validityMinutes, int gracePeriodMinutes, String teacherId, String teacherName, SessionMode mode, CheckpointType? checkpoint, bool pinRequired, String? pinHash, int? validitySeconds
+ int version, String sessionId, String sectionId, int issuedAt, int validityMinutes, int gracePeriodMinutes, String teacherId, String teacherName, SessionMode mode, CheckpointType? checkpoint, bool pinRequired, String? pinHash, int? validitySeconds, bool allowCodeEntry
 });
 
 
@@ -991,7 +997,7 @@ class __$QRTokenPayloadCopyWithImpl<$Res>
 
 /// Create a copy of QRTokenPayload
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? version = null,Object? sessionId = null,Object? sectionId = null,Object? issuedAt = null,Object? validityMinutes = null,Object? gracePeriodMinutes = null,Object? teacherId = null,Object? teacherName = null,Object? mode = null,Object? checkpoint = freezed,Object? pinRequired = null,Object? pinHash = freezed,Object? validitySeconds = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? version = null,Object? sessionId = null,Object? sectionId = null,Object? issuedAt = null,Object? validityMinutes = null,Object? gracePeriodMinutes = null,Object? teacherId = null,Object? teacherName = null,Object? mode = null,Object? checkpoint = freezed,Object? pinRequired = null,Object? pinHash = freezed,Object? validitySeconds = freezed,Object? allowCodeEntry = null,}) {
   return _then(_QRTokenPayload(
 version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as int,sessionId: null == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
@@ -1006,7 +1012,8 @@ as SessionMode,checkpoint: freezed == checkpoint ? _self.checkpoint : checkpoint
 as CheckpointType?,pinRequired: null == pinRequired ? _self.pinRequired : pinRequired // ignore: cast_nullable_to_non_nullable
 as bool,pinHash: freezed == pinHash ? _self.pinHash : pinHash // ignore: cast_nullable_to_non_nullable
 as String?,validitySeconds: freezed == validitySeconds ? _self.validitySeconds : validitySeconds // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,allowCodeEntry: null == allowCodeEntry ? _self.allowCodeEntry : allowCodeEntry // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

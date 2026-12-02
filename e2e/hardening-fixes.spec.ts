@@ -275,7 +275,7 @@ test.describe('V4 — teacher activation geofence', () => {
     // The default validity (15) + grace (15) are accepted as-is.
     await page.getByRole('button', { name: 'Generate', exact: true }).click()
     const dialog = page.getByRole('alertdialog')
-    await expect(dialog.getByText(/Outside the classroom geofence/)).toBeVisible({ timeout: 20_000 })
+    await expect(dialog.getByText(/Outside the class area/)).toBeVisible({ timeout: 20_000 })
     await expect(dialog.getByText(/recorded in the institutional audit log/)).toBeVisible()
     await dialog.getByRole('button', { name: /Activate anyway/ }).click()
 

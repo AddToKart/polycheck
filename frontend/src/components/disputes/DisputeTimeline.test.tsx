@@ -23,7 +23,7 @@ function timelineFixture(overrides?: Partial<RecordTimeline>): RecordTimeline {
       {
         kind: 'signature',
         at: '2026-11-02T08:01:05.000Z',
-        label: 'Local ED25519 signature generated',
+        label: 'QR code created on the phone',
         source: 'token',
       },
       {
@@ -85,7 +85,7 @@ describe('DisputeTimeline', () => {
     expect(rows).toHaveLength(5)
     expect(rows[0]).toHaveTextContent('Attendance window opened (QR activated by teacher)')
     expect(within(rows[0]).getByText('4:00:00 PM')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('ED25519 signature verified')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('QR code checked')).toBeInTheDocument()
     expect(within(rows[2]).getByText('21m inside geofence')).toBeInTheDocument()
     expect(within(rows[2]).getByText('Channel: camera')).toBeInTheDocument()
     expect(within(rows[2]).getByText('Device …9F2A')).toBeInTheDocument()

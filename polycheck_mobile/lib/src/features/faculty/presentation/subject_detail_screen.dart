@@ -44,13 +44,6 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
           tone: CampusToastTone.success,
         );
         await _load();
-      case ArchiveOutcome.deleted:
-        CampusToast.showIn(
-          context,
-          '${subject.code} deleted.',
-          tone: CampusToastTone.success,
-        );
-        _leave();
       case ArchiveOutcome.closed:
         _leave();
     }

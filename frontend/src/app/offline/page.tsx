@@ -19,9 +19,9 @@ export default function OfflinePage() {
           PolyCheck is offline
         </h1>
         <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-          This page isn’t available offline yet. If you already opened PolyCheck on this device,
-          go back and continue — attendance actions you take are saved locally and sync when the
-          connection returns.
+          You haven’t opened this page on this device yet, so it can’t load without internet. Pages
+          you have already opened still work offline. Check-ins you make are saved on this device
+          and are sent when the connection comes back.
         </p>
         <Link
           href="/"

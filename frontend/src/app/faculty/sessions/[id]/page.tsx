@@ -24,6 +24,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/lib/hooks'
 import { useTrustedNow } from '@/lib/hooks/use-trusted-now'
@@ -55,7 +57,7 @@ const GeofenceRadarModal = dynamic(
     loading: () => (
       <div className="flex items-center justify-center p-10" role="status">
         <LoadingSpinner size="lg" />
-        <span className="sr-only">Loading geofence radar…</span>
+        <span className="sr-only">Loading the check-in map…</span>
       </div>
     ),
   },
@@ -120,6 +122,10 @@ export default function SessionDetailPage() {
     next: EditableAttendanceStatus
   } | null>(null)
   const [graceMinutes, setGraceMinutes] = useState('15')
+  // Students may type or upload this class's QR code instead of scanning it live. Off unless the professor turns it on.
+  const [allowCodeEntry, setAllowCodeEntry] = useState(false)
+  // The school can switch the option off for everyone; until we know, assume it is available.
+  const [codeEntryAvailable, setCodeEntryAvailable] = useState(true)
   const [countdown, setCountdown] = useState('')
   const [lastUpdatedAt, setLastUpdatedAt] = useState(() => Date.now())
   const [refreshLabel, setRefreshLabel] = useState('Updated just now')
@@ -295,6 +301,20 @@ export default function SessionDetailPage() {
     return subscribeToSession(id, () => { void refreshData() }, setRealtimeConnected)
   }, [id, refreshData])
 
+  // The school can switch typed or uploaded codes off for every class; the professor's choice then has no effect.
+  useEffect(() => {
+    let active = true
+    api
+      .getSettings()
+      .then((rows) => {
+        if (active) setCodeEntryAvailable(rows.find((row) => row.key === 'allow_code_entry')?.value !== 'false')
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
+
   useEffect(() => {
     if (!session?.isActive || realtimeConnected) return
     const poll = setInterval(() => {
@@ -415,7 +435,7 @@ export default function SessionDetailPage() {
     try {
       await navigator.clipboard.writeText(token)
       setCopiedToken(true)
-      addNotification('success', 'Token Copied', 'QR token copied to clipboard for manual check-in')
+      addNotification('success', 'Class Code Copied', 'Students can paste it only if you allowed typing the code for this class.')
       setTimeout(() => setCopiedToken(false), 2500)
     } catch {
       addNotification('error', 'Copy Failed', 'Could not access system clipboard')
@@ -558,6 +578,7 @@ export default function SessionDetailPage() {
               ...(overrideTeacherLocation ? { override: true } : {}),
             }
           : undefined,
+        { allowCodeEntry: allowCodeEntry && codeEntryAvailable },
       )
       mutationSettled = true
       if (requestCoordinatorRef.current.commitMutation(mutationEpoch)) setSession(activated)
@@ -705,8 +726,8 @@ export default function SessionDetailPage() {
             <button
               type="button"
               onClick={() => setRadarOpen(true)}
-              aria-label="Open live geofence radar"
-              title="Live geofence radar"
+              aria-label="Open the live check-in map"
+              title="Live check-in map"
               className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border border-white/35 bg-black/20 px-2.5 text-xs font-bold text-white transition-colors hover:border-golden hover:bg-white/10 md:min-h-10"
             >
               <Radio className="w-4 h-4 text-golden" aria-hidden="true" />
@@ -800,7 +821,7 @@ export default function SessionDetailPage() {
                         onClick={handleCopyToken}
                       >
                         {copiedToken ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copiedToken ? 'Copied Token!' : 'Copy Token'}
+                        {copiedToken ? 'Copied!' : 'Copy class code'}
                       </Button>
                       <Button
                         variant="outline"
@@ -906,7 +927,7 @@ export default function SessionDetailPage() {
                             onClick={handleCopyToken}
                           >
                             {copiedToken ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
-                            {copiedToken ? 'Copied Token!' : 'Copy Token'}
+                            {copiedToken ? 'Copied!' : 'Copy class code'}
                           </Button>
                           <Button
                             variant="outline"
@@ -1272,6 +1293,20 @@ export default function SessionDetailPage() {
                 min={0}
                 max={60}
               />
+              {session.mode !== 'online' && codeEntryAvailable ? (
+                <div className="flex items-start justify-between gap-4 border border-zinc-200 p-3 text-left dark:border-zinc-700">
+                  <div>
+                    <Label htmlFor="allow-code-entry" className="text-sm font-semibold">
+                      Let students type or upload the code
+                    </Label>
+                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                      Off: students must scan the QR on the screen with the camera. On: they can also paste the
+                      class code or upload a QR photo (they still need to be in the class area).
+                    </p>
+                  </div>
+                  <Switch id="allow-code-entry" checked={allowCodeEntry} onCheckedChange={setAllowCodeEntry} />
+                </div>
+              ) : null}
             </div>
             <div className="flex gap-3">
               <Button variant="outline" className="flex-1" onClick={() => setShowValidityPrompt(false)}>Cancel</Button>
@@ -1303,7 +1338,7 @@ export default function SessionDetailPage() {
         <DialogContent className="w-[92vw] max-h-[92vh] overflow-y-auto max-w-sm dark:bg-surface-dark dark:border-golden/15 p-8" role="alertdialog">
           <DialogHeader className="items-center text-center">
             <ShieldCheck className="w-10 h-10 text-maroon dark:text-golden mx-auto mb-3" />
-            <DialogTitle className="dark:text-white">Outside the classroom geofence</DialogTitle>
+            <DialogTitle className="dark:text-white">Outside the class area</DialogTitle>
             <DialogDescription className="text-center text-sm">
               Your device is {teacherLocationConflict?.distanceMeters ?? 0} m from the classroom geofence (allowed:
               {' '}
@@ -1383,7 +1418,7 @@ export default function SessionDetailPage() {
                 className="flex-1 rounded-none border-zinc-300 dark:border-zinc-700 text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden"
               >
                 {copiedToken ? <Check className="w-4 h-4 mr-2 text-green-500" /> : <Copy className="w-4 h-4 mr-2" />}
-                {copiedToken ? 'Copied Token!' : 'Copy Token'}
+                {copiedToken ? 'Copied!' : 'Copy class code'}
               </Button>
               <Button
                 onClick={handleDownloadQr}

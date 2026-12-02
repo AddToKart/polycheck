@@ -105,7 +105,7 @@ void main() {
   test('distance copy mirrors the web radar voice', () {
     expect(
       deniedDistanceCopy(distanceMeters: 124.2, geofenceRadiusMeters: 50),
-      '124m away · 74m outside geofence',
+      '124m away · 74m past the class area',
     );
     expect(
       deniedDistanceCopy(distanceMeters: 12.4, geofenceRadiusMeters: 50),
@@ -197,8 +197,7 @@ void main() {
     expect(find.text('Cy Lim'), findsOneWidget);
     expect(
       find.textContaining(
-        'Outside geofence · 124m away · 74m outside '
-        'geofence',
+        'Outside the class area · 124m away · 74m past the class area',
       ),
       findsOneWidget,
     );

@@ -23,9 +23,9 @@ import QRCode from 'qrcode'
 import { brandColors } from '@/lib/colors'
 import { LoadingSpinner } from '@/lib/hooks'
 import { useTrustedNow } from '@/lib/hooks/use-trusted-now'
-import KioskQrRing from '@/components/kiosk/KioskQrRing'
+import KioskQrCard from '@/components/kiosk/KioskQrCard'
 import KioskTicker, { addTickerEntry, pruneTicker } from '@/components/kiosk/KioskTicker'
-import KioskCapacityRing from '@/components/kiosk/KioskCapacityRing'
+import KioskCount from '@/components/kiosk/KioskCount'
 import KioskFinale from '@/components/kiosk/KioskFinale'
 import { isCheckedInStatus, verifiedDelta } from '@/components/kiosk/kiosk-verified'
 import { finaleCountsForFallback } from '@/components/kiosk/kiosk-finale-counts'
@@ -525,19 +525,14 @@ export default function SessionKioskPage() {
     >
       <style dangerouslySetInnerHTML={{ __html: KIOSK_ASSISTANT_SUPPRESS_CSS }} />
 
-      <header className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
-        <div className="min-w-0">
-          <h1 className="font-heading truncate text-2xl font-bold text-white sm:text-3xl">
-            {session.subjectName}
-            {sectionLabel ? <span className="font-normal text-golden"> · {sectionLabel}</span> : null}
-          </h1>
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-200">
-            {session.room ? `${session.room} · ` : ''}
-            {formatDisplayDate(session.date)}{' '}
-            · {formatTimeRange(session.startTime, session.endTime)} · {statusChip}
-            {finale && finale.source === 'ended' ? ' · server close' : ''}
-          </p>
-        </div>
+      <header className="flex items-center justify-between gap-3 px-6 py-3">
+        <p className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-zinc-100">
+          <span
+            aria-hidden="true"
+            className={`h-3 w-3 rounded-full ${session.isActive && !finale ? 'animate-pulse bg-green-400' : 'bg-zinc-400'}`}
+          />
+          {statusChip}
+        </p>
         <div className="flex items-center gap-2">
           <span
             data-testid="kiosk-viewer-count"
@@ -563,7 +558,8 @@ export default function SessionKioskPage() {
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-10 px-6 pb-10">
+      {/* The QR takes as much of the screen as it can; the details sit beside it (or under it on a tall screen). */}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 px-6 pb-6 lg:flex-row lg:gap-16 lg:px-14">
         {qrError ? (
           <p
             className="border border-red-400 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200"
@@ -572,15 +568,39 @@ export default function SessionKioskPage() {
             {qrError}
           </p>
         ) : null}
-        <KioskQrRing
+        <KioskQrCard
           qrDataUrl={qrDataUrl}
           remainingMs={remainingMs}
           totalMs={totalMs}
           countdownLabel={liveCountdown}
-          sizePx={340}
-          ariaLabel="Session QR validity ring"
+          size="min(calc(100vh - 19rem), 88vw)"
         />
-        <KioskCapacityRing verified={verifiedNow} capacity={capacityNow} />
+        <section className="flex min-w-0 max-w-full flex-col gap-8 lg:max-w-[34vw]">
+          <div>
+            <h1 className="font-heading text-[clamp(2rem,4.2vw,4rem)] font-bold leading-tight text-white">
+              {session.subjectName}
+            </h1>
+            {sectionLabel ? (
+              <p className="text-[clamp(1.25rem,2.4vw,2.25rem)] font-semibold text-golden">{sectionLabel}</p>
+            ) : null}
+            <p className="mt-2 text-lg font-semibold text-zinc-100">
+              {session.room ? `${session.room} · ` : ''}
+              {formatDisplayDate(session.date)} · {formatTimeRange(session.startTime, session.endTime)}
+            </p>
+          </div>
+          <KioskCount verified={verifiedNow} capacity={capacityNow} />
+          <ol className="space-y-2 text-[clamp(1.1rem,1.8vw,1.6rem)] font-semibold text-white">
+            <li>
+              <span className="mr-2 text-golden">1</span>Open PolyCheck on your phone
+            </li>
+            <li>
+              <span className="mr-2 text-golden">2</span>Tap Scan
+            </li>
+            <li>
+              <span className="mr-2 text-golden">3</span>Point the camera at this QR code
+            </li>
+          </ol>
+        </section>
       </div>
 
       <footer className="border-t border-golden/30 bg-maroon-dark/75 px-6 py-3">

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common'
+import { ConflictException, ForbiddenException } from '@nestjs/common'
 import type { RequestUser } from '../auth/authenticated-principal'
 import { Prisma } from '../prisma/client'
 import { SubjectLifecycleService } from './subject-lifecycle.service'
@@ -155,52 +155,6 @@ describe('SubjectLifecycleService', () => {
         new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: 'test' }),
       )
       await expect(service.restore('subj-1', teacher)).rejects.toThrow(/COMP 002/)
-    })
-  })
-
-  describe('deletePermanently', () => {
-    const archived = () => subject({ archivedAt: new Date() })
-
-    it('refuses a subject that is not archived', async () => {
-      const { service, prisma } = setup()
-      await expect(service.deletePermanently('subj-1', teacher, 'COMP 002')).rejects.toThrow(
-        /Archive the subject first/,
-      )
-      expect(prisma.subject.delete).not.toHaveBeenCalled()
-    })
-
-    it('refuses without the typed subject code', async () => {
-      const { service, prisma } = setup(archived())
-      await expect(service.deletePermanently('subj-1', teacher, 'COMP 00')).rejects.toThrow(BadRequestException)
-      expect(prisma.subject.delete).not.toHaveBeenCalled()
-    })
-
-    it('deletes everything, notes the removed ledger rows and removes the files afterwards', async () => {
-      const { service, prisma, storage } = setup(archived())
-      prisma.attendanceRecord.findMany.mockResolvedValue([
-        { timestamp: new Date('2026-07-14T02:00:00Z'), recordHash: 'hash-1', excuseEvidencePath: '/uploads/e.jpg' },
-        { timestamp: new Date('2026-07-14T03:00:00Z'), recordHash: 'hash-2', excuseEvidencePath: null },
-        { timestamp: new Date('2026-07-15T03:00:00Z'), recordHash: null, excuseEvidencePath: null },
-      ])
-      prisma.proofOfClass.findMany.mockResolvedValue([{ photoUrl: '/uploads/p.jpg' }])
-      prisma.auditLog.findMany.mockResolvedValue([{ metadata: { lastRecordHash: 'hash-2' } }])
-
-      await service.deletePermanently('subj-1', teacher, ' comp 002 ')
-
-      expect(prisma.subject.delete).toHaveBeenCalledWith({ where: { id: 'subj-1' } })
-      expect(audited(prisma)).toEqual(['ledger.records_removed', 'subject.force_deleted'])
-      expect(prisma.auditLog.create.mock.calls[0][0].data.metadata.dates).toEqual({
-        '2026-07-14': { count: 2, anchoredHashes: ['hash-2'] },
-      })
-      expect(storage.remove.mock.calls.map((call) => call[0])).toEqual(['/uploads/p.jpg', '/uploads/e.jpg'])
-    })
-
-    it('deletes nothing when the subject was restored a moment earlier', async () => {
-      const { service, prisma, storage } = setup(archived())
-      prisma.subject.updateMany.mockResolvedValue({ count: 0 })
-      await expect(service.deletePermanently('subj-1', teacher, 'COMP 002')).rejects.toThrow(/restored/)
-      expect(prisma.attendanceRecord.deleteMany).not.toHaveBeenCalled()
-      expect(storage.remove).not.toHaveBeenCalled()
     })
   })
 

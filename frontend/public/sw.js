@@ -5,11 +5,18 @@
  * whenever the caching policy changes so clients replace old caches.
  *
  * Policy:
- * - App shell (document navigations): network-first, cached per URL — but ONLY
- *   for unauthenticated/static routes. Any document request that could carry a
- *   session cookie (or is served from an app route with an auth gate) is never
- *   stored: the Cache API is keyed by URL alone and ignores the cookie, so a
- *   cached dashboard HTML would be handed to the next account on this device.
+ * - App shell (document navigations): network-first, cached per URL, so a page
+ *   that was opened before still opens when the connection is gone (a refresh
+ *   offline used to land on the error page). This includes the signed-in
+ *   pages. That is safe because the server renders NOTHING account-specific
+ *   into these documents: every signed-in page is a client-rendered shell that
+ *   reads its data from the encrypted, owner-scoped IndexedDB or from the API
+ *   (the only per-request value is the CSP nonce, and the cached response keeps
+ *   the header that matches it). The documents are still purged on sign-out and
+ *   account switch (CLEAR_API_CACHE). A page never opened on this device falls
+ *   back to /offline.
+ * - VERSION bumped to v5: signed-in documents are cached again (see above), and
+ *   an offline reload also matches the page without its query string.
  * - Immutable assets (/_next/static, icons, fonts): cache-first.
  * - Public, credential-free API reads (the `/health` probe only): network-first
  *   with timeout -> cache.
@@ -27,7 +34,7 @@
  * cached authenticated body would therefore be served to whichever account
  * opens the browser next — which is why no authenticated read may be cached.
  */
-const VERSION = 'polycheck-v4'
+const VERSION = 'polycheck-v5'
 const SHELL_CACHE = `${VERSION}-shell`
 const API_CACHE = `${VERSION}-api`
 const OFFLINE_URL = '/offline'
@@ -47,12 +54,8 @@ const API_SAFE_CACHE_PREFIXES = ['/api/health']
 const API_NEVER_CACHE = ['/api/auth']
 const API_READ_TIMEOUT_MS = 4000
 
-// Routes whose document HTML is public (login/landing/offline). Everything
-// else in the Next app is behind an auth gate, so its HTML must never enter
-// the URL-keyed shell cache. Kept as a prefix list because the worker cannot
-// know a session's state.
-const PUBLIC_DOCUMENT_PREFIXES = ['/login', '/offline', '/_next/']
-const PUBLIC_DOCUMENT_PATHS = ['/']
+// Never stored as a document: API routes and the Next data endpoints.
+const NEVER_CACHE_DOCUMENT_PREFIXES = ['/api/', '/_next/data/']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -155,11 +158,10 @@ async function cacheFirst(request) {
   return response
 }
 
-/** A document navigation that may be served from an account-scoped shell. */
+/** A same-origin page navigation: the signed-in pages are account-free client shells (see the policy above). */
 function isCacheableDocument(request, pathname) {
   if (requestCarriesCredentials(request)) return false
-  if (PUBLIC_DOCUMENT_PATHS.includes(pathname)) return true
-  return PUBLIC_DOCUMENT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  return !NEVER_CACHE_DOCUMENT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
 }
 
 /**
@@ -202,12 +204,16 @@ async function handleNavigation(request) {
   const cache = cacheable ? await caches.open(SHELL_CACHE) : null
   try {
     const response = await fetch(request)
-    if (cache && response && response.ok) {
+    // A redirect (for example to the login page) is not the page that was asked for.
+    if (cache && response && response.ok && !response.redirected) {
       cache.put(request, response.clone())
     }
     return response
   } catch {
-    const cached = cache ? await cache.match(request) : await caches.match(request)
+    // The exact page first, then the same page without its query string (a filter or tab in the address).
+    const cached = cache
+      ? (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }))
+      : await caches.match(request)
     if (cached) return cached
     const offline = await caches.match(OFFLINE_URL)
     if (offline) return offline

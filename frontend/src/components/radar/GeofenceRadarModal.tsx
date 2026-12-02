@@ -26,6 +26,7 @@ import { brandColors } from '@/lib/colors'
 import { API_BASE } from '@/lib/api-config'
 import { api } from '@/lib/api-client'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { denialReasonText, scanMethodText } from '@/lib/map-copy'
 import { formatTimeOfDay } from '@polycheck/shared/utils'
 
 // ── Pure shaping (unit-tested) ───────────────────────────────────────────────
@@ -64,24 +65,27 @@ export interface RadarData {
 }
 
 /** Attendance statuses whose coordinates represent a live/accepted check-in. */
-const ACCEPTED_RECORD_STATUSES = new Set(['present', 'late', 'incomplete', 'pending'])
+// `pending` is left out on purpose: it is the placeholder every student gets when a class starts, not a check-in.
+const ACCEPTED_RECORD_STATUSES = new Set(['present', 'late', 'incomplete'])
 
-/** The exact popup copy demanded by the plan: numbers, `m`, and the separator. */
+/**
+ * One plain sentence for the popup: how far the student was from the center of the class area. (The student
+ * number is shown on its own line, not repeated here.)
+ */
 export function radarDistanceCopy(options: {
   studentNumber: string
   distanceMeters: number | null
   denied: boolean
   outsideMeters?: number | null
 }): string {
-  const who = options.studentNumber.trim() || 'Unknown'
   if (options.distanceMeters === null || !Number.isFinite(options.distanceMeters)) {
-    return `${who}: verified · no distance telemetry`
+    return options.denied ? 'Distance not known' : 'Checked in · distance not known'
   }
   if (options.denied) {
     const outside = Math.max(0, Math.round(options.outsideMeters ?? 0))
-    return `${who}: ${options.distanceMeters}m away · ${outside}m outside geofence`
+    return `${options.distanceMeters} m from the center — ${outside} m outside the class area`
   }
-  return `${who}: ${options.distanceMeters}m inside geofence`
+  return `${options.distanceMeters} m from the center — inside the class area`
 }
 
 function resolveDistance(
@@ -463,13 +467,11 @@ function RadarCampusLayer({ campus }: { campus: CampusConfig }) {
 // ── Modal chrome ────────────────────────────────────────────────────────────
 
 function humanizeReason(reason?: string | null): string | null {
-  if (!reason) return null
-  return reason.replaceAll('_', ' ')
+  return reason ? denialReasonText(reason) : null
 }
 
 function channelLabel(channel?: string | null): string | null {
-  if (!channel) return null
-  return channel === 'image' ? 'screenshot' : channel
+  return scanMethodText(channel)
 }
 
 export interface GeofenceRadarModalProps {
@@ -537,7 +539,7 @@ export default function GeofenceRadarModal({
           <div className="flex min-w-0 items-center gap-2">
             <Radar className="h-5 w-5 shrink-0 text-golden" aria-hidden="true" />
             <DialogTitle className="font-heading truncate text-lg font-bold text-white">
-              Live geofence radar
+              Live check-in map
             </DialogTitle>
             <p id="radar-modal-desc" className="sr-only">
               Verification map for {session.subjectName} — accepted check-ins pulse inside the
@@ -552,7 +554,7 @@ export default function GeofenceRadarModal({
               aria-atomic="true"
               className="text-sm font-bold text-white tabular-nums"
             >
-              Inside: {data.insideCount} <span className="mx-1 text-golden">·</span> Denied:{' '}
+              Checked in: {data.insideCount} <span className="mx-1 text-golden">·</span> Not accepted:{' '}
               {data.deniedCount}
             </p>
             <button
@@ -636,6 +638,16 @@ export default function GeofenceRadarModal({
                         <p className="text-sm font-bold text-maroon-dark dark:text-white">
                           {pin.studentName}
                         </p>
+                        {pin.studentNumber ? (
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400">{pin.studentNumber}</p>
+                        ) : null}
+                        <p
+                          className={`mt-1.5 text-sm font-bold ${
+                            pin.denied ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'
+                          }`}
+                        >
+                          {pin.denied ? 'Not accepted' : 'Checked in'}
+                        </p>
                         <p
                           data-testid="radar-distance-copy"
                           className="text-xs font-semibold text-zinc-700 tabular-nums dark:text-zinc-200"
@@ -647,24 +659,13 @@ export default function GeofenceRadarModal({
                             outsideMeters: pin.outsideMeters,
                           })}
                         </p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                          <span>
-                            {formatTimeOfDay(pin.timestamp)}
-                          </span>
-                          {channelLabel(pin.channel) ? (
-                            <span className="border border-zinc-300 px-1 dark:border-zinc-700">
-                              {channelLabel(pin.channel)}
-                            </span>
-                          ) : null}
-                          {pin.checkpoint ? (
-                            <span className="border border-zinc-300 px-1 dark:border-zinc-700">
-                              {pin.checkpoint}
-                            </span>
-                          ) : null}
+                        <div className="mt-1 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-300">
+                          <p>Scanned at {formatTimeOfDay(pin.timestamp)}</p>
+                          {channelLabel(pin.channel) ? <p>{channelLabel(pin.channel)}</p> : null}
                         </div>
                         {pin.denied ? (
-                          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
-                            Denied{humanizeReason(pin.reason) ? `: ${humanizeReason(pin.reason)}` : ''}
+                          <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
+                            Why: {humanizeReason(pin.reason) ?? 'the check-in was not accepted'}
                           </p>
                         ) : null}
                       </div>
@@ -676,7 +677,7 @@ export default function GeofenceRadarModal({
                     aria-hidden="true"
                     className="absolute bottom-10 left-1/2 -translate-x-1/2 border border-golden/40 bg-maroon-dark/80 px-2 py-1 text-xs font-bold uppercase tracking-wider text-golden"
                   >
-                    No verified pins yet
+                    Nobody has scanned yet
                   </span>
                 ) : null}
               </RadarMap>
@@ -686,15 +687,15 @@ export default function GeofenceRadarModal({
             <div className="absolute bottom-2 left-2 z-[5] flex flex-wrap items-center gap-3 border border-golden/25 bg-maroon-dark/90 px-2.5 py-1.5 text-xs font-semibold text-white">
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full border-2 border-white bg-green-500" />
-                Verified
+                Checked in
               </span>
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full border-2 border-red-300 bg-red-500" />
-                Denied
+                Not accepted
               </span>
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full border-2 border-zinc-300 bg-zinc-400" />
-                No GPS
+                No location sent
               </span>
             </div>
           </div>

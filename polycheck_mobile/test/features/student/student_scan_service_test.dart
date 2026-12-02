@@ -232,7 +232,7 @@ void main() {
     );
 
     expect(outcome.kind, ScanOutcomeKind.offlineQueued);
-    expect(outcome.message, contains('Pending Sync'));
+    expect(outcome.message, contains('saved on this phone'));
     expect(attendance.calls, 1);
 
     final queued = await database.pendingAttendanceQueue(studentUser.id);

@@ -1033,7 +1033,10 @@ describe('SessionsService', () => {
         expect(mockedVerifyQRToken).toHaveBeenCalledWith(token, teacher.publicKey)
         expect(result.qrToken).toBe(persisted.qrToken)
         expect(result.qrToken).not.toBe(token)
-        expect(verifyActivatedQrToken(result.qrToken!, result.qrIssuerPublicKey!)).toEqual(payload)
+        expect(verifyActivatedQrToken(result.qrToken!, result.qrIssuerPublicKey!)).toEqual({
+          ...payload,
+          allowCodeEntry: false,
+        })
       } finally {
         if (previousSecret === undefined) delete process.env.ATTENDANCE_QR_SIGNING_SECRET
         else process.env.ATTENDANCE_QR_SIGNING_SECRET = previousSecret

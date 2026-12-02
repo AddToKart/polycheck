@@ -338,9 +338,8 @@ function UploadQrView(props: ScanQrViewsProps) {
           Read QR &amp; Check In
         </Button>
         <p className="text-xs text-zinc-400 text-center">
-          The QR token from the image is decoded locally — but your live GPS and
-          the token&apos;s cryptographic signature are still verified by the
-          server.
+          Your phone reads the QR from the photo. You still have to be in the class
+          area, and the school checks that the code really is from your class.
         </p>
       </div>
     </div>
@@ -358,7 +357,7 @@ function ManualQrView(props: ScanQrViewsProps) {
         <div>
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-              Professor Token Code
+              Class code from your professor
             </p>
             <Button
               type="button"
@@ -385,9 +384,9 @@ function ManualQrView(props: ScanQrViewsProps) {
             <Input
               value={props.manualToken}
               onChange={(event) => props.setManualToken(event.target.value)}
-              placeholder="Paste or type the QR token from your professor…"
+              placeholder="Paste or type the class code from your professor…"
               className="rounded-none font-mono text-xs h-10 border-zinc-300 dark:border-zinc-700 focus:border-maroon dark:focus:border-golden"
-              aria-label="QR token text field"
+              aria-label="Class code"
               autoComplete="off"
               spellCheck={false}
             />
@@ -401,9 +400,9 @@ function ManualQrView(props: ScanQrViewsProps) {
           </form>
         </div>
         <p className="text-xs text-zinc-400 mt-2 shrink-0">
-          Ask your professor to copy and share the session QR token. It is a
-          signed code that verifies your attendance alongside your classroom GPS
-          location.
+          Ask your professor to share the class code. You can only use it if your
+          professor allowed it for this class, and you still have to be in the
+          class area.
         </p>
       </div>
     </div>

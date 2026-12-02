@@ -15,6 +15,8 @@ import { verifyQRTokenNative } from '@polycheck/shared/token-node'
 import { haversineDistance, originalQrToken } from '@polycheck/shared/utils'
 
 export const MAX_QR_VALIDITY_MINUTES = 15
+const CODE_ENTRY_NOT_ALLOWED_MESSAGE =
+  'Your professor did not allow typing or uploading the code for this class. Scan the QR code on the screen with the camera.'
 export const MAX_QR_GRACE_MINUTES = 60
 export const MAX_LOCATION_AGE_MS = 2 * 60_000
 /** Mirrors the API: GPS can finish well after the QR is read. */
@@ -210,6 +212,11 @@ export async function validateScan({
   }
 
   const online = mode === 'online'
+  // Typing or uploading the code needs the professor's permission, signed into the QR. (The school-wide switch
+  // is checked by the API; the gateway only reads what the professor signed.)
+  if (!online && (evidence.inputChannel === 'manual' || evidence.inputChannel === 'image') && payload.allowCodeEntry !== true) {
+    return failed('absent', 'code_entry_not_allowed', CODE_ENTRY_NOT_ALLOWED_MESSAGE, ['code_entry_not_allowed'])
+  }
   if (online) {
     checkpoint = payload.checkpoint
     if (checkpoint !== 'start' && checkpoint !== 'end') {

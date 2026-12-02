@@ -1,7 +1,6 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Request, HttpCode, HttpStatus } from '@nestjs/common'
+import { Controller, Get, Post, Patch, Body, Param, Query, Request, HttpCode, HttpStatus } from '@nestjs/common'
 import { BlocksArchivedSubject } from '../common/guards/archived-subject.guard'
 import { SubjectLifecycleService } from './subject-lifecycle.service'
-import { DeleteArchivedSubjectDto } from './dto/delete-archived-subject.dto'
 import { SubjectsService } from './subjects.service'
 import { Roles } from '../common/decorators/roles.decorator'
 import { CreateSubjectDto } from './dto/create-subject.dto'
@@ -55,17 +54,6 @@ export class SubjectsController {
     return this.lifecycles.restore(id, req.user)
   }
 
-  @Post(':id/delete-permanently')
-  @Roles('teacher', 'super_admin')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  deletePermanently(
-    @Param('id') id: string,
-    @Body() dto: DeleteArchivedSubjectDto,
-    @Request() req: AuthenticatedRequest,
-  ) {
-    return this.lifecycles.deletePermanently(id, req.user, dto.confirmCode)
-  }
-
   @Get(':id')
   findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.subjects.findOne(id, req.user)
@@ -82,13 +70,5 @@ export class SubjectsController {
   @BlocksArchivedSubject('subject', 'params.id')
   update(@Param('id') id: string, @Body() dto: UpdateSubjectDto, @Request() req: AuthenticatedRequest) {
     return this.subjects.update(id, dto, req.user)
-  }
-
-  @Delete(':id')
-  @Roles('teacher', 'super_admin')
-  @BlocksArchivedSubject('subject', 'params.id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.subjects.remove(id, req.user)
   }
 }

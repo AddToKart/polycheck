@@ -403,7 +403,7 @@ void main() {
       );
 
       expect(outcome.kind, ScanOutcomeKind.rejected);
-      expect(outcome.message, 'QR token signature is invalid');
+      expect(outcome.message, qrTokenSignatureInvalidMessage);
       expect(
         api.calls,
         1,
@@ -417,7 +417,7 @@ void main() {
     });
 
     test(
-      'a session without a cached public key fails closed offline',
+      'a class this phone has no key for is still saved, and the server checks it later',
       () async {
         final api = _FailingAttendanceApi();
         final fixture = await _signToken(now);
@@ -435,14 +435,14 @@ void main() {
           channel: ScanInputChannel.camera,
         );
 
-        expect(outcome.kind, ScanOutcomeKind.rejected);
-        expect(outcome.message, offlineVerificationKeyMissingMessage);
+        // Not turned away in the classroom: the check-in is saved and the server verifies it on sync.
+        expect(outcome.kind, ScanOutcomeKind.offlineQueued);
+        expect(outcome.message, contains('not on your phone yet'));
+        expect(outcome.message, isNot(contains('key')));
         expect(
-          outcome.message,
-          contains('no offline verification key on this device'),
+          await database.pendingAttendanceQueue(studentUser.id),
+          hasLength(1),
         );
-        expect(outcome.message, isNot(qrTokenSignatureInvalidMessage));
-        expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
       },
     );
 

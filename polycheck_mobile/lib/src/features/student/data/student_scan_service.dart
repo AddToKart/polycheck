@@ -120,15 +120,20 @@ const String poorLocationAccuracyMessage =
     'Location accuracy is too poor to verify attendance';
 
 /// Web/RN offline signature-rejection copy (`api-client.ts:1295-1299`).
-const String qrTokenSignatureInvalidMessage = 'QR token signature is invalid';
+const String qrTokenSignatureInvalidMessage =
+    'This QR code is not from your professor’s class. Scan the one on the screen.';
+
+/// A QR code that belongs to another class than the one this phone has saved.
+const String qrCodeNotThisClassMessage =
+    'This QR code is for a different class. Scan the one on your professor’s screen.';
 
 /// Offline no-key rejection copy (SW-6). The fail-closed policy is unchanged
 /// (RN parity); only the diagnosis is honest: the cached session simply never
 /// carried the instructor's public key, so "signature invalid" would send the
 /// student chasing the wrong problem.
 const String offlineVerificationKeyMissingMessage =
-    'This class has no offline verification key on this device. Reconnect '
-    'once and run Prepare for offline class.';
+    'This class is not saved on your phone yet. Connect to the internet once, '
+    'then try again.';
 
 final scanLocationReaderProvider = Provider<ScanLocationReader>((ref) {
   final deviceNow = ref.watch(deviceNowProvider);
@@ -222,7 +227,7 @@ class StudentScanService {
     final payload = decodeTokenPayload(token);
     if (payload == null) {
       return _rejected(
-        'This QR code is not a valid PolyCheck attendance token.',
+        'That does not look like a PolyCheck class QR code. Scan the one on your professor’s screen.',
       );
     }
 
@@ -384,45 +389,49 @@ class StudentScanService {
         // signature still fail closed exactly like the RN clients — only the
         // diagnosis splits (SW-6): no cached key means the device was never
         // prepared for this class, not that the token was forged.
+        // A class this phone already knows is checked here against its saved key and class area. A class created
+        // after the phone last connected is not known yet: the check-in is still saved and the server checks it
+        // (signature, class area, time) when the phone is back online. Better a saved check-in that is checked
+        // later than a student turned away in the classroom.
         final cached = session;
-        if (cached == null) {
-          return _rejected(offlineVerificationKeyMissingMessage);
-        }
-        final proof = parseActivatedQrProof(token);
-        final issuerKey = cached.qrIssuerPublicKey?.trim();
-        final useIssuer =
-            proof != null && isVerifiableTeacherPublicKey(issuerKey);
-        final publicKeys = sessionSigningKeys(cached);
-        if (!useIssuer && publicKeys.isEmpty) {
-          return _rejected(offlineVerificationKeyMissingMessage);
-        }
-        var verified = false;
-        if (useIssuer) {
-          verified = await verifyActivatedQrProof(token, issuerKey!);
-        } else {
-          for (final publicKey in publicKeys) {
-            verified =
-                verified ||
-                await verifyToken(proof?.teacherToken ?? token, publicKey);
+        var knownHere = false;
+        if (cached != null) {
+          final proof = parseActivatedQrProof(token);
+          final issuerKey = cached.qrIssuerPublicKey?.trim();
+          final useIssuer =
+              proof != null && isVerifiableTeacherPublicKey(issuerKey);
+          final publicKeys = sessionSigningKeys(cached);
+          if (useIssuer || publicKeys.isNotEmpty) {
+            knownHere = true;
+            var verified = false;
+            if (useIssuer) {
+              verified = await verifyActivatedQrProof(token, issuerKey!);
+            } else {
+              for (final publicKey in publicKeys) {
+                verified =
+                    verified ||
+                    await verifyToken(proof?.teacherToken ?? token, publicKey);
+              }
+            }
+            if (!verified) {
+              return _rejected(qrTokenSignatureInvalidMessage);
+            }
+            if (payload.sessionId != cached.id ||
+                payload.sectionId != cached.sectionId ||
+                payload.teacherId != cached.teacherId ||
+                payload.mode != cached.mode) {
+              return _rejected(qrCodeNotThisClassMessage);
+            }
+            if (!online && cached.geofence == null) {
+              return _rejected(
+                'The class location is unavailable offline. Prepare for class while connected.',
+              );
+            }
+            final endedAt = DateTime.tryParse(cached.endedAt ?? '');
+            if (endedAt != null && scannedAt.isAfter(endedAt)) {
+              return _rejected('This class had already ended.');
+            }
           }
-        }
-        if (!verified) {
-          return _rejected(qrTokenSignatureInvalidMessage);
-        }
-        if (payload.sessionId != cached.id ||
-            payload.sectionId != cached.sectionId ||
-            payload.teacherId != cached.teacherId ||
-            payload.mode != cached.mode) {
-          return _rejected('QR token does not match this session');
-        }
-        if (!online && cached.geofence == null) {
-          return _rejected(
-            'The class location is unavailable offline. Prepare for class while connected.',
-          );
-        }
-        final endedAt = DateTime.tryParse(cached.endedAt ?? '');
-        if (endedAt != null && scannedAt.isAfter(endedAt)) {
-          return _rejected('Session was not active at scan time');
         }
         if (trustedNowMs < payload.issuedAt - 30000) {
           return _rejected('The QR attendance window has not opened.');
@@ -502,7 +511,7 @@ class StudentScanService {
           payload.sessionId,
           online: online,
           checkpoint: payload.checkpoint?.wire,
-          radiusMeters: cached.geofence?.radiusMeters,
+          radiusMeters: cached?.geofence?.radiusMeters,
         )) {
           return _rejected(alreadySavedOnDeviceMessage);
         }
@@ -527,10 +536,17 @@ class StudentScanService {
           kind: ScanOutcomeKind.offlineQueued,
           title: 'SAVED ON DEVICE',
           message: flagged
-              ? 'Offline — Pending Sync. Check-in saved securely on this device '
-                    'and queued for sync. This device was flagged for review, so '
-                    'your instructor will verify the evidence after sync.'
-              : 'Offline — Pending Sync. Check-in saved securely on this device and queued for sync. Confirmation may require instructor review. Open your dashboard to check sync status.',
+              ? 'You are offline, so your check-in is saved on this phone and '
+                    'will be sent when you are back online. This phone was '
+                    'flagged for review, so your instructor will look at it.'
+              : knownHere
+              ? 'You are offline, so your check-in is saved on this phone and '
+                    'will be sent when you are back online. Open your '
+                    'dashboard to see when it has been sent.'
+              : 'You are offline, so your check-in is saved on this phone. This '
+                    'class was not on your phone yet, so it will be checked '
+                    'when you are back online. Open your dashboard to see when '
+                    'it has been sent.',
         );
       }
       if (outside != null && isOutsideAreaRejection(error.message)) {

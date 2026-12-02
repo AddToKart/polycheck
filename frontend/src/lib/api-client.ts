@@ -1136,11 +1136,6 @@ const apiBase = {
   restoreSubject(id: string): Promise<SubjectLifecycle> {
     return post(`/subjects/${encodeURIComponent(id)}/restore`);
   },
-  deleteArchivedSubject(id: string, confirmCode: string): Promise<void> {
-    return post(`/subjects/${encodeURIComponent(id)}/delete-permanently`, {
-      confirmCode,
-    });
-  },
 
   // ── Attendance import ──
   getAttendanceImportCapabilities(sectionId: string): Promise<AttendanceImportCapabilities> {
@@ -1370,6 +1365,7 @@ const apiBase = {
     validityMinutes: number,
     gracePeriodMinutes?: number,
     teacherLocation?: TeacherActivationLocation,
+    options?: { allowCodeEntry?: boolean },
   ): Promise<Session> {
     if (
       validityMinutes < 1 ||
@@ -1404,6 +1400,7 @@ const apiBase = {
         gracePeriodMinutes: effectiveGrace,
         mode: "in_person",
         pinRequired: false,
+        ...(options?.allowCodeEntry ? { allowCodeEntry: true } : {}),
       },
       key.secretKey,
     );
@@ -1845,16 +1842,51 @@ const apiBase = {
       // off, so a missing session/key/offset fails closed with the not-synced
       // message instead of reporting a misleading signature error.
       const clockOffset = await getServerClockOffset();
+      // A class this device has not saved yet (created after it last went online) cannot be checked here. The
+      // check-in is still saved and the server checks it when the device reconnects: better a saved check-in that
+      // is checked later than a student turned away in the classroom.
       if (!cachedSession || !hasSigningKey(cachedSession, qrToken) || clockOffset === null) {
-        return {
-          error:
-            "Session security time and class data are not available offline. Sync before class.",
+        const unknownPayload = decodeTokenPayload(qrToken);
+        if (!unknownPayload || unknownPayload.sessionId !== sessionId) {
+          return {
+            error:
+              "That does not look like a PolyCheck class QR code. Scan the one on your professor's screen.",
+          };
+        }
+        if (!(await verifiesOfflinePin(unknownPayload, pin)))
+          return { error: "The meeting PIN could not be verified offline." };
+        const unknownOnline = (unknownPayload.mode ?? "in_person") === "online";
+        if (!unknownOnline) {
+          if (lat === null || lon === null)
+            return { error: "Location is required for in-person attendance." };
+          if ((evidence?.accuracyMeters ?? 0) > WEB_MAX_LOCATION_ACCURACY_METERS)
+            return { error: "Location accuracy is too poor to verify attendance" };
+        }
+        await enqueueOfflineOperation("attendance_scan", payload);
+        const pendingRecord: AttendanceRecord = {
+          id: unknownOnline
+            ? `offline:${sessionId}:${studentId}:${unknownPayload.checkpoint ?? "start"}`
+            : `offline:${sessionId}:${studentId}`,
+          sessionId,
+          sectionId: unknownPayload.sectionId,
+          studentId,
+          studentName,
+          timestamp: payload.scannedAt,
+          status: "pending",
+          coordinates: unknownOnline
+            ? { latitude: null, longitude: null }
+            : { latitude: lat, longitude: lon },
+          deviceId,
+          tokenSnapshot: qrToken,
+          isSynced: false,
         };
+        await cacheAttendanceRecords([pendingRecord]).catch(() => undefined);
+        return pendingRecord;
       }
       const tokenPayload = verifySessionToken(qrToken, cachedSession);
-      if (!tokenPayload) return { error: "QR token signature is invalid" };
+      if (!tokenPayload) return { error: "This QR code is not from your professor's class. Scan the one on the screen." };
       if (!tokenMatchesSession(tokenPayload, cachedSession))
-        return { error: "QR token does not match this session" };
+        return { error: "This QR code is for a different class. Scan the one on your professor's screen." };
       if (!await verifiesOfflinePin(tokenPayload, pin))
         return { error: "The meeting PIN could not be verified offline." };
       const online = tokenPayload.mode === "online";

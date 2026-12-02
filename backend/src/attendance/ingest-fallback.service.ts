@@ -83,9 +83,7 @@ export class IngestFallbackService implements OnModuleInit, OnModuleDestroy {
       }
       await this.redis.streamAck(streamKey, group, acked)
     } catch (error) {
-      this.logger.error(
-        `Fallback drain failed: ${error instanceof Error ? error.message : 'unknown'}`,
-      )
+      this.logger.error(`Fallback drain failed: ${error instanceof Error ? error.message : 'unknown'}`)
     } finally {
       this.running = false
     }

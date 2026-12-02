@@ -325,13 +325,12 @@ class _StudentScanScreenState extends ConsumerState<StudentScanScreen> {
     }
 
     final payload = decodeTokenPayload(raw);
-    if (payload != null && !shouldShowScanFallbacks(payload.mode)) {
+    if (payload != null && !codeEntryAllowed(payload)) {
       _showTransientOutcome(
         const StudentScanOutcome(
           kind: ScanOutcomeKind.rejected,
-          title: 'IMAGE UPLOAD DISABLED',
-          message:
-              'Image upload is disabled for in-person check-in. Scan the live QR or enter the code.',
+          title: 'UPLOAD NOT ALLOWED',
+          message: codeEntryNotAllowedMessage,
         ),
       );
       return;
@@ -351,18 +350,15 @@ class _StudentScanScreenState extends ConsumerState<StudentScanScreen> {
       _promptOpen = false;
     }
     if (token == null || token.trim().isEmpty || !mounted) return;
-    // FLF-03: manual entry is a fallback channel, so it obeys the same policy
-    // as image upload (`shouldShowScanFallbacks`, RN `scan.tsx:1036` gating).
-    // Without this an in-person token could be pasted in even with fallbacks
-    // pinned off in production.
+    // Typing the code obeys the same rule as uploading it: a face-to-face class
+    // only allows it when its professor turned it on.
     final payload = decodeTokenPayload(token.trim());
-    if (payload != null && !shouldShowScanFallbacks(payload.mode)) {
+    if (payload != null && !codeEntryAllowed(payload)) {
       _showTransientOutcome(
         const StudentScanOutcome(
           kind: ScanOutcomeKind.rejected,
-          title: 'MANUAL ENTRY DISABLED',
-          message:
-              'Entering a code is disabled for in-person check-in. Scan the live QR.',
+          title: 'TYPING NOT ALLOWED',
+          message: codeEntryNotAllowedMessage,
         ),
       );
       return;

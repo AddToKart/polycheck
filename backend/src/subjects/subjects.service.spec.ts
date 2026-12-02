@@ -121,20 +121,6 @@ describe('SubjectsService', () => {
     })
   })
 
-  it('returns a conflict instead of deleting a subject with sections', async () => {
-    const prisma = {
-      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
-      subject: {
-        findUnique: jest.fn().mockResolvedValue({ createdById: teacher.id, _count: { sections: 1 } }),
-        delete: jest.fn(),
-      },
-    }
-    const service = new SubjectsService(prisma as never)
-
-    await expect(service.remove('subject-1', teacher)).rejects.toThrow(ConflictException)
-    expect(prisma.subject.delete).not.toHaveBeenCalled()
-  })
-
   it('maps a duplicate subject code to a conflict instead of a 500', async () => {
     const prismaError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the fields: (`code`)', {
       code: 'P2002',

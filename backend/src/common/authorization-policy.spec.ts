@@ -61,10 +61,8 @@ describe('role capability policy', () => {
   it.each([
     SubjectsController.prototype.create,
     SubjectsController.prototype.update,
-    SubjectsController.prototype.remove,
     SubjectsController.prototype.archive,
     SubjectsController.prototype.restore,
-    SubjectsController.prototype.deletePermanently,
   ])('grants the super_admin the subject catalog lifecycle (%p)', (method) => {
     expect(rolesFor(method as ControllerMethod)).toEqual(['teacher', 'super_admin'])
   })

@@ -24,6 +24,7 @@ function makePayload(overrides: Partial<QRTokenPayload> = {}): QRTokenPayload {
     teacherName: 'Dr. Ada Lovelace',
     mode: 'in_person',
     pinRequired: false,
+    allowCodeEntry: false,
     ...overrides,
   }
 }
@@ -197,6 +198,7 @@ describe('createQRTokenData', () => {
       teacherName: 'Prof. José Rizal',
       mode: 'in_person',
       pinRequired: false,
+      allowCodeEntry: false,
     }
     const first = createQRTokenData('ses-abc', 'sec-def', 'tch-ghi', 'Prof. José Rizal', 45, 10, issuedAtMs)
     const second = createQRTokenData('ses-abc', 'sec-def', 'tch-ghi', 'Prof. José Rizal', 45, 10, issuedAtMs)

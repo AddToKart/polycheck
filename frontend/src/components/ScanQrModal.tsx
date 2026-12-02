@@ -10,7 +10,8 @@ import {
 } from "react";
 import { Camera, Keyboard, QrCode, ShieldCheck, Upload, X } from "lucide-react";
 import type { ScanInputChannel, SessionMode, Student } from "@polycheck/shared";
-import { decodeTokenPayload } from "@polycheck/shared/utils";
+import { codeEntryAllowed, decodeTokenPayload } from "@polycheck/shared/utils";
+import { acquirePosition, locationFailureMessage } from "@/lib/geolocation";
 import { ScanQrViews } from "@/components/scan-qr/ScanQrViews";
 import {
   isBarcodeDetectorSupported,
@@ -158,33 +159,19 @@ export default function ScanQrModal({
     await handleTokenRef.current(rawToken, "image");
   }, [uploadPreview]);
 
-  const getCurrentPosition = () =>
-    new Promise<GeolocationPosition>((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error("Geolocation is not available in this browser."));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: true,
-        // Without internet a first GPS position can take far longer than 15 s.
-        timeout: 45_000,
-        maximumAge: 0,
-      });
-    });
-
   const handleToken = useCallback(
     async (token: string, inputChannel: ScanInputChannel, pinOverride?: string) => {
       const payload = decodeTokenPayload(token);
       if (!payload) {
-        setErrorMessage("Invalid QR code — could not read the token.");
+        setErrorMessage("That does not look like a PolyCheck class QR code. Scan the one on your professor's screen.");
         setPhase("error");
         return;
       }
       if (sessionId && payload.sessionId !== sessionId) {
         setErrorMessage(
           inputChannel === "manual"
-            ? "This token belongs to a different session."
-            : "This QR code belongs to a different session.",
+            ? "This code is for a different class."
+            : "This QR code is for a different class.",
         );
         setPhase("error");
         return;
@@ -192,6 +179,15 @@ export default function ScanQrModal({
 
       const online = (payload.mode ?? "in_person") === "online";
       setDecodedMode(payload.mode ?? "in_person");
+
+      // Typing or uploading the code is the professor's choice for each face-to-face class.
+      if (inputChannel !== "camera" && !codeEntryAllowed(payload)) {
+        setErrorMessage(
+          "Your professor did not allow typing or uploading the code for this class. Scan the QR code on the screen with the camera.",
+        );
+        setPhase("error");
+        return;
+      }
 
       if (payload.pinRequired && !pinOverride) {
         setPendingScan({ token, channel: inputChannel, checkpoint: payload.checkpoint });
@@ -211,19 +207,14 @@ export default function ScanQrModal({
         setLocationStatus("Getting your location…");
         let position: GeolocationPosition;
         try {
-          position = await getCurrentPosition();
+          // Waits patiently (up to 45 s) for a good fix and falls back to a rougher one, instead of failing on the
+          // first slow answer; a phone without internet can need most of a minute for its first GPS fix.
+          position = await acquirePosition({ onProgress: setLocationStatus });
           setLocationStatus(
             `Location acquired (±${Math.round(position.coords.accuracy)}m)`,
           );
         } catch (error: unknown) {
-          const denied =
-            error instanceof GeolocationPositionError &&
-            error.code === GeolocationPositionError.PERMISSION_DENIED;
-          setErrorMessage(
-            denied
-              ? "Location access was denied. Allow location in your browser settings and try again."
-              : "Unable to determine your location. Check your settings and try again.",
-          );
+          setErrorMessage(locationFailureMessage(error));
           setPhase("error");
           return;
         }
@@ -289,7 +280,9 @@ export default function ScanQrModal({
                 ? checkpoint === "end"
                   ? "Check-out saved on this device. It will sync when you reconnect."
                   : "Check-in saved on this device. It will sync when you reconnect."
-                : `Attendance recorded as ${result.status} on this device. It will sync when you reconnect.`
+                : result.status === "pending"
+                  ? "Check-in saved on this device. This class was not on your phone yet, so it will be checked when you reconnect."
+                  : `Attendance recorded as ${result.status} on this device. It will sync when you reconnect.`
               : online
                 ? checkpoint === "end"
                   ? "End-of-class check-out recorded."
@@ -444,13 +437,13 @@ export default function ScanQrModal({
       ? [
           {
             mode: "upload" as const,
-            label: "Upload Screenshot",
+            label: "Upload QR photo",
             testId: "scan-tab-upload",
             icon: <Upload className="w-3.5 h-3.5" />,
           },
           {
             mode: "manual" as const,
-            label: "Enter Token",
+            label: "Type class code",
             testId: "scan-tab-manual",
             icon: <Keyboard className="w-3.5 h-3.5" />,
           },

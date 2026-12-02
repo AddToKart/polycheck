@@ -285,7 +285,10 @@ void main() {
           .where((failure) => failure.step == OfflinePrepStep.teacherKey)
           .single;
       expect(keyFailure.error.status, 0);
-      expect(keyFailure.error.message, contains('no offline verification key'));
+      expect(
+        keyFailure.error.message,
+        contains('not fully saved on your phone'),
+      );
       // Not thrown: the rest of the preparation still landed.
       expect(
         await readOfflineLastPreparedAt(database, _student.id),

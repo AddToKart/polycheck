@@ -590,8 +590,6 @@ export interface ApiClient {
   archiveSubject(id: string): Promise<SubjectLifecycle>;
   /** Cancels the pending erasure and brings the subject back. */
   restoreSubject(id: string): Promise<SubjectLifecycle>;
-  /** Permanently deletes an archived subject and all its records. `confirmCode` is the subject code. */
-  deleteArchivedSubject(id: string, confirmCode: string): Promise<void>;
   getSubject(id: string): Promise<Subject>;
   createSubject(data: CreateSubjectInput): Promise<Subject>;
   /** Active subjects without sections — the catalog teachers pick from. */
@@ -683,6 +681,8 @@ export interface ApiClient {
     validityMinutes: number,
     gracePeriodMinutes?: number,
     teacherLocation?: TeacherActivationLocation,
+    /** `allowCodeEntry`: students may type or upload this class's QR code (face-to-face classes; signed into the QR). */
+    options?: { allowCodeEntry?: boolean },
   ): Promise<Session>;
   generateCheckpointQrCode(input: GenerateCheckpointQrInput): Promise<Session>;
   endSession(sessionId: string): Promise<Session>;

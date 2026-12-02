@@ -429,10 +429,6 @@ function SubjectsContent() {
           filters.setFilter('view', '')
           setReloadKey((key) => key + 1)
         }}
-        onDeleted={() => {
-          setOpenArchived(null)
-          setReloadKey((key) => key + 1)
-        }}
       />
     </div>
   )

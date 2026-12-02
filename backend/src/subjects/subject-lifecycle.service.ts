@@ -1,15 +1,6 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common'
+import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { archiveEvidencePurgeAt, ARCHIVE_EVIDENCE_RETENTION_DAYS, type SubjectLifecycle } from '@polycheck/shared'
-import { ledgerDateOf } from '@polycheck/shared/ledger'
 import type { RequestUser } from '../auth/authenticated-principal'
-import { LEDGER_RECORDS_REMOVED_ACTION } from '../common/constants/ledger'
 import { adminSubjectWhere } from '../common/admin-scope'
 import { RedisService } from '../infrastructure/redis.service'
 import { Prisma } from '../prisma/client'
@@ -18,7 +9,6 @@ import { ProofStorageService } from '../proofs/proof-storage.service'
 
 const LOCK_TTL_SECONDS = 10 * 60
 const PURGE_BATCH_SIZE = 500
-const DELETE_TRANSACTION_TIMEOUT_MS = 120_000
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 const subjectSelect = {
@@ -112,77 +102,6 @@ export class SubjectLifecycleService {
         evidenceAlreadyErased: Boolean(subject.evidencePurgedAt),
       })
       return this.describe(await this.requireSubject(subjectId))
-    })
-  }
-
-  /** Deletes an archived subject and everything recorded under it. There is no way back. */
-  async deletePermanently(subjectId: string, user: RequestUser, confirmCode: string): Promise<void> {
-    await this.withLock(subjectId, async () => {
-      const subject = await this.managedSubject(subjectId, user)
-      if (!subject.archivedAt) {
-        throw new ConflictException('Archive the subject first. Only an archived subject can be deleted for good.')
-      }
-      if (confirmCode.trim().toLowerCase() !== subject.code.trim().toLowerCase()) {
-        throw new BadRequestException({
-          message: `Type the subject code ${subject.code} to confirm`,
-          code: 'subject_code_mismatch',
-        })
-      }
-      const sectionIds = subject.sections.map((section) => section.id)
-      const sessionIds = await this.sessionIds(sectionIds)
-      const inSubject = { OR: [{ sectionId: { in: sectionIds } }, { sessionId: { in: sessionIds } }] }
-
-      const files = await this.prisma.$transaction(
-        async (tx) => {
-          // Takes the row lock and re-checks that nobody restored the subject meanwhile.
-          const claimed = await tx.subject.updateMany({
-            where: { id: subjectId, archivedAt: { not: null } },
-            data: { updatedAt: new Date() },
-          })
-          if (claimed.count !== 1) throw new ConflictException('This subject was restored. Nothing was deleted.')
-
-          const records = await tx.attendanceRecord.findMany({
-            where: inSubject,
-            select: { timestamp: true, recordHash: true, excuseEvidencePath: true },
-          })
-          const proofs = await tx.proofOfClass.findMany({ where: inSubject, select: { photoUrl: true } })
-          await this.noteRemovedLedgerRows(tx, subject, records)
-
-          const counts = {
-            sections: sectionIds.length,
-            sessions: sessionIds.length,
-            attendanceRecords: records.length,
-            classPhotos: proofs.length,
-          }
-          await tx.attendanceRecord.deleteMany({ where: inSubject })
-          await tx.scanAttempt.deleteMany({ where: { sessionId: { in: sessionIds } } })
-          await tx.proofOfClass.deleteMany({ where: inSubject })
-          await tx.session.deleteMany({ where: { id: { in: sessionIds } } })
-          await tx.enrollment.deleteMany({ where: { sectionId: { in: sectionIds } } })
-          await tx.sectionRole.deleteMany({ where: { sectionId: { in: sectionIds } } })
-          await tx.sessionPermission.deleteMany({ where: { sectionId: { in: sectionIds } } })
-          // Schedules, enrolment blocks and referrals go with their section.
-          await tx.section.deleteMany({ where: { id: { in: sectionIds } } })
-          await tx.subject.delete({ where: { id: subjectId } })
-          await tx.auditLog.create({
-            data: {
-              actorId: user.id,
-              actorRole: user.role,
-              action: 'subject.force_deleted',
-              entityType: 'subject',
-              entityId: subjectId,
-              metadata: { code: subject.code, name: subject.name, ...counts },
-            },
-          })
-          return [
-            ...proofs.map((proof) => proof.photoUrl),
-            ...records.flatMap((record) => (record.excuseEvidencePath ? [record.excuseEvidencePath] : [])),
-          ]
-        },
-        { timeout: DELETE_TRANSACTION_TIMEOUT_MS },
-      )
-      // Files go after the commit: a rolled-back delete must not leave records pointing at nothing.
-      for (const reference of files) await this.removeFile(reference)
     })
   }
 
@@ -288,38 +207,6 @@ export class SubjectLifecycleService {
         summary.excusePhotos += 1
       } else summary.failedFiles += 1
     }
-  }
-
-  private async noteRemovedLedgerRows(
-    tx: Prisma.TransactionClient,
-    subject: LifecycleSubject,
-    records: ReadonlyArray<{ timestamp: Date; recordHash: string | null }>,
-  ) {
-    const chained = records.filter((record) => record.recordHash)
-    if (chained.length === 0) return
-    const anchors = await tx.auditLog.findMany({
-      where: { action: 'ledger.anchored' },
-      select: { metadata: true },
-    })
-    const anchored = new Set(
-      anchors.map((anchor) => (anchor.metadata as { lastRecordHash?: string } | null)?.lastRecordHash),
-    )
-    const dates: Record<string, { count: number; anchoredHashes: string[] }> = {}
-    for (const record of chained) {
-      const day = (dates[ledgerDateOf(record.timestamp)] ??= { count: 0, anchoredHashes: [] })
-      day.count += 1
-      if (anchored.has(record.recordHash as string)) day.anchoredHashes.push(record.recordHash as string)
-    }
-    await tx.auditLog.create({
-      data: {
-        actorId: 'system',
-        actorRole: 'system',
-        action: LEDGER_RECORDS_REMOVED_ACTION,
-        entityType: 'ledger',
-        entityId: subject.id,
-        metadata: { reason: 'subject_force_deleted', subjectCode: subject.code, dates },
-      },
-    })
   }
 
   private async describe(subject: LifecycleSubject): Promise<SubjectLifecycle> {

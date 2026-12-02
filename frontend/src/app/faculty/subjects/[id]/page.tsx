@@ -241,7 +241,6 @@ export default function SubjectDetailPage() {
         canManage={canManageCatalog}
         onClose={() => router.push('/faculty/subjects?view=archived')}
         onRestored={() => setReloadKey((key) => key + 1)}
-        onDeleted={() => router.replace('/faculty/subjects')}
       />
     </div>
   )

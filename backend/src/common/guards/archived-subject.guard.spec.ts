@@ -69,11 +69,11 @@ describe('ArchivedSubjectGuard', () => {
     await expect(guard.canActivate(context(handler, { params: everyId, body: everyId }))).rejects.toThrow(/archived/)
   })
 
-  it.each<[string, Handler]>([
-    ['restore', SubjectsController.prototype.restore],
-    ['delete for good', SubjectsController.prototype.deletePermanently],
-  ])('never blocks the way out: %s', async (_label, handler) => {
-    findFirst.mockResolvedValue({ id: 'subj-1' })
-    await expect(guard.canActivate(context(handler, { params: { id: 'subj-1' } }))).resolves.toBe(true)
-  })
+  it.each<[string, Handler]>([['restore', SubjectsController.prototype.restore]])(
+    'never blocks the way out: %s',
+    async (_label, handler) => {
+      findFirst.mockResolvedValue({ id: 'subj-1' })
+      await expect(guard.canActivate(context(handler, { params: { id: 'subj-1' } }))).resolves.toBe(true)
+    },
+  )
 })

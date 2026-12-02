@@ -10,9 +10,9 @@ import 'package:polycheck_mobile/src/features/student/presentation/scan/student_
 import '../../helpers/auth_harness.dart';
 import 'student_test_harness.dart';
 
-/// FLF-03: manual token entry is a fallback channel and must obey
-/// `shouldShowScanFallbacks(mode)` exactly like image upload — otherwise a
-/// pasted in-person token bypasses the production opt-in pin.
+/// Typing the class code is a fallback channel and obeys the same rule as
+/// uploading it: a face-to-face class allows it only when its professor turned
+/// it on (signed into the QR). Otherwise a pasted code would skip the live scan.
 class _RecordingScanService extends StudentScanService {
   _RecordingScanService(AppDatabase database)
     : super(
@@ -53,7 +53,7 @@ class _NeverLocationReader implements ScanLocationReader {
   Future<ScanLocation> current() async => throw StateError('not used');
 }
 
-String _tokenFor(SessionMode mode) {
+String _tokenFor(SessionMode mode, {bool allowCodeEntry = false}) {
   return createQRTokenData(
     'sess-1',
     'sec-1',
@@ -62,7 +62,7 @@ String _tokenFor(SessionMode mode) {
     5,
     15,
     issuedAtMs: DateTime.utc(2026, 11, 10, 8).millisecondsSinceEpoch,
-    extras: QRTokenExtras(mode: mode),
+    extras: QRTokenExtras(mode: mode, allowCodeEntry: allowCodeEntry),
   );
 }
 
@@ -115,15 +115,32 @@ Future<void> _dismissResult(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('an in-person token is refused when fallbacks are off (FLF-03)', (
+  testWidgets('an in-person code is refused unless the professor allowed it', (
     tester,
   ) async {
     final service = await _pumpScanner(tester);
 
     await _submitManual(tester, _tokenFor(SessionMode.inPerson));
 
-    expect(find.text('MANUAL ENTRY DISABLED'), findsOneWidget);
+    expect(find.text('TYPING NOT ALLOWED'), findsOneWidget);
+    expect(find.textContaining('Scan the QR code'), findsOneWidget);
     expect(service.calls, 0, reason: 'the scanner never submits it');
+
+    await _dismissResult(tester);
+  });
+
+  testWidgets('an in-person code the professor allowed goes through', (
+    tester,
+  ) async {
+    final service = await _pumpScanner(tester);
+
+    await _submitManual(
+      tester,
+      _tokenFor(SessionMode.inPerson, allowCodeEntry: true),
+    );
+
+    expect(service.calls, 1);
+    expect(find.text('TYPING NOT ALLOWED'), findsNothing);
 
     await _dismissResult(tester);
   });
@@ -151,7 +168,7 @@ void main() {
     // The policy gate keys on a decoded payload; a garbage token is left to
     // the service, which owns the "not a PolyCheck token" copy.
     expect(service.calls, 1);
-    expect(find.text('MANUAL ENTRY DISABLED'), findsNothing);
+    expect(find.text('TYPING NOT ALLOWED'), findsNothing);
 
     await _dismissResult(tester);
   });

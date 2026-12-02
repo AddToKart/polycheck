@@ -48,14 +48,15 @@ class _ManualTokenEntryDialogState extends State<ManualTokenEntryDialog> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       backgroundColor: tokens.surface,
       surfaceTintColor: Colors.transparent,
-      title: const Text('Enter QR token'),
+      title: const Text('Type the class code'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Paste the token from your instructor. Live location is still '
-            'verified for in-person classes.',
+            'Paste the class code from your professor. This only works if your '
+            'professor allowed it for this class, and you still have to be in '
+            'the class area.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: tokens.muted),
@@ -68,7 +69,9 @@ class _ManualTokenEntryDialogState extends State<ManualTokenEntryDialog> {
             minLines: 3,
             maxLines: 6,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            decoration: const InputDecoration(hintText: 'Paste token here'),
+            decoration: const InputDecoration(
+              hintText: 'Paste the class code here',
+            ),
           ),
         ],
       ),

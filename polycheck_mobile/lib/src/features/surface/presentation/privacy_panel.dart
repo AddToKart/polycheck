@@ -214,11 +214,11 @@ class _PrivacyPanelState extends ConsumerState<PrivacyPanel> {
             _NoticeSection(
               title: 'What we collect and why',
               body:
-                  'Your account identity, class attendance records, signed QR '
-                  'token evidence, and - for in-person sessions only - the GPS '
-                  'coordinates captured when you scan. Coordinates prove you '
-                  'were inside the classroom geofence; online sessions never '
-                  'collect location.',
+                  'Your account identity, class attendance records, the QR code '
+                  'you scanned, and - for in-person classes only - the GPS '
+                  'location captured when you scan. The location shows you '
+                  'were inside the classroom; online classes never collect '
+                  'location.',
             ),
             _NoticeSection(
               title: 'How long we keep it',

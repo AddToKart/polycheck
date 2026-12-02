@@ -47,6 +47,10 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   DateTime? _lastUpdated;
   String? _busyAction;
   bool _pendingActivation = false;
+
+  /// False once we know the school switched typed and uploaded codes off. Read in the background, never awaited, so
+  /// starting a class (also offline) is never held up by the network.
+  bool _codeEntryAvailable = true;
   String? _activationSyncError;
 
   CheckpointType _checkpointTab = CheckpointType.start;
@@ -68,6 +72,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      unawaited(_loadSchoolSwitches());
       await _refresh(initial: true);
       // FLR-08: `_refresh` and `_connectRealtime` both await; the widget may
       // have been popped while they were in flight, in which case any further
@@ -293,6 +298,22 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
     );
   }
 
+  /// The school can switch typed and uploaded codes off for every class. Unknown (offline, or an error) means
+  /// "offer it": the server still enforces the school's switch.
+  Future<void> _loadSchoolSwitches() async {
+    try {
+      final rows = await ref.read(settingsApiProvider).getSettings();
+      if (!mounted) return;
+      setState(() {
+        _codeEntryAvailable = !rows.any(
+          (row) => row.key == 'allow_code_entry' && row.value == 'false',
+        );
+      });
+    } on Object {
+      // Keep the default.
+    }
+  }
+
   Future<void> _generateInPersonQr() async {
     final session = _session;
     final user = ref.read(sessionProvider).user;
@@ -302,6 +323,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
       initialValidity: session.qrValidityMinutes.clamp(1, 15),
       initialGrace: session.gracePeriodMinutes.clamp(0, 60),
       regenerating: false,
+      codeEntryAvailable: _codeEntryAvailable,
     );
     if (settings == null || !mounted) return;
     setState(() => _busyAction = 'activation');
@@ -315,6 +337,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         issuedAtMs: issuedAtMs,
         validityMinutes: settings.validityMinutes,
         gracePeriodMinutes: settings.gracePeriodMinutes,
+        allowCodeEntry: settings.allowCodeEntry,
       );
       final token = await keyService.signPayload(payload, key);
       final location = await _teacherLocationFix();
@@ -1172,9 +1195,9 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           QrTokenPanel(
                             label: online && session.isActive
                                 ? _checkpointTab == CheckpointType.start
-                                      ? 'Start-of-class token'
-                                      : 'End-of-class token'
-                                : 'Attendance token',
+                                      ? 'Start-of-class code'
+                                      : 'End-of-class code'
+                                : 'Class code',
                             token: activeToken,
                             expiresAtIso: activeExpiry,
                             clock: _clock,
@@ -1182,13 +1205,12 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                             onCopy: () => copyToClipboard(
                               context,
                               activeToken ?? '',
-                              label: 'Token copied.',
+                              label: 'Class code copied.',
                             ),
                             onShare: () => sharePlainText(
                               context,
                               activeToken ?? '',
-                              subject:
-                                  '${session.subjectName} attendance token',
+                              subject: '${session.subjectName} class code',
                             ),
                             onFullscreen: () => showTokenFullscreen(
                               context,
@@ -1202,13 +1224,12 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                               onCopy: () => copyToClipboard(
                                 context,
                                 activeToken ?? '',
-                                label: 'Token copied.',
+                                label: 'Class code copied.',
                               ),
                               onShare: () => sharePlainText(
                                 context,
                                 activeToken ?? '',
-                                subject:
-                                    '${session.subjectName} attendance token',
+                                subject: '${session.subjectName} class code',
                               ),
                             ),
                             note: online
@@ -1534,12 +1555,12 @@ String? deniedAttemptReasonLabel(String? reason) {
     'session_inactive' => 'Session is not armed',
     'not_enrolled' => 'Not enrolled in this section',
     'qr_expired' => 'Expired QR',
-    'token_mismatch' => 'QR token mismatch',
+    'token_mismatch' => 'QR code from another class',
     'rate_limited' => 'Too many attempts',
     'mocked_location' => 'Mock GPS · fake location',
     'suspicious_coordinates' => 'Suspicious GPS · unusual jump',
-    'outside_geofence' => 'Outside geofence',
-    'geofence_uncertain' => 'Location uncertainty extends outside the geofence',
+    'outside_geofence' => 'Outside the class area',
+    'geofence_uncertain' => 'Location may be outside the class area',
     'missing_geofence' => 'This session has no geofence configured',
     'poor_location_accuracy' => 'Location accuracy too poor',
     'stale_location' => 'Location fix is stale',
@@ -1569,7 +1590,7 @@ String? deniedDistanceCopy({
   final parts = <String>[
     if (distance != null) '${distance.round()}m away',
     if (distance != null && radius != null && distance > radius)
-      '${(distance - radius).round()}m outside geofence',
+      '${(distance - radius).round()}m past the class area',
   ];
   if (parts.isEmpty) return null;
   return parts.join(' · ');

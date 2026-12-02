@@ -265,29 +265,6 @@ export class SubjectsService {
     }
   }
 
-  async remove(id: string, user: RequestUser) {
-    const subject = await this.prisma.subject.findUnique({
-      where: { id },
-      select: { createdById: true, _count: { select: { sections: true } } },
-    })
-    if (!subject) throw new NotFoundException('Subject not found')
-    if (subject.createdById !== user.id && !isCatalogAdmin(user)) {
-      throw new ForbiddenException('You can only delete subjects you created')
-    }
-    if (subject._count.sections > 0) {
-      throw new ConflictException('Delete or reassign the subject sections first')
-    }
-    try {
-      await this.prisma.subject.delete({ where: { id } })
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
-        throw new ConflictException('Delete or reassign the subject sections first')
-      }
-      throw error
-    }
-    return { message: 'Subject deleted' }
-  }
-
   /** Codes are unique among active subjects, whatever their capitals. The database index only matches exactly. */
   private async assertCodeFree(code: string, excludeId?: string) {
     const clash = await this.prisma.subject.findFirst({

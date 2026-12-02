@@ -140,6 +140,7 @@ _QRTokenPayload _$QRTokenPayloadFromJson(Map<String, dynamic> json) =>
       pinRequired: json['pinRequired'] as bool? ?? false,
       pinHash: json['pinHash'] as String?,
       validitySeconds: (json['validitySeconds'] as num?)?.toInt(),
+      allowCodeEntry: json['allowCodeEntry'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$QRTokenPayloadToJson(_QRTokenPayload instance) =>
@@ -160,6 +161,7 @@ Map<String, dynamic> _$QRTokenPayloadToJson(_QRTokenPayload instance) =>
       'pinRequired': instance.pinRequired,
       'pinHash': instance.pinHash,
       'validitySeconds': instance.validitySeconds,
+      'allowCodeEntry': instance.allowCodeEntry,
     };
 
 Value? _$JsonConverterFromJson<Json, Value>(

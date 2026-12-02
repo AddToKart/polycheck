@@ -41,14 +41,6 @@ class SubjectsApi extends ApiBase {
     return SubjectLifecycle.fromJson(asMap(data));
   }
 
-  /// Deletes an archived subject and all its records. [confirmCode] is its code.
-  Future<void> deletePermanently(String id, String confirmCode) async {
-    await postJson(
-      '/subjects/$id/delete-permanently',
-      body: <String, dynamic>{'confirmCode': confirmCode},
-    );
-  }
-
   Future<Subject> getSubject(String id) async {
     final data = await getJson('/subjects/$id');
     return Subject.fromJson(asMap(data));

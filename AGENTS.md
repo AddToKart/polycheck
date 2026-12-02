@@ -1039,6 +1039,40 @@ import { haversineDistance } from '@polycheck/shared/utils'
     + `RoomsApi`. Three new notification types (shared union, web maps, Dart enum; the contract test counts 21).
   - Not done: swapping with a class that has no catalog room, online classes, or a class that has started.
 
+- **Plain words, code-entry switch, map dots, offline reliability, projector (2026-12-02, website, app, server and gateway):**
+  - **Say it plainly.** Screens that students and professors read never say token, hash, signature, geofence,
+    ledger or ED25519: they say class code, QR code, class area, check-in map. Raw reasons stay in the audit
+    log's Details. Audit and forensics labels (`attendance-forensics.service.ts`) follow the same rule.
+  - **Delete subject is gone** (server route, web and app). A subject can only be archived; archived subjects
+    still erase their evidence after 90 days (that part is unchanged).
+  - **Typing the class code is a professor switch** (`allowCodeEntry` in the signed QR, "Class QR settings"
+    in the cockpit) **and** a school switch (`allow_code_entry`, default on, Institution Settings). Both must
+    allow it for an in-person class; online classes always allow it. Server answers `code_entry_not_allowed`
+    (professor off, including old QR codes made before the switch existed) or `code_entry_off` (school off);
+    the gateway applies the same rule (`services/ingest/src/core/scan.ts`). Shared helper `codeEntryAllowed`.
+    The decoded token always carries `allowCodeEntry` (false when absent).
+  - **Map dots show only real check-ins.** Starting a class creates a `pending` row per student carrying the
+    class centre, so plotting every record drew "ghost" students. Plot only `hasCheckedIn(record, online)`;
+    the check-in map (`GeofenceRadarModal`, `CampusMap`) shows a count of students still waiting instead. Dot
+    popups use `lib/map-copy.ts` (plain denial reasons, method, distance).
+  - **Scanning offline for a class this device never prepared is saved, not refused** (website `submitScan`,
+    app `student_scan_service.dart`): the row goes to the encrypted queue and the server decides on sync.
+    A class that is known and fails the local checks is still refused on the device. The app also refreshes
+    its cached classes quietly (at most every 8 minutes, `SyncLifecycleBinder`) so a class made after
+    "Prepare for offline" is usually already there.
+  - **Website location** (`frontend/src/lib/geolocation.ts`): asks for a rough fix and a precise one together,
+    keeps watching up to 45 s, accepts at once at 50 m or better, accepts up to 500 m at the end, and explains
+    the real cause (permission off, phone location off, no signal) instead of "cannot determine location".
+  - **Website offline reload:** service worker `polycheck-v5` caches page documents (signed-in pages too, since
+    the server renders nothing account-specific into them), keyed without the query string as a fallback, never
+    caches redirects, API or Next data requests, and purges documents on sign-out (`CLEAR_API_CACHE`). A page never
+    opened on this device falls back to `/offline`. Bump `VERSION` whenever this policy changes.
+  - **Projector** (`/faculty/sessions/[id]/kiosk`): the QR fills the height of the screen
+    (`min(100vh - 19rem, 88vw)`) with a time bar and large countdown; subject, room, check-in count and three
+    plain steps sit beside it. `KioskQrRing` and `KioskCapacityRing` remain only for their math helpers.
+  - Browser tests changed with the wording: radar counters read "Checked in" / "Not accepted"; the radar
+    opens from "Open the live check-in map".
+
 ### Blocked
 - (none)
 

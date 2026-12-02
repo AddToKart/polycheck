@@ -61,6 +61,7 @@ const BOOLEAN_SETTING_KEYS = [
   'ai_assistant_student_enabled',
   'maintenance_mode_enabled',
   'activation_email_enabled',
+  'allow_code_entry',
   ADMIN_MANAGED_SCHEDULES_SETTING,
   AI_SHEET_READING_SETTING,
 ] as const
@@ -104,6 +105,7 @@ export const TEACHER_VISIBLE_SETTING_KEYS = [
   'default_geofence_radius_meters',
   'default_qr_validity_minutes',
   'default_grace_period_minutes',
+  'allow_code_entry',
 ] as const
 
 export const INSTITUTION_SETTING_KEYS = [

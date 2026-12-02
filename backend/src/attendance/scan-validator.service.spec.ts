@@ -92,6 +92,47 @@ describe('ScanValidatorService', () => {
       expect(result.reason).toBe('invalid_signature')
     })
 
+    describe('typing or uploading the code (in person)', () => {
+      const withChannel = (inputChannel: 'manual' | 'image' | 'camera') => makeEvidence({ inputChannel })
+
+      it.each(['manual', 'image'] as const)(
+        'refuses %s entry unless the professor allowed it for this class',
+        async (channel) => {
+          mockedVerify.mockReturnValue(validPayload() as any)
+          const result = await service.validateScan(studentUser, withChannel(channel), false, new Date())
+          expect(result).toMatchObject({ success: false, status: 'absent', reason: 'code_entry_not_allowed' })
+          expect(result.message).toContain('Scan the QR code')
+        },
+      )
+
+      it('never blocks a live camera scan', async () => {
+        mockedVerify.mockReturnValue(validPayload() as any)
+        const result = await service.validateScan(studentUser, withChannel('camera'), false, new Date())
+        expect(result.reason).not.toBe('code_entry_not_allowed')
+      })
+
+      it('lets a typed code through when the professor allowed it and the school has not turned it off', async () => {
+        mockedVerify.mockReturnValue(validPayload({ allowCodeEntry: true }) as any)
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue(null) }
+        const result = await service.validateScan(studentUser, withChannel('manual'), false, new Date())
+        expect(result.reason).not.toBe('code_entry_not_allowed')
+        expect(result.reason).not.toBe('code_entry_off')
+      })
+
+      it('refuses it when the school turned it off for every class', async () => {
+        mockedVerify.mockReturnValue(validPayload({ allowCodeEntry: true }) as any)
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue({ value: 'false' }) }
+        const result = await service.validateScan(studentUser, withChannel('image'), false, new Date())
+        expect(result).toMatchObject({ success: false, reason: 'code_entry_off' })
+      })
+
+      it('does not apply to online classes', async () => {
+        mockedVerify.mockReturnValue(validPayload({ mode: 'online', checkpoint: 'start', validitySeconds: 120 }) as any)
+        const result = await service.validateScan(studentUser, withChannel('manual'), false, new Date())
+        expect(result.reason).not.toBe('code_entry_not_allowed')
+      })
+    })
+
     it('returns disputed when QR token signature is invalid', async () => {
       mockedVerify.mockReturnValue(null as any)
       const result = await service.validateScan(studentUser, makeEvidence(), false, new Date())

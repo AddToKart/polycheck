@@ -131,8 +131,8 @@ describe('offline scan window (trusted clock)', () => {
       scanEvidence(localTime),
     )
 
-    expect(errorOf(await submit(original))).toBe('QR token signature is invalid')
-    expect(errorOf(await submit(original + '.0.' + 'A'.repeat(86)))).toBe('QR token signature is invalid')
+    expect(errorOf(await submit(original))).toBe("This QR code is not from your professor's class. Scan the one on the screen.")
+    expect(errorOf(await submit(original + '.0.' + 'A'.repeat(86)))).toBe("This QR code is not from your professor's class. Scan the one on the screen.")
     expect(await store.getPendingSyncCount()).toBe(0)
     const queued = await submit(original + '.0.' + proof)
     expect(queued).toMatchObject({
@@ -255,8 +255,10 @@ describe('offline scan window (trusted clock)', () => {
     expect(result.status).toBe('present')
   })
 
-  it('fails closed with the not-synced message when no clock offset is cached', async () => {
-    const { api } = await prepare()
+  // A class the device has not saved (or no clock reading yet) is no longer a dead end: the check-in is saved and
+  // the server checks it when the device reconnects.
+  it('saves the check-in for the server to verify when no clock offset is cached', async () => {
+    const { api, store } = await prepare()
     const result = await api.submitScan(
       session.id,
       student.id,
@@ -269,11 +271,12 @@ describe('offline scan window (trusted clock)', () => {
       scanEvidence(SERVER_NOW),
     )
 
-    expect(errorOf(result)).toMatch(/Sync before class/)
-    expect(errorOf(result)).not.toMatch(/signature/i)
+    expect(errorOf(result)).toBe('')
+    expect(result).toMatchObject({ isSynced: false, status: 'pending', sessionId: session.id })
+    expect(await store.getPendingSyncCount()).toBe(1)
   })
 
-  it('reports not-synced instead of an invalid signature for an unprepared student', async () => {
+  it('saves the check-in for a class this device has not saved yet', async () => {
     const { api } = await prepare({ offsetMs: 0, cacheSession: false })
     const result = await api.submitScan(
       session.id,
@@ -287,8 +290,25 @@ describe('offline scan window (trusted clock)', () => {
       scanEvidence(SERVER_NOW),
     )
 
-    expect(errorOf(result)).toMatch(/Sync before class/)
-    expect(errorOf(result)).not.toMatch(/signature/i)
+    expect(errorOf(result)).toBe('')
+    expect(result).toMatchObject({ isSynced: false, status: 'pending' })
+  })
+
+  it('still refuses something that is not a class QR code', async () => {
+    const { api } = await prepare({ offsetMs: 0, cacheSession: false })
+    const result = await api.submitScan(
+      session.id,
+      student.id,
+      student.fullName,
+      session.geofence!.latitude,
+      session.geofence!.longitude,
+      'web-device-1',
+      'not-a-class-code',
+      new Date(SERVER_NOW).toISOString(),
+      scanEvidence(SERVER_NOW),
+    )
+
+    expect(errorOf(result)).toMatch(/does not look like a PolyCheck class QR code/)
   })
 })
 
@@ -430,7 +450,7 @@ describe('terminal sync failure cleanup', () => {
 
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
+      vi.fn(async (_url: string, _options: RequestInit) =>
         jsonResponse(
           {
             queued: false,

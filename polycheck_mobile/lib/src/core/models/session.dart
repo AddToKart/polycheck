@@ -221,6 +221,10 @@ abstract class QRTokenPayload with _$QRTokenPayload {
     @Default(false) bool pinRequired,
     String? pinHash,
     int? validitySeconds,
+
+    /// The professor allowed students to type or upload this class's QR code
+    /// instead of scanning it live. Signed into the code; absent means no.
+    @Default(false) bool allowCodeEntry,
   }) = _QRTokenPayload;
 
   factory QRTokenPayload.fromJson(Map<String, dynamic> json) =>

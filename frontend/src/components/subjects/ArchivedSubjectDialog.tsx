@@ -1,15 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Archive, Download, Images, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, Download, Images, RotateCcw } from 'lucide-react'
 import { ARCHIVE_EVIDENCE_RETENTION_DAYS, type SubjectLifecycle } from '@polycheck/shared'
 import { api } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { downloadPhotoReport, downloadSubjectAttendance } from '@/lib/download'
 import { useTrustedNow } from '@/lib/hooks/use-trusted-now'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatDisplayDate } from '@polycheck/shared/utils'
 
@@ -31,29 +29,25 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 interface ArchivedSubjectDialogProps {
   subject: { id: string; name: string; code: string } | null
-  /** Teachers may restore and delete; administrators only read and export. */
+  /** Teachers may restore; administrators only read and export. */
   canManage: boolean
   onClose: () => void
   onRestored: () => void
-  onDeleted: () => void
 }
 
 /**
  * What a professor sees on opening an archived subject: when its evidence will be erased, a way to
- * keep copies, and the two ways out. Everything else about the subject is read-only.
+ * keep copies, and the way back. Everything else about the subject is read-only.
  */
 export function ArchivedSubjectDialog({
   subject,
   canManage,
   onClose,
   onRestored,
-  onDeleted,
 }: ArchivedSubjectDialogProps) {
   const [lifecycle, setLifecycle] = useState<SubjectLifecycle | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'export' | 'photos' | 'restore' | 'delete' | null>(null)
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [typedCode, setTypedCode] = useState('')
+  const [busy, setBusy] = useState<'export' | 'photos' | 'restore' | null>(null)
   const { nowMs, offsetMs } = useTrustedNow()
   const subjectId = subject?.id
 
@@ -69,8 +63,6 @@ export function ArchivedSubjectDialog({
 
   useEffect(() => {
     setLifecycle(null)
-    setConfirmingDelete(false)
-    setTypedCode('')
     void load()
   }, [load])
 
@@ -93,7 +85,6 @@ export function ArchivedSubjectDialog({
   const purgeAtMs = lifecycle?.evidencePurgeAt ? Date.parse(lifecycle.evidencePurgeAt) : null
   const left = purgeAtMs === null ? null : countdownParts(purgeAtMs, nowMs + (offsetMs ?? 0))
   const erased = lifecycle?.evidencePurgedAt ?? null
-  const codeMatches = typedCode.trim().toLowerCase() === subject.code.trim().toLowerCase()
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -143,51 +134,6 @@ export function ArchivedSubjectDialog({
               {plural(lifecycle.counts.classPhotos, 'class photo')}
             </p>
 
-            {confirmingDelete ? (
-              <div className="space-y-3 border border-red-700 p-3 dark:border-red-400">
-                <p className="text-sm font-bold text-red-700 dark:text-red-300">Delete this subject for good?</p>
-                <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                  This deletes its sections, class meetings, photos and <strong>all attendance records</strong> right
-                  now. It cannot be undone. Export the attendance records first if anyone may need them.
-                </p>
-                <div className="space-y-1">
-                  <Label htmlFor="confirm-subject-code">
-                    Type <span className="font-mono">{subject.code}</span> to confirm
-                  </Label>
-                  <Input
-                    id="confirm-subject-code"
-                    value={typedCode}
-                    onChange={(event) => setTypedCode(event.target.value)}
-                    autoComplete="off"
-                    className="rounded-none"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="rounded-none"
-                    disabled={Boolean(busy)}
-                    onClick={() => {
-                      setConfirmingDelete(false)
-                      setTypedCode('')
-                    }}
-                  >
-                    Keep it
-                  </Button>
-                  <Button
-                    type="button"
-                    className="rounded-none bg-red-700 text-white hover:bg-red-800"
-                    disabled={!codeMatches || Boolean(busy)}
-                    onClick={() =>
-                      void run('delete', () => api.deleteArchivedSubject(subject.id, typedCode.trim()), onDeleted)
-                    }
-                  >
-                    {busy === 'delete' ? 'Deleting…' : 'Delete permanently'}
-                  </Button>
-                </div>
-              </div>
-            ) : (
               <div className="grid gap-2">
                 <Button
                   type="button"
@@ -224,20 +170,9 @@ export function ArchivedSubjectDialog({
                       <RotateCcw className="mr-2 h-4 w-4" />
                       {busy === 'restore' ? 'Restoring…' : 'Restore subject (cancels deletion)'}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="rounded-none border-red-700 text-red-700 hover:bg-red-50 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950/40"
-                      disabled={Boolean(busy)}
-                      onClick={() => setConfirmingDelete(true)}
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Delete permanently…
-                    </Button>
                   </>
                 ) : null}
               </div>
-            )}
           </div>
         ) : !error ? (
           <p className="mt-4 text-sm text-zinc-500">Loading the archive details…</p>
