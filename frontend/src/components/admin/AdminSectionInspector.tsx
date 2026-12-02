@@ -272,7 +272,6 @@ export function AdminSectionInspector({
                     <Detail icon={<UserRound />} label="Professor">
                       <span className="block font-bold">{section.teacherName}</span>
                       {section.teacherEmail ? <span className="block break-all text-xs text-zinc-500 dark:text-zinc-400">{section.teacherEmail}</span> : null}
-                      {section.teacherDepartment ? <span className="block text-xs text-zinc-500 dark:text-zinc-400">Department {section.teacherDepartment}</span> : null}
                     </Detail>
                     <Detail icon={<MapPin />} label="Room">
                       <span className="font-bold">{section.room || '—'}</span>

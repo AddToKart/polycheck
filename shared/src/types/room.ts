@@ -32,9 +32,9 @@ export interface RoomOccupant {
   live: boolean
   /** Lets the caller recognize its own section (it never conflicts with itself). */
   sectionId: string
-  /** The class reserved the room. */
+  /** @deprecated Rooms are no longer reserved; always false. */
   reserved?: boolean
-  /** Another professor's reservation: this time cannot be booked. */
+  /** Another class is already listed here, so the professor is asked to confirm before sharing the room. */
   blocking?: boolean
 }
 
@@ -44,9 +44,9 @@ export interface RoomAvailabilityResult {
   roomId: string
   code: string
   name?: string
-  /** `occupied` means another class uses the room then; see `blocked` for whether it can still be booked. */
+  /** `occupied` means another class is listed in the room then. The room can still be used after confirming. */
   status: RoomAvailabilityStatus
-  /** Another professor reserved part of this time. */
+  /** Another class is listed in part of this time, so the professor is asked to confirm. */
   blocked?: boolean
   /** Present when occupied; ordered by start time. */
   occupants?: RoomOccupant[]
@@ -55,7 +55,7 @@ export interface RoomAvailabilityResult {
 /**
  * What a room is doing right now:
  * - `occupied`: a class that has started is using it, until its scheduled end;
- * - `reserved`: it is booked for this time but the class has not started;
+ * - `reserved` (the wire name stayed; screens say "Scheduled"): a class is listed now but has not started;
  * - `available`: neither;
  * - `inactive`: the administrator switched the room off.
  */
@@ -71,12 +71,13 @@ export interface RoomBooking {
   subjectName: string
   sectionLabel: string
   teacherName: string
+  /** @deprecated Rooms are no longer reserved; always false. */
   reserved: boolean
   /** The class was started. */
   started: boolean
   /** Its attendance is open right now. */
   live: boolean
-  /** The professor released the room, or an administrator cancelled the reservation. */
+  /** @deprecated Rooms are no longer released; always false. */
   released: boolean
 }
 
@@ -85,7 +86,7 @@ export interface RoomStatusEntry {
   status: RoomLiveStatus
   /** The class using or holding the room now. */
   current: RoomBooking | null
-  /** The next reservation later today. */
+  /** The next class listed in the room later today. */
   next: RoomBooking | null
 }
 
@@ -126,4 +127,38 @@ export interface UpdateRoomInput {
   /** `null` clears it; an empty name or building clears those. */
   capacity?: number | null
   isActive?: boolean
+}
+
+/** One side of a room swap: a face-to-face class, the room it is in, and who teaches it. */
+export interface RoomSwapSide {
+  sessionId: string
+  subjectName: string
+  sectionLabel: string
+  teacherName: string
+  date: string
+  startTime: string
+  endTime: string
+  roomId: string
+  room: string
+}
+
+/** A class another professor holds in a different room at an overlapping time: a swap can be asked of them. */
+export type RoomSwapCandidate = RoomSwapSide
+
+export type RoomSwapStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired'
+
+/** A professor's request to exchange the rooms of two classes. Nothing changes until it is accepted. */
+export interface RoomSwapRequest {
+  id: string
+  status: RoomSwapStatus
+  /** `outgoing`: I asked. `incoming`: someone asked me. */
+  direction: 'incoming' | 'outgoing'
+  /** My own class (the one that would change room). */
+  mine: RoomSwapSide
+  /** The other professor's class. */
+  theirs: RoomSwapSide
+  /** After this the request lapses by itself. */
+  expiresAt: string
+  createdAt: string
+  respondedAt?: string
 }

@@ -127,7 +127,7 @@ describe('UsersService course scope', () => {
     })
 
     it('still requires a department in legacy mode', async () => {
-      delete process.env.COURSE_SCOPE_MODE
+      process.env.COURSE_SCOPE_MODE = 'legacy'
       const prisma = buildPrisma()
       const service = new UsersService(prisma as never)
       await expect(service.updateUser('t-9', { isDepartmentHead: true }, institutionAdmin)).rejects.toBeInstanceOf(

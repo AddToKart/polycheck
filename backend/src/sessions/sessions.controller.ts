@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Request } from '@nestjs/common'
 import { RescheduleSessionDto } from './dto/reschedule-session.dto'
-import { RoomReservationDto } from './dto/room-reservation.dto'
+import { CancelSessionDto } from './dto/cancel-session.dto'
 import { Roles } from '../common/decorators/roles.decorator'
 import { CreateSessionDto, ActivateSessionDto, CreateBulkSessionsDto } from './dto/create-session.dto'
 import { SessionsService } from './sessions.service'
@@ -46,12 +46,12 @@ export class SessionsController {
     return this.sessions.reschedule(id, dto, req.user)
   }
 
-  /** Reserve or release the class's room. Administrators may only cancel a reservation. */
-  @Patch(':id/room-reservation')
-  @Roles('teacher', 'super_admin')
+  /** Cancels a class that has not started. The reason is required and the cancellation is audited. */
+  @Post(':id/cancel')
+  @Roles('teacher')
   @BlocksArchivedSubject('session', 'params.id')
-  setRoomReservation(@Request() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: RoomReservationDto) {
-    return this.sessions.setRoomReservation(id, dto.reserved, req.user)
+  cancel(@Request() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: CancelSessionDto) {
+    return this.sessions.cancel(id, dto, req.user)
   }
 
   @Post('bulk')

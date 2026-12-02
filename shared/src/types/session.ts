@@ -18,9 +18,9 @@ export interface Session {
   room?: string
   /** Catalog room link; `room` stays the display snapshot. */
   roomId?: string
-  /** The class holds its catalog room: no other professor can book over it. */
+  /** @deprecated Rooms are no longer reserved. Older rows may still carry it; it changes nothing. */
   roomReserved?: boolean
-  /** Set when the room was released early or the reservation was cancelled. */
+  /** @deprecated Rooms are no longer released. Older rows may still carry it; it changes nothing. */
   roomReleasedAt?: string | null
   /** Online classes only (or a past class marked as held online). */
   onlinePlatform?: string | null

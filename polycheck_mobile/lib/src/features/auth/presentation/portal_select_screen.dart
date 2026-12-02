@@ -69,7 +69,7 @@ class PortalSelectScreen extends ConsumerWidget {
                           title: 'Faculty & Staff',
                           description:
                               'Open your classroom cockpit, sessions, reports, '
-                              'and department workspaces.',
+                              'and course workspaces.',
                           onTap: () => _openLogin(
                             context,
                             AppRoutes.facultyLogin,

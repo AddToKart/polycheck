@@ -186,8 +186,8 @@ List<RoomAvailabilityWindow> bulkAvailabilityWindows(
 /// Backend `RoomAvailabilityBatchDto` cap.
 const int maxBulkAvailabilityWindows = 40;
 
-/// Reservations found by a bulk preflight, flattened into the conflict shape
-/// the "room is reserved" dialog lists. Only the checked room's entries count.
+/// Classes found in the room by a bulk preflight, flattened into the conflict shape
+/// the "room is already scheduled" dialog lists. Only the checked room's entries count.
 List<RoomOverlapConflict> conflictsFromWindowResults(
   List<RoomAvailabilityWindowResult> results, {
   required String roomId,
@@ -211,9 +211,9 @@ List<RoomOverlapConflict> conflictsFromWindowResults(
   return conflicts;
 }
 
-/// Maps the reservations among one result's occupants onto the 409 conflict
-/// shape, so the check before submit and a raced 409 list the same rows. The
-/// times are the reservation's own, not the ones being asked for.
+/// Maps one result's occupants onto the 409 conflict shape, so the check
+/// before submit and a raced 409 list the same rows. The times are the other
+/// class's own, not the ones being asked for.
 List<RoomOverlapConflict> occupantConflicts({
   required List<RoomOccupant> occupants,
   required String roomId,
@@ -259,7 +259,7 @@ CreateSessionInput buildSingleSessionInput({
   required SessionMode mode,
   String? room,
   String? roomId,
-  bool? reserveRoom,
+  bool? allowRoomOverlap,
   String? onlinePlatform,
   String? meetingLink,
   int qrValidityMinutes = 5,
@@ -297,7 +297,7 @@ CreateSessionInput buildSingleSessionInput({
     endTime: endTime,
     room: inPerson ? room : null,
     roomId: inPerson ? roomId : null,
-    reserveRoom: inPerson ? reserveRoom : null,
+    allowRoomOverlap: inPerson ? allowRoomOverlap : null,
     // Only an online class has a meeting.
     onlinePlatform: inPerson ? null : _typed(onlinePlatform),
     meetingLink: inPerson ? null : _typed(meetingLink),
@@ -323,7 +323,7 @@ BulkSessionInput buildBulkSessionInput({
   required SessionMode mode,
   String? room,
   String? roomId,
-  bool? reserveRoom,
+  bool? allowRoomOverlap,
   String? onlinePlatform,
   String? meetingLink,
   int qrValidityMinutes = 5,
@@ -345,7 +345,7 @@ BulkSessionInput buildBulkSessionInput({
     slots: slots,
     room: inPerson ? room : null,
     roomId: inPerson ? roomId : null,
-    reserveRoom: inPerson ? reserveRoom : null,
+    allowRoomOverlap: inPerson ? allowRoomOverlap : null,
     // Only an online class has a meeting.
     onlinePlatform: inPerson ? null : _typed(onlinePlatform),
     meetingLink: inPerson ? null : _typed(meetingLink),

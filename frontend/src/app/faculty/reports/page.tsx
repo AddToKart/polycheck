@@ -4,7 +4,6 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarCheck, Download, FileText, GraduationCap, Hourglass, Layers, Loader2, Percent, Users } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
-import { isInstitutionAdmin } from '@/lib/admin-users'
 import {
   canAccessAcademicOversight,
   formatCampusDate,
@@ -55,13 +54,12 @@ const FILTER_SCHEMA = {
   subjectId: { defaultValue: '' },
   sectionId: { defaultValue: '' },
   teacherId: { defaultValue: '' },
-  department: { defaultValue: '' },
   mode: { defaultValue: '' },
   view: { defaultValue: '' },
 } as const
 
 /** Every filter back to its start; the tab on screen stays. */
-const CLEARED = { term: '', course: '', from: '', to: '', subjectId: '', sectionId: '', teacherId: '', department: '', mode: '' }
+const CLEARED = { term: '', course: '', from: '', to: '', subjectId: '', sectionId: '', teacherId: '', mode: '' }
 
 const CLASS_TYPES = [
   { value: 'in_person', label: 'Face to face' },
@@ -101,7 +99,6 @@ function ReportsContent() {
     subjectId: selectedSubject,
     sectionId: selectedSection,
     teacherId: selectedTeacher,
-    department: selectedDepartment,
     mode: selectedMode,
     view,
   } = filters.values
@@ -160,7 +157,6 @@ function ReportsContent() {
     teacherId: selectedTeacher || undefined,
     subjectId: selectedSubject || undefined,
     sectionId: selectedSection || undefined,
-    department: selectedDepartment || undefined,
     course: selectedCourse || undefined,
     mode: (selectedMode || undefined) as AttendanceReportFilters['mode'],
   }
@@ -220,17 +216,9 @@ function ReportsContent() {
     return [...names].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label))
   }, [sections, teachers])
 
-  const departmentOptions = useMemo(() => {
-    const values = new Set<string>()
-    for (const teacher of teachers) if (teacher.department) values.add(teacher.department)
-    if (user?.department) values.add(user.department)
-    return [...values].sort((left, right) => left.localeCompare(right))
-  }, [teachers, user])
-
   // Course filter: institution admins and an all-courses head pick any catalog course (plus any
   // off-catalog course on a visible section); a course head only their own. It narrows the
   // server-side scope and can never widen it.
-  const courseScopeActive = user?.courseScopeMode === 'course'
   const courseOptions = useMemo(() => {
     if (!user) return []
     const scoped = user.role === 'teacher' ? oversightCourses(user) : null
@@ -244,10 +232,6 @@ function ReportsContent() {
   const canFilterCourse = Boolean(
     user && (user.role === 'super_admin' || user.isDepartmentHead) && courseOptions.length > 0,
   )
-
-  const canFilterDepartment = user
-    ? isInstitutionAdmin({ role: user.role, scope: (user as User & { scope?: string | null }).scope })
-    : false
 
   const definitions: FilterDefinition[] = [
     {
@@ -319,20 +303,6 @@ function ReportsContent() {
       options: CLASS_TYPES,
       onChange: (value) => filters.setFilter('mode', value),
     },
-    // Only worth showing where accounts really are split into departments.
-    ...(canFilterDepartment && departmentOptions.length > 1
-      ? [
-          {
-            kind: 'select' as const,
-            id: 'report-department',
-            label: 'Department',
-            value: selectedDepartment,
-            allLabel: 'All departments',
-            options: departmentOptions.map((value) => ({ value, label: value })),
-            onChange: (value: string) => filters.setFilter('department', value),
-          },
-        ]
-      : []),
   ]
   const chips = activeFilters(definitions)
 
@@ -474,18 +444,16 @@ function ReportsContent() {
               className="mb-6 border-l-4 border-maroon bg-white px-4 py-3 text-sm text-zinc-700 shadow-sm dark:border-golden dark:bg-zinc-900 dark:text-zinc-300"
             >
               <span className="font-bold uppercase tracking-wider text-xs text-maroon dark:text-golden">
-                {courseScopeActive ? 'Course oversight' : 'Department oversight'}
+                Course oversight
               </span>
               <p className="mt-1">
-                {courseScopeActive
-                  ? `Showing attendance for ${
-                      user.managesAllCourses
-                        ? 'every course'
-                        : (user.managedCourses ?? []).length > 0
-                          ? `sections of ${(user.managedCourses ?? []).join(', ')}`
-                          : 'your own sections (no courses are assigned to you yet)'
-                    } only. The server pins every filter to your assigned courses.`
-                  : `Showing attendance for ${user.department ?? 'your department'} only. The server pins every filter to your assigned department.`}
+                {`Showing attendance for ${
+                  user.managesAllCourses
+                    ? 'every course'
+                    : (user.managedCourses ?? []).length > 0
+                      ? `sections of ${(user.managedCourses ?? []).join(', ')}`
+                      : 'your own sections (no courses are assigned to you yet)'
+                } only. The server pins every filter to your assigned courses.`}
               </p>
             </div>
           ) : null}

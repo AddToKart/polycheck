@@ -235,11 +235,7 @@ class _StudentResult extends StatelessWidget {
                   ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  <String?>[
-                        student.studentId,
-                        student.program,
-                        student.department,
-                      ]
+                  <String?>[student.studentId, student.program]
                       .whereType<String>()
                       .where((value) => value.isNotEmpty)
                       .join(' · '),

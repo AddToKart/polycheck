@@ -5,23 +5,31 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 
-interface RoomTakenDialogProps {
+interface RoomSharedDialogProps {
   roomCode: string
-  /** The reservations in the way: from the availability check or the server's refusal. */
+  /** The classes already listed in the room: from the availability check or the server's answer. */
   conflicts: RoomOverlapConflict[]
+  /** The professor chose to share the room anyway. */
+  onUseAnyway: () => void
+  /** The professor will change the room or the time. */
   onClose: () => void
+  /** The request is being sent. */
+  busy?: boolean
 }
 
-/** Shows who has the room and when. A reservation cannot be booked over, so the only way on is to change. */
-export function RoomTakenDialog({ roomCode, conflicts, onClose }: RoomTakenDialogProps) {
+/**
+ * Rooms are monitored, not reserved, so a busy room is never refused. This shows who is already there and asks
+ * once; using it anyway goes through and is written to the audit log.
+ */
+export function RoomSharedDialog({ roomCode, conflicts, onUseAnyway, onClose, busy = false }: RoomSharedDialogProps) {
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md rounded-none" role="alertdialog">
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="max-h-[90dvh] w-[92vw] max-w-md overflow-y-auto rounded-none" role="alertdialog">
         <DialogHeader>
-          <DialogTitle>{roomCode} is reserved</DialogTitle>
+          <DialogTitle>{roomCode} is already scheduled</DialogTitle>
           <DialogDescription>
-            Another class has this room at the times below, so it cannot be booked. Pick another room or another
-            time. If a reservation looks wrong, ask an administrator to cancel it.
+            Another class is listed in this room at the times below. You can still use it, or pick another room or
+            time. Using it anyway is recorded in the audit log.
           </DialogDescription>
         </DialogHeader>
 
@@ -42,15 +50,18 @@ export function RoomTakenDialog({ roomCode, conflicts, onClose }: RoomTakenDialo
                   {conflict.teacherName ? ` · ${conflict.teacherName}` : ''}
                 </p>
               ) : (
-                <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">{conflict.sectionLabel || 'Unknown booking'}</p>
+                <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">{conflict.sectionLabel || 'Another class'}</p>
               )}
             </li>
           ))}
         </ul>
 
-        <div className="mt-5 flex justify-end">
-          <Button type="button" className="rounded-none" onClick={onClose}>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="rounded-none" disabled={busy} onClick={onClose}>
             Pick another room or time
+          </Button>
+          <Button type="button" className="rounded-none" disabled={busy} onClick={onUseAnyway}>
+            {busy ? 'Saving…' : 'Use it anyway'}
           </Button>
         </div>
       </DialogContent>

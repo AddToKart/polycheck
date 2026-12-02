@@ -395,11 +395,12 @@ function RoomsContent() {
           />
           <details className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
             <summary className="cursor-pointer text-xs font-semibold hover:text-maroon dark:hover:text-golden">
-              About reserved times
+              About rooms
             </summary>
             <p className="mt-1">
-              A time a professor reserved cannot be booked by another professor. Open a room’s schedule to cancel a
-              wrong or unused reservation.
+              Rooms are monitored, not reserved. This page shows what is running or scheduled in each room. A
+              professor who picks a room another class already has is asked to confirm, and that is recorded in the
+              Audit Log. Open a room’s schedule to see its classes for a day.
             </p>
           </details>
 
@@ -582,11 +583,7 @@ function RoomsContent() {
       </main>
 
       {scheduleRoom ? (
-        <RoomScheduleDialog
-          room={scheduleRoom}
-          onClose={() => setScheduleRoom(null)}
-          onChanged={() => setStatusKey((key) => key + 1)}
-        />
+        <RoomScheduleDialog room={scheduleRoom} onClose={() => setScheduleRoom(null)} />
       ) : null}
 
       <Dialog

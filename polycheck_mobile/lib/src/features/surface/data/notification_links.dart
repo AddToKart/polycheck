@@ -32,6 +32,11 @@ const Map<NotificationType, String> notificationTypeLabels = {
   NotificationType.subjectFlagged: 'Subjects',
   NotificationType.subjectApproved: 'Subjects',
   NotificationType.roomReservationCancelled: 'Rooms',
+  NotificationType.sessionCancelled: 'Class',
+  NotificationType.sessionRescheduled: 'Class',
+  NotificationType.roomSwapRequested: 'Rooms',
+  NotificationType.roomSwapAnswered: 'Rooms',
+  NotificationType.roomSwapped: 'Rooms',
 };
 
 const Map<NotificationType, IconData> notificationTypeIcons = {
@@ -51,6 +56,11 @@ const Map<NotificationType, IconData> notificationTypeIcons = {
   NotificationType.subjectFlagged: Icons.menu_book,
   NotificationType.subjectApproved: Icons.task_alt,
   NotificationType.roomReservationCancelled: Icons.meeting_room_outlined,
+  NotificationType.sessionCancelled: Icons.event_busy_outlined,
+  NotificationType.sessionRescheduled: Icons.edit_calendar_outlined,
+  NotificationType.roomSwapRequested: Icons.swap_horiz,
+  NotificationType.roomSwapAnswered: Icons.swap_horiz,
+  NotificationType.roomSwapped: Icons.swap_horiz,
 };
 
 bool isInternalNotificationLink(String? link) {
@@ -147,6 +157,13 @@ String? notificationFallbackDestination(NotificationType type, UserRole role) {
     case NotificationType.subjectApproved:
       return isAdmin || isStudent ? null : '/faculty/subjects';
     case NotificationType.roomReservationCancelled:
+      return isAdmin || isStudent ? null : '/faculty/sessions';
+    case NotificationType.sessionCancelled:
+    case NotificationType.sessionRescheduled:
+    case NotificationType.roomSwapped:
+      return isStudent ? '/student/schedule' : null;
+    case NotificationType.roomSwapRequested:
+    case NotificationType.roomSwapAnswered:
       return isAdmin || isStudent ? null : '/faculty/sessions';
     case NotificationType.unknown:
       // A type this build does not know has no safe destination; the server

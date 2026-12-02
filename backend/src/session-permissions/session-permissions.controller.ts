@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Request } from '@nestjs/common'
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator'
+import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
 import { SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS } from '@polycheck/shared'
 import { Roles } from '../common/decorators/roles.decorator'
 import { SessionPermissionsService } from './session-permissions.service'
@@ -7,8 +7,8 @@ import type { AuthenticatedRequest } from '../common/types/authenticated-request
 import { BlocksArchivedSubject } from '../common/guards/archived-subject.guard'
 
 class PermissionDto {
-  @IsString() sectionId!: string
-  @IsString() studentId!: string
+  @IsString() @MaxLength(128) sectionId!: string
+  @IsString() @MaxLength(128) studentId!: string
   /** Hours the permission lasts; omitted means 24. */
   @IsOptional() @IsInt() @Min(1) @Max(SESSION_PERMISSION_MAX_HOURS) durationHours?: number
   /** How many sessions the president may create; omitted means 1. */

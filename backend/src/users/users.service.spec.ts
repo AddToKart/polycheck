@@ -346,7 +346,11 @@ describe('UsersService', () => {
     })
 
     it.each([
-      ['a student email', { id: 'student-1', role: 'student', department: 'CCIS' }, { email: 'student@example.edu.ph' }],
+      [
+        'a student email',
+        { id: 'student-1', role: 'student', department: 'CCIS' },
+        { email: 'student@example.edu.ph' },
+      ],
       ['teacher program fields', { id: 'teacher-1', role: 'teacher', department: 'CCIS' }, { program: 'BSIT' }],
       ['teacher year level', { id: 'teacher-1', role: 'teacher', department: 'CCIS' }, { yearLevel: 2 }],
     ])('rejects wrong-role fields: %s', async (_label, target, dto) => {
@@ -382,9 +386,9 @@ describe('UsersService', () => {
       }
       const service = new UsersService(prisma as never)
 
-      await expect(service.updateUser('teacher-1', { email: 'taken@example.edu.ph' }, institutionAdmin)).rejects.toThrow(
-        ConflictException,
-      )
+      await expect(
+        service.updateUser('teacher-1', { email: 'taken@example.edu.ph' }, institutionAdmin),
+      ).rejects.toThrow(ConflictException)
       expect(prisma.user.update).not.toHaveBeenCalled()
     })
 
@@ -442,24 +446,6 @@ describe('UsersService', () => {
       expect(prisma.section.count).toHaveBeenCalledWith({ where: { teacherId: 'teacher-1' } })
     })
 
-    it('requires a department before promoting a student to teacher', async () => {
-      const prisma = {
-        user: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'student-1',
-            role: 'student',
-            department: null,
-            email: 'student@example.edu.ph',
-          }),
-        },
-      }
-      const service = new UsersService(prisma as never)
-
-      await expect(service.changeUserRole('student-1', 'teacher', institutionAdmin)).rejects.toThrow(
-        BadRequestException,
-      )
-    })
-
     it('requires an email before promoting a student to teacher', async () => {
       const prisma = {
         user: {
@@ -476,6 +462,27 @@ describe('UsersService', () => {
       await expect(service.changeUserRole('student-1', 'teacher', institutionAdmin)).rejects.toThrow(
         'An email is required before changing a student to a teacher',
       )
+    })
+
+    it('promotes a student to a professor without any department: the campus has none', async () => {
+      const updated = { id: 'student-1', role: 'teacher' }
+      const prisma = {
+        user: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'student-1',
+            role: 'student',
+            department: null,
+            email: 'student@example.edu.ph',
+          }),
+          update: jest.fn().mockResolvedValue(updated),
+        },
+        authSession: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+        $transaction: jest.fn((operations: unknown[]) => Promise.all(operations)),
+      }
+      const service = new UsersService(prisma as never, { emit: jest.fn() } as never)
+
+      await expect(service.changeUserRole('student-1', 'teacher', institutionAdmin)).resolves.toBe(updated)
     })
 
     it('promotes a student with a department and invalidates live sessions', async () => {
@@ -1173,7 +1180,10 @@ describe('UsersService', () => {
       }
       const service = new UsersService(prisma as never)
 
-      const result = await service.createTeacher({ fullName: 'New Teacher', email: 'new@example.edu' }, institutionAdmin)
+      const result = await service.createTeacher(
+        { fullName: 'New Teacher', email: 'new@example.edu' },
+        institutionAdmin,
+      )
 
       expect(result.temporaryPassword).toMatch(/^PCK-/)
       expect(prisma.user.create.mock.calls[0][0].data).toMatchObject({ mustChangePassword: true })

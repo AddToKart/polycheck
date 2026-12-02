@@ -34,7 +34,6 @@ function valueFor(choice: PermissionChoice): boolean | null {
 
 const emptyValues: Record<EditableUserField, string> = {
   fullName: '',
-  department: '',
   email: '',
   program: '',
   yearLevel: '',
@@ -211,20 +210,6 @@ export function UserProfileDialog({
                   onChange={(event) => setValues((current) => ({ ...current, fullName: event.target.value }))}
                   minLength={2}
                   required
-                  className="rounded-none border-zinc-300 dark:border-zinc-700"
-                />
-              </div>
-            ) : null}
-
-            {fields.has('department') ? (
-              <div className="space-y-2">
-                <Label htmlFor="edit-user-department" className="text-xs uppercase tracking-wider text-zinc-500 font-bold">Department</Label>
-                <Input
-                  id="edit-user-department"
-                  value={values.department}
-                  onChange={(event) => setValues((current) => ({ ...current, department: event.target.value }))}
-                  required={target.role === 'student'}
-                  placeholder="e.g. CCIS"
                   className="rounded-none border-zinc-300 dark:border-zinc-700"
                 />
               </div>

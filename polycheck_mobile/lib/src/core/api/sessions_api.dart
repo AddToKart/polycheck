@@ -60,7 +60,7 @@ class SessionsApi extends ApiBase {
     required String endTime,
     required String room,
     String? roomId,
-    bool? reserveRoom,
+    bool? allowRoomOverlap,
   }) async {
     final data = await patchJson(
       '/sessions/$sessionId',
@@ -70,22 +70,19 @@ class SessionsApi extends ApiBase {
         'endTime': endTime,
         'room': room,
         'roomId': ?roomId,
-        'reserveRoom': ?reserveRoom,
+        'allowRoomOverlap': ?allowRoomOverlap,
       },
     );
     return Session.fromJson(asMap(data));
   }
 
-  /// Reserve or release a class's room; an administrator may only cancel.
-  Future<Session> setRoomReservation(
-    String sessionId, {
-    required bool reserved,
-  }) async {
-    final data = await patchJson(
-      '/sessions/$sessionId/room-reservation',
-      body: <String, dynamic>{'reserved': reserved},
+  /// Cancels a class that has not started. The reason (5-300 characters) is
+  /// required, told to the students, and written to the audit log.
+  Future<void> cancelSession(String sessionId, {required String reason}) async {
+    await postJson(
+      '/sessions/$sessionId/cancel',
+      body: <String, dynamic>{'reason': reason},
     );
-    return Session.fromJson(asMap(data));
   }
 
   Future<Session> createSession(CreateSessionInput input) async {

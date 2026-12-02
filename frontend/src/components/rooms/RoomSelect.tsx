@@ -205,11 +205,9 @@ export function RoomSelect({
           : 1,
     )
   }, [availability])
-  // A reservation stops the booking; a class that did not reserve the room is only worth knowing about.
-  const blocked = availability.state === 'ready' && Boolean(availability.availability?.blocked)
-  const listed = blocked ? ordered.filter((occupant) => occupant.blocking) : ordered
-  const shown = listed.slice(0, 2)
-  const moreCount = Math.max(0, listed.length - shown.length)
+  // Rooms are monitored, not reserved: what is already scheduled is shown, and nothing is refused.
+  const shown = ordered.slice(0, 2)
+  const moreCount = Math.max(0, ordered.length - shown.length)
   const isOccupied = availability.state === 'ready' && availability.availability?.status === 'occupied'
 
   return (
@@ -300,16 +298,10 @@ export function RoomSelect({
       {availability.state === 'ready' ? (
         isOccupied ? (
           <div
-            className={
-              blocked
-                ? 'bg-maroon px-3 py-2 text-xs text-white dark:bg-golden dark:text-maroon-dark'
-                : 'border border-maroon/40 bg-white px-3 py-2 text-xs text-zinc-700 dark:border-golden/40 dark:bg-zinc-900 dark:text-zinc-200'
-            }
+            className="border border-maroon/40 bg-white px-3 py-2 text-xs text-zinc-700 dark:border-golden/40 dark:bg-zinc-900 dark:text-zinc-200"
             aria-live="polite"
           >
-            <p className="font-bold uppercase tracking-widest">
-              {blocked ? 'Reserved at this time' : 'Also used by another class, not reserved'}
-            </p>
+            <p className="font-bold uppercase tracking-widest">Already scheduled at this time</p>
             <ul className="mt-1 space-y-0.5">
               {shown.map((occupant) => (
                 <li key={`${occupant.sectionId}-${occupant.startTime}-${occupant.endTime}`}>
@@ -324,9 +316,9 @@ export function RoomSelect({
                   ) : null}
                 </li>
               ))}
-              {moreCount > 0 ? <li>+{moreCount} more booking{moreCount !== 1 ? 's' : ''}</li> : null}
+              {moreCount > 0 ? <li>+{moreCount} more class{moreCount !== 1 ? 'es' : ''}</li> : null}
             </ul>
-            <p className="mt-1">{blocked ? 'Pick another room or time.' : 'You can still book it.'}</p>
+            <p className="mt-1">You can still use it. You will be asked to confirm, and it is recorded.</p>
           </div>
         ) : (
           <p

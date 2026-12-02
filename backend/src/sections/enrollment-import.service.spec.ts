@@ -19,10 +19,22 @@ interface FakeStudent {
   password?: string
 }
 
-function createFakePrisma(options: { teacherDepartment?: string | null; students?: FakeStudent[] } = {}) {
+function createFakePrisma(
+  options: {
+    teacherDepartment?: string | null
+    students?: FakeStudent[]
+    /** Other sections of the same subject that students are already in. */
+    otherSections?: Array<{ studentId: string; section: string; semester: string }>
+    course?: string | null
+  } = {},
+) {
   const section: any = {
     id: 'section-1',
     teacherId: 'teacher-1',
+    subjectId: 'subject-1',
+    semester: '1st Semester AY 2026-2027',
+    course: options.course === undefined ? 'BSIT' : options.course,
+    section: 'A',
     studentCount: 0,
     teacher: { department: options.teacherDepartment === undefined ? 'CCIS' : options.teacherDepartment },
   }
@@ -60,7 +72,12 @@ function createFakePrisma(options: { teacherDepartment?: string | null; students
     },
     enrollment: {
       findMany: jest.fn(async ({ where }: any) =>
-        enrollments.filter((enrollment) => enrollment.sectionId === where.sectionId),
+        where.section?.subjectId
+          ? (options.otherSections ?? []).map((entry) => ({
+              studentId: entry.studentId,
+              section: { section: entry.section, semester: entry.semester },
+            }))
+          : enrollments.filter((enrollment) => enrollment.sectionId === where.sectionId),
       ),
       createMany: jest.fn(async ({ data }: any) => {
         let count = 0
@@ -401,7 +418,7 @@ describe('EnrollmentImportService', () => {
       role: 'student',
       program: 'BSIT',
       yearLevel: 2,
-      department: 'CCIS',
+      department: 'BSIT',
       isActive: false,
       mustChangePassword: true,
     })
@@ -418,18 +435,72 @@ describe('EnrollmentImportService', () => {
     expect(audits[0]).toMatchObject({ action: 'bulk_enrollment_import', entityType: 'section' })
   })
 
-  it('does not provision when the section teacher has no department', async () => {
+  it('provisions an account even when the section teacher has no department', async () => {
     const { db } = createFakePrisma({ teacherDepartment: null })
     const service = new EnrollmentImportService(db as never, { getBoolean: jest.fn().mockResolvedValue(true) } as never)
 
     const result = await service.importEnrollments(
       'section-1',
-      enrollRequest([enrollRow(2, '2024-00005-MN-0', { studentName: 'Missing Student' })]),
+      enrollRequest([enrollRow(2, '2024-00005-MN-0', { studentName: 'New Student', expectedProgram: 'BSIT' })]),
+      teacher,
+    )
+
+    expect(result.summary).toMatchObject({ provisioning: 1, invalid: 0 })
+  })
+
+  it('refuses a student already in another section of the subject this term', async () => {
+    const { db } = createFakePrisma({
+      students: [activeStudent],
+      otherSections: [{ studentId: 'user-1', section: 'B', semester: 'First Semester, AY 2026-2027' }],
+    })
+    const service = new EnrollmentImportService(
+      db as never,
+      { getBoolean: jest.fn().mockResolvedValue(false) } as never,
+    )
+
+    const result = await service.importEnrollments(
+      'section-1',
+      enrollRequest([enrollRow(2, '2024-00001-MN-0')]),
       teacher,
     )
 
     expect(result.summary).toMatchObject({ enrollable: 0, invalid: 1 })
-    expect(result.issues[0].message).toContain('no department configured')
-    expect(db.user.create).not.toHaveBeenCalled()
+    expect(result.issues[0].message).toContain('already in Section B of this subject this term')
+  })
+
+  it('accepts a student who took the subject in an earlier term', async () => {
+    const { db } = createFakePrisma({
+      students: [activeStudent],
+      otherSections: [{ studentId: 'user-1', section: 'B', semester: '1st Semester AY 2025-2026' }],
+    })
+    const service = new EnrollmentImportService(
+      db as never,
+      { getBoolean: jest.fn().mockResolvedValue(false) } as never,
+    )
+
+    const result = await service.importEnrollments(
+      'section-1',
+      enrollRequest([enrollRow(2, '2024-00001-MN-0')]),
+      teacher,
+    )
+
+    expect(result.summary).toMatchObject({ enrollable: 1, invalid: 0 })
+  })
+
+  it('warns, but still adds, a student of another program than the section course', async () => {
+    const { db } = createFakePrisma({ students: [{ ...activeStudent, program: 'BSED-EN' }] })
+    const service = new EnrollmentImportService(
+      db as never,
+      { getBoolean: jest.fn().mockResolvedValue(false) } as never,
+    )
+
+    const result = await service.importEnrollments(
+      'section-1',
+      enrollRequest([enrollRow(2, '2024-00001-MN-0')]),
+      teacher,
+    )
+
+    expect(result.summary).toMatchObject({ enrollable: 1, invalid: 0 })
+    expect(result.issues.map((issue) => issue.message).join(' ')).toContain('this section is for BSIT students')
   })
 })

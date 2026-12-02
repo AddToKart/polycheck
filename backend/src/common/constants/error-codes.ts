@@ -27,6 +27,8 @@ export const ErrorCode = {
   TEACHER_POLICY_DISABLED: 'teacher_policy_disabled',
   TEACHER_PERMISSION_DISABLED: 'teacher_permission_disabled',
   STUDENT_BLOCKED_FROM_SECTION: 'student_blocked_from_section',
+  STUDENT_PROGRAM_MISMATCH: 'student_program_mismatch',
+  STUDENT_ALREADY_IN_SUBJECT: 'student_already_in_subject',
   CONCURRENT_SESSION_CONFLICT: 'concurrent_session_conflict',
   TEACHER_LOCATION_OUTSIDE_GEOFENCE: 'teacher_location_outside_geofence',
   IMPORT_CHECKSUM_MISMATCH: 'import_checksum_mismatch',

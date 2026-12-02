@@ -50,10 +50,11 @@ test.describe('V2 — concurrent-session conflict', () => {
       const date = new Date()
       date.setDate(date.getDate() + offset)
       const dateStr = date.toISOString().slice(0, 10)
-      const create = async (slot: { startTime: string; endTime: string }) => {
+      // Two different sections the student is in: a section cannot have two overlapping classes itself.
+      const create = async (slot: { startTime: string; endTime: string }, sectionId: string) => {
         const res = await request.post(`${API_BASE}/sessions`, {
           data: {
-            sectionId: 'sec-001',
+            sectionId,
             subjectName: 'Software Engineering',
             mode: 'online',
             date: dateStr,
@@ -68,8 +69,8 @@ test.describe('V2 — concurrent-session conflict', () => {
         }
         return null
       }
-      const a = await create(slotA)
-      const b = await create(slotB)
+      const a = await create(slotA, 'sec-001')
+      const b = await create(slotB, 'sec-003')
       if (a && b) {
         sessionIdA = a
         sessionIdB = b
@@ -164,13 +165,15 @@ test.describe('V3 — enrollment tombstone', () => {
     const section = (await sectionRes.json()) as { enrollmentCode?: string | null }
     expect(section.enrollmentCode, 'the section exposes a live code to its teacher').toBeTruthy()
 
-    const ZOMBIE_USER_ID = 's-002'
-    const ZOMBIE_STUDENT_ID = '2024-00002-MN-0'
+    // A student who is not already in the other section of this subject this term: a subject
+    // can be taken once a term, and sec-001 and sec-002 are the same subject.
+    const ZOMBIE_USER_ID = 's-006'
+    const ZOMBIE_STUDENT_ID = '2024-00006-MN-0'
 
     // Seed the enrollment and then explicitly remove the student by the
     // instructor — the canonical zombie-student setup.
     const seedEnroll = await request.post(`${API_BASE}/sections/sec-002/enroll-student`, {
-      data: { studentId: ZOMBIE_USER_ID, studentName: 'Benjamin Lucas Santos' },
+      data: { studentId: ZOMBIE_USER_ID, studentName: 'Seed Student' },
     })
     expect(seedEnroll.ok(), await seedEnroll.text()).toBeTruthy()
     const remove = await request.delete(`${API_BASE}/sections/sec-002/students/${ZOMBIE_USER_ID}`)
@@ -195,7 +198,7 @@ test.describe('V3 — enrollment tombstone', () => {
     // Explicit teacher re-admission clears the tombstone and enrolls.
     await apiLoginFaculty(request)
     const readmit = await request.post(`${API_BASE}/sections/sec-002/enroll-student`, {
-      data: { studentId: ZOMBIE_USER_ID, studentName: 'Benjamin Lucas Santos' },
+      data: { studentId: ZOMBIE_USER_ID, studentName: 'Seed Student' },
     })
     expect(readmit.ok(), await readmit.text()).toBeTruthy()
 

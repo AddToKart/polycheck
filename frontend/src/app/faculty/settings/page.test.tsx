@@ -346,7 +346,7 @@ describe('Institution Settings tabs', () => {
     render(<InstitutionSettingsPage />)
 
     expect(
-      await screen.findByText(/Department administrators can view these institution-wide defaults/),
+      await screen.findByText(/Administrators with a limited scope can view these institution-wide defaults/),
     ).toBeInTheDocument()
 
     const provisioning = await screen.findByRole('switch', {

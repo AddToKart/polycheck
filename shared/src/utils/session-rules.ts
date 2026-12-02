@@ -22,3 +22,27 @@ export function sessionTimeIssue(startTime: string, endTime: string): string | n
   }
   return null
 }
+
+/**
+ * What is wrong with a weekly class schedule, or null when it is fine: every meeting must be a real class
+ * time (see `sessionTimeIssue`), and two meetings on the same day must not overlap. The same rule the server
+ * applies when a section is saved.
+ */
+export function weeklyScheduleIssue(
+  meetings: ReadonlyArray<{ day: string; startTime: string; endTime: string }>,
+): string | null {
+  for (const meeting of meetings) {
+    const issue = sessionTimeIssue(meeting.startTime, meeting.endTime)
+    if (issue) return `${meeting.day} meeting: ${issue}`
+  }
+  for (let first = 0; first < meetings.length; first++) {
+    for (let second = first + 1; second < meetings.length; second++) {
+      const left = meetings[first]!
+      const right = meetings[second]!
+      if (left.day === right.day && left.startTime < right.endTime && right.startTime < left.endTime) {
+        return `${left.day} meetings ${left.startTime}–${left.endTime} and ${right.startTime}–${right.endTime} overlap.`
+      }
+    }
+  }
+  return null
+}

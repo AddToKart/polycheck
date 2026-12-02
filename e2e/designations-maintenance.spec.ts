@@ -60,7 +60,7 @@ test.describe('Campus designations & maintenance mode', () => {
     await waitForPath(page, '/faculty')
   })
 
-  test('department head gets department reports, excuses, and at-risk oversight only', async ({ page }) => {
+  test('course head gets course reports, excuses, and at-risk oversight only', async ({ page }) => {
     await loginFaculty(page, DEPARTMENT_HEAD_EMAIL)
 
     await expect(page.getByText('Academic Course Oversight', { exact: true })).toBeVisible()
@@ -71,7 +71,7 @@ test.describe('Campus designations & maintenance mode', () => {
     await page.getByRole('link', { name: 'Course Reports' }).click()
     await waitForPath(page, '/faculty/reports')
     await hideDevOverlay(page)
-    await expect(page.getByText('Department oversight', { exact: true })).toBeVisible()
+    await expect(page.getByText('Course oversight', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Attendance Reports' })).toBeVisible()
 
     await page.goto('/faculty/at-risk')

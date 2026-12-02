@@ -290,7 +290,13 @@ describe('StudentImportService', () => {
     )
     expect(executed.summary).toMatchObject({ update: 1 })
     const updateData = db.user.update.mock.calls[0][0].data
-    expect(updateData).toEqual({ fullName: 'New Name', program: 'BS Computer Science', yearLevel: 2 })
+    // The department column mirrors the program, so it follows it.
+    expect(updateData).toEqual({
+      fullName: 'New Name',
+      program: 'BS Computer Science',
+      yearLevel: 2,
+      department: 'BS Computer Science',
+    })
     expect(updateData).not.toHaveProperty('password')
     expect(updateData).not.toHaveProperty('role')
     expect(updateData).not.toHaveProperty('isActive')

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CalendarCheck, MapPin } from 'lucide-react'
-import { api, requestUserLogout } from '@/lib/api-client'
+import { api, ApiHttpError, requestUserLogout, type RoomOverlapConflict } from '@/lib/api-client'
 import { describeMutationError } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
 import { formatCampusDate, formatSectionHeading, type User, type Section, type Subject } from '@polycheck/shared'
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { signedInAs, isStudent } from '@/lib/signed-in'
 import { PageLoading } from '@/components/layout/PageLoading'
+import { RoomSharedDialog } from '@/components/rooms/RoomSharedDialog'
 
 export default function StudentCreateSessionPage() {
   const params = useParams()
@@ -34,6 +35,8 @@ export default function StudentCreateSessionPage() {
   const [longitude, setLongitude] = useState(120.9991)
   const [radius, setRadius] = useState(40)
   const [formError, setFormError] = useState<string | null>(null)
+  // Set when the room already has another class: the president is asked once, and the room is never refused.
+  const [takenBy, setTakenBy] = useState<RoomOverlapConflict[] | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -113,8 +116,13 @@ export default function StudentCreateSessionPage() {
     if (formError) setFormError(null)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    void submit(false)
+  }
+
+  // `confirmedRoom`: the president already saw who else is in the room and chose to use it anyway.
+  const submit = async (confirmedRoom: boolean) => {
     if (!section || !subject || !user || submitting) return
     if (endTime <= startTime) {
       setFormError('End time must be after start time.')
@@ -139,11 +147,16 @@ export default function StudentCreateSessionPage() {
         room: room || undefined,
         geofence: { latitude, longitude, radiusMeters: radius },
         teacherId: section.teacherId,
+        ...(confirmedRoom ? { allowRoomOverlap: true } : {}),
       })
       // Straight to the session, where the president starts it.
       router.push(`/student/subjects/${id}/sessions/${created.id}`)
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Unable to create session. Please check your inputs.')
+      if (err instanceof ApiHttpError && err.code === 'room_conflict' && (err.conflicts?.length ?? 0) > 0) {
+        setTakenBy(err.conflicts ?? [])
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Unable to create session. Please check your inputs.')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -256,6 +269,19 @@ export default function StudentCreateSessionPage() {
           </form>
         </div>
       </main>
+
+      {takenBy ? (
+        <RoomSharedDialog
+          roomCode={room.trim() || 'This room'}
+          conflicts={takenBy}
+          busy={submitting}
+          onClose={() => setTakenBy(null)}
+          onUseAnyway={() => {
+            setTakenBy(null)
+            void submit(true)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

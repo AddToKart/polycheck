@@ -1,6 +1,10 @@
 import { haversineDistance } from '@polycheck/shared'
 import { getPrimaryDeviceSecurityDispute } from '../attendance/device-security-policy'
-import { MAX_LOCATION_ACCURACY_METERS, MAX_LOCATION_AGE_MS, MAX_WEB_LOCATION_ACCURACY_METERS } from '../attendance/types'
+import {
+  MAX_LOCATION_ACCURACY_METERS,
+  MAX_LOCATION_AGE_MS,
+  MAX_WEB_LOCATION_ACCURACY_METERS,
+} from '../attendance/types'
 import type { HostStartDto } from './dto/host-session.dto'
 
 export type PresidentPresence =

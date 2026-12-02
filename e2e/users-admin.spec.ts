@@ -73,10 +73,8 @@ test.describe('Super Admin user management', () => {
     await page.getByLabel('Status', { exact: true }).selectOption('active')
     await expect(row).toBeVisible()
 
-    await page.getByRole('button', { name: /More filters/ }).click()
-    await page.getByLabel('Department', { exact: true }).selectOption('CCIS')
-    await page.getByRole('button', { name: 'Show results' }).click()
-    await expect(row).toBeVisible()
+    // Nobody is sorted by department any more.
+    await expect(page.getByLabel('Department', { exact: true })).toHaveCount(0)
 
     await search.fill(`no-such-user-${suffix}`)
     await expect(page.getByText('No accounts match')).toBeVisible()
@@ -120,7 +118,7 @@ test.describe('Super Admin user management', () => {
     await row.getByRole('button', { name: /More actions for/ }).click()
     await page.getByRole('button', { name: 'Change role' }).click()
     await expect(page.getByRole('heading', { name: 'Change to Professor' })).toBeVisible()
-    await expect(page.getByText(/A department is required/i)).toBeVisible()
+    await expect(page.getByText(/needs a school email/i)).toBeVisible()
     await page.getByRole('button', { name: 'Change to Professor' }).click()
     await expect(page.getByText('Role updated')).toBeVisible()
     assertNoErrors(errors)

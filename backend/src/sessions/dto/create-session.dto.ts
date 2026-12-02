@@ -38,7 +38,7 @@ export class CreateSessionDto {
   @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) endTime!: string
   @IsOptional() @IsString() @MaxLength(100) room?: string
   @IsOptional() @IsString() roomId?: string
-  // Sent by older apps; reservations cannot be overridden, so it is accepted and ignored.
+
   @IsOptional() @IsBoolean() allowRoomOverlap?: boolean
   @IsOptional() @IsBoolean() reserveRoom?: boolean
   @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.platform) onlinePlatform?: string

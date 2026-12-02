@@ -23,6 +23,26 @@ describe('audit rules', () => {
     }
   })
 
+  it('shows a cancelled or moved class to the administrator, once, with its details', () => {
+    expect(ruleFor(entry('session.cancelled'))?.flag).toBe('Class cancelled')
+    expect(ruleFor(entry('session.rescheduled'))?.level).toBe('review')
+    // The request behind each one is a twin of the named entry, so it is not listed twice.
+    expect(TWIN_ACTIONS).toContain('POST /api/sessions/:id/cancel')
+    expect(TWIN_ACTIONS).toContain('PATCH /api/sessions/:id')
+    const cancelled = describeEntry(
+      {
+        action: 'session.cancelled',
+        entityType: 'session',
+        entityId: 'sess-1',
+        metadata: { subject: 'Networks', date: '2099-03-02', startTime: '09:00', endTime: '10:30', reason: 'Seminar' },
+      } as never,
+      targetsOf({ action: 'session.cancelled', entityType: 'session', entityId: 'sess-1', metadata: {} } as never),
+      noNames(),
+    )
+    expect(cancelled.detail).toContain('Reason: Seminar')
+    expect(cancelled.detail).toContain('Networks')
+  })
+
   it('highlights a failed integrity check but not a passing one', () => {
     expect(ruleFor(entry('ledger.verified', 'succeeded', { verified: false }))?.level).toBe('critical')
     expect(ruleFor(entry('ledger.verified', 'succeeded', { verified: true }))).toBeUndefined()

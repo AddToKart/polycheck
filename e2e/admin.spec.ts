@@ -53,7 +53,6 @@ test.describe('Super Admin Flows', () => {
     await expect(page.getByText('Create professor account')).toBeVisible()
     await page.getByLabel('Full name').fill('E2E Test Teacher')
     await page.getByLabel('Institutional email').fill(email)
-    await page.getByLabel('Department', { exact: true }).fill('CCIS')
     await page.getByRole('button', { name: 'Create Professor' }).click()
     await expect(page.getByText('Professor account created')).toBeVisible()
 

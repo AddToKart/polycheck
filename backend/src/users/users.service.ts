@@ -969,9 +969,6 @@ export class UsersService {
       }
     }
     if (target.role === 'student' && role === 'teacher') {
-      if (!target.department?.trim()) {
-        throw new BadRequestException('A department is required before changing a student to a teacher')
-      }
       // The User_role_fields_valid DB constraint requires an email for teachers.
       if (!target.email?.trim()) {
         throw new BadRequestException('An email is required before changing a student to a teacher')

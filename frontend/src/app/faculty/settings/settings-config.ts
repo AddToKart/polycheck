@@ -333,7 +333,7 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     key: 'ai_assistant_teacher_enabled',
     tab: 'ai',
     label: 'Available to professors',
-    caption: 'Hides the assistant entry point for professors and department administrators.',
+    caption: 'Hides the assistant entry point for professors and administrators with a limited scope.',
     defaultValue: 'true',
   },
   {

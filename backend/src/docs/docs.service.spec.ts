@@ -18,6 +18,11 @@ import {
   sectionRangeLabel,
 } from './docs.service'
 
+// These cases describe the old scoping by department, which is now only a switch back
+// (`COURSE_SCOPE_MODE=legacy`); the default is scoping by course. Set before any describe
+// reads the value, so the course-mode blocks restore it to this.
+process.env.COURSE_SCOPE_MODE = 'legacy'
+
 const teacher: RequestUser = { id: 'teacher-1', role: 'teacher' }
 const otherTeacher: RequestUser = { id: 'teacher-2', role: 'teacher' }
 const institutionAdmin: RequestUser = { id: 'admin-1', role: 'super_admin', scope: 'institution' }

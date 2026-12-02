@@ -34,8 +34,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RoomSelect, type RoomValue, type RoomAvailabilityInfo } from '@/components/rooms/RoomSelect'
-import { RoomTakenDialog } from '@/components/rooms/RoomTakenDialog'
-import { ReserveRoomToggle } from '@/components/rooms/ReserveRoomToggle'
+import { RoomSharedDialog } from '@/components/rooms/RoomSharedDialog'
 import { EMPTY_MEETING, MeetingFields, meetingLinkIssue, type MeetingValue } from '@/components/sessions/MeetingFields'
 import {
   CUSTOM_SLOT_VALUE,
@@ -79,9 +78,8 @@ export default function CreateSessionPage() {
     state: 'idle',
     availability: null,
   })
-  // Set while the "room is reserved" dialog is open; lists the reservations in the way.
+  // Set while the "room is already scheduled" dialog is open; lists the classes already in the room.
   const [takenBy, setTakenBy] = useState<RoomOverlapConflict[] | null>(null)
-  const [reserveRoom, setReserveRoom] = useState(true)
   const [meeting, setMeeting] = useState<MeetingValue>(EMPTY_MEETING)
   const [mode, setMode] = useState<SessionMode>('in_person')
   const [latitude, setLatitude] = useState(14.8697)
@@ -376,9 +374,6 @@ export default function CreateSessionPage() {
   const roomPayload = selectedRoomText ? { room: selectedRoomText } : {}
   const roomIdPayload =
     mode === 'in_person' && roomValue.roomId ? { roomId: roomValue.roomId } : {}
-  // A typed name that matches a listed room counts as that room, as it does on the server.
-  const catalogRoom = mode === 'in_person' && Boolean(roomValue.roomId || roomAvailability.room)
-  const reservePayload = catalogRoom ? { reserveRoom } : {}
   const meetingPayload =
     mode === 'online'
       ? {
@@ -387,10 +382,10 @@ export default function CreateSessionPage() {
         }
       : {}
 
-  // Turns the picker's live availability into the reservations the dialog lists.
+  // Turns the picker's live availability into the classes the dialog lists.
   const conflictsFromAvailability = (): RoomOverlapConflict[] => {
     const room = roomAvailability.room
-    const occupants = (roomAvailability.availability?.occupants ?? []).filter((occupant) => occupant.blocking)
+    const occupants = roomAvailability.availability?.occupants ?? []
     if (!room) return []
     return occupants.map((occupant) => ({
       roomId: room.id,
@@ -411,7 +406,7 @@ export default function CreateSessionPage() {
   const isRoomConflict = (error: unknown): error is ApiHttpError =>
     error instanceof ApiHttpError && error.code === 'room_conflict'
 
-  const createSingle = async () => {
+  const createSingle = async (confirmedRoom: boolean) => {
     if (!selectedSection || !selectedSubject || !user) return
     const replaceDates = getStandardReplaceDates()
     const selectedReplaceOption = replaceDates.find((d) => d.dateStr === rescheduledFromDate)
@@ -435,7 +430,7 @@ export default function CreateSessionPage() {
       rescheduledFromDate: isRescheduled ? rescheduledFromDate : undefined,
       originalScheduleTime: isRescheduled ? selectedReplaceOption?.scheduleTime : undefined,
       originalRoom: isRescheduled ? selectedReplaceOption?.room : undefined,
-      ...reservePayload,
+      ...(confirmedRoom ? { allowRoomOverlap: true } : {}),
       ...meetingPayload,
     })
     router.push('/faculty/sessions')
@@ -490,7 +485,7 @@ export default function CreateSessionPage() {
       const results = await api.checkRoomAvailability(windows, roomId, selectedSection.id)
       return results.flatMap((result) =>
         result.rooms.flatMap((room) =>
-          (room.occupants ?? []).filter((occupant) => occupant.blocking).map((occupant) => ({
+          (room.occupants ?? []).map((occupant) => ({
             roomId: room.roomId,
             roomCode: room.code,
             date: result.date,
@@ -505,13 +500,13 @@ export default function CreateSessionPage() {
         ),
       )
     } catch {
-      // The preflight is advisory; the server still refuses reserved times and
+      // The preflight is advisory; the server still asks before a busy room is used and
       // the 409 path opens the same dialog.
       return []
     }
   }
 
-  const createBulk = async () => {
+  const createBulk = async (confirmedRoom: boolean) => {
     if (!selectedSection || !selectedSubject || !user) return
     const slots = hasScheduleSlots ? buildBulkSlots(bulkRows) : undefined
     await api.createBulkSessions({
@@ -529,22 +524,22 @@ export default function CreateSessionPage() {
       gracePeriodMinutes: defaultGracePeriod,
       ...(mode === 'in_person' ? { geofence: { latitude, longitude, radiusMeters: radius } } : {}),
       teacherId: user.id,
-      ...reservePayload,
+      ...(confirmedRoom ? { allowRoomOverlap: true } : {}),
       ...meetingPayload,
     })
     alert(`Created ${bulkCount} sessions successfully!`)
     router.push('/faculty/sessions')
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  // `confirmedRoom`: the professor already saw who else is in the room and chose to use it anyway.
+  const submit = async (confirmedRoom: boolean) => {
     if (!selectedSection || !selectedSubject || !user || submitting) return
     if (problems.length > 0) {
       setFormError(problems[0])
       return
     }
-    // A time another professor reserved is shown before the request goes out. Online classes use no room.
-    if (mode === 'in_person' && !bulkMode) {
+    // A room another class is already in is shown before the request goes out. Online classes use no room.
+    if (!confirmedRoom && mode === 'in_person' && !bulkMode) {
       const reserved = roomAvailability.state === 'ready' ? conflictsFromAvailability() : []
       if (reserved.length > 0) {
         setTakenBy(reserved)
@@ -554,14 +549,14 @@ export default function CreateSessionPage() {
     setSubmitting(true)
     setFormError(null)
     try {
-      if (mode === 'in_person' && bulkMode) {
+      if (!confirmedRoom && mode === 'in_person' && bulkMode) {
         const conflicts = await preflightBulkConflicts()
         if (conflicts.length > 0) {
           setTakenBy(conflicts)
           return
         }
       }
-      await (bulkMode ? createBulk() : createSingle())
+      await (bulkMode ? createBulk(confirmedRoom) : createSingle(confirmedRoom))
     } catch (err: unknown) {
       if (isRoomConflict(err) && (err.conflicts?.length ?? 0) > 0) {
         setTakenBy(err.conflicts ?? [])
@@ -571,6 +566,11 @@ export default function CreateSessionPage() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    void submit(false)
   }
 
   const handleLogout = () => {
@@ -919,17 +919,8 @@ export default function CreateSessionPage() {
                       startTime={bulkMode ? undefined : startTime}
                       endTime={bulkMode ? undefined : endTime}
                       excludeSectionId={sectionId || undefined}
-                      hint="Pick a catalog room to see when it is free; free text is stored exactly as typed."
+                      hint="Pick a catalog room to see what is scheduled in it; free text is stored exactly as typed."
                     />
-                    <div className="mt-3">
-                      <ReserveRoomToggle
-                        id="reserve-room"
-                        checked={reserveRoom}
-                        onChange={setReserveRoom}
-                        catalogRoom={catalogRoom}
-                        recurring={bulkMode}
-                      />
-                    </div>
                   </div>
                 ) : (
                   <div className="border-t border-zinc-200 pt-4 dark:border-zinc-700">
@@ -1050,10 +1041,15 @@ export default function CreateSessionPage() {
       </main>
 
       {takenBy ? (
-        <RoomTakenDialog
+        <RoomSharedDialog
           roomCode={roomAvailability.room?.code ?? roomValue.room?.trim() ?? 'This room'}
           conflicts={takenBy}
+          busy={submitting}
           onClose={() => setTakenBy(null)}
+          onUseAnyway={() => {
+            setTakenBy(null)
+            void submit(true)
+          }}
         />
       ) : null}
     </div>

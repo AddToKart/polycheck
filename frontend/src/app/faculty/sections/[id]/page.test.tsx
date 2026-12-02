@@ -4,6 +4,7 @@ import type { Section, Student, Subject, User } from '@polycheck/shared'
 
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
+  enrollStudent: vi.fn(),
   getSection: vi.fn(),
   getSectionStudents: vi.fn(),
   getSectionSessions: vi.fn(),
@@ -21,7 +22,8 @@ const previewMock = vi.hoisted(() => vi.fn())
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }))
 
-vi.mock('@/lib/api-client', () => ({
+vi.mock('@/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api-client')>()),
   api: apiMock,
   downloadAssistantFile: downloadAssistantFileMock,
   fetchAttendanceExportPreview: previewMock,
@@ -45,6 +47,7 @@ beforeAll(() => {
 })
 
 import SectionDetailPage from './page'
+import { ApiHttpError } from '@/lib/api-client'
 import { NotificationProvider } from '@/lib/notifications'
 
 const teacherUser: User = {
@@ -122,6 +125,77 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
+
+describe('Section roster and enrolling', () => {
+  beforeEach(() => {
+    searchParamsMock.current = new URLSearchParams('tab=students')
+  })
+
+  it('marks a retake and a student of another program', async () => {
+    apiMock.getSectionStudents.mockResolvedValue([{ ...rosterStudent, isRetake: true, differentProgram: true }])
+    renderPage()
+
+    expect(await screen.findByText('Retake')).toBeInTheDocument()
+    expect(screen.getByText('Other program')).toBeInTheDocument()
+  })
+
+  it('marks nobody on an ordinary roster', async () => {
+    renderPage()
+
+    await screen.findByText('Ana Reyes')
+    expect(screen.queryByText('Retake')).not.toBeInTheDocument()
+    expect(screen.queryByText('Other program')).not.toBeInTheDocument()
+  })
+
+  async function searchFor(name: string) {
+    renderPage()
+    const search = await screen.findByPlaceholderText('Search students by name or ID...')
+    fireEvent.change(search, { target: { value: name } })
+  }
+
+  const candidate = { ...rosterStudent, id: 's-002', studentId: '2026-05678', fullName: 'Ben Cruz', program: 'BSED-EN' }
+  const programMismatch = () =>
+    new ApiHttpError('This student is in BSEDEN, but this section is for BSIT students.', 409, 'student_program_mismatch')
+
+  it('adds a student of another program only after the professor confirms', async () => {
+    apiMock.getStudents.mockResolvedValue([candidate])
+    apiMock.enrollStudent.mockRejectedValueOnce(programMismatch()).mockResolvedValueOnce(true)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    await searchFor('Ben')
+    fireEvent.click(await screen.findByRole('button', { name: 'Enroll' }))
+
+    await waitFor(() => expect(apiMock.enrollStudent).toHaveBeenCalledTimes(2))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('this section is for BSIT students'))
+    expect(apiMock.enrollStudent.mock.calls[0][0]).not.toHaveProperty('allowDifferentProgram')
+    expect(apiMock.enrollStudent.mock.calls[1][0]).toMatchObject({ studentId: 's-002', allowDifferentProgram: true })
+  })
+
+  it('leaves the student out when the professor says no', async () => {
+    apiMock.getStudents.mockResolvedValue([candidate])
+    apiMock.enrollStudent.mockRejectedValue(programMismatch())
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    await searchFor('Ben')
+    fireEvent.click(await screen.findByRole('button', { name: 'Enroll' }))
+
+    await waitFor(() => expect(apiMock.enrollStudent).toHaveBeenCalledTimes(1))
+  })
+
+  it('never offers to add a student already in the subject this term', async () => {
+    apiMock.getStudents.mockResolvedValue([candidate])
+    apiMock.enrollStudent.mockRejectedValue(
+      new ApiHttpError('This student is already in Section B of this subject this term.', 409, 'student_already_in_subject'),
+    )
+    const confirm = vi.spyOn(window, 'confirm')
+
+    await searchFor('Ben')
+    fireEvent.click(await screen.findByRole('button', { name: 'Enroll' }))
+
+    await waitFor(() => expect(apiMock.enrollStudent).toHaveBeenCalledTimes(1))
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
 
 describe('Section detail page (F4 class record export)', () => {
   // Documents have their own tab.

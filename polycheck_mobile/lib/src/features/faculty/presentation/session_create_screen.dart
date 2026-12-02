@@ -7,9 +7,8 @@ import '../data/session_wizard.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/geofence_map.dart';
 import 'widgets/meeting_fields.dart';
-import 'widgets/reserve_room_tile.dart';
 import 'widgets/room_picker.dart';
-import 'widgets/room_taken_dialog.dart';
+import 'widgets/room_shared_dialog.dart';
 
 class _BulkEdit {
   _BulkEdit({
@@ -84,17 +83,12 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
   /// Catalog room link + display snapshot for the room field (W6).
   RoomValue _roomValue = const RoomValue();
 
-  /// What the picker last reported about the resolved room's occupancy; a
-  /// reservation found there stops the submit.
+  /// What the picker last reported about the resolved room's occupancy; a class
+  /// already there makes the submit ask first.
   RoomAvailabilityInfo _roomAvailability = const RoomAvailabilityInfo.idle();
-  bool _reserveRoom = true;
 
   final TextEditingController _meetingLink = TextEditingController();
   final TextEditingController _platform = TextEditingController();
-
-  /// A listed room, picked or typed by its code, is the only kind to reserve.
-  bool get _catalogRoom =>
-      _roomValue.roomId != null || _roomAvailability.room != null;
 
   List<_BulkEdit> _bulkEdits = <_BulkEdit>[];
   String _slotSelection = customSlotValue;
@@ -415,9 +409,10 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
     return problems;
   }
 
-  /// A time another professor reserved is shown before the request goes out;
-  /// the server refuses it again if someone reserved it in between.
-  Future<void> _submit() async {
+  /// A room another class already has is shown before the request goes out and
+  /// the professor confirms once (`confirmedRoom`); the server asks again if
+  /// someone took the room in between.
+  Future<void> _submit({bool confirmedRoom = false}) async {
     if (_submitting) return;
     final user = ref.read(sessionProvider).user;
     final section = _section;
@@ -435,7 +430,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
     final inPerson = _mode == SessionMode.inPerson;
     final qrValidity = inPerson ? int.parse(_qrValidity.text.trim()) : 5;
     final grace = inPerson ? int.parse(_grace.text.trim()) : 15;
-    final reserveRoom = _catalogRoom ? _reserveRoom : null;
+    final allowRoomOverlap = confirmedRoom ? true : null;
     final geofence = inPerson
         ? GeofenceConfig(
             latitude: _latitude,
@@ -444,7 +439,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
           )
         : null;
 
-    if (inPerson) {
+    if (inPerson && !confirmedRoom) {
       final conflicts = _bulkMode
           ? await _bulkPreflightConflicts(section)
           : _roomAvailability.isBlocked
@@ -457,7 +452,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
           : const <RoomOverlapConflict>[];
       if (!mounted) return;
       if (conflicts.isNotEmpty) {
-        await _showTaken(conflicts);
+        if (await _askToShare(conflicts)) await _submit(confirmedRoom: true);
         return;
       }
     }
@@ -479,7 +474,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
           mode: _mode,
           room: _roomValue.room.trim().isEmpty ? null : _roomValue.room.trim(),
           roomId: _roomValue.roomId,
-          reserveRoom: reserveRoom,
+          allowRoomOverlap: allowRoomOverlap,
           onlinePlatform: _platform.text,
           meetingLink: _meetingLink.text,
           qrValidityMinutes: qrValidity,
@@ -511,7 +506,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
         mode: _mode,
         room: _roomValue.room.trim().isEmpty ? null : _roomValue.room.trim(),
         roomId: _roomValue.roomId,
-        reserveRoom: reserveRoom,
+        allowRoomOverlap: allowRoomOverlap,
         onlinePlatform: _platform.text,
         meetingLink: _meetingLink.text,
         qrValidityMinutes: qrValidity,
@@ -537,7 +532,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
       final conflicts = error.conflicts ?? const <RoomOverlapConflict>[];
       if (error.isRoomConflict && conflicts.isNotEmpty) {
         setState(() => _submitting = false);
-        await _showTaken(conflicts);
+        if (await _askToShare(conflicts)) await _submit(confirmedRoom: true);
         return;
       }
       setState(() => _error = error.message);
@@ -548,8 +543,9 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
     }
   }
 
-  Future<void> _showTaken(List<RoomOverlapConflict> conflicts) =>
-      showRoomTakenDialog(
+  /// True when the professor chose to use the room anyway.
+  Future<bool> _askToShare(List<RoomOverlapConflict> conflicts) =>
+      showRoomSharedDialog(
         context,
         roomCode: _roomAvailability.room?.code ?? _roomValue.room,
         conflicts: conflicts,
@@ -804,15 +800,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
                                   : _sectionId,
                               maxLength: sessionRoomMaxLength,
                             ),
-                          if (_mode == SessionMode.inPerson) ...[
-                            const SizedBox(height: 10),
-                            ReserveRoomTile(
-                              value: _reserveRoom,
-                              catalogRoom: _catalogRoom,
-                              onChanged: (value) =>
-                                  setState(() => _reserveRoom = value),
-                            ),
-                          ] else
+                          if (_mode != SessionMode.inPerson)
                             MeetingFields(
                               link: _meetingLink,
                               platform: _platform,
@@ -897,16 +885,7 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
                                   : _sectionId,
                               maxLength: sessionRoomMaxLength,
                             ),
-                          if (_mode == SessionMode.inPerson) ...[
-                            const SizedBox(height: 10),
-                            ReserveRoomTile(
-                              value: _reserveRoom,
-                              catalogRoom: _catalogRoom,
-                              recurring: true,
-                              onChanged: (value) =>
-                                  setState(() => _reserveRoom = value),
-                            ),
-                          ] else
+                          if (_mode != SessionMode.inPerson)
                             MeetingFields(
                               link: _meetingLink,
                               platform: _platform,

@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
-import { listTerms, pickCurrentTerm, type TermList } from '@polycheck/shared'
+import { listTerms, pickCurrentTerm, sessionTimeIssue, type TermList } from '@polycheck/shared'
 import { readChosenTerm } from '../common/section-filters'
 import { oversightSectionWhere } from '../common/course-scope'
 import { PrismaService } from '../prisma/prisma.service'
@@ -26,6 +26,7 @@ import { adminCanAccessSection, adminEnrollmentWhere, adminSectionWhere } from '
 import { lockSection, lockStudentSection } from '../common/student-section-lock'
 import { RoomsService } from '../rooms/rooms.service'
 import { SettingsService } from '../settings/settings.service'
+import { assertEligibleForSection, programMismatch, retakeStudentIds } from './enrollment-eligibility'
 
 const sectionInclude = {
   subject: { select: { id: true, name: true, code: true, archivedAt: true } },
@@ -322,11 +323,20 @@ export class SectionsService {
       attendanceMap.set(count.studentId, entry)
     }
 
+    const retakes = await retakeStudentIds(
+      this.prisma,
+      enrollments.map((enrollment) => enrollment.studentId),
+      { id: sectionId, subjectId: section.subjectId, semester: section.semester },
+    )
+
     const result = enrollments.map((enrollment) => ({
       ...enrollment.student,
       // Roster rows are always students; the shared `Student` contract needs it.
       role: 'student' as const,
       attendance: attendanceMap.get(enrollment.studentId) ?? { present: 0, late: 0, absent: 0, disputed: 0 },
+      // Marks for the professor: took this subject in an earlier term, or is in another program.
+      isRetake: retakes.has(enrollment.studentId),
+      differentProgram: programMismatch(enrollment.student.program, section.course) !== null,
     }))
 
     return result
@@ -414,7 +424,13 @@ export class SectionsService {
     return this.createEnrollment(studentId, section.id)
   }
 
-  async enrollStudent(sectionId: string, teacherId: string, studentId: string, _studentName?: string) {
+  async enrollStudent(
+    sectionId: string,
+    teacherId: string,
+    studentId: string,
+    _studentName?: string,
+    allowDifferentProgram = false,
+  ) {
     const section = await this.prisma.section.findUnique({ where: { id: sectionId } })
     if (!section) throw new NotFoundException('Section not found')
 
@@ -428,7 +444,11 @@ export class SectionsService {
     }
 
     // Explicit teacher action re-admits a previously removed student.
-    return this.createEnrollment(studentId, sectionId, { clearTombstone: true })
+    return this.createEnrollment(studentId, sectionId, {
+      clearTombstone: true,
+      allowDifferentProgram,
+      audience: 'teacher',
+    })
   }
 
   async removeStudent(sectionId: string, teacherId: string, studentId: string) {
@@ -540,7 +560,11 @@ export class SectionsService {
     return enrollmentCodeExpiryAfter(days)
   }
 
-  private async createEnrollment(studentId: string, sectionId: string, options: { clearTombstone?: boolean } = {}) {
+  private async createEnrollment(
+    studentId: string,
+    sectionId: string,
+    options: { clearTombstone?: boolean; allowDifferentProgram?: boolean; audience?: 'student' | 'teacher' } = {},
+  ) {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lockSection(tx, sectionId)
@@ -561,6 +585,19 @@ export class SectionsService {
           // removeStudent, so the two cannot interleave.
           await this.assertNotTombstoned(sectionId, studentId, tx)
         }
+
+        // Who may join: the right program, and the subject once a term. Under both locks, so two
+        // requests for two sections of one subject cannot both pass.
+        const student = await tx.user.findUnique({ where: { id: studentId }, select: { id: true, program: true } })
+        const target = await tx.section.findUnique({
+          where: { id: sectionId },
+          select: { id: true, subjectId: true, semester: true, course: true, section: true },
+        })
+        if (!student || !target) throw new NotFoundException('Student or section not found')
+        await assertEligibleForSection(tx, student, target, {
+          allowDifferentProgram: options.allowDifferentProgram,
+          audience: options.audience ?? 'student',
+        })
 
         const enrollment = await tx.enrollment.create({ data: { studentId, sectionId } })
         await tx.section.update({
@@ -607,9 +644,33 @@ export class SectionsService {
     }
   }
 
-  private assertScheduleRanges(schedule: Array<{ startTime?: string; endTime?: string }>) {
+  /**
+   * A weekly schedule must describe real classes: each meeting ends after it starts and lasts as long as a
+   * class may (the same 15 minutes to 12 hours every session obeys), and two meetings never overlap on the
+   * same day, which also refuses the same meeting listed twice.
+   */
+  private assertScheduleRanges(schedule: Array<{ day?: string; startTime?: string; endTime?: string }>) {
     if (schedule.some((item) => !item.startTime || !item.endTime || item.endTime <= item.startTime)) {
       throw new BadRequestException('Every schedule endTime must be after startTime')
+    }
+    for (const item of schedule) {
+      const issue = sessionTimeIssue(item.startTime as string, item.endTime as string)
+      if (issue) throw new BadRequestException(`${item.day ?? 'A'} meeting: ${issue}`)
+    }
+    for (let first = 0; first < schedule.length; first++) {
+      for (let second = first + 1; second < schedule.length; second++) {
+        const left = schedule[first]!
+        const right = schedule[second]!
+        if (left.day !== right.day) continue
+        if (
+          (left.startTime as string) < (right.endTime as string) &&
+          (right.startTime as string) < (left.endTime as string)
+        ) {
+          throw new BadRequestException(
+            `${left.day} meetings ${left.startTime}–${left.endTime} and ${right.startTime}–${right.endTime} overlap`,
+          )
+        }
+      }
     }
   }
 }

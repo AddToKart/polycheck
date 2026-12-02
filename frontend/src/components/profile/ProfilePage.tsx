@@ -49,7 +49,7 @@ export function ProfilePage({
     .map((part) => part.charAt(0).toUpperCase())
     .slice(0, 2)
     .join('')
-  const affiliation = isStudent ? user.program : user.department
+  const affiliation = isStudent ? user.program : null
   const facts: Array<{ label: string; value: string | number }> = [
     ...(isStudent
       ? [
@@ -59,7 +59,6 @@ export function ProfilePage({
         ]
       : [
           ...(user.studentId ? [{ label: 'ID number', value: user.studentId }] : []),
-          { label: 'Department', value: user.department ?? '—' },
         ]),
     { label: 'Institutional email', value: user.email ?? '—' },
   ]

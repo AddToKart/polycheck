@@ -21,16 +21,11 @@ Future<void> showCreateAccountSheet(
   BuildContext context, {
   required UserRole role,
   required VoidCallback onChanged,
-  String? defaultDepartment,
 }) {
   return showCampusBottomSheet<void>(
     context,
     title: role == UserRole.teacher ? 'Create professor' : 'Create student',
-    child: CreateAccountSheet(
-      role: role,
-      onChanged: onChanged,
-      defaultDepartment: defaultDepartment,
-    ),
+    child: CreateAccountSheet(role: role, onChanged: onChanged),
   );
 }
 
@@ -39,12 +34,10 @@ class CreateAccountSheet extends ConsumerStatefulWidget {
     super.key,
     required this.role,
     required this.onChanged,
-    this.defaultDepartment,
   });
 
   final UserRole role;
   final VoidCallback onChanged;
-  final String? defaultDepartment;
 
   @override
   ConsumerState<CreateAccountSheet> createState() => _CreateAccountSheetState();
@@ -56,9 +49,6 @@ class _CreateAccountSheetState extends ConsumerState<CreateAccountSheet> {
   final _studentId = TextEditingController();
   final _program = TextEditingController();
   final _yearLevel = TextEditingController(text: '1');
-  late final TextEditingController _department = TextEditingController(
-    text: widget.defaultDepartment ?? '',
-  );
   bool _busy = false;
   String? _error;
 
@@ -71,7 +61,6 @@ class _CreateAccountSheetState extends ConsumerState<CreateAccountSheet> {
     _studentId.dispose();
     _program.dispose();
     _yearLevel.dispose();
-    _department.dispose();
     super.dispose();
   }
 
@@ -105,9 +94,6 @@ class _CreateAccountSheetState extends ConsumerState<CreateAccountSheet> {
           CreateTeacherInput(
             fullName: _fullName.text.trim(),
             email: _email.text.trim(),
-            department: _department.text.trim().isEmpty
-                ? null
-                : _department.text.trim(),
           ),
         );
         created = result.user;
@@ -199,15 +185,6 @@ class _CreateAccountSheetState extends ConsumerState<CreateAccountSheet> {
             enabled: !_busy,
           ),
         ],
-        if (_isTeacher) ...<Widget>[
-          const SizedBox(height: 12),
-          CampusTextField(
-            controller: _department,
-            label: 'Department',
-            textCapitalization: TextCapitalization.characters,
-            enabled: !_busy,
-          ),
-        ],
         const SizedBox(height: 10),
         Text(
           'A secure temporary password is generated automatically and shown '
@@ -251,29 +228,20 @@ class _CreateAccountSheetState extends ConsumerState<CreateAccountSheet> {
 Future<void> showAddAdminSheet(
   BuildContext context, {
   required VoidCallback onChanged,
-  String? defaultDepartment,
 }) {
   return showCampusBottomSheet<void>(
     context,
     title: 'Add super administrator',
-    child: AddAdminSheet(
-      onChanged: onChanged,
-      defaultDepartment: defaultDepartment,
-    ),
+    child: AddAdminSheet(onChanged: onChanged),
   );
 }
 
 enum AdminMode { promote, create }
 
 class AddAdminSheet extends ConsumerStatefulWidget {
-  const AddAdminSheet({
-    super.key,
-    required this.onChanged,
-    this.defaultDepartment,
-  });
+  const AddAdminSheet({super.key, required this.onChanged});
 
   final VoidCallback onChanged;
-  final String? defaultDepartment;
 
   @override
   ConsumerState<AddAdminSheet> createState() => _AddAdminSheetState();
@@ -284,9 +252,6 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
   final _search = TextEditingController();
   final _fullName = TextEditingController();
   final _email = TextEditingController();
-  late final TextEditingController _department = TextEditingController(
-    text: widget.defaultDepartment ?? '',
-  );
   final _password = TextEditingController();
   List<User>? _teachers;
   String? _teachersError;
@@ -305,7 +270,6 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
     _search.dispose();
     _fullName.dispose();
     _email.dispose();
-    _department.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -358,7 +322,6 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
       final validation = validateCreateAdminForm(
         fullName: _fullName.text,
         email: _email.text,
-        department: _department.text,
         password: _password.text,
       );
       if (validation != null) {
@@ -374,7 +337,6 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
             CreateAdminInput(
               fullName: _fullName.text.trim(),
               email: _email.text.trim(),
-              department: _department.text.trim(),
               password: _password.text,
             ),
           );
@@ -528,7 +490,7 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
                                       ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
                                 Text(
-                                  teacher.email ?? teacher.department ?? '',
+                                  teacher.email ?? '',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(color: tokens.muted),
                                 ),
@@ -554,13 +516,6 @@ class _AddAdminSheetState extends ConsumerState<AddAdminSheet> {
             controller: _email,
             label: 'Institutional email',
             keyboardType: TextInputType.emailAddress,
-            enabled: !_busy,
-          ),
-          const SizedBox(height: 12),
-          CampusTextField(
-            controller: _department,
-            label: 'Department',
-            textCapitalization: TextCapitalization.characters,
             enabled: !_busy,
           ),
           const SizedBox(height: 12),

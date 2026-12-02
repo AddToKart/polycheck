@@ -3,7 +3,7 @@ import { formatTime } from '@/lib/calendar-utils'
 
 export const ROOM_STATUS_LABELS: Record<RoomLiveStatus, string> = {
   available: 'Available',
-  reserved: 'Reserved',
+  reserved: 'Scheduled',
   occupied: 'Occupied',
   inactive: 'Inactive',
 }
@@ -26,6 +26,6 @@ export function roomStatusDetail(entry: RoomStatusEntry | undefined): string {
   if (!entry) return '—'
   if (entry.status === 'inactive') return 'Switched off by the administrator'
   if (entry.status === 'occupied' && entry.current) return `In use until ${formatTime(entry.current.endTime)}`
-  if (entry.status === 'reserved' && entry.current) return `${bookingTime(entry.current)}, not started`
-  return entry.next ? `Free until ${formatTime(entry.next.startTime)}` : 'Free for the rest of today'
+  if (entry.status === 'reserved' && entry.current) return `Scheduled ${bookingTime(entry.current)}, not started`
+  return entry.next ? `Nothing until ${formatTime(entry.next.startTime)}` : 'Nothing else scheduled today'
 }

@@ -23,24 +23,25 @@ const head = (extra: Record<string, unknown> = {}): NonNullable<Actor> =>
 describe('courseScopeMode', () => {
   beforeEach(() => resetCourseScopeWarningForTests())
 
-  it('defaults to legacy and accepts course (case-insensitive)', () => {
-    expect(courseScopeMode({} as NodeJS.ProcessEnv)).toBe('legacy')
-    expect(courseScopeMode({ COURSE_SCOPE_MODE: '' } as NodeJS.ProcessEnv)).toBe('legacy')
-    expect(courseScopeMode({ COURSE_SCOPE_MODE: 'legacy' } as NodeJS.ProcessEnv)).toBe('legacy')
+  it('defaults to course and accepts legacy (case-insensitive)', () => {
+    expect(courseScopeMode({} as NodeJS.ProcessEnv)).toBe('course')
+    expect(courseScopeMode({ COURSE_SCOPE_MODE: '' } as NodeJS.ProcessEnv)).toBe('course')
     expect(courseScopeMode({ COURSE_SCOPE_MODE: ' Course ' } as NodeJS.ProcessEnv)).toBe('course')
+    expect(courseScopeMode({ COURSE_SCOPE_MODE: 'legacy' } as NodeJS.ProcessEnv)).toBe('legacy')
+    expect(courseScopeMode({ COURSE_SCOPE_MODE: ' LEGACY ' } as NodeJS.ProcessEnv)).toBe('legacy')
   })
 
-  it('degrades unknown values to legacy', () => {
-    expect(courseScopeMode({ COURSE_SCOPE_MODE: 'coruse' } as NodeJS.ProcessEnv)).toBe('legacy')
+  it('degrades unknown values to course', () => {
+    expect(courseScopeMode({ COURSE_SCOPE_MODE: 'coruse' } as NodeJS.ProcessEnv)).toBe('course')
   })
 
   it('reads process.env by default', () => {
     const original = process.env.COURSE_SCOPE_MODE
     try {
-      process.env.COURSE_SCOPE_MODE = 'course'
-      expect(courseScopeMode()).toBe('course')
-      delete process.env.COURSE_SCOPE_MODE
+      process.env.COURSE_SCOPE_MODE = 'legacy'
       expect(courseScopeMode()).toBe('legacy')
+      delete process.env.COURSE_SCOPE_MODE
+      expect(courseScopeMode()).toBe('course')
     } finally {
       if (original === undefined) delete process.env.COURSE_SCOPE_MODE
       else process.env.COURSE_SCOPE_MODE = original

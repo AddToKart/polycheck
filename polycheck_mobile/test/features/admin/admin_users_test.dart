@@ -72,7 +72,6 @@ void main() {
     test('role-specific editable fields', () {
       expect(editableFieldsForRole(UserRole.teacher), <EditableUserField>[
         EditableUserField.fullName,
-        EditableUserField.department,
         EditableUserField.email,
       ]);
       expect(editableFieldsForRole(UserRole.student), <EditableUserField>[
@@ -83,9 +82,8 @@ void main() {
       expect(editableFieldsForRole(UserRole.superAdmin), isEmpty);
     });
 
-    test('students need no department; the year range is checked', () {
+    test('the year range is checked', () {
       final values = editableValuesForUser(student)
-        ..[EditableUserField.department] = ''
         ..[EditableUserField.yearLevel] = '9';
       expect(
         validateUserUpdate(student, values),
@@ -217,7 +215,6 @@ void main() {
         validateCreateAdminForm(
           fullName: 'New Admin',
           email: 'admin@example.edu.ph',
-          department: 'CCIS',
           password: 'short',
         ),
         contains('12+ characters'),
@@ -237,9 +234,13 @@ void main() {
         roleChangeCopy(student, AssignableRole.teacher).title,
         'Change to Professor',
       );
+      // No department is asked for any more; only a school email is needed.
       expect(
-        roleChangeRequiresDepartment(student, AssignableRole.teacher),
-        isFalse,
+        roleChangeCopy(
+          student,
+          AssignableRole.teacher,
+        ).consequence.toLowerCase(),
+        isNot(contains('department')),
       );
 
       const page = AdminUserPage(

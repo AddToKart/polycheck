@@ -130,7 +130,7 @@ _CreateSessionInput _$CreateSessionInputFromJson(Map<String, dynamic> json) =>
           ? null
           : GeofenceConfig.fromJson(json['geofence'] as Map<String, dynamic>),
       teacherId: json['teacherId'] as String,
-      reserveRoom: json['reserveRoom'] as bool?,
+      allowRoomOverlap: json['allowRoomOverlap'] as bool?,
       onlinePlatform: json['onlinePlatform'] as String?,
       meetingLink: json['meetingLink'] as String?,
       isRescheduled: json['isRescheduled'] as bool?,
@@ -159,7 +159,7 @@ Map<String, dynamic> _$CreateSessionInputToJson(_CreateSessionInput instance) =>
       'endQrValiditySeconds': instance.endQrValiditySeconds,
       'geofence': instance.geofence?.toJson(),
       'teacherId': instance.teacherId,
-      'reserveRoom': instance.reserveRoom,
+      'allowRoomOverlap': instance.allowRoomOverlap,
       'onlinePlatform': instance.onlinePlatform,
       'meetingLink': instance.meetingLink,
       'isRescheduled': instance.isRescheduled,
@@ -267,7 +267,7 @@ _BulkSessionInput _$BulkSessionInputFromJson(Map<String, dynamic> json) =>
           ? null
           : GeofenceConfig.fromJson(json['geofence'] as Map<String, dynamic>),
       teacherId: json['teacherId'] as String,
-      reserveRoom: json['reserveRoom'] as bool?,
+      allowRoomOverlap: json['allowRoomOverlap'] as bool?,
       onlinePlatform: json['onlinePlatform'] as String?,
       meetingLink: json['meetingLink'] as String?,
     );
@@ -295,7 +295,7 @@ Map<String, dynamic> _$BulkSessionInputToJson(_BulkSessionInput instance) =>
       'endQrValiditySeconds': instance.endQrValiditySeconds,
       'geofence': instance.geofence?.toJson(),
       'teacherId': instance.teacherId,
-      'reserveRoom': instance.reserveRoom,
+      'allowRoomOverlap': instance.allowRoomOverlap,
       'onlinePlatform': instance.onlinePlatform,
       'meetingLink': instance.meetingLink,
     };

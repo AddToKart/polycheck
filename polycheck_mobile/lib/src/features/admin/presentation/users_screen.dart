@@ -34,7 +34,6 @@ class AdminUsersScreen extends ConsumerStatefulWidget {
 
 class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   final _search = TextEditingController();
-  final _department = TextEditingController();
   Timer? _debounce;
   UserRoleTab _tab = UserRoleTab.teacher;
   UserFilterState _filters = const UserFilterState();
@@ -59,7 +58,6 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
-    _department.dispose();
     super.dispose();
   }
 
@@ -108,28 +106,11 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     });
   }
 
-  void _onDepartmentChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted) return;
-      setState(() {
-        _filters = _filters.copyWith(department: value);
-        _offset = 0;
-      });
-      _load();
-    });
-  }
-
   void _selectTab(UserRoleTab tab) {
     if (tab == _tab) return;
-    // Students have no department, so a typed one must not hide them.
-    if (tab == UserRoleTab.student) _department.clear();
     setState(() {
       _tab = tab;
       _offset = 0;
-      if (tab == UserRoleTab.student) {
-        _filters = _filters.copyWith(department: '');
-      }
     });
     _load();
   }
@@ -291,15 +272,6 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       _filter(_filters.copyWith(sectionId: value)),
                 ),
             ],
-            if (_tab != UserRoleTab.student) ...<Widget>[
-              const SizedBox(height: 12),
-              CampusTextField(
-                controller: _department,
-                label: 'Filter by department',
-                hint: 'e.g. CCIS',
-                onChanged: _onDepartmentChanged,
-              ),
-            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -417,23 +389,14 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   }
 
   void _openCreate() {
-    final user = ref.read(sessionProvider).user;
-    final access = adminAccessFor(user);
     if (_tab == UserRoleTab.superAdmin) {
-      showAddAdminSheet(
-        context,
-        onChanged: _refresh,
-        defaultDepartment: user?.department,
-      );
+      showAddAdminSheet(context, onChanged: _refresh);
       return;
     }
     showCreateAccountSheet(
       context,
       role: _tab == UserRoleTab.teacher ? UserRole.teacher : UserRole.student,
       onChanged: _refresh,
-      defaultDepartment: access.isDepartmentPinned
-          ? access.departmentPin
-          : user?.department,
     );
   }
 }
@@ -496,13 +459,6 @@ class _UserRow extends StatelessWidget {
                     context,
                   ).textTheme.bodySmall?.copyWith(color: tokens.muted),
                 ),
-                if ((account.department ?? '').isNotEmpty)
-                  Text(
-                    account.department!,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.muted),
-                  ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 5,

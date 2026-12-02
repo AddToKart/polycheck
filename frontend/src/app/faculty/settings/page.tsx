@@ -691,8 +691,8 @@ function InstitutionSettingsPageInner() {
           />
           {!canEdit && (
             <p className="mb-4 border-l-4 border-amber-500 bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-              Department administrators can view these institution-wide defaults but only an institution
-              administrator can change them.
+              Administrators with a limited scope can view these institution-wide defaults but only an
+              institution administrator can change them.
             </p>
           )}
 

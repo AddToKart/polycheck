@@ -303,8 +303,8 @@ as String,
 /// @nodoc
 mixin _$RoomOccupant {
 
- String get startTime; String get endTime; String get subjectName; String get sectionLabel; String get teacherName; bool get live; String get sectionId;/// The class reserved the room.
- bool get reserved;/// Another professor's reservation: this time cannot be booked.
+ String get startTime; String get endTime; String get subjectName; String get sectionLabel; String get teacherName; bool get live; String get sectionId;/// Rooms are no longer reserved; always false.
+ bool get reserved;/// Another class is already listed here, so the professor is asked to confirm.
  bool get blocking;
 /// Create a copy of RoomOccupant
 /// with the given fields replaced by the non-null parameter values.
@@ -517,9 +517,9 @@ class _RoomOccupant implements RoomOccupant {
 @override@JsonKey() final  String teacherName;
 @override@JsonKey() final  bool live;
 @override@JsonKey() final  String sectionId;
-/// The class reserved the room.
+/// Rooms are no longer reserved; always false.
 @override@JsonKey() final  bool reserved;
-/// Another professor's reservation: this time cannot be booked.
+/// Another class is already listed here, so the professor is asked to confirm.
 @override@JsonKey() final  bool blocking;
 
 /// Create a copy of RoomOccupant
@@ -594,7 +594,7 @@ as bool,
 /// @nodoc
 mixin _$RoomAvailabilityResult {
 
- String get roomId; String get code; String? get name; RoomAvailabilityStatus get status;/// Another professor reserved part of this time.
+ String get roomId; String get code; String? get name; RoomAvailabilityStatus get status;/// Another class is listed in part of this time, so the professor is asked to confirm.
  bool get blocked; List<RoomOccupant> get occupants;
 /// Create a copy of RoomAvailabilityResult
 /// with the given fields replaced by the non-null parameter values.
@@ -801,7 +801,7 @@ class _RoomAvailabilityResult implements RoomAvailabilityResult {
 @override final  String code;
 @override final  String? name;
 @override final  RoomAvailabilityStatus status;
-/// Another professor reserved part of this time.
+/// Another class is listed in part of this time, so the professor is asked to confirm.
 @override@JsonKey() final  bool blocked;
  final  List<RoomOccupant> _occupants;
 @override@JsonKey() List<RoomOccupant> get occupants {

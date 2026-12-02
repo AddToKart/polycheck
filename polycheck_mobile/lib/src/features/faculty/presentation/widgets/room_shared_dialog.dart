@@ -2,25 +2,32 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/polycheck_core.dart';
 
-/// Shows who reserved the room and when. A reservation cannot be booked over,
-/// so the only way on is another room or time.
-Future<void> showRoomTakenDialog(
+/// Rooms are monitored, not reserved, so a busy room is never refused. This
+/// lists who is already there and asks once. Resolves `true` when the
+/// professor chose to use the room anyway (the server records it in the audit
+/// log), `false` to pick another room or time.
+Future<bool> showRoomSharedDialog(
   BuildContext context, {
   required String roomCode,
   required List<RoomOverlapConflict> conflicts,
-}) {
-  return showCampusDialog<void>(
+}) async {
+  final useAnyway = await showCampusDialog<bool>(
     context,
-    title: '$roomCode is reserved',
+    title: '$roomCode is already scheduled',
     description:
-        'Another class has this room at the times below, so it cannot be booked. '
-        'Pick another room or time. If a reservation looks wrong, ask an '
-        'administrator to cancel it.',
+        'Another class is listed in this room at the times below. You can '
+        'still use it, or pick another room or time. Using it anyway is '
+        'recorded in the audit log.',
     actionBuilders: [
       (dialogContext) => TextButton(
-        key: const ValueKey('room-taken-close'),
-        onPressed: () => Navigator.of(dialogContext).pop(),
+        key: const ValueKey('room-shared-close'),
+        onPressed: () => Navigator.of(dialogContext).pop(false),
         child: const Text('Pick another room or time'),
+      ),
+      (dialogContext) => FilledButton(
+        key: const ValueKey('room-shared-confirm'),
+        onPressed: () => Navigator.of(dialogContext).pop(true),
+        child: const Text('Use it anyway'),
       ),
     ],
     child: conflicts.isEmpty
@@ -39,6 +46,7 @@ Future<void> showRoomTakenDialog(
             ),
           ),
   );
+  return useAnyway ?? false;
 }
 
 class _ConflictTile extends StatelessWidget {
@@ -50,7 +58,7 @@ class _ConflictTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
     return Container(
-      key: ValueKey('room-taken-${conflict.date}-${conflict.startTime}'),
+      key: ValueKey('room-shared-${conflict.date}-${conflict.startTime}'),
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(border: Border.all(color: tokens.borderSubtle)),

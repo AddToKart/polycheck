@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { AlertTriangle, FileUp, Search, RefreshCw, Ban, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
-import { api, requestUserLogout } from '@/lib/api-client'
+import { api, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
 import { formatCampusDate, SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
 import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
@@ -304,7 +304,28 @@ export default function SectionDetailPage() {
     await run(
       `enroll:${targetStudentId}`,
       async () => {
-        const enrolled = await api.enrollStudent({ sectionId: id!, studentId: targetStudentId, studentName: targetStudentName })
+        const enroll = (allowDifferentProgram?: boolean) =>
+          api.enrollStudent({
+            sectionId: id!,
+            studentId: targetStudentId,
+            studentName: targetStudentName,
+            ...(allowDifferentProgram ? { allowDifferentProgram: true } : {}),
+          })
+        let enrolled: boolean
+        try {
+          enrolled = await enroll()
+        } catch (error) {
+          // A student of another program is added only when the professor says so.
+          if (
+            error instanceof ApiHttpError &&
+            error.code === 'student_program_mismatch' &&
+            window.confirm(`${error.message}\n\nAdd them to this section anyway?`)
+          ) {
+            enrolled = await enroll(true)
+          } else {
+            throw error
+          }
+        }
         if (!enrolled) throw new Error(`${targetStudentName} could not be enrolled.`)
         setEnrollSuccess(targetStudentName)
         setStudents(await api.getSectionStudents(id!))
@@ -641,6 +662,16 @@ export default function SectionDetailPage() {
                               <span className="block break-words text-sm font-semibold text-foreground">{student.fullName}</span>
                               <span className="block text-xs text-zinc-600 dark:text-zinc-400">
                                 {student.studentId} · {student.program}
+                                {student.isRetake ? (
+                                  <span className="ml-2 border border-golden-dark px-1 py-px text-[10px] font-bold uppercase tracking-wide text-golden-dark">
+                                    Retake
+                                  </span>
+                                ) : null}
+                                {student.differentProgram ? (
+                                  <span className="ml-2 border border-maroon px-1 py-px text-[10px] font-bold uppercase tracking-wide text-maroon dark:border-golden dark:text-golden">
+                                    Other program
+                                  </span>
+                                ) : null}
                               </span>
                             </span>
                             <span className="flex gap-4 text-xs text-zinc-600 dark:text-zinc-400">

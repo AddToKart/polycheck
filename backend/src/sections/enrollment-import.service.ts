@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import type { Prisma } from '../prisma/client'
 import { SettingsService } from '../settings/settings.service'
 import type { EnrollImportRequestDto, EnrollImportRowDto } from './dto/import-enrollments.dto'
+import { programMismatch, sameTerm } from './enrollment-eligibility'
 
 const IMPORT_BATCH_KIND = 'section_enrollment'
 const IMPORT_RETENTION_DAYS = 90
@@ -25,6 +26,10 @@ type EnrollDb = Pick<Prisma.TransactionClient, 'section' | 'user' | 'enrollment'
 interface OwnedSection {
   id: string
   teacherId: string
+  subjectId: string
+  semester: string
+  course: string | null
+  section: string
   teacher: { department: string | null }
 }
 
@@ -119,7 +124,7 @@ export class EnrollmentImportService {
           const preparedProvision =
             prepared.get(planned.row.studentId) ??
             (await this.prepareProvisioning([planned], provisioningEnabled)).get(planned.row.studentId)
-          if (!preparedProvision || !section.teacher.department) continue
+          if (!preparedProvision) continue
 
           const userId = randomUUID()
           await tx.user.create({
@@ -133,7 +138,8 @@ export class EnrollmentImportService {
               role: 'student',
               program: planned.row.expectedProgram ?? DEFAULT_PROGRAM,
               yearLevel: planned.row.expectedYearLevel ?? DEFAULT_YEAR_LEVEL,
-              department: section.teacher.department,
+              // Students have no department of their own: it mirrors the program.
+              department: planned.row.expectedProgram ?? DEFAULT_PROGRAM,
               isActive: false,
               mustChangePassword: true,
             },
@@ -242,7 +248,15 @@ export class EnrollmentImportService {
   private async loadOwnedSection(db: EnrollDb, sectionId: string, teacherId: string): Promise<OwnedSection> {
     const section = await db.section.findUnique({
       where: { id: sectionId },
-      select: { id: true, teacherId: true, teacher: { select: { department: true } } },
+      select: {
+        id: true,
+        teacherId: true,
+        subjectId: true,
+        semester: true,
+        course: true,
+        section: true,
+        teacher: { select: { department: true } },
+      },
     })
     if (!section) throw new NotFoundException('Section not found')
     if (section.teacherId !== teacherId) {
@@ -284,6 +298,20 @@ export class EnrollmentImportService {
       }),
       db.enrollment.findMany({ where: { sectionId: section.id }, select: { studentId: true } }),
     ])
+    // Sections of the same subject these students are already in, for the once-a-term rule.
+    const inSubject = await db.enrollment.findMany({
+      where: {
+        studentId: { in: students.map((student) => student.id) },
+        sectionId: { not: section.id },
+        section: { subjectId: section.subjectId },
+      },
+      select: { studentId: true, section: { select: { section: true, semester: true } } },
+    })
+    const sameTermSectionOf = new Map(
+      inSubject
+        .filter((entry) => sameTerm(entry.section.semester, section.semester))
+        .map((entry) => [entry.studentId, entry.section.section] as const),
+    )
 
     const studentByNumber = new Map(
       students.filter((student) => student.studentId).map((student) => [student.studentId!, student]),
@@ -325,15 +353,13 @@ export class EnrollmentImportService {
           })
           return { row, action: 'invalid' }
         }
-        if (provisioningEnabled && section.teacher.department) return { row, action: 'provision' }
+        if (provisioningEnabled) return { row, action: 'provision' }
         row.issues.push({
           rowNumber: row.rowNumber,
           column: 'studentId',
           code: 'STUDENT_NOT_FOUND',
           message:
-            provisioningEnabled && !section.teacher.department
-              ? 'This section teacher has no department configured, so a minimal account cannot be provisioned. Ask a Super Admin to import the roster.'
-              : 'No PolyCheck account exists for this student number yet. Ask your administrator to import the master list first (it also emails each student an activation link), then run this import again.',
+            'No PolyCheck account exists for this student number yet. Ask your administrator to import the master list first (it also emails each student an activation link), then run this import again.',
         })
         return { row, action: 'invalid' }
       }
@@ -358,6 +384,28 @@ export class EnrollmentImportService {
           message: 'This student account is inactive. Ask a Super Admin to activate it first.',
         })
         return { row, action: 'invalid' }
+      }
+
+      const otherSection = sameTermSectionOf.get(student.id)
+      if (otherSection !== undefined) {
+        row.issues.push({
+          rowNumber: row.rowNumber,
+          column: 'studentId',
+          // Existing codes only: an installed app cannot read a code it does not know.
+          code: 'ALREADY_ENROLLED',
+          message: `This student is already in Section ${otherSection} of this subject this term. A subject can only be taken once a term.`,
+        })
+        return { row, action: 'invalid' }
+      }
+
+      const different = programMismatch(student.program, section.course)
+      if (different) {
+        row.issues.push({
+          rowNumber: row.rowNumber,
+          column: 'program',
+          code: 'PROGRAM_YEAR_MISMATCH',
+          message: `This student is in ${different.program}, but this section is for ${different.course} students. They will be added because you are importing the list.`,
+        })
       }
 
       if (

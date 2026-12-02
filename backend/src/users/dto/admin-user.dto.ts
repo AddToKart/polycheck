@@ -11,9 +11,14 @@ import {
   MaxLength,
   Min,
   MinLength,
+  Matches,
 } from 'class-validator'
 import { Type } from 'class-transformer'
 import { IsStrongPassword } from '../../common/decorators/strong-password.decorator'
+import { Trim } from '../../common/dto/trim'
+
+/** A person's name has at least one letter in it. */
+const PERSON_NAME = /\p{L}/u
 
 export type AdminUserRole = 'super_admin' | 'teacher' | 'student'
 export type AdminUserStatus = 'active' | 'inactive'
@@ -35,9 +40,15 @@ export class AdminUserQueryDto {
 
 /** Whitelisted profile fields for PATCH /users/:id (Locked Decision 8). */
 export class UpdateUserDto {
-  @IsOptional() @IsString() @MinLength(2) @MaxLength(150) fullName?: string
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(150)
+  @Matches(PERSON_NAME, { message: 'fullName must contain letters' })
+  fullName?: string
   @IsOptional() @IsString() @MaxLength(100) department?: string
-  @IsOptional() @IsEmail() @MaxLength(254) email?: string
+  @IsOptional() @Trim() @IsEmail() @MaxLength(254) email?: string
   @IsOptional() @IsString() @MinLength(2) @MaxLength(150) program?: string
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(8) yearLevel?: number
   /**
@@ -79,8 +90,14 @@ export class ChangeUserRoleDto {
  */
 export class CreateAdminDto {
   @IsOptional() @IsString() @MaxLength(128) userId?: string
-  @IsOptional() @IsString() @MinLength(2) @MaxLength(150) fullName?: string
-  @IsOptional() @IsEmail() @MaxLength(254) email?: string
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(150)
+  @Matches(PERSON_NAME, { message: 'fullName must contain letters' })
+  fullName?: string
+  @IsOptional() @Trim() @IsEmail() @MaxLength(254) email?: string
   @IsOptional() @IsStrongPassword() password?: string
   @IsOptional() @IsString() @MaxLength(100) department?: string
 }

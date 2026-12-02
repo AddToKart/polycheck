@@ -7,7 +7,7 @@ import { BookOpen, GraduationCap, MapPin, CalendarDays, Plus, X, Search, Repeat 
 import { api, requestUserLogout } from '@/lib/api-client'
 import { describeMutationError, useRunMutation } from '@/lib/run-mutation'
 import { ErrorDisplay } from '@/lib/hooks'
-import { CAMPUS_COURSES, campusCourseName } from '@polycheck/shared'
+import { CAMPUS_COURSES, campusCourseName, weeklyScheduleIssue } from '@polycheck/shared'
 import { formatTimeRange } from '@polycheck/shared/utils'
 import type { User, Subject } from '@polycheck/shared'
 import { PageHeader } from '@/components/list/ListParts'
@@ -179,6 +179,16 @@ function CreateSectionForm() {
 
   const handleAddSchedule = () => {
     if (!currentDay || !currentStartTime || !currentEndTime) return
+    // A meeting that is not a real class time, or overlaps one already added, is refused here, before the server.
+    const issue = weeklyScheduleIssue([
+      ...schedule,
+      { day: currentDay, startTime: currentStartTime, endTime: currentEndTime },
+    ])
+    if (issue) {
+      setFormError(issue)
+      return
+    }
+    setFormError(null)
     const entryRoom = currentScheduleRoom.room?.trim()
     setSchedule([
       ...schedule,

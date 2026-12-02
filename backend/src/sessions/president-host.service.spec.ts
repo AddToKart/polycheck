@@ -92,8 +92,7 @@ describe('PresidentHostService', () => {
       ['a student removed from the section', () => prisma.enrollment.findUnique.mockResolvedValue(null)],
       [
         'a revoked permission',
-        () =>
-          prisma.sessionPermission.findUnique.mockResolvedValue({ ...livePermission(), revokedAt: new Date() }),
+        () => prisma.sessionPermission.findUnique.mockResolvedValue({ ...livePermission(), revokedAt: new Date() }),
       ],
     ])('refuses %s on every action', async (_case, arrange) => {
       arrange()
@@ -196,11 +195,7 @@ describe('PresidentHostService', () => {
       ['an inaccurate reading', { accuracyMeters: 400 }, 'not accurate enough'],
       ['a simulated location', { mocked: true }, 'simulated'],
       ['a rooted phone', { deviceSecurity: { rootDetected: true } }, 'security check'],
-      [
-        'an old reading',
-        { locationCapturedAt: '2026-11-27T01:00:00Z', clientTime: '2026-11-27T01:10:00Z' },
-        'too old',
-      ],
+      ['an old reading', { locationCapturedAt: '2026-11-27T01:00:00Z', clientTime: '2026-11-27T01:10:00Z' }, 'too old'],
     ])('starts but does not mark them with %s', async (_case, change, reason) => {
       const result = await service.start('sess-1', { ...insideArea, ...change }, president)
 

@@ -2,6 +2,11 @@ import { ForbiddenException } from '@nestjs/common'
 import { AttendanceScopeService } from './attendance-scope.service'
 import type { RequestUser } from '../auth/authenticated-principal'
 
+// These cases describe the old scoping by department, which is now only a switch back
+// (`COURSE_SCOPE_MODE=legacy`); the default is scoping by course. Set before any describe
+// reads the value, so the course-mode blocks restore it to this.
+process.env.COURSE_SCOPE_MODE = 'legacy'
+
 const plainTeacher: RequestUser = { id: 'teacher-1', role: 'teacher', department: 'CCIS' }
 const head: RequestUser = {
   id: 'head-1',

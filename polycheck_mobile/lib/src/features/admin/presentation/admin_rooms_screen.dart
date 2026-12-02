@@ -26,8 +26,8 @@ import 'widgets/room_schedule_sheet.dart';
 /// Institution room catalog — W6 admin console surface.
 ///
 /// Each room shows what it is doing now. Super admins create, edit, deactivate
-/// and delete rooms and can cancel a reservation from a room's schedule;
-/// teachers pick rooms when creating sections and sessions. Deactivated rooms vanish from the
+/// and delete rooms and read a room's schedule; rooms are monitored, not
+/// reserved. Teachers pick rooms when creating sections and sessions. Deactivated rooms vanish from the
 /// pickers while history keeps the link, so removal is a soft toggle first and
 /// a hard delete only when nothing references the room (409 → deactivate).
 class AdminRoomsScreen extends ConsumerStatefulWidget {
@@ -136,10 +136,8 @@ class _AdminRoomsScreenState extends ConsumerState<AdminRoomsScreen> {
     _page = 1;
   });
 
-  Future<void> _openSchedule(PolyRoom room) async {
-    final changed = await showRoomScheduleSheet(context, room: room);
-    if (changed && mounted) await _loadStatuses();
-  }
+  Future<void> _openSchedule(PolyRoom room) =>
+      showRoomScheduleSheet(context, room: room);
 
   Future<void> _openCreate() async {
     await showCampusBottomSheet<bool>(
@@ -509,12 +507,12 @@ String roomStatusDetail(bool isActive, RoomStatusEntry? entry) {
     return 'In use until ${formatTime(current.endTime)}';
   }
   if (entry.status == RoomLiveStatus.reserved && current != null) {
-    return '${roomBookingTime(current)}, not started';
+    return 'Scheduled ${roomBookingTime(current)}, not started';
   }
   final next = entry.next;
   return next == null
-      ? 'Free for the rest of today'
-      : 'Free until ${formatTime(next.startTime)}';
+      ? 'Nothing else scheduled today'
+      : 'Nothing until ${formatTime(next.startTime)}';
 }
 
 class _StatusPill extends StatelessWidget {

@@ -303,7 +303,7 @@ export function AdminHome() {
             {
               label: 'Rooms in use',
               value: rooms ? `${roomCount('occupied')}/${rooms.length - roomCount('inactive')}` : '—',
-              caption: rooms ? `${roomCount('reserved')} reserved for later` : rooms === null ? 'Unavailable' : 'Checking…',
+              caption: rooms ? `${roomCount('reserved')} scheduled, not started` : rooms === null ? 'Unavailable' : 'Checking…',
               icon: <DoorOpen />,
               href: '/faculty/rooms',
             },
@@ -504,7 +504,7 @@ export function AdminHome() {
                   ))}
                 </ul>
                 {busyRooms.length === 0 ? (
-                  <p className="px-4 py-4 text-center text-sm text-zinc-600 dark:text-zinc-400">No room is in use or reserved.</p>
+                  <p className="px-4 py-4 text-center text-sm text-zinc-600 dark:text-zinc-400">No room is in use or scheduled.</p>
                 ) : (
                   <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                     {busyRooms.slice(0, 5).map((room) => {

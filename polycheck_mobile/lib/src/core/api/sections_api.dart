@@ -117,12 +117,18 @@ class SectionsApi extends ApiBase {
     return true;
   }
 
-  Future<bool> enrollStudent(EnrollStudentInput input) async {
+  /// [allowDifferentProgram] is the professor's confirmation to add a student
+  /// whose program is not the section's course.
+  Future<bool> enrollStudent(
+    EnrollStudentInput input, {
+    bool allowDifferentProgram = false,
+  }) async {
     await postJson(
       '/sections/${input.sectionId}/enroll-student',
       body: <String, dynamic>{
         'studentId': input.studentId,
         'studentName': input.studentName,
+        if (allowDifferentProgram) 'allowDifferentProgram': true,
       },
     );
     return true;

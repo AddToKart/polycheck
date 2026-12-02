@@ -209,6 +209,10 @@ class _SectionCreateScreenState extends ConsumerState<SectionCreateScreen> {
     if (scheduleError == null && slots.isEmpty) {
       scheduleError = 'Add at least one class meeting.';
     }
+    scheduleError ??= weeklyScheduleIssue([
+      for (final slot in slots)
+        (day: slot.day, startTime: slot.startTime, endTime: slot.endTime),
+    ]);
     setState(() {
       _subjectError = subject == null ? 'Choose a subject.' : null;
       _sectionError = section.isEmpty

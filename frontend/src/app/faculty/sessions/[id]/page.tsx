@@ -969,13 +969,7 @@ export default function SessionDetailPage() {
           )}
 
           {isTeacher && (
-            <SessionRoomCard
-              session={session}
-              onChanged={(updated) => {
-                setSession(updated)
-                void refreshData()
-              }}
-            />
+            <SessionRoomCard session={session} />
           )}
           {isTeacher && onlineMode && <OnlineMeetingCard session={session} onEdit={() => setEditingDetails(true)} />}
 

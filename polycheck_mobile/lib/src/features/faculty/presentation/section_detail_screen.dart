@@ -211,16 +211,28 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
       ),
     );
     if (selected == null) return;
+    final input = EnrollStudentInput(
+      sectionId: widget.sectionId,
+      studentId: selected.studentId ?? selected.id,
+      studentName: selected.fullName,
+    );
     try {
-      await ref
-          .read(sectionsApiProvider)
-          .enrollStudent(
-            EnrollStudentInput(
-              sectionId: widget.sectionId,
-              studentId: selected.studentId ?? selected.id,
-              studentName: selected.fullName,
-            ),
-          );
+      try {
+        await ref.read(sectionsApiProvider).enrollStudent(input);
+      } on ApiRequestError catch (error) {
+        // A student of another program is added only when the professor says so.
+        if (error.code != 'student_program_mismatch' || !mounted) rethrow;
+        final confirmed = await showFacultyConfirm(
+          context,
+          title: 'Add ${selected.fullName} anyway?',
+          message: error.message,
+          confirmLabel: 'Add anyway',
+        );
+        if (!confirmed) return;
+        await ref
+            .read(sectionsApiProvider)
+            .enrollStudent(input, allowDifferentProgram: true);
+      }
       if (!mounted) return;
       CampusToast.showIn(
         context,
@@ -742,6 +754,30 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                                     ],
                                   ),
                                 ),
+                                if (entry.isRetake)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: FacultyPill(
+                                      label: 'RETAKE',
+                                      background: tokens.surface,
+                                      foreground: tokens.isDark
+                                          ? tokens.gold
+                                          : tokens.maroon,
+                                      border: tokens.gold,
+                                    ),
+                                  ),
+                                if (entry.differentProgram)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: FacultyPill(
+                                      label: 'OTHER PROGRAM',
+                                      background: tokens.surface,
+                                      foreground: tokens.isDark
+                                          ? tokens.gold
+                                          : tokens.maroon,
+                                      border: tokens.maroon,
+                                    ),
+                                  ),
                                 for (final role
                                     in roleByStudent[entry.student.id] ??
                                         const <SectionRoleType>{})

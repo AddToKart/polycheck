@@ -16,6 +16,8 @@ import type {
   RoomAvailabilityWindowResult,
   RoomBooking,
   RoomStatusEntry,
+  RoomSwapCandidate,
+  RoomSwapRequest,
   UpdateRoomInput,
 } from "./room";
 import type {
@@ -130,12 +132,12 @@ import type { PrivacyCenterSnapshot } from "./privacy";
 export type EditableAttendanceStatus = Exclude<AttendanceStatus, "excused">;
 
 /**
- * Statuses `ResolveDisputeDto.newStatus` accepts. The dispute override is
- * narrower than a manual edit: `excused` and `incomplete` are rejected.
+ * Statuses `ResolveDisputeDto.newStatus` accepts. A resolved dispute ends as a real decision, so the override
+ * is narrower than a manual edit: only present, late or absent.
  */
-export type ResolvableAttendanceStatus = Exclude<
+export type ResolvableAttendanceStatus = Extract<
   AttendanceStatus,
-  "excused" | "incomplete"
+  "present" | "late" | "absent"
 >;
 
 export interface CreateSubjectInput {
@@ -270,10 +272,8 @@ export interface CreateSessionInput {
   endQrValiditySeconds?: number;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
   teacherId: string;
-  /** @deprecated Reservations cannot be overridden; the server ignores this. */
+  /** Confirms using a room another class is scheduled in then (the server audits it). */
   allowRoomOverlap?: boolean;
-  /** Face-to-face classes with a catalog room reserve it unless this is false. */
-  reserveRoom?: boolean;
   /** Online classes only. */
   onlinePlatform?: string;
   meetingLink?: string;
@@ -360,6 +360,8 @@ export interface EnrollStudentInput {
   sectionId: string;
   studentId: string;
   studentName: string;
+  /** The professor confirmed adding a student whose program is not the section's course. */
+  allowDifferentProgram?: boolean;
 }
 
 export interface BulkSessionSlot {
@@ -395,10 +397,8 @@ export interface BulkSessionInput {
   endQrValiditySeconds?: number;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
   teacherId: string;
-  /** @deprecated Reservations cannot be overridden; the server ignores this. */
+  /** Confirms using a room another class is scheduled in at some of these times (the server audits it). */
   allowRoomOverlap?: boolean;
-  /** Every class created reserves the catalog room unless this is false. */
-  reserveRoom?: boolean;
   /** Online classes only; the same meeting is used for every class created. */
   onlinePlatform?: string;
   meetingLink?: string;
@@ -612,8 +612,14 @@ export interface ApiClient {
   /** What every room is doing right now. Administrators also see inactive rooms. */
   getRoomStatuses(): Promise<RoomStatusEntry[]>;
   getRoomSchedule(roomId: string, date: string): Promise<RoomBooking[]>;
-  /** Reserve or release a class's room. Administrators may only cancel (`false`). */
-  setRoomReservation(sessionId: string, reserved: boolean): Promise<Session>;
+  /** Classes in another room at an overlapping time that this class could swap rooms with. */
+  getRoomSwapCandidates(sessionId: string): Promise<RoomSwapCandidate[]>;
+  /** Pending requests (asked and received) plus recently answered ones. */
+  getRoomSwaps(): Promise<RoomSwapRequest[]>;
+  /** Asks the other professor to exchange rooms. Nothing changes until they accept. */
+  requestRoomSwap(sessionId: string, targetSessionId: string): Promise<RoomSwapRequest>;
+  /** Accept or decline a request made to me, or cancel one I made. */
+  answerRoomSwap(requestId: string, action: "accept" | "decline" | "cancel"): Promise<RoomSwapRequest>;
   createRoom(data: CreateRoomInput): Promise<Room>;
   updateRoom(id: string, data: UpdateRoomInput): Promise<Room>;
   deleteRoom(id: string): Promise<void>;
@@ -682,6 +688,8 @@ export interface ApiClient {
   endSession(sessionId: string): Promise<Session>;
   /** Moves a class that has not started yet; it is then labelled Rescheduled. */
   rescheduleSession(sessionId: string, data: RescheduleSessionInput): Promise<Session>;
+  /** Cancels a class that has not started. The reason (5-300 characters) is required and audited. */
+  cancelSession(sessionId: string, reason: string): Promise<{ id: string; cancelled: boolean }>;
 
   getAttendanceRecords(sessionId?: string): Promise<AttendanceRecord[]>;
   getAttendanceSummaries(teacherId?: string): Promise<AttendanceSummary[]>;
@@ -967,8 +975,6 @@ export interface RescheduleSessionInput {
   room?: string;
   /** Catalog room link; the server writes `room` from it. */
   roomId?: string;
-  /** @deprecated Reservations cannot be overridden; the server ignores this. */
+  /** Confirms using a room another class is scheduled in then (the server audits it). */
   allowRoomOverlap?: boolean;
-  /** Left out, the class keeps its current choice. */
-  reserveRoom?: boolean;
 }

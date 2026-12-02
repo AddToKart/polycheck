@@ -107,7 +107,6 @@ AdminUserFilters buildUserFilters(
 
 enum EditableUserField {
   fullName('fullName'),
-  department('department'),
   email('email'),
   program('program'),
   yearLevel('yearLevel');
@@ -121,12 +120,11 @@ List<EditableUserField> editableFieldsForRole(UserRole role) {
   if (role == UserRole.teacher) {
     return const <EditableUserField>[
       EditableUserField.fullName,
-      EditableUserField.department,
       EditableUserField.email,
     ];
   }
   if (role == UserRole.student) {
-    // No department field: a student's program is the campus course.
+    // Neither has a department: a student's program is the campus course.
     return const <EditableUserField>[
       EditableUserField.fullName,
       EditableUserField.program,
@@ -139,7 +137,6 @@ List<EditableUserField> editableFieldsForRole(UserRole role) {
 Map<EditableUserField, String> editableValuesForUser(User user) {
   return <EditableUserField, String>{
     EditableUserField.fullName: user.fullName,
-    EditableUserField.department: user.department ?? '',
     EditableUserField.email: user.email ?? '',
     EditableUserField.program: user.program ?? '',
     EditableUserField.yearLevel: user.yearLevel == null
@@ -155,10 +152,6 @@ AssignableRole? assignableRoleFor(User target) {
   if (target.role == UserRole.student) return AssignableRole.teacher;
   return null;
 }
-
-bool roleChangeRequiresDepartment(User target, AssignableRole nextRole) =>
-    nextRole == AssignableRole.teacher &&
-    (target.department == null || target.department!.trim().isEmpty);
 
 class RoleChangeCopy {
   const RoleChangeCopy({
@@ -187,8 +180,7 @@ RoleChangeCopy roleChangeCopy(User target, AssignableRole nextRole) {
     title: 'Change to Professor',
     consequence:
         '${target.fullName} will gain teaching access and keep their '
-        'enrollment history. A department is required before this student can '
-        'become a professor.',
+        'enrollment history. The account needs a school email first.',
     confirmLabel: 'Change to Professor',
   );
 }
@@ -239,7 +231,6 @@ Map<String, dynamic> buildUserUpdatePayload(
   final fields = editableFieldsForRole(target.role).toSet();
   final payload = <String, dynamic>{};
   final fullName = (values[EditableUserField.fullName] ?? '').trim();
-  final department = (values[EditableUserField.department] ?? '').trim();
   final email = (values[EditableUserField.email] ?? '').trim();
   final program = (values[EditableUserField.program] ?? '').trim();
   final yearLevel = int.tryParse(
@@ -250,11 +241,6 @@ Map<String, dynamic> buildUserUpdatePayload(
       fullName.isNotEmpty &&
       fullName != target.fullName) {
     payload['fullName'] = fullName;
-  }
-  if (fields.contains(EditableUserField.department) &&
-      department.isNotEmpty &&
-      department != (target.department ?? '')) {
-    payload['department'] = department;
   }
   if (fields.contains(EditableUserField.email) &&
       email.isNotEmpty &&
@@ -399,12 +385,10 @@ String? validateCreateStudentForm({
 String? validateCreateAdminForm({
   required String fullName,
   required String email,
-  required String department,
   required String password,
 }) {
   if (fullName.trim().length < 2) return 'Enter the full name.';
   if (!_emailPattern.hasMatch(email.trim())) return 'Enter a valid email.';
-  if (department.trim().length < 2) return 'Enter the department.';
   if (!meetsPasswordPolicy(password)) {
     return 'Password must be 12+ characters with uppercase, lowercase, a '
         'number, and a symbol.';

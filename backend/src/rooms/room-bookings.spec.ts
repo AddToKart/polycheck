@@ -1,4 +1,4 @@
-import { holdsRoom, roomStatusAt, timesOverlap, type BookingRow } from './room-bookings'
+import { roomStatusAt, timesOverlap, type BookingRow } from './room-bookings'
 
 function booking(overrides: Partial<BookingRow> = {}): BookingRow {
   return {
@@ -28,7 +28,7 @@ function booking(overrides: Partial<BookingRow> = {}): BookingRow {
 const started = { autoEndAt: new Date('2099-03-02T01:25:00Z') }
 
 describe('room status', () => {
-  it('is reserved during the booked time until the class starts', () => {
+  it('shows a class listed now as scheduled until it starts', () => {
     expect(roomStatusAt([booking()], '09:30').status).toBe('reserved')
   })
 
@@ -40,17 +40,16 @@ describe('room status', () => {
     expect(roomStatusAt([closed], '12:00').status).toBe('available')
   })
 
-  it('is occupied by a started class even when it did not reserve the room', () => {
+  // Rooms are monitored, not reserved: whatever else the old columns say, a listed class is shown.
+  it('ignores the old reservation columns', () => {
     expect(roomStatusAt([booking({ ...started, roomReserved: false })], '10:00').status).toBe('occupied')
+    expect(roomStatusAt([booking({ roomReserved: false })], '10:00').status).toBe('reserved')
+    expect(roomStatusAt([booking({ roomReleasedAt: new Date() })], '10:00').status).toBe('reserved')
   })
 
-  it('is not held by an unreserved class that has not started', () => {
-    expect(roomStatusAt([booking({ roomReserved: false })], '10:00').status).toBe('available')
-  })
-
-  it('is free once released', () => {
-    const released = booking({ ...started, roomReleasedAt: new Date() })
-    expect(roomStatusAt([released], '10:00')).toEqual({ status: 'available', current: null, next: null })
+  it('never reports a booking as reserved or released', () => {
+    const { current } = roomStatusAt([booking()], '10:00')
+    expect(current).toMatchObject({ reserved: false, released: false })
   })
 
   it('counts a class started early only while its attendance is open', () => {
@@ -71,7 +70,7 @@ describe('room status', () => {
     expect(result.next?.sessionId).toBe('next')
   })
 
-  it('shows when a free room is next reserved', () => {
+  it('shows when a free room is next scheduled', () => {
     const result = roomStatusAt([booking({ startTime: '13:00', endTime: '14:00' })], '09:00')
     expect(result).toMatchObject({ status: 'available', current: null, next: { startTime: '13:00' } })
   })
@@ -79,11 +78,5 @@ describe('room status', () => {
   it('treats back-to-back times as separate', () => {
     expect(timesOverlap({ startTime: '09:00', endTime: '10:30' }, { startTime: '10:30', endTime: '12:00' })).toBe(false)
     expect(timesOverlap({ startTime: '09:00', endTime: '10:31' }, { startTime: '10:30', endTime: '12:00' })).toBe(true)
-  })
-
-  it('holds a room only while reserved and not released', () => {
-    expect(holdsRoom({ roomReserved: true })).toBe(true)
-    expect(holdsRoom({ roomReserved: false })).toBe(false)
-    expect(holdsRoom({ roomReserved: true, roomReleasedAt: new Date() })).toBe(false)
   })
 })

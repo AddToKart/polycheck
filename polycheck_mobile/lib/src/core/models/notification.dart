@@ -30,6 +30,11 @@ enum NotificationType {
   subjectFlagged('subject_flagged'),
   subjectApproved('subject_approved'),
   roomReservationCancelled('room_reservation_cancelled'),
+  sessionCancelled('session_cancelled'),
+  sessionRescheduled('session_rescheduled'),
+  roomSwapRequested('room_swap_requested'),
+  roomSwapAnswered('room_swap_answered'),
+  roomSwapped('room_swapped'),
 
   /// Sentinel only — never a value the backend emits today.
   unknown('unknown');

@@ -146,8 +146,10 @@ model User {
   sectionRemovals           EnrollmentTombstone[] @relation("SectionRemovals")
   removedSectionEnrollments EnrollmentTombstone[] @relation("SectionBlockedStudent")
 
-  atRiskReferralsGenerated AtRiskReferral[] @relation("AtRiskReferralGenerator")
-  atRiskReferralsAgainst   AtRiskReferral[] @relation("AtRiskReferralStudent")
+  atRiskReferralsGenerated AtRiskReferral[]  @relation("AtRiskReferralGenerator")
+  atRiskReferralsAgainst   AtRiskReferral[]  @relation("AtRiskReferralStudent")
+  roomSwapsRequested       RoomSwapRequest[] @relation("RoomSwapRequester")
+  roomSwapsReceived        RoomSwapRequest[] @relation("RoomSwapTarget")
 
   @@index([role])
   @@index([studentId])
@@ -420,9 +422,11 @@ model Session {
   // Set when an attendance import created this class for a past meeting.
   importId               String?
 
-  attendanceRecords AttendanceRecord[]
-  scanAttempts      ScanAttempt[]
-  proofsOfClass     ProofOfClass[]
+  attendanceRecords    AttendanceRecord[]
+  scanAttempts         ScanAttempt[]
+  proofsOfClass        ProofOfClass[]
+  roomSwapsAsRequester RoomSwapRequest[]  @relation("RoomSwapRequesterSession")
+  roomSwapsAsTarget    RoomSwapRequest[]  @relation("RoomSwapTargetSession")
 
   @@unique([sectionId, date, startTime, endTime])
   @@index([sectionId])
@@ -821,4 +825,31 @@ model AtRiskReferral {
   @@index([sectionId])
   @@index([status])
   @@index([studentId])
+}
+
+/// A professor asks another to exchange the rooms of two classes held at overlapping times. Nothing changes
+/// until the other professor accepts; then both rooms are exchanged in one transaction.
+model RoomSwapRequest {
+  id                 String    @id @default(cuid())
+  requesterId        String
+  requester          User      @relation("RoomSwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  targetTeacherId    String
+  targetTeacher      User      @relation("RoomSwapTarget", fields: [targetTeacherId], references: [id], onDelete: Cascade)
+  requesterSessionId String
+  requesterSession   Session   @relation("RoomSwapRequesterSession", fields: [requesterSessionId], references: [id], onDelete: Cascade)
+  targetSessionId    String
+  targetSession      Session   @relation("RoomSwapTargetSession", fields: [targetSessionId], references: [id], onDelete: Cascade)
+  /// The rooms when it was asked. The swap only goes through if neither class has changed rooms since.
+  requesterRoomId    String
+  targetRoomId       String
+  /// pending | accepted | declined | cancelled | expired
+  status             String    @default("pending")
+  expiresAt          DateTime
+  respondedAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([targetTeacherId, status])
+  @@index([requesterId, status])
+  @@index([requesterSessionId])
+  @@index([targetSessionId])
 }

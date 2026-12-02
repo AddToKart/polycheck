@@ -54,6 +54,8 @@ import {
   type RoomAvailabilityWindow,
   type RoomAvailabilityWindowResult,
   type RoomBooking,
+  type RoomSwapCandidate,
+  type RoomSwapRequest,
   type RoomStatusEntry,
   type UpdateRoomInput,
   hasCheckedIn,
@@ -161,6 +163,7 @@ import {
   cacheRoster,
   cacheSections,
   cacheSessions,
+  removeCachedSession,
   cacheSubjects,
   drainOfflineQueue,
   enqueueOfflineOperation,
@@ -1090,17 +1093,26 @@ const apiBase = {
   getRoomStatuses(): Promise<RoomStatusEntry[]> {
     return get("/rooms/status");
   },
+  getRoomSwapCandidates(sessionId: string): Promise<RoomSwapCandidate[]> {
+    return get(queryPath("/room-swaps/candidates", { sessionId }));
+  },
+  getRoomSwaps(): Promise<RoomSwapRequest[]> {
+    return get("/room-swaps");
+  },
+  requestRoomSwap(
+    sessionId: string,
+    targetSessionId: string,
+  ): Promise<RoomSwapRequest> {
+    return post("/room-swaps", { sessionId, targetSessionId });
+  },
+  answerRoomSwap(
+    requestId: string,
+    action: "accept" | "decline" | "cancel",
+  ): Promise<RoomSwapRequest> {
+    return post(`/room-swaps/${encodeURIComponent(requestId)}/${action}`, {});
+  },
   getRoomSchedule(roomId: string, date: string): Promise<RoomBooking[]> {
     return get(queryPath(`/rooms/${encodeURIComponent(roomId)}/schedule`, { date }));
-  },
-  /** Reserve or release a class's room; an administrator may only cancel. */
-  async setRoomReservation(sessionId: string, reserved: boolean): Promise<Session> {
-    const session = await patch<Session>(
-      `/sessions/${encodeURIComponent(sessionId)}/room-reservation`,
-      { reserved },
-    );
-    await cacheSessions([session]).catch(() => undefined);
-    return session;
   },
   createRoom(data: CreateRoomInput): Promise<Room> {
     return post("/rooms", data);
@@ -1331,6 +1343,22 @@ const apiBase = {
     );
     await cacheSessions([session]).catch(() => undefined);
     return session;
+  },
+  /** Cancels a class that has not started. The reason is required and goes to the audit log. */
+  async cancelSession(
+    sessionId: string,
+    reason: string,
+  ): Promise<{ id: string; cancelled: boolean }> {
+    const result = await post<{ id: string; cancelled: boolean }>(
+      `/sessions/${encodeURIComponent(sessionId)}/cancel`,
+      { reason },
+    );
+    try {
+      await removeCachedSession(sessionId);
+    } catch {
+      // The cache only matters offline; the class is already cancelled.
+    }
+    return result;
   },
   createSession(data: CreateSessionInput): Promise<Session> {
     const { teacherId, ...body } = data;

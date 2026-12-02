@@ -14,7 +14,6 @@ import { catalogText, NOT_STARTED_SESSION } from '../common/catalog'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
 import {
   BOOKING_SELECT,
-  holdsRoom,
   lockRoom,
   presentBooking,
   roomStatusAt,
@@ -28,6 +27,8 @@ import type { CreateRoomDto, RoomAvailabilityBatchDto, RoomAvailabilityQueryDto,
 export interface ResolvedRoom {
   id: string
   code: string
+  /** Other classes this one was confirmed to share the room with. */
+  overlaps?: RoomConflict[]
 }
 
 export interface RoomConflict {
@@ -211,9 +212,11 @@ export class RoomsService {
   }
 
   /**
-   * The check every class passes before it is saved in a room: nobody may book over another section's
-   * reservation. It locks the room first, so two professors saving at the same moment cannot both pass.
-   * Call it inside the transaction that writes the class. Returns the catalog room to save, if any.
+   * Rooms are monitored, not reserved. A class may be saved in a room another section already uses at that
+   * time, but only after the professor confirms (`allowOverlap`); an unconfirmed clash is answered with a
+   * 409 `room_conflict` listing who is there, so the screen can ask. A confirmed clash is returned in
+   * `overlaps` for the caller to audit once the class is saved. The room is locked first, so the check and
+   * the write cannot be split. Call it inside the transaction that writes the class.
    */
   async assertAvailable(
     tx: RoomTransaction,
@@ -226,14 +229,16 @@ export class RoomsService {
       sectionId: string
       excludeSessionId?: string
       mode: string
+      allowOverlap?: boolean
     },
   ): Promise<ResolvedRoom | null> {
     const resolved = await this.resolve(tx, candidate.roomId, candidate.room)
     if (!resolved || candidate.mode === 'online') return resolved
     await lockRoom(tx, resolved.id)
     const conflicts = await this.conflictsFor(tx, resolved, candidate)
-    if (conflicts.length > 0 && ROOM_CONFLICT_ENFORCEMENT) throw reservedError(resolved, conflicts)
-    return resolved
+    if (conflicts.length === 0) return resolved
+    if (ROOM_CONFLICT_ENFORCEMENT && !candidate.allowOverlap) throw sharedRoomError(resolved, conflicts)
+    return { ...resolved, overlaps: conflicts }
   }
 
   /** `assertAvailable` for many classes in one room, also counting clashes between the new rows. */
@@ -242,15 +247,57 @@ export class RoomsService {
     room: ResolvedRoom,
     rows: ReadonlyArray<{ date: string; startTime: string; endTime: string }>,
     sectionId: string,
-  ): Promise<void> {
+    allowOverlap = false,
+  ): Promise<RoomConflict[]> {
     await lockRoom(tx, room.id)
     const conflicts = await this.bulkConflicts(tx, room, rows, sectionId)
-    if (conflicts.length === 0 || !ROOM_CONFLICT_ENFORCEMENT) return
-    throw new ConflictException({
-      message: `${room.code} is not free for ${conflicts.length} of these class meetings. Pick another room or time.`,
-      code: 'room_conflict',
-      conflicts: conflicts.slice(0, 20),
-    })
+    if (conflicts.length === 0) return []
+    if (ROOM_CONFLICT_ENFORCEMENT && !allowOverlap) {
+      throw new ConflictException({
+        message: `${room.code} is already scheduled for ${conflicts.length} of these class meetings. Confirm to use it anyway, or pick another room or time.`,
+        code: 'room_conflict',
+        conflicts: conflicts.slice(0, 20),
+      })
+    }
+    return conflicts
+  }
+
+  /**
+   * Notes that a professor used a room another class was already scheduled in. One entry per request, after
+   * the classes are saved; it fails open because the classes are already there.
+   */
+  async auditOverlap(
+    user: RequestUser,
+    room: ResolvedRoom,
+    overlaps: readonly RoomConflict[],
+    sessionIds: readonly string[],
+  ): Promise<void> {
+    if (overlaps.length === 0) return
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'session.room_overlap_acknowledged',
+          entityType: 'session',
+          entityId: sessionIds[0] ?? room.id,
+          metadata: {
+            room: room.code,
+            classes: sessionIds.length,
+            clashes: overlaps.length,
+            with: overlaps.slice(0, 5).map((other) => ({
+              date: other.date,
+              startTime: other.startTime,
+              endTime: other.endTime,
+              teacher: other.teacherName,
+              subject: other.subjectName,
+            })),
+          },
+        },
+      })
+    } catch (error) {
+      this.logger.error(`Could not record the shared room ${room.code}: ${errorText(error)}`)
+    }
   }
 
   /**
@@ -265,7 +312,7 @@ export class RoomsService {
   ): Promise<RoomConflict[]> {
     const dates = [...new Set(rows.map((row) => row.date))].sort()
     if (dates.length === 0) return []
-    const held = await this.reservations(client, room.id, dates, sectionId)
+    const held = await this.reservations(client, room, dates, sectionId)
     const conflicts: RoomConflict[] = []
     for (const row of rows) {
       for (const other of held) {
@@ -301,7 +348,7 @@ export class RoomsService {
   ): Promise<RoomConflict[]> {
     const held = await this.reservations(
       client,
-      room.id,
+      room,
       [candidate.date],
       candidate.sectionId,
       candidate.excludeSessionId,
@@ -309,29 +356,18 @@ export class RoomsService {
     return held.filter((other) => timesOverlap(other, candidate)).map((other) => toConflict(room, other))
   }
 
-  /** The reserved classes of one room on the given dates, leaving out the caller's own section. */
+  /** The other classes listed in one room on the given dates (linked or typed by name), not the caller's section. */
   private async reservations(
     client: PrismaClientLike,
-    roomId: string,
+    room: ResolvedRoom,
     dates: string[],
     sectionId: string,
     excludeSessionId?: string,
   ): Promise<BookingRow[]> {
-    const rows = await client.session.findMany({
-      where: {
-        roomId,
-        roomReserved: true,
-        roomReleasedAt: null,
-        mode: 'in_person',
-        date: { in: dates },
-        sectionId: { not: sectionId },
-        ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
-        section: IN_ACTIVE_SUBJECT,
-      },
-      select: BOOKING_SELECT,
-      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-    })
+    const rows = await this.inPersonClasses(client, [room], dates, sectionId)
     return rows
+      .filter((row) => row.id !== excludeSessionId && usesRoom(row, room))
+      .sort((left, right) => left.date.localeCompare(right.date) || left.startTime.localeCompare(right.startTime))
   }
 
   /** Face-to-face classes listed in any of these rooms, by catalog link or by the same typed name. */
@@ -359,7 +395,7 @@ export class RoomsService {
 
   /**
    * Availability for every active room across the requested windows. `occupied` means another class is
-   * listed then; `blocked` means one of them reserved the room, so it cannot be booked.
+   * listed then. `blocked` (kept for older apps) only means "ask first": the room can still be used.
    */
   private async availabilityForWindows(
     windows: Array<{ date: string; startTime: string; endTime: string }>,
@@ -382,10 +418,7 @@ export class RoomsService {
         endTime: window.endTime,
         rooms: rooms.map((room) => {
           const occupants = classes
-            .filter(
-              (row) =>
-                !row.roomReleasedAt && row.date === window.date && usesRoom(row, room) && timesOverlap(row, window),
-            )
+            .filter((row) => row.date === window.date && usesRoom(row, room) && timesOverlap(row, window))
             .sort((left, right) => left.startTime.localeCompare(right.startTime))
             .map((row) => ({
               startTime: row.startTime,
@@ -395,15 +428,16 @@ export class RoomsService {
               teacherName: row.section.teacher.fullName,
               live: Boolean(row.isActive),
               sectionId: row.sectionId,
-              reserved: holdsRoom(row),
-              blocking: holdsRoom(row) && row.roomId === room.id,
+              reserved: false,
+              // Rooms are not reserved. Any class already there is something to confirm before sharing.
+              blocking: true,
             }))
           return {
             roomId: room.id,
             code: room.code,
             ...(room.name ? { name: room.name } : {}),
             status: occupants.length > 0 ? ('occupied' as const) : ('available' as const),
-            blocked: occupants.some((occupant) => occupant.blocking),
+            blocked: occupants.length > 0,
             ...(occupants.length > 0 ? { occupants } : {}),
           }
         }),
@@ -470,11 +504,11 @@ function toConflict(room: ResolvedRoom, row: BookingRow): RoomConflict {
   }
 }
 
-/** Older apps show only this message, so it names who has the room and when. */
-function reservedError(room: ResolvedRoom, conflicts: RoomConflict[]): ConflictException {
+/** Older apps show only this message, so it names who is there and when. */
+function sharedRoomError(room: ResolvedRoom, conflicts: RoomConflict[]): ConflictException {
   const [first] = conflicts as [RoomConflict, ...RoomConflict[]]
   return new ConflictException({
-    message: `${room.code} is reserved by ${first.teacherName} (${first.subjectName}) from ${first.startTime} to ${first.endTime}. Pick another room or time.`,
+    message: `${room.code} is already scheduled for ${first.teacherName} (${first.subjectName}) from ${first.startTime} to ${first.endTime}. Confirm to use it anyway, or pick another room or time.`,
     code: 'room_conflict',
     conflicts,
   })

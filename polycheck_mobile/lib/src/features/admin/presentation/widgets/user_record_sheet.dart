@@ -395,15 +395,6 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
               enabled: !_busy,
             ),
           ],
-          if (fields.contains(EditableUserField.department)) ...[
-            const SizedBox(height: 12),
-            CampusTextField(
-              controller: _controllers[EditableUserField.department],
-              label: 'Department',
-              textCapitalization: TextCapitalization.characters,
-              enabled: !_busy,
-            ),
-          ],
           if (fields.contains(EditableUserField.program)) ...<Widget>[
             const SizedBox(height: 12),
             ProgramDropdown(

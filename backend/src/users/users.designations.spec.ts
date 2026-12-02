@@ -57,13 +57,11 @@ describe('UsersService administrative designations', () => {
     )
   })
 
-  it('requires a department before assigning the course head designation', async () => {
+  it('needs no department to assign the course head designation: the campus has none', async () => {
     const prisma = buildPrisma({ ...teacherTarget, department: null })
     const service = new UsersService(prisma as never)
 
-    await expect(service.updateUser('t-9', { isDepartmentHead: true }, institutionAdmin)).rejects.toBeInstanceOf(
-      BadRequestException,
-    )
+    await expect(service.updateUser('t-9', { isDepartmentHead: true }, institutionAdmin)).resolves.toBeDefined()
   })
 
   it('rejects plain teachers from any account administration', async () => {

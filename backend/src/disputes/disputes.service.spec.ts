@@ -255,6 +255,23 @@ describe('DisputesService', () => {
       expect(args.data.disputeResolved).toBe(true)
     })
 
+    // Without this, "override" was a way to rewrite any attendance mark with no dispute behind it.
+    it.each([
+      ['a record nobody disputed', { status: 'present' as const }],
+      ['a dispute that was already decided', { status: 'absent' as const, disputeResolved: true }],
+    ])('refuses to resolve %s', async (_label, overrides) => {
+      prisma.attendanceRecord.findUnique.mockResolvedValue({
+        ...baseRecord,
+        session: { teacherId: 'teacher-1' },
+        ...overrides,
+      })
+      await expect(service.resolve(teacherUser, 'rec-1', 'override', 'present')).rejects.toMatchObject({
+        response: { code: 'dispute_not_open' },
+      })
+      expect(prisma.attendanceRecord.update).not.toHaveBeenCalled()
+      expect(notifications.notify).not.toHaveBeenCalled()
+    })
+
     it('override without newStatus throws ForbiddenException', async () => {
       prisma.attendanceRecord.findUnique.mockResolvedValue({
         ...baseRecord,

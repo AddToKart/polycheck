@@ -3,6 +3,11 @@ import type { RequestUser } from '../auth/authenticated-principal'
 import { classifyAtRiskRow } from './attendance-at-risk.service'
 import { AttendanceReferralService } from './attendance-referral.service'
 
+// These cases describe the old scoping by department, which is now only a switch back
+// (`COURSE_SCOPE_MODE=legacy`); the default is scoping by course. Set before any describe
+// reads the value, so the course-mode blocks restore it to this.
+process.env.COURSE_SCOPE_MODE = 'legacy'
+
 const teacher: RequestUser = { id: 'teacher-1', role: 'teacher' }
 const headOfDept: RequestUser = { id: 'head-1', role: 'teacher', department: 'CCIS', isDepartmentHead: true }
 const headOfOtherDept: RequestUser = { id: 'head-2', role: 'teacher', department: 'COE', isDepartmentHead: true }

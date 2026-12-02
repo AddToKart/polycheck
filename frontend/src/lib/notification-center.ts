@@ -121,6 +121,11 @@ const FALLBACK_LINKS: Partial<Record<NotificationType, string>> = {
   subject_flagged: '/faculty/subjects',
   subject_approved: '/faculty/subjects',
   room_reservation_cancelled: '/faculty/sessions',
+  session_cancelled: '/student/schedule',
+  session_rescheduled: '/student/schedule',
+  room_swap_requested: '/faculty/sessions',
+  room_swap_answered: '/faculty/sessions',
+  room_swapped: '/student/schedule',
 }
 
 /** Student outcomes land on the attendance history, not the dashboard summary. */
@@ -164,4 +169,9 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   subject_flagged: 'Subjects',
   subject_approved: 'Subjects',
   room_reservation_cancelled: 'Rooms',
+  session_cancelled: 'Class',
+  session_rescheduled: 'Class',
+  room_swap_requested: 'Rooms',
+  room_swap_answered: 'Rooms',
+  room_swapped: 'Rooms',
 }

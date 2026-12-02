@@ -798,6 +798,9 @@ import { haversineDistance } from '@polycheck/shared/utils'
 - **Catalog and room fixes (2026-11-30):** "Use anyway" on a busy room always failed with a 500 (`allowRoomOverlap` was saved as a column; mocked tests could not see it, so check saved keys against `Prisma.SessionScalarFieldEnum`). Subject codes are now unique ignoring capitals and extra spaces; editing has the same limits as creating; a teacher cannot edit a subject other professors teach (`409 subject_shared`). Renaming a subject or room updates classes not yet started (`common/catalog.ts`). A room's name, building and capacity can be erased on both clients.
 
 - **Room reservations, online meetings, subject picker (2026-11-30, `plan/room-reservations-meetings-subjects-plan.md`):**
+  Reservations were **removed on 2026-12-02**; see "Rooms are monitored, not reserved" below. The notes on
+  reserving, releasing and `PATCH /sessions/:id/room-reservation` are history. What still holds: availability is
+  never decided from `endedAt` or `isActive`, and every booking write locks the room first.
   - **A reservation holds its time even after attendance closes** (`Session.roomReserved` without `roomReleasedAt`); the old `endedAt: null` filter made a room look free mid-class. Rules live in `backend/src/rooms/room-bookings.ts`; status is `occupied | reserved | available | inactive`. **Never decide room availability from `endedAt` or `isActive`.**
   - Every booking write checks inside a transaction that first locks the room (`RoomsService.assertAvailable` / `assertAllAvailable`). A new route that books a room must do the same.
   - **No override.** `allowRoomOverlap` is accepted and ignored (APK 1.1.9 sends it). This replaces the "Use anyway" notes above. Release: `PATCH /sessions/:id/room-reservation`; an institution admin can only cancel.
@@ -966,6 +969,75 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - `/attendance/scan` answers a refusal with `{ error }`, not a record.
   - The web radar keeps a student's outside pin after they check in. Mock GPS is still blocked on the
     device and does not reach the radar. The new GPS code has not run on a real phone or emulator.
+
+- **Who may join a section, and no departments (2026-12-02, website, app and server):**
+  - **One set of rules for every way in** (`sections/enrollment-eligibility.ts`; a student's own code, the
+    professor adding them, a roster import). A section with a course refuses a student of another program
+    (`409 student_program_mismatch`); the professor may add that student after confirming
+    (`allowDifferentProgram: true`), and an import warns but adds. A subject can be taken **once a term**:
+    another section of it in the same term refuses the student for everyone (`409 student_already_in_subject`).
+    The same subject in an earlier term is allowed and shown as **Retake** on the roster (there are no grades, so
+    a failed subject cannot be told from a passed one). A student or section with no program or course is not
+    judged. **Any new way to create an `Enrollment` must call `assertEligibleForSection` inside its
+    transaction.** Imports reuse existing issue codes (an installed app cannot read a new one).
+  - **Not checked, because the data does not exist:** year level against a subject, a curriculum, section
+    capacity.
+  - **Departments are gone from every screen**; a professor or head needs none. `COURSE_SCOPE_MODE` now
+    defaults to `course` (`legacy` is only a switch back). A head with no courses assigned sees only their own
+    sections until an administrator picks courses. The `User.department` column stays (a student's mirrors the
+    program) and an administrator already limited to one department keeps that limit; none can be created from
+    the screens. **If Coolify sets `COURSE_SCOPE_MODE=legacy`, change or delete it.**
+
+- **Rooms are monitored, not reserved; cancelling a class; stricter inputs (2026-12-02, website, app and server):**
+  - **Rooms:** nothing holds a room. `GET /rooms/status` and the room pages show what is scheduled or running
+    (the wire status `reserved` stays for installed apps and is labelled **Scheduled**: a class is listed now
+    but has not started; `occupied`: it has started). A class saved in a room another section already has at
+    that time is **asked first, never refused**: `RoomsService.assertAvailable` answers `409 room_conflict`
+    with who is there, the screen shows "Use it anyway", and the repeat carries `allowRoomOverlap: true`. That
+    confirmed case writes `session.room_overlap_acknowledged` (review level, after the class is saved,
+    fail-open). A typed room name that matches a catalog room counts. `ROOM_CONFLICT_ENFORCEMENT=false` skips the
+    question but still audits. `reserveRoom`, `roomReserved` and `roomReleasedAt` are accepted/kept for old apps
+    and ignored. The endpoint `PATCH /sessions/:id/room-reservation`, the release and the admin cancel (and its
+    notification) are gone. Installed apps that send no confirmation see the 409 message and must change the
+    room or time until they update.
+  - **Cancel a class:** `POST /sessions/:id/cancel { reason }` (teacher, the class's own professor; reason 5-300
+    characters, required). Only a class that has not started (no attendance, scan, photo, QR or auto-end) can be
+    cancelled; the delete re-checks that and writes the `session.cancelled` audit entry **in the same
+    transaction**, so a class cannot disappear without it. The class is deleted (nothing else references it),
+    enrolled students get a `session_cancelled` notification with the reason, and the super admin reads it in the
+    Audit Log (review level, with subject, date, room and reason). Reschedule now writes `session.rescheduled`
+    (from/to, same transaction) and notifies students (`session_rescheduled`). Website: **Cancel class** in the
+    sessions list menu; app: a cancel icon beside Reschedule. New notification types must be added to the shared
+    union, the web maps and `NotificationType` in Dart (a contract test counts them).
+  - **Stricter inputs:** a section's weekly schedule must be real class times (15 minutes to 12 hours) with no
+    two meetings overlapping on a day (`weeklyScheduleIssue`, shared TS and Dart, also checked by the server on
+    create **and** update); a class cannot overlap another class of the same section on the same day (create,
+    reschedule and bulk; `409 section_session_overlap`); a dispute can only be resolved while it is open
+    (`409 dispute_not_open`) and an override must end as present, late or absent; `UpdateSectionDto` now has the
+    same length and array limits as create; text a person types is trimmed before it is validated (`@Trim()` in
+    `common/dto/trim.ts`, so spaces alone no longer pass a minimum length); names must contain a letter.
+    **Any new text field should use `@Trim()` and a `@MaxLength`.**
+
+- **Room swaps (2026-12-02, website, app and server):** professors sometimes exchange rooms, so two professors
+  can swap the rooms of two classes held at overlapping times without double-booking either room.
+  - **Flow:** a professor opens **Swap rooms** on an unstarted face-to-face class in a listed room
+    (`GET /room-swaps/candidates?sessionId=` lists other professors' classes that day, in a different room, at an
+    overlapping time, not already in a request), and asks (`POST /room-swaps`). Nothing changes. The other
+    professor sees it in the **Room swaps** panel on the sessions page (website and app) and accepts, declines
+    (`POST /room-swaps/:id/accept|decline`), or the asker withdraws (`/cancel`). Open requests lapse when the
+    first class starts or after 72 hours, whichever is first (checked when read; there is no cron).
+  - **Accept is one transaction:** it locks both rooms in a fixed order (`lockRoom`), claims the request, re-checks
+    both classes (unstarted, still in the rooms they were asked in, rooms still active), refuses with
+    `409 room_swap_conflict` if a swapped class would land on a third class in that room, moves both rooms, and
+    writes `session.rooms_swapped` (review level, both professors, both classes, both rooms) in the same
+    transaction. It cannot be accepted twice (`409 room_swap_closed`). Students of both sections and the
+    professor who asked are notified (`room_swapped`, `room_swap_answered`); the other professor gets
+    `room_swap_requested`. One open request per class (`409 room_swap_pending`).
+  - **Table `RoomSwapRequest`** (migration `20261202120000_room_swap_requests`; cancelling a class deletes its
+    requests). Status is a plain string (`pending|accepted|declined|cancelled|expired`).
+  - Contract: shared `RoomSwapSide`/`RoomSwapRequest` + `ApiClient` methods; Dart `RoomSwapSide`/`RoomSwapRequest`
+    + `RoomsApi`. Three new notification types (shared union, web maps, Dart enum; the contract test counts 21).
+  - Not done: swapping with a class that has no catalog room, online classes, or a class that has started.
 
 ### Blocked
 - (none)

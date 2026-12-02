@@ -245,18 +245,18 @@ describe('Reports page course filter and scope banner', () => {
     expect(screen.getByText(/every course/)).toBeInTheDocument()
   })
 
-  it('keeps the department wording and hides the course filter while the server is in legacy mode', async () => {
+  it('says nothing about departments, whichever way the server scopes heads', async () => {
     apiMock.getCurrentUser.mockReturnValue(head({ courseScopeMode: 'legacy' }))
     renderPage()
     await screen.findByRole('heading', { name: 'Attendance Reports' })
 
-    expect(screen.getByText('Department oversight')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Course')).not.toBeInTheDocument()
+    expect(screen.getByText('Course oversight')).toBeInTheDocument()
+    expect(screen.queryByText(/department/i)).not.toBeInTheDocument()
   })
 })
 
 describe('Reports page filters', () => {
-  it('asks for the current term and keeps the department filter only where there are departments', async () => {
+  it('asks for the current term, and offers no department filter', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Attendance Reports' })
 

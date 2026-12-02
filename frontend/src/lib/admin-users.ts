@@ -97,11 +97,11 @@ export function buildUserFilters(
   }
 }
 
-export type EditableUserField = 'fullName' | 'department' | 'email' | 'program' | 'yearLevel'
+export type EditableUserField = 'fullName' | 'email' | 'program' | 'yearLevel'
 
 export function editableFieldsForRole(role: UserRole): EditableUserField[] {
-  if (role === 'teacher') return ['fullName', 'department', 'email']
-  // Students have no department field: their program is the campus course.
+  if (role === 'teacher') return ['fullName', 'email']
+  // Neither has a department: a student's program is the campus course.
   if (role === 'student') return ['fullName', 'program', 'yearLevel']
   return []
 }
@@ -109,7 +109,6 @@ export function editableFieldsForRole(role: UserRole): EditableUserField[] {
 export function editableValuesForUser(user: User): Record<EditableUserField, string> {
   return {
     fullName: user.fullName ?? '',
-    department: user.department ?? '',
     email: user.email ?? '',
     program: user.program ?? '',
     yearLevel: user.yearLevel ? String(user.yearLevel) : '',
@@ -149,10 +148,6 @@ export function buildUserUpdateInput(
     const fullName = values.fullName.trim()
     if (fullName && fullName !== target.fullName) input.fullName = fullName
   }
-  if (fields.has('department')) {
-    const department = values.department.trim()
-    if (department && department !== (target.department ?? '')) input.department = department
-  }
   if (fields.has('email')) {
     const email = values.email.trim()
     if (email && email !== (target.email ?? '')) input.email = email
@@ -172,10 +167,6 @@ export function buildUserUpdateInput(
 
 export function hasUserChanges(input: UpdateUserInput): boolean {
   return Object.keys(input).length > 0
-}
-
-export function roleChangeRequiresDepartment(target: Pick<User, 'department'>, nextRole: AssignableRole): boolean {
-  return nextRole === 'teacher' && !target.department?.trim()
 }
 
 export interface RoleChangeCopy {
@@ -198,7 +189,7 @@ export function roleChangeCopy(target: Pick<User, 'fullName' | 'role'>, nextRole
     title: 'Change to Professor',
     consequence:
       `${target.fullName} will gain teaching access and keep their enrollment history. ` +
-      'A department is required before this student can become a professor.',
+      'The account needs a school email first.',
     confirmLabel: 'Change to Professor',
   }
 }

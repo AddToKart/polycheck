@@ -10,11 +10,11 @@ import type { Prisma } from '../prisma/client'
  * course (the catalog program code) instead. This module is the single place
  * that decides *which* scoping rule is live, selected by `COURSE_SCOPE_MODE`:
  *
- * - `legacy` (default): the exact pre-course behavior — heads inspect sections
- *   whose **teacher's department** matches theirs. Every `where` fragment is
- *   byte-identical to what the call sites used to build inline.
- * - `course`: heads inspect sections whose `course` is in their managed list
- *   (or every course for a Head of Academic Programs).
+ * - `course` (default): heads inspect sections whose `course` is in their managed list
+ *   (or every course for a Head of Academic Programs). A head with no courses
+ *   assigned sees nothing until an administrator picks some.
+ * - `legacy`: the old behavior — heads inspect sections whose **teacher's
+ *   department** matches theirs. Kept only as a switch back.
  *
  * Deliberately separate from `admin-scope.ts` (super-admin scope semantics are
  * load-bearing for twelve modules) and free of imports from `@polycheck/shared`
@@ -28,16 +28,16 @@ export type CourseScope = { kind: 'all' } | { kind: 'courses'; courses: string[]
 const logger = new Logger('CourseScope')
 let warnedUnknownMode: string | null = null
 
-/** Resolve the live mode. Unknown values degrade to `legacy` with a one-time warning. */
+/** Resolve the live mode. Unknown values degrade to `course` with a one-time warning. */
 export function courseScopeMode(env: NodeJS.ProcessEnv = process.env): CourseScopeMode {
   const raw = env.COURSE_SCOPE_MODE?.trim().toLowerCase()
-  if (!raw || raw === 'legacy') return 'legacy'
-  if (raw === 'course') return 'course'
+  if (!raw || raw === 'course') return 'course'
+  if (raw === 'legacy') return 'legacy'
   if (warnedUnknownMode !== raw) {
     warnedUnknownMode = raw
-    logger.warn(`Unknown COURSE_SCOPE_MODE "${env.COURSE_SCOPE_MODE}"; falling back to "legacy"`)
+    logger.warn(`Unknown COURSE_SCOPE_MODE "${env.COURSE_SCOPE_MODE}"; falling back to "course"`)
   }
-  return 'legacy'
+  return 'course'
 }
 
 export function isCourseScopeMode(env: NodeJS.ProcessEnv = process.env): boolean {

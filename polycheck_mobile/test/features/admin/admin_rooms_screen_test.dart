@@ -91,22 +91,6 @@ class _ManyRoomsApi extends _FakeRoomsApi {
 
 class _FakeSessionsApi extends SessionsApi {
   _FakeSessionsApi() : super(Dio());
-
-  final List<(String, bool)> changes = <(String, bool)>[];
-
-  @override
-  Future<Session> setRoomReservation(
-    String sessionId, {
-    required bool reserved,
-  }) async {
-    changes.add((sessionId, reserved));
-    return Session(
-      id: sessionId,
-      sectionId: 'sec-1',
-      date: '2099-03-02',
-      teacherId: 'teacher-1',
-    );
-  }
 }
 
 Future<void> _pumpRooms(
@@ -160,7 +144,7 @@ void main() {
     subjectName: 'Software Engineering',
     sectionLabel: 'BSIT 3-1',
     teacherName: 'Prof. Reyes',
-    reserved: true,
+    reserved: false,
     started: false,
     live: false,
     released: false,
@@ -177,12 +161,15 @@ void main() {
       ];
     await _pumpRooms(tester, api);
 
-    expect(find.text('9:00 AM – 12:00 PM, not started'), findsOneWidget);
+    expect(
+      find.text('Scheduled 9:00 AM – 12:00 PM, not started'),
+      findsOneWidget,
+    );
     expect(
       find.text('Prof. Reyes · Software Engineering · BSIT 3-1'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Reserved (1)'));
+    await tester.tap(find.text('Scheduled (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Old Room'), findsNothing);
     await tester.tap(find.text('Inactive (1)'));
@@ -190,20 +177,20 @@ void main() {
     expect(find.text('Old Room'), findsOneWidget);
   });
 
-  testWidgets('cancels a reservation only after confirming', (tester) async {
+  testWidgets('a room schedule is read-only', (tester) async {
     final api = _FakeRoomsApi()..bookings = const <RoomBooking>[booking];
-    final sessions = _FakeSessionsApi();
-    await _pumpRooms(tester, api, sessions: sessions);
+    await _pumpRooms(tester, api);
 
     await tester.tap(find.byKey(const ValueKey('admin-room-schedule-rm-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('room-cancel-sess-1')));
-    await tester.pumpAndSettle();
-    expect(sessions.changes, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('room-cancel-confirm-sess-1')));
-    await tester.pumpAndSettle();
 
-    expect(sessions.changes, <(String, bool)>[('sess-1', false)]);
+    expect(find.text('SCHEDULED'), findsWidgets);
+    expect(
+      find.text('Prof. Reyes · Software Engineering · BSIT 3-1'),
+      findsWidgets,
+    );
+    expect(find.byKey(const ValueKey('room-cancel-sess-1')), findsNothing);
+    expect(find.textContaining('reservation'), findsNothing);
   });
 
   testWidgets('shows ten rooms a page, numbers in order', (tester) async {

@@ -10,7 +10,6 @@ const apiMock = vi.hoisted(() => ({
   deleteRoom: vi.fn(),
   getRoomStatuses: vi.fn(),
   getRoomSchedule: vi.fn(),
-  setRoomReservation: vi.fn(),
   logout: vi.fn(),
 }))
 
@@ -96,7 +95,6 @@ beforeEach(() => {
     { roomId: 'room-2', status: 'inactive', current: null, next: null },
   ])
   apiMock.getRoomSchedule.mockResolvedValue([])
-  apiMock.setRoomReservation.mockResolvedValue({})
   routerMock.push.mockReset()
   vi.spyOn(window, 'confirm').mockImplementation(() => true)
 })
@@ -143,7 +141,7 @@ describe('Rooms console', () => {
     expect(await screen.findByText('CCIS Lab 1')).toBeInTheDocument()
     expect(screen.getByText('Room 205')).toBeInTheDocument()
     expect(screen.getByText('Laboratory Room · CCIS Building · 40 seats · 3 sections')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('Free for the rest of today')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Nothing else scheduled today')).toBeInTheDocument())
     for (const name of ['Room', 'Now', 'Details', 'Next class']) {
       expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
     }
@@ -158,7 +156,7 @@ describe('Rooms console', () => {
     subjectName: 'Software Engineering',
     sectionLabel: 'BSIT 3-1',
     teacherName: 'Prof. Reyes',
-    reserved: true,
+    reserved: false,
     started: false,
     live: false,
     released: false,
@@ -171,10 +169,10 @@ describe('Rooms console', () => {
     ])
     renderPage()
 
-    expect(await screen.findByText('09:00 AM – 12:00 PM, not started')).toBeInTheDocument()
+    expect(await screen.findByText('Scheduled 09:00 AM – 12:00 PM, not started')).toBeInTheDocument()
     expect(screen.getByText('Prof. Reyes · Software Engineering · BSIT 3-1')).toBeInTheDocument()
     expect(screen.getByText('01:00 PM · Prof. Reyes')).toBeInTheDocument()
-    for (const name of ['Available 0', 'Occupied 0', 'Reserved 1', 'Inactive 1']) {
+    for (const name of ['Available 0', 'Occupied 0', 'Scheduled 1', 'Inactive 1']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument()
     }
   })
@@ -198,19 +196,16 @@ describe('Rooms console', () => {
     expect(codes()).toEqual(['17', '103'])
   })
 
-  it('cancels a reservation from a room’s schedule only after confirming', async () => {
+  it('shows a room’s classes for a day and offers no reservation to cancel', async () => {
     apiMock.getRoomSchedule.mockResolvedValue([booking()])
     renderPage()
     await screen.findByText('CCIS Lab 1')
     fireEvent.click(screen.getAllByRole('button', { name: 'Schedule' })[0]!)
     const dialog = await screen.findByRole('dialog')
 
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancel reservation' }))
-    expect(apiMock.setRoomReservation).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, cancel it' }))
-
-    await waitFor(() => expect(apiMock.setRoomReservation).toHaveBeenCalledWith('sess-1', false))
-    await waitFor(() => expect(apiMock.getRoomStatuses.mock.calls.length).toBeGreaterThan(1))
+    expect(await within(dialog).findByText('Prof. Reyes · Software Engineering · BSIT 3-1')).toBeInTheDocument()
+    expect(within(dialog).getByText('Scheduled')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Cancel reservation' })).not.toBeInTheDocument()
   })
 
   it('creates a room through the dialog', async () => {

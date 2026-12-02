@@ -1,5 +1,8 @@
 import { ConfigModule } from '@nestjs/config'
+import { EventEmitterModule } from '@nestjs/event-emitter'
 import { Test } from '@nestjs/testing'
+import { InfrastructureModule } from '../infrastructure/infrastructure.module'
+import { RedisService } from '../infrastructure/redis.service'
 import { PrismaModule } from '../prisma/prisma.module'
 import { PrismaService } from '../prisma/prisma.service'
 import { RoomsService } from '../rooms/rooms.service'
@@ -18,9 +21,18 @@ import { SectionsModule } from './sections.module'
 describe('SectionsModule wiring', () => {
   it('resolves every provider, including the RoomsService import', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, SectionsModule],
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        EventEmitterModule.forRoot(),
+        PrismaModule,
+        InfrastructureModule,
+        SectionsModule,
+      ],
     })
       .overrideProvider(PrismaService)
+      .useValue({})
+      // The rooms module reaches the notifications service, which needs the (global) Redis service.
+      .overrideProvider(RedisService)
       .useValue({})
       .compile()
 

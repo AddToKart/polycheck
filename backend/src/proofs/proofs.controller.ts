@@ -1,3 +1,4 @@
+import { Trim } from '../common/dto/trim'
 import { Body, Controller, Delete, Get, Param, Post, Request, Res } from '@nestjs/common'
 import type { Response } from 'express'
 import { IsOptional, IsString, MaxLength } from 'class-validator'
@@ -7,10 +8,10 @@ import type { AuthenticatedRequest } from '../common/types/authenticated-request
 import { BlocksArchivedSubject } from '../common/guards/archived-subject.guard'
 
 class UploadProofDto {
-  @IsString() sectionId!: string
-  @IsString() sessionId!: string
+  @IsString() @MaxLength(128) sectionId!: string
+  @IsString() @MaxLength(128) sessionId!: string
   @IsString() @MaxLength(7_000_000) photoData!: string
-  @IsOptional() @IsString() @MaxLength(500) description?: string
+  @Trim() @IsOptional() @IsString() @MaxLength(500) description?: string
 }
 
 @Controller('proofs')

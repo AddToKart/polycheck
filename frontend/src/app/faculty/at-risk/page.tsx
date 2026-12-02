@@ -301,9 +301,7 @@ function AtRiskContent() {
             title="At-risk students"
             description={
               user.role === 'teacher' && user.isDepartmentHead
-                ? user.courseScopeMode === 'course'
-                  ? `Students in ${user.managesAllCourses ? 'every course' : ((user.managedCourses ?? []).join(', ') || 'your sections')}, measured against the ${threshold ?? 75}% attendance floor.`
-                  : `Students in ${user.department ?? 'your department'}, measured against the ${threshold ?? 75}% attendance floor.`
+                ? `Students in ${user.managesAllCourses ? 'every course' : ((user.managedCourses ?? []).join(', ') || 'your sections')}, measured against the ${threshold ?? 75}% attendance floor.`
                 : user.role === 'teacher'
                   ? `Students in your sections, measured against the ${threshold ?? 75}% attendance floor.`
                   : `Students in your scope, measured against the ${threshold ?? 75}% attendance floor.`
@@ -604,7 +602,7 @@ function AtRiskContent() {
             <DialogTitle className="dark:text-white">Issue CHED notice</DialogTitle>
             <DialogDescription>
               Generates the official Notice of Impending Drop (CHED CMO No. 40, Art. V §21) slip,
-              downloads it for the student record, and alerts the department head.
+              downloads it for the student record, and alerts the course head.
             </DialogDescription>
           </DialogHeader>
 

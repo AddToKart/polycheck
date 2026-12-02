@@ -81,7 +81,8 @@ class RoomAvailabilityInfo {
       kind == RoomAvailabilityStateKind.ready &&
       result?.status == RoomAvailabilityStatus.occupied;
 
-  /// Another professor reserved part of this time.
+  /// Another class is listed in part of this time, so the professor is asked
+  /// before the room is shared. The room is never refused.
   bool get isBlocked =>
       kind == RoomAvailabilityStateKind.ready && (result?.blocked ?? false);
 
@@ -102,10 +103,10 @@ class RoomAvailabilityInfo {
 /// A sheet picker fed by `GET /rooms` plus an "Other — specify manually"
 /// free-text fallback (mirroring the course picker). When a full candidate
 /// window is supplied it fetches live availability for the resolved room and
-/// renders the D-C status chip: **AVAILABLE**, **RESERVED** (maroon fill) or
-/// **ALSO USED** by an unreserved class, with up to two occupant lines and a
-/// `+N more` tail. A failure degrades to "status unknown" and never blocks the form —
-/// the server re-checks occupancy authoritatively on save.
+/// renders the D-C status chip: **AVAILABLE**, or **ALREADY SCHEDULED** with up
+/// to two class lines and a `+N more` tail. Rooms are monitored, not reserved:
+/// the chip informs and never refuses. A failure degrades to "status unknown"
+/// and never blocks the form; the server re-checks on save.
 class RoomPickerField extends ConsumerStatefulWidget {
   const RoomPickerField({
     super.key,
@@ -617,13 +618,9 @@ class RoomAvailabilityChip extends StatelessWidget {
             ),
           );
         }
-        final blocked = result.blocked;
-        final occupants = [
-          for (final occupant in result.occupants)
-            if (!blocked || occupant.blocking) occupant,
-        ];
-        final textColor = blocked ? Colors.white : tokens.onSurface;
-        // Strongest evidence first: a live class outranks a future booking,
+        final occupants = [...result.occupants];
+        final textColor = tokens.onSurface;
+        // Strongest evidence first: a live class outranks a future one,
         // then chronological (web parity).
         occupants.sort((left, right) {
           if (left.live != right.live) return left.live ? -1 : 1;
@@ -638,17 +635,12 @@ class RoomAvailabilityChip extends StatelessWidget {
           key: const ValueKey('room-availability-occupied'),
           margin: const EdgeInsets.only(top: 6),
           padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: blocked ? tokens.maroon : null,
-            border: Border.all(color: blocked ? tokens.maroon : tokens.gold),
-          ),
+          decoration: BoxDecoration(border: Border.all(color: tokens.gold)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                blocked
-                    ? 'RESERVED AT THIS TIME'
-                    : 'ALSO USED BY ANOTHER CLASS, NOT RESERVED',
+                'ALREADY SCHEDULED AT THIS TIME',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: textColor,
                   fontWeight: FontWeight.w800,
@@ -664,14 +656,13 @@ class RoomAvailabilityChip extends StatelessWidget {
                 ),
               if (moreCount > 0)
                 Text(
-                  '+$moreCount more booking${moreCount == 1 ? '' : 's'}',
+                  '+$moreCount more class${moreCount == 1 ? '' : 'es'}',
                   style: lineStyle,
                 ),
               const SizedBox(height: 4),
               Text(
-                blocked
-                    ? 'Pick another room or time.'
-                    : 'You can still book it.',
+                'You can still use it. You will be asked to confirm, and it '
+                'is recorded.',
                 style: lineStyle,
               ),
             ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:polycheck_mobile/src/core/polycheck_core.dart';
 
+import '../../../faculty/presentation/widgets/room_shared_dialog.dart';
 import '../../student_paths.dart';
 
 import '../../data/officer_session_form.dart';
@@ -334,7 +335,7 @@ class _CreateSessionFormState extends ConsumerState<_CreateSessionForm> {
     return null;
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool confirmedRoom = false}) async {
     final validation = _validate();
     if (validation != null) {
       setState(() => _error = validation);
@@ -380,6 +381,7 @@ class _CreateSessionFormState extends ConsumerState<_CreateSessionForm> {
                 radiusMeters: _radius,
               ),
               teacherId: user.id,
+              allowRoomOverlap: confirmedRoom ? true : null,
             ),
           );
       ref.invalidate(studentSectionDetailProvider(section.id));
@@ -394,6 +396,20 @@ class _CreateSessionFormState extends ConsumerState<_CreateSessionForm> {
       );
     } on ApiRequestError catch (error) {
       if (!mounted) return;
+      final conflicts = error.conflicts ?? const <RoomOverlapConflict>[];
+      if (error.isRoomConflict && conflicts.isNotEmpty) {
+        // Rooms are monitored, not reserved: ask once, never refuse.
+        setState(() => _submitting = false);
+        final useAnyway = await showRoomSharedDialog(
+          context,
+          roomCode: _roomController.text.trim().isEmpty
+              ? 'This room'
+              : _roomController.text.trim(),
+          conflicts: conflicts,
+        );
+        if (useAnyway && mounted) await _submit(confirmedRoom: true);
+        return;
+      }
       setState(() {
         _submitting = false;
         _error = error.message.trim().isEmpty

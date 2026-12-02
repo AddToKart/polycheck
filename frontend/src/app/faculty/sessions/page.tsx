@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ArrowLeft, ArrowRight, CalendarClock, ClipboardList, FileDown, FileText, Layers, X } from 'lucide-react'
+import { Plus, ArrowLeft, ArrowRight, ArrowLeftRight, CalendarClock, ClipboardList, FileDown, FileText, Layers, X, CalendarX } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { formatCampusDate, type User, type Session, type Subject, type Section } from '@polycheck/shared'
 import { formatDisplayDate, formatSectionHeading, formatTimeRange, listTerms } from '@polycheck/shared/utils'
@@ -19,6 +19,9 @@ import { RowsSkeleton } from '@/components/visual/visual'
 import { NoMatches, PageHeader, ResultsBar, StatusTabs } from '@/components/list/ListParts'
 import { RowMenu, type RowAction } from '@/components/list/RowMenu'
 import { RescheduleSessionDialog } from '@/components/faculty/RescheduleSessionDialog'
+import { CancelSessionDialog } from '@/components/faculty/CancelSessionDialog'
+import { SwapRoomDialog } from '@/components/rooms/SwapRoomDialog'
+import { RoomSwapPanel } from '@/components/rooms/RoomSwapPanel'
 import { canReschedule, SESSION_SORT_OPTIONS, sortSessions } from '@/lib/session-list'
 import { matchesQuery } from '@/lib/list-search'
 import { activeFilters, effectiveTermKey, sectionInTerm, termOptions, type FilterDefinition } from '@/lib/list-filters'
@@ -61,6 +64,10 @@ function SessionsContent() {
   const pageSize = Number(size || PAGE_SIZES[0])
   const { addNotification } = useNotifications()
   const [rescheduling, setRescheduling] = useState<Session | null>(null)
+  const [cancelling, setCancelling] = useState<Session | null>(null)
+  const [swapping, setSwapping] = useState<Session | null>(null)
+  // Bumped when a swap is asked or answered, so the panel above the list reloads.
+  const [swapKey, setSwapKey] = useState(0)
   const [exportingKey, setExportingKey] = useState<string | null>(null)
   const [user, setUser] = useState<User | null>(() => api.getCurrentUser())
   const [sessions, setSessions, loaded] = useRemembered<Session[]>('sessions:list', [])
@@ -328,7 +335,13 @@ function SessionsContent() {
       ]
     }
     return user?.role === 'teacher' && canReschedule(session)
-      ? [{ label: 'Reschedule', icon: <CalendarClock />, onSelect: () => setRescheduling(session) }]
+      ? [
+          { label: 'Reschedule', icon: <CalendarClock />, onSelect: () => setRescheduling(session) },
+          ...(session.mode !== 'online' && session.roomId
+            ? [{ label: 'Swap rooms', icon: <ArrowLeftRight />, onSelect: () => setSwapping(session) }]
+            : []),
+          { label: 'Cancel class', icon: <CalendarX />, onSelect: () => setCancelling(session) },
+        ]
       : []
   }
 
@@ -374,6 +387,16 @@ function SessionsContent() {
               ) : null
             }
           />
+
+          {user.role === 'teacher' ? (
+            <RoomSwapPanel
+              refreshKey={swapKey}
+              onChanged={() => {
+                // A swap changes the rooms of two classes: read the list again.
+                void api.getSessions().then(setSessions).catch(() => undefined)
+              }}
+            />
+          ) : null}
 
           {sectionId ? (
             <section
@@ -631,6 +654,29 @@ function SessionsContent() {
           onSaved={(saved) => {
             setSessions((current) => current.map((item) => (item.id === saved.id ? saved : item)))
             setRescheduling(null)
+          }}
+        />
+      ) : null}
+      {swapping ? (
+        <SwapRoomDialog
+          session={swapping}
+          label={`${swapping.subjectName}, ${getSectionLabel(swapping.sectionId)}`}
+          onClose={() => setSwapping(null)}
+          onRequested={() => {
+            setSwapping(null)
+            setSwapKey((key) => key + 1)
+            addNotification('success', 'Swap requested', 'Nothing changes until the other professor accepts.')
+          }}
+        />
+      ) : null}
+      {cancelling ? (
+        <CancelSessionDialog
+          session={cancelling}
+          label={`${cancelling.subjectName}, ${getSectionLabel(cancelling.sectionId)}`}
+          onClose={() => setCancelling(null)}
+          onCancelled={(id) => {
+            setSessions((current) => current.filter((item) => item.id !== id))
+            setCancelling(null)
           }}
         />
       ) : null}

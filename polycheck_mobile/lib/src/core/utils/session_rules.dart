@@ -25,3 +25,29 @@ String? sessionTimeIssue(String startTime, String endTime) {
   }
   return null;
 }
+
+/// What is wrong with a weekly class schedule, or null when it is fine: every
+/// meeting must be a real class time ([sessionTimeIssue]) and two meetings on
+/// the same day must not overlap. The same rule the server applies when a
+/// section is saved.
+String? weeklyScheduleIssue(
+  List<({String day, String startTime, String endTime})> meetings,
+) {
+  for (final meeting in meetings) {
+    final issue = sessionTimeIssue(meeting.startTime, meeting.endTime);
+    if (issue != null) return '${meeting.day} meeting: $issue';
+  }
+  for (var first = 0; first < meetings.length; first++) {
+    for (var second = first + 1; second < meetings.length; second++) {
+      final left = meetings[first];
+      final right = meetings[second];
+      if (left.day == right.day &&
+          left.startTime.compareTo(right.endTime) < 0 &&
+          right.startTime.compareTo(left.endTime) < 0) {
+        return '${left.day} meetings ${left.startTime}–${left.endTime} and '
+            '${right.startTime}–${right.endTime} overlap.';
+      }
+    }
+  }
+  return null;
+}

@@ -125,7 +125,7 @@ class _SystemReportsScreenState extends ConsumerState<SystemReportsScreen> {
             const AdminInfoBanner(
               icon: Icons.visibility_outlined,
               message:
-                  'Read-only: department oversight can review reported issues '
+                  'Read-only: course oversight can review reported issues '
                   'but only IT Operations can change triage status.',
             ),
             const SizedBox(height: 12),

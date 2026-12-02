@@ -71,7 +71,6 @@ const FILTER_SCHEMA = {
   course: { defaultValue: '' },
   year: { defaultValue: '', allowed: ['1', '2', '3', '4', '5'] },
   sectionId: { defaultValue: '' },
-  department: { defaultValue: '' },
   page: { defaultValue: '' },
 } as const
 
@@ -160,14 +159,13 @@ function UsersContent() {
   const { addNotification } = useNotifications()
   const [user, setUser] = useState<User | null>(signedInAs<User>(canAccessUserAdmin))
   const urlFilters = useUrlFilters(FILTER_SCHEMA)
-  const { q: searchInput, course, year, sectionId, department: departmentChoice } = urlFilters.values
+  const { q: searchInput, course, year, sectionId } = urlFilters.values
   const tab = urlFilters.values.tab as UserRoleTab
   const status = urlFilters.values.status as UserStatusFilter
   const offset = (Math.max(1, Number(urlFilters.values.page) || 1) - 1) * USER_PAGE_SIZE
   // Typing waits a moment before asking the server.
   const search = useSettled(searchInput)
   const [sections, setSections] = useRemembered<Section[]>('users:sections', [])
-  const [departments, setDepartments] = useRemembered<string[]>('users:departments', [])
   // The rows on screen stay while another tab, filter or page is on its way.
   const [page, setPage] = useState<AdminUserPage>(emptyUserPage)
   const [pageKnown, setPageKnown] = useState(false)
@@ -187,7 +185,7 @@ function UsersContent() {
   const [roleTarget, setRoleTarget] = useState<User | null>(null)
   const [resetTarget, setResetTarget] = useState<User | null>(null)
   const [credentials, setCredentials] = useState<CredentialSummary | null>(null)
-  const [teacherForm, setTeacherForm] = useState({ fullName: '', email: '', department: '' })
+  const [teacherForm, setTeacherForm] = useState({ fullName: '', email: '' })
   const [studentForm, setStudentForm] = useState({
     fullName: '',
     studentId: '',
@@ -203,8 +201,9 @@ function UsersContent() {
   const departmentScoped = user
     ? isDepartmentScopedAdmin({ role: user.role, scope: (user as User & { scope?: string | null }).scope })
     : false
+  // Only an administrator who was already limited to one department stays inside it.
   const departmentPinned = departmentScoped
-  const effectiveDepartment = departmentPinned ? (user?.department ?? '') : tab === 'student' ? '' : departmentChoice
+  const effectiveDepartment = departmentPinned ? (user?.department ?? '') : ''
   // WEB-13: the fetch effects key on the account id, not the profile object —
   // `polycheck-auth-changed` can hand back an equivalent profile (same id) and
   // must not refetch the paginated table.
@@ -218,7 +217,7 @@ function UsersContent() {
         return
       }
       // SessionGuard revalidates in the background; keep scope-derived UI
-      // (Add Super Admin, department hint, role tabs) in sync with it.
+      // (Add Super Admin, role tabs) in sync with it.
       setUser(current)
     }
     syncUser()
@@ -226,7 +225,7 @@ function UsersContent() {
     return () => window.removeEventListener('polycheck-auth-changed', syncUser)
   }, [router])
 
-  // The choices behind the Section and Department filters. Without them the list still works.
+  // The choices behind the Section filter. Without them the list still works.
   useEffect(() => {
     if (!userId) return
     let active = true
@@ -234,18 +233,10 @@ function UsersContent() {
       .then(() => api.getSections())
       .then((result) => active && setSections(result))
       .catch(() => undefined)
-    Promise.resolve()
-      .then(() => api.getTeachers())
-      .then((result) => {
-        if (!active) return
-        const names = result.flatMap((teacher) => (teacher.department ? [teacher.department] : []))
-        setDepartments([...new Set(names)].sort((left, right) => left.localeCompare(right)))
-      })
-      .catch(() => undefined)
     return () => {
       active = false
     }
-  }, [userId, setDepartments, setSections])
+  }, [userId, setSections])
 
   useEffect(() => {
     if (!userId) return
@@ -322,8 +313,8 @@ function UsersContent() {
   }
 
   const selectTab = (nextTab: UserRoleTab) => {
-    // Course, year, section and department belong to one tab each.
-    urlFilters.setFilters({ tab: nextTab, page: '', course: '', year: '', sectionId: '', department: '', status: '' })
+    // Course, year and section belong to one tab each.
+    urlFilters.setFilters({ tab: nextTab, page: '', course: '', year: '', sectionId: '', status: '' })
     setError('')
   }
 
@@ -331,7 +322,7 @@ function UsersContent() {
   const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) =>
     urlFilters.setFilters({ ...patch, page: patch.page ?? '' })
 
-  const clearFilters = () => choose({ q: '', status: '', course: '', year: '', sectionId: '', department: '' })
+  const clearFilters = () => choose({ q: '', status: '', course: '', year: '', sectionId: '' })
 
   const goToOffset = (next: number) => {
     const wanted = Math.floor(next / USER_PAGE_SIZE) + 1
@@ -395,19 +386,6 @@ function UsersContent() {
           },
         ]
       : []),
-    ...(!studentTab && !departmentPinned && departments.length > 0
-      ? [
-          {
-            kind: 'select' as const,
-            id: 'user-department',
-            label: 'Department',
-            value: departmentChoice,
-            allLabel: 'All departments',
-            options: departments.map((value) => ({ value, label: value })),
-            onChange: (value: string) => choose({ department: value }),
-          },
-        ]
-      : []),
   ]
   const chips = activeFilters(definitions)
 
@@ -419,9 +397,10 @@ function UsersContent() {
       const created = await api.createTeacher({
         fullName: teacherForm.fullName,
         email: teacherForm.email,
-        department: teacherForm.department.trim() || undefined,
+        // A professor has no department. Only an administrator limited to one still creates inside it.
+        department: departmentPinned ? (user?.department ?? undefined) : undefined,
       })
-      setTeacherForm({ fullName: '', email: '', department: '' })
+      setTeacherForm({ fullName: '', email: '' })
       setShowCreateTeacher(false)
       goToOffset(0)
       refresh()
@@ -621,10 +600,6 @@ function UsersContent() {
   const openCreateDialog = () => {
     setError('')
     if (tab === 'teacher') {
-      setTeacherForm((form) => ({
-        ...form,
-        department: form.department || (user.department ?? ''),
-      }))
       setShowCreateTeacher(true)
     } else if (tab === 'student') {
       setShowCreateStudent(true)
@@ -766,9 +741,6 @@ function UsersContent() {
                         ) : (
                           <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Email</th>
                         )}
-                        {tab === 'student' ? null : (
-                          <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Department</th>
-                        )}
                         <th className="px-5 py-3 font-medium text-zinc-500 dark:text-zinc-400">Status</th>
                         <th className="px-5 py-3 text-right font-medium text-zinc-500 dark:text-zinc-400">Actions</th>
                       </tr>
@@ -793,9 +765,6 @@ function UsersContent() {
                             </>
                           ) : (
                             <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.email ?? '—'}</td>
-                          )}
-                          {tab === 'student' ? null : (
-                            <td className="px-5 py-3 text-zinc-600 dark:text-zinc-400">{row.department ?? '—'}</td>
                           )}
                           <td className="px-5 py-3">
                             <Badge variant={row.activationPending ? 'pending' : row.isActive ? 'active' : 'inactive'}>
@@ -863,10 +832,6 @@ function UsersContent() {
                               <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Email</dt>
                               <dd className="mt-0.5 break-all text-zinc-600 dark:text-zinc-400">{row.email ?? '—'}</dd>
                             </div>
-                            <div className="col-span-2 min-w-0">
-                              <dt className="text-xs font-bold uppercase tracking-wider text-zinc-400">Department</dt>
-                              <dd className="mt-0.5 break-words text-zinc-600 dark:text-zinc-400">{row.department ?? '—'}</dd>
-                            </div>
                           </>
                         )}
                       </dl>
@@ -930,10 +895,6 @@ function UsersContent() {
             <div className="space-y-2">
               <Label htmlFor="teacher-email">Institutional email</Label>
               <Input id="teacher-email" type="email" value={teacherForm.email} onChange={(e) => setTeacherForm((form) => ({ ...form, email: e.target.value }))} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="teacher-department">Department</Label>
-              <Input id="teacher-department" value={teacherForm.department} onChange={(e) => setTeacherForm((form) => ({ ...form, department: e.target.value }))} />
             </div>
             <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
               The professor must change the temporary password on first sign-in.
@@ -1027,7 +988,6 @@ function UsersContent() {
         open={roleTarget !== null}
         onOpenChange={(open) => { if (!open) setRoleTarget(null) }}
         target={roleTarget}
-        actorDepartment={user.department}
         onChanged={() => {
           setRoleTarget(null)
           refresh()

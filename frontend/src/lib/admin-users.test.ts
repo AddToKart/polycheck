@@ -12,7 +12,6 @@ import {
   isInstitutionAdmin,
   MAX_USER_PAGE_SIZE,
   roleChangeCopy,
-  roleChangeRequiresDepartment,
   userPageCount,
   userPageNumber,
   userRangeLabel,
@@ -79,7 +78,7 @@ describe('admin user helpers', () => {
   })
 
   it('exposes role-specific edit fields', () => {
-    expect(editableFieldsForRole('teacher')).toEqual(['fullName', 'department', 'email'])
+    expect(editableFieldsForRole('teacher')).toEqual(['fullName', 'email'])
     expect(editableFieldsForRole('student')).toEqual(['fullName', 'program', 'yearLevel'])
     expect(editableFieldsForRole('super_admin')).toEqual([])
   })
@@ -127,13 +126,12 @@ describe('admin user helpers', () => {
 
     const student = makeUser({ role: 'student', program: 'BSIT', yearLevel: 2 })
     const studentValues = editableValuesForUser(student)
-    // Students have no department field, so an empty one never blocks saving.
-    expect(validateUserUpdate(student, { ...studentValues, department: '' })).toBeNull()
+    expect(validateUserUpdate(student, studentValues)).toBeNull()
     expect(validateUserUpdate(student, { ...studentValues, yearLevel: '9' })).toContain('between 1 and 8')
     expect(validateUserUpdate(student, { ...studentValues, program: '' })).toContain('Program')
   })
 
-  it('describes role-change consequences and department requirements', () => {
+  it('describes role-change consequences', () => {
     const teacher = makeUser({ role: 'teacher', fullName: 'Prof. Reyes' })
     expect(roleChangeCopy(teacher, 'student')).toEqual(
       expect.objectContaining({
@@ -141,10 +139,10 @@ describe('admin user helpers', () => {
         consequence: expect.stringContaining('lose teaching access'),
       }),
     )
-    const student = makeUser({ role: 'student', fullName: 'Sam Student', department: '' })
-    expect(roleChangeCopy(student, 'teacher').consequence).toContain('A department is required')
-    expect(roleChangeRequiresDepartment(student, 'teacher')).toBe(true)
-    expect(roleChangeRequiresDepartment({ department: 'CCIS' }, 'teacher')).toBe(false)
+    const student = makeUser({ role: 'student', fullName: 'Sam Student' })
+    // No department is asked for any more; only a school email is needed.
+    expect(roleChangeCopy(student, 'teacher').consequence).not.toMatch(/department/i)
+    expect(roleChangeCopy(student, 'teacher').consequence).toContain('school email')
   })
 
   it('formats pagination ranges and page counts safely', () => {

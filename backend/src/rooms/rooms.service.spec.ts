@@ -224,18 +224,20 @@ describe('RoomsService — availability', () => {
         teacherName: 'Prof. Other',
         live: false,
         sectionId: 'sec-2',
-        reserved: true,
+        reserved: false,
         blocking: true,
       },
     ])
     expect(result[0].blocked).toBe(true)
   })
 
+  // Rooms are monitored, not reserved: every class listed in the room then is shown, and any of them
+  // means "ask before sharing". The old reservation columns change nothing.
   it.each([
-    ['not reserved', {}, 'occupied', false],
-    ['released early', { roomReserved: true, roomReleasedAt: new Date() }, 'available', false],
-    ['reserved by name only', { roomReserved: true, roomId: null }, 'occupied', false],
-  ])('a class that is %s does not block the room', async (_label, overrides, status, blocked) => {
+    ['listed without a reservation', {}],
+    ['marked released early', { roomReserved: true, roomReleasedAt: new Date() }],
+    ['typed by name only', { roomReserved: true, roomId: null }],
+  ])('a class %s still shows the room as occupied and asks first', async (_label, overrides) => {
     const { service, prisma } = build()
     prisma.room.findMany.mockResolvedValue([room()])
     prisma.session.findMany.mockResolvedValue([occupant(overrides)])
@@ -244,7 +246,7 @@ describe('RoomsService — availability', () => {
       startTime: '10:00',
       endTime: '11:00',
     } as never)
-    expect([result.status, result.blocked]).toEqual([status, blocked])
+    expect([result.status, result.blocked]).toEqual(['occupied', true])
   })
 
   it('touching windows and disjoint windows are available', async () => {
@@ -340,16 +342,16 @@ describe('RoomsService — resolve + assertAvailable', () => {
     mode: 'in_person',
   }
 
-  it('refuses a reserved time, naming who has the room, after locking the room', async () => {
+  it('asks first when another class is in the room, naming who, after locking the room', async () => {
     const { service, prisma } = build()
     prisma.room.findFirst.mockResolvedValue({ id: 'room-1', code: 'CCIS Lab 3' })
-    prisma.session.findMany.mockResolvedValue([occupant({ roomReserved: true })])
+    prisma.session.findMany.mockResolvedValue([occupant()])
 
     await expect(service.assertAvailable(prisma as never, candidate)).rejects.toMatchObject({
       response: {
         code: 'room_conflict',
         message:
-          'CCIS Lab 3 is reserved by Prof. Other (Software Engineering) from 09:00 to 10:30. Pick another room or time.',
+          'CCIS Lab 3 is already scheduled for Prof. Other (Software Engineering) from 09:00 to 10:30. Confirm to use it anyway, or pick another room or time.',
         conflicts: [expect.objectContaining({ sectionId: 'sec-2' })],
       },
     })
@@ -360,32 +362,97 @@ describe('RoomsService — resolve + assertAvailable', () => {
     )
   })
 
-  it('looks only at other sections’ unreleased reservations, ended or not', async () => {
+  it('lets a confirmed class share the room and hands back who it shares with, for the audit', async () => {
+    const { service, prisma } = build()
+    prisma.room.findFirst.mockResolvedValue({ id: 'room-1', code: 'CCIS Lab 3' })
+    prisma.session.findMany.mockResolvedValue([occupant()])
+
+    const resolved = await service.assertAvailable(prisma as never, { ...candidate, allowOverlap: true })
+
+    expect(resolved).toMatchObject({ id: 'room-1', code: 'CCIS Lab 3' })
+    expect(resolved?.overlaps).toEqual([expect.objectContaining({ sectionId: 'sec-2', teacherName: 'Prof. Other' })])
+  })
+
+  it('counts a class typed with the same room name, and ignores reservation columns', async () => {
+    const { service, prisma } = build()
+    prisma.room.findFirst.mockResolvedValue({ id: 'room-1', code: 'CCIS Lab 3' })
+    prisma.session.findMany.mockResolvedValue([
+      occupant({ roomId: null, room: 'ccis lab 3', roomReserved: false, roomReleasedAt: new Date() }),
+    ])
+    await expect(service.assertAvailable(prisma as never, candidate)).rejects.toMatchObject({
+      response: { code: 'room_conflict' },
+    })
+  })
+
+  it('looks at every other class in the room, not only reserved ones, ended or not', async () => {
     const { service, prisma } = build()
     prisma.room.findFirst.mockResolvedValue({ id: 'room-1', code: 'CCIS Lab 3' })
 
     await service.assertAvailable(prisma as never, { ...candidate, excludeSessionId: 'sess-1' })
 
     const where = prisma.session.findMany.mock.calls[0][0].where
-    expect(where).toEqual({
-      roomId: 'room-1',
-      roomReserved: true,
-      roomReleasedAt: null,
+    expect(where).toMatchObject({
       mode: 'in_person',
       date: { in: ['2099-03-02'] },
       sectionId: { not: 'sec-1' },
-      id: { not: 'sess-1' },
       section: { subject: { archivedAt: null } },
     })
+    expect(where).not.toHaveProperty('roomReserved')
+    expect(where).not.toHaveProperty('roomReleasedAt')
+    expect(where).not.toHaveProperty('endedAt')
   })
 
-  it('allows a class that starts as the reserved one ends', async () => {
+  it('allows a class that starts as the other one ends', async () => {
     const { service, prisma } = build()
     prisma.room.findFirst.mockResolvedValue({ id: 'room-1', code: 'CCIS Lab 3' })
-    prisma.session.findMany.mockResolvedValue([occupant({ roomReserved: true })])
+    prisma.session.findMany.mockResolvedValue([occupant()])
     await expect(
       service.assertAvailable(prisma as never, { ...candidate, startTime: '10:30', endTime: '12:00' }),
     ).resolves.toEqual({ id: 'room-1', code: 'CCIS Lab 3' })
+  })
+
+  it('writes one audit entry for a confirmed shared room, and none when nothing was shared', async () => {
+    const { service, prisma } = build()
+    const [overlap] = await service.conflictsFor(
+      { ...prisma, session: { findMany: jest.fn().mockResolvedValue([occupant()]) } } as never,
+      { id: 'room-1', code: 'CCIS Lab 3' },
+      candidate,
+    )
+    await service.auditOverlap(
+      { id: 'teacher-1', role: 'teacher' } as never,
+      { id: 'room-1', code: 'CCIS Lab 3' },
+      [overlap!],
+      ['sess-9'],
+    )
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'session.room_overlap_acknowledged',
+        actorId: 'teacher-1',
+        entityId: 'sess-9',
+        metadata: expect.objectContaining({ room: 'CCIS Lab 3', clashes: 1 }),
+      }),
+    })
+    prisma.auditLog.create.mockClear()
+    await service.auditOverlap(
+      { id: 'teacher-1', role: 'teacher' } as never,
+      { id: 'room-1', code: 'CCIS Lab 3' },
+      [],
+      ['sess-9'],
+    )
+    expect(prisma.auditLog.create).not.toHaveBeenCalled()
+  })
+
+  it('a failing audit write never undoes the class', async () => {
+    const { service, prisma } = build()
+    prisma.auditLog.create.mockRejectedValue(new Error('audit table down'))
+    await expect(
+      service.auditOverlap(
+        { id: 'teacher-1', role: 'teacher' } as never,
+        { id: 'room-1', code: 'CCIS Lab 3' },
+        [{ date: '2099-03-02', startTime: '09:00', endTime: '10:30' } as never],
+        ['sess-9'],
+      ),
+    ).resolves.toBeUndefined()
   })
 
   it('online sessions never consult the room', async () => {
@@ -406,7 +473,7 @@ describe('RoomsService — resolve + assertAvailable', () => {
 
   it('bulkConflicts reports DB overlaps and batch-internal overlaps', async () => {
     const { service, prisma } = build()
-    prisma.session.findMany.mockResolvedValue([occupant({ roomReserved: true })])
+    prisma.session.findMany.mockResolvedValue([occupant()])
     const rows = [
       { date: '2099-03-02', startTime: '09:30', endTime: '10:30' },
       { date: '2099-03-04', startTime: '13:00', endTime: '14:00' },
@@ -414,7 +481,7 @@ describe('RoomsService — resolve + assertAvailable', () => {
     ]
     const conflicts = await service.bulkConflicts(prisma as never, { id: 'room-1', code: 'CCIS Lab 3' }, rows, 'sec-1')
     expect(conflicts.map((conflict) => `${conflict.date} ${conflict.startTime} ${conflict.sectionLabel}`)).toEqual([
-      // The reservation starts at 09:00; the new class asked for 09:30.
+      // The other class starts at 09:00; the new one asked for 09:30.
       '2099-03-02 09:00 BSIT B',
       '2099-03-04 13:00 This bulk request',
       '2099-03-04 13:30 This bulk request',
@@ -433,7 +500,7 @@ describe('RoomsService — live status', () => {
       room({ id: 'room-2', code: 'AVR' }),
       room({ id: 'room-3', code: 'Old Lab', isActive: false }),
     ])
-    prisma.session.findMany.mockResolvedValue([occupant({ roomReserved: true })])
+    prisma.session.findMany.mockResolvedValue([occupant()])
 
     const statuses = await service.statuses(institutionAdmin, now)
 
@@ -444,7 +511,7 @@ describe('RoomsService — live status', () => {
       ['room-2', 'available'],
       ['room-3', 'inactive'],
     ])
-    expect(statuses[0]!.current).toMatchObject({ teacherName: 'Prof. Other', reserved: true, started: false })
+    expect(statuses[0]!.current).toMatchObject({ teacherName: 'Prof. Other', reserved: false, started: false })
   })
 
   it('asks only for active rooms for professors', async () => {

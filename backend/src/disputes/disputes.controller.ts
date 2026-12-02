@@ -1,3 +1,4 @@
+import { Trim } from '../common/dto/trim'
 import { ReviewPageQueryDto } from '../common/dto/review-page-query.dto'
 import { Body, Controller, Get, Param, Post, Query, Request } from '@nestjs/common'
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
@@ -19,7 +20,7 @@ class SubmitDisputeDto {
     'other',
   ])
   reason!: string
-  @IsString() @MinLength(10) @MaxLength(1000) description!: string
+  @Trim() @IsString() @MinLength(10) @MaxLength(1000) description!: string
 }
 
 class ListDisputesQueryDto {
@@ -34,7 +35,8 @@ class DisputePageQueryDto extends ReviewPageQueryDto {
 
 class ResolveDisputeDto {
   @IsIn(['accept', 'reject', 'override']) resolution!: 'accept' | 'reject' | 'override'
-  @IsOptional() @IsIn(['present', 'late', 'absent', 'pending', 'disputed']) newStatus?: AttendanceStatus
+  // A resolved dispute ends as a real decision: never back to pending or disputed.
+  @IsOptional() @IsIn(['present', 'late', 'absent']) newStatus?: AttendanceStatus
 }
 
 @Controller('disputes')

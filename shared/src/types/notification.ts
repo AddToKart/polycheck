@@ -15,6 +15,11 @@ export type NotificationType =
   | 'subject_flagged'
   | 'subject_approved'
   | 'room_reservation_cancelled'
+  | 'session_cancelled'
+  | 'session_rescheduled'
+  | 'room_swap_requested'
+  | 'room_swap_answered'
+  | 'room_swapped'
 
 export interface AppNotification {
   id: string

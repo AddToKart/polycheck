@@ -49,7 +49,9 @@ export class RoomAvailabilityWindowDto {
 }
 
 export class RoomAvailabilityBatchDto {
-  @IsArray() @ArrayMaxSize(40) @ValidateNested({ each: true })
+  @IsArray()
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
   @Type(() => RoomAvailabilityWindowDto)
   windows!: RoomAvailabilityWindowDto[]
   @IsOptional() @IsString() roomId?: string

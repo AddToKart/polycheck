@@ -3,37 +3,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
 
-/// One room's classes on a chosen day. The administrator can cancel a wrong or
-/// unused reservation here. Resolves true when one was cancelled.
-Future<bool> showRoomScheduleSheet(
+/// One room's classes on a chosen day. Read-only: rooms are monitored, not
+/// reserved.
+Future<void> showRoomScheduleSheet(
   BuildContext context, {
   required PolyRoom room,
-}) async {
-  var changed = false;
-  await showCampusBottomSheet<void>(
+}) {
+  return showCampusBottomSheet<void>(
     context,
     title: '${room.code} schedule',
     maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-    child: _RoomSchedule(room: room, onChanged: () => changed = true),
+    child: _RoomSchedule(room: room),
   );
-  return changed;
 }
 
 String roomBookingTime(RoomBooking booking) =>
     '${formatTime(booking.startTime)} – ${formatTime(booking.endTime)}';
 
 String _bookingState(RoomBooking booking) {
-  if (booking.released) return 'Released';
-  final reserved = booking.reserved ? 'Reserved' : 'Not reserved';
-  if (booking.live) return '$reserved · running';
-  return booking.started ? '$reserved · started' : reserved;
+  if (booking.live) return 'Running';
+  return booking.started ? 'Started' : 'Scheduled';
 }
 
 class _RoomSchedule extends ConsumerStatefulWidget {
-  const _RoomSchedule({required this.room, required this.onChanged});
+  const _RoomSchedule({required this.room});
 
   final PolyRoom room;
-  final VoidCallback onChanged;
 
   @override
   ConsumerState<_RoomSchedule> createState() => _RoomScheduleState();
@@ -43,8 +38,6 @@ class _RoomScheduleState extends ConsumerState<_RoomSchedule> {
   String _date = formatCampusDate();
   List<RoomBooking>? _bookings;
   String? _failure;
-  String? _confirming;
-  bool _cancelling = false;
 
   /// A slower answer for a date chosen earlier must not replace a newer one.
   int _request = 0;
@@ -86,29 +79,7 @@ class _RoomScheduleState extends ConsumerState<_RoomSchedule> {
     );
     if (picked == null || !mounted) return;
     _date = formatDate(picked);
-    _confirming = null;
     await _load();
-  }
-
-  Future<void> _cancel(RoomBooking booking) async {
-    if (_cancelling) return;
-    setState(() {
-      _cancelling = true;
-      _failure = null;
-    });
-    try {
-      await ref
-          .read(sessionsApiProvider)
-          .setRoomReservation(booking.sessionId, reserved: false);
-      if (!mounted) return;
-      widget.onChanged();
-      _confirming = null;
-      await _load();
-    } on ApiRequestError catch (error) {
-      if (mounted) setState(() => _failure = error.message);
-    } finally {
-      if (mounted) setState(() => _cancelling = false);
-    }
   }
 
   @override
@@ -117,9 +88,6 @@ class _RoomScheduleState extends ConsumerState<_RoomSchedule> {
     final text = Theme.of(context).textTheme;
     final muted = text.bodySmall?.copyWith(color: tokens.muted);
     final bookings = _bookings;
-    final now = ref
-        .watch(trustedClockProvider)
-        .now(deviceNow: ref.watch(deviceNowProvider));
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -184,47 +152,6 @@ class _RoomScheduleState extends ConsumerState<_RoomSchedule> {
                   ),
                   const SizedBox(height: 4),
                   Text(booking.who, style: text.bodySmall),
-                  if (booking.reserved &&
-                      !isClassTimeOver(
-                        date: booking.date,
-                        endTime: booking.endTime,
-                        now: now,
-                      )) ...<Widget>[
-                    const SizedBox(height: 8),
-                    if (_confirming != booking.sessionId)
-                      CampusButton(
-                        key: ValueKey<String>(
-                          'room-cancel-${booking.sessionId}',
-                        ),
-                        label: 'Cancel reservation',
-                        variant: CampusButtonVariant.outline,
-                        onPressed: () =>
-                            setState(() => _confirming = booking.sessionId),
-                      )
-                    else ...<Widget>[
-                      Text(
-                        'The class stays on the schedule, other professors can '
-                        'book this time, and ${booking.teacherName} is told.',
-                        style: muted,
-                      ),
-                      const SizedBox(height: 6),
-                      CampusButton(
-                        key: ValueKey<String>(
-                          'room-cancel-confirm-${booking.sessionId}',
-                        ),
-                        label: 'Yes, cancel it',
-                        variant: CampusButtonVariant.destructive,
-                        loading: _cancelling,
-                        onPressed: _cancelling ? null : () => _cancel(booking),
-                      ),
-                      TextButton(
-                        onPressed: _cancelling
-                            ? null
-                            : () => setState(() => _confirming = null),
-                        child: const Text('Keep it'),
-                      ),
-                    ],
-                  ],
                 ],
               ),
             ),

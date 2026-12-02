@@ -193,77 +193,81 @@ void main() {
     expect(state.emitted.single.room, 'CCIS Lab 3');
   });
 
-  testWidgets('a reserved window renders the maroon chip with its lines', (
-    tester,
-  ) async {
-    final today = formatCampusDate();
-    await _pumpPicker(
-      tester,
-      roomsApi: FakeRoomsApi(
-        rooms: const [catalogRoom],
-        availability: RoomAvailabilityResult(
-          roomId: 'rm-1',
-          code: 'CCIS Lab 3',
-          status: RoomAvailabilityStatus.occupied,
-          blocked: true,
-          occupants: [
-            occupant(),
-            occupant(subject: 'Discrete Math'),
-          ],
+  testWidgets(
+    'a window with classes already in the room lists them and asks first',
+    (tester) async {
+      final today = formatCampusDate();
+      await _pumpPicker(
+        tester,
+        roomsApi: FakeRoomsApi(
+          rooms: const [catalogRoom],
+          availability: RoomAvailabilityResult(
+            roomId: 'rm-1',
+            code: 'CCIS Lab 3',
+            status: RoomAvailabilityStatus.occupied,
+            blocked: true,
+            occupants: [
+              occupant(),
+              occupant(subject: 'Discrete Math'),
+            ],
+          ),
         ),
-      ),
-      value: const RoomValue(roomId: 'rm-1', room: 'CCIS Lab 3'),
-      date: today,
-      excludeSectionId: 'sec-own',
-    );
-    // The 250 ms availability debounce needs fake time to elapse.
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+        value: const RoomValue(roomId: 'rm-1', room: 'CCIS Lab 3'),
+        date: today,
+        excludeSectionId: 'sec-own',
+      );
+      // The 250 ms availability debounce needs fake time to elapse.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('room-availability-occupied')),
-      findsOneWidget,
-    );
-    expect(find.text('RESERVED AT THIS TIME'), findsOneWidget);
-    expect(find.text('Pick another room or time.'), findsOneWidget);
-    expect(
-      find.text('Software Engineering · BSIT 3-B · Prof. Cruz · 09:00–10:30'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Discrete Math · BSIT 3-B · Prof. Cruz · 09:00–10:30'),
-      findsOneWidget,
-    );
-    // A future booking is not live: no LIVE NOW marker.
-    expect(find.textContaining('LIVE NOW'), findsNothing);
-  });
-
-  testWidgets('an unreserved class is mentioned and can be booked over', (
-    tester,
-  ) async {
-    await _pumpPicker(
-      tester,
-      roomsApi: FakeRoomsApi(
-        rooms: const [catalogRoom],
-        availability: RoomAvailabilityResult(
-          roomId: 'rm-1',
-          code: 'CCIS Lab 3',
-          status: RoomAvailabilityStatus.occupied,
-          occupants: [occupant(blocking: false)],
+      expect(
+        find.byKey(const ValueKey('room-availability-occupied')),
+        findsOneWidget,
+      );
+      expect(find.text('ALREADY SCHEDULED AT THIS TIME'), findsOneWidget);
+      expect(
+        find.text(
+          'You can still use it. You will be asked to confirm, and it is recorded.',
         ),
-      ),
-      value: const RoomValue(roomId: 'rm-1', room: 'CCIS Lab 3'),
-      date: formatCampusDate(),
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+        findsOneWidget,
+      );
+      expect(
+        find.text('Software Engineering · BSIT 3-B · Prof. Cruz · 09:00–10:30'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Discrete Math · BSIT 3-B · Prof. Cruz · 09:00–10:30'),
+        findsOneWidget,
+      );
+      // A future booking is not live: no LIVE NOW marker.
+      expect(find.textContaining('LIVE NOW'), findsNothing);
+    },
+  );
 
-    expect(
-      find.text('ALSO USED BY ANOTHER CLASS, NOT RESERVED'),
-      findsOneWidget,
-    );
-    expect(find.text('You can still book it.'), findsOneWidget);
-  });
+  testWidgets(
+    'a class that is not a reservation is still shown, and the room can be used',
+    (tester) async {
+      await _pumpPicker(
+        tester,
+        roomsApi: FakeRoomsApi(
+          rooms: const [catalogRoom],
+          availability: RoomAvailabilityResult(
+            roomId: 'rm-1',
+            code: 'CCIS Lab 3',
+            status: RoomAvailabilityStatus.occupied,
+            occupants: [occupant(blocking: false)],
+          ),
+        ),
+        value: const RoomValue(roomId: 'rm-1', room: 'CCIS Lab 3'),
+        date: formatCampusDate(),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ALREADY SCHEDULED AT THIS TIME'), findsOneWidget);
+      expect(find.textContaining('You can still use it'), findsOneWidget);
+    },
+  );
 
   testWidgets('a live occupant gets the LIVE NOW marker', (tester) async {
     final today = formatCampusDate();
@@ -316,7 +320,7 @@ void main() {
 
     expect(find.textContaining('Software Engineering'), findsOneWidget);
     expect(find.textContaining('Discrete'), findsNothing);
-    expect(find.text('+1 more booking'), findsOneWidget);
+    expect(find.text('+1 more class'), findsOneWidget);
   });
 
   testWidgets('an available window renders the gold-outline chip', (

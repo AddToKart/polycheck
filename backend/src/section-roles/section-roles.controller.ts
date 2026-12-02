@@ -1,13 +1,13 @@
 import { Body, Controller, Delete, Get, Param, Post, Request } from '@nestjs/common'
-import { IsIn, IsString } from 'class-validator'
+import { IsIn, IsString, MaxLength } from 'class-validator'
 import { Roles } from '../common/decorators/roles.decorator'
 import { SectionRolesService } from './section-roles.service'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
 import { BlocksArchivedSubject } from '../common/guards/archived-subject.guard'
 
 class AssignRoleDto {
-  @IsString() sectionId!: string
-  @IsString() studentId!: string
+  @IsString() @MaxLength(128) sectionId!: string
+  @IsString() @MaxLength(128) studentId!: string
   @IsIn(['president', 'qac']) role!: 'president' | 'qac'
 }
 

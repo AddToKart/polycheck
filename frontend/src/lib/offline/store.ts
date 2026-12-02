@@ -230,6 +230,15 @@ export async function cacheSessions(sessions: Session[]): Promise<void> {
   await tx.done
 }
 
+/** Forgets a class that was cancelled, so it does not come back when the list is read offline. */
+export async function removeCachedSession(id: string): Promise<void> {
+  const ownerId = activeOwnerId
+  if (!ownerId) return
+  const db = await getOfflineDatabase()
+  const row = await db.get('sessions', id)
+  if (row?.ownerId === ownerId) await db.delete('sessions', id)
+}
+
 export async function getCachedSessions(sectionId?: string): Promise<Session[]> {
   const ownerId = activeOwnerId
   if (!ownerId) return []

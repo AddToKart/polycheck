@@ -6,9 +6,12 @@ import '../../../core/database/session_cache.dart';
 import '../../../core/polycheck_core.dart';
 import '../data/session_list.dart';
 import 'widgets/attendance_report_sheet.dart';
+import 'widgets/cancel_session_sheet.dart';
 import 'widgets/class_monitoring_form.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/reschedule_sheet.dart';
+import 'widgets/room_swap_panel.dart';
+import 'widgets/swap_room_sheet.dart';
 
 /// Sessions directory. Optionally scoped by subject (route param) or section
 /// (query param). The cockpit is the only activation surface.
@@ -33,6 +36,9 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
   bool _loading = true;
   String? _error;
   List<Session> _sessions = const <Session>[];
+
+  /// Changes when a swap was asked, so the swap panel reads again.
+  int _swapToken = 0;
   List<Section> _sections = const <Section>[];
   Subject? _subject;
   _Tab _tab = _Tab.all;
@@ -300,6 +306,41 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
       : '${session.subjectName} · '
             '${formatSectionHeading(section: section.section, course: section.course)}';
 
+  Future<void> _cancel(Session session, Section? section) async {
+    final cancelled = await showCancelSessionSheet(
+      context,
+      session: session,
+      label: _heading(session, section),
+    );
+    if (!cancelled || !mounted) return;
+    setState(() {
+      _sessions = [
+        for (final item in _sessions)
+          if (item.id != session.id) item,
+      ];
+    });
+    CampusToast.showIn(
+      context,
+      'Class cancelled. Your students were told.',
+      tone: CampusToastTone.success,
+    );
+  }
+
+  Future<void> _swapRooms(Session session, Section? section) async {
+    final sent = await showSwapRoomSheet(
+      context,
+      session: session,
+      label: _heading(session, section),
+    );
+    if (!sent || !mounted) return;
+    setState(() => _swapToken++);
+    CampusToast.showIn(
+      context,
+      'Asked to swap rooms. Nothing changes until they accept.',
+      tone: CampusToastTone.success,
+    );
+  }
+
   Future<void> _reschedule(Session session, Section? section) async {
     final saved = await showRescheduleSheet(
       context,
@@ -423,6 +464,8 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (user?.role == UserRole.teacher)
+                    RoomSwapPanel(reloadToken: _swapToken, onSwapped: _load),
                   ListControls(
                     query: _query,
                     searchHint: 'Subject, section, room or date',
@@ -489,6 +532,24 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
                                   sectionById[session.sectionId],
                                 )
                               : null,
+                          onSwap:
+                              canReschedule(session) &&
+                                  user?.id == session.teacherId &&
+                                  session.mode != SessionMode.online &&
+                                  session.roomId != null
+                              ? () => _swapRooms(
+                                  session,
+                                  sectionById[session.sectionId],
+                                )
+                              : null,
+                          onCancel:
+                              canReschedule(session) &&
+                                  user?.id == session.teacherId
+                              ? () => _cancel(
+                                  session,
+                                  sectionById[session.sectionId],
+                                )
+                              : null,
                           onExport:
                               sessionListStatus(session, today) ==
                                   SessionListStatus.completed
@@ -515,6 +576,8 @@ class _SessionCard extends StatelessWidget {
     required this.today,
     required this.onOpen,
     this.onReschedule,
+    this.onSwap,
+    this.onCancel,
     this.onExport,
   });
 
@@ -523,6 +586,8 @@ class _SessionCard extends StatelessWidget {
   final String today;
   final VoidCallback onOpen;
   final VoidCallback? onReschedule;
+  final VoidCallback? onSwap;
+  final VoidCallback? onCancel;
   final VoidCallback? onExport;
 
   @override
@@ -608,15 +673,38 @@ class _SessionCard extends StatelessWidget {
                 color: tokens.isDark ? tokens.gold : tokens.maroon,
               ),
             )
-          else if (onReschedule != null)
-            IconButton(
-              key: ValueKey<String>('reschedule-${session.id}'),
-              tooltip: 'Reschedule',
-              onPressed: onReschedule,
-              icon: Icon(
-                Icons.edit_calendar_outlined,
-                color: tokens.isDark ? tokens.gold : tokens.maroon,
-              ),
+          else if (onReschedule != null || onSwap != null || onCancel != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onReschedule != null)
+                  IconButton(
+                    key: ValueKey<String>('reschedule-${session.id}'),
+                    tooltip: 'Reschedule',
+                    onPressed: onReschedule,
+                    icon: Icon(
+                      Icons.edit_calendar_outlined,
+                      color: tokens.isDark ? tokens.gold : tokens.maroon,
+                    ),
+                  ),
+                if (onSwap != null)
+                  IconButton(
+                    key: ValueKey<String>('swap-${session.id}'),
+                    tooltip: 'Swap rooms',
+                    onPressed: onSwap,
+                    icon: Icon(
+                      Icons.swap_horiz,
+                      color: tokens.isDark ? tokens.gold : tokens.maroon,
+                    ),
+                  ),
+                if (onCancel != null)
+                  IconButton(
+                    key: ValueKey<String>('cancel-${session.id}'),
+                    tooltip: 'Cancel class',
+                    onPressed: onCancel,
+                    icon: Icon(Icons.event_busy_outlined, color: tokens.muted),
+                  ),
+              ],
             )
           else
             Icon(Icons.chevron_right, color: tokens.muted),

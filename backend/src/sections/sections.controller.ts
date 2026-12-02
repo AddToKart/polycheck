@@ -77,7 +77,7 @@ export class SectionsController {
   @BlocksArchivedSubject('section', 'params.id')
   @Roles('teacher')
   enrollStudent(@Param('id') id: string, @Body() dto: EnrollStudentDto, @Request() req: AuthenticatedRequest) {
-    return this.sections.enrollStudent(id, req.user.id, dto.studentId, dto.studentName)
+    return this.sections.enrollStudent(id, req.user.id, dto.studentId, dto.studentName, dto.allowDifferentProgram)
   }
 
   @Post(':id/enrollments/import')

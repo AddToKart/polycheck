@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
 import { signQRToken } from '@polycheck/shared'
 import type { HostSessionState, HostStartResult, QRTokenPayload } from '@polycheck/shared'
 import { PrismaService } from '../prisma/prisma.service'

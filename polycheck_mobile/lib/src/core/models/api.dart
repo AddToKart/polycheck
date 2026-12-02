@@ -115,8 +115,8 @@ abstract class CreateSessionInput with _$CreateSessionInput {
     GeofenceConfig? geofence,
     required String teacherId,
 
-    /// Face-to-face classes in a listed room reserve it unless this is false.
-    bool? reserveRoom,
+    /// Confirms using a room another class already has then (the server audits it).
+    bool? allowRoomOverlap,
 
     /// Online classes only.
     String? onlinePlatform,
@@ -208,7 +208,7 @@ abstract class BulkSessionInput with _$BulkSessionInput {
     int? endQrValiditySeconds,
     GeofenceConfig? geofence,
     required String teacherId,
-    bool? reserveRoom,
+    bool? allowRoomOverlap,
     String? onlinePlatform,
     String? meetingLink,
   }) = _BulkSessionInput;

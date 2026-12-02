@@ -419,13 +419,6 @@ class _ProfileHeader extends ConsumerWidget {
                     'INSTITUTIONAL EMAIL',
                     user.email ?? '\u2014',
                   ),
-                  // Students have no department; their program says it.
-                  if (user.role != UserRole.student)
-                    _identityRow(
-                      context,
-                      'DEPARTMENT',
-                      user.department ?? '\u2014',
-                    ),
                   if (user.role == UserRole.student) ...[
                     _identityRow(context, 'PROGRAM', user.program ?? '\u2014'),
                     _identityRow(
@@ -698,10 +691,9 @@ class _DelegatedPermissions extends StatelessWidget {
   }
 }
 
-/// What follows the role under the name: a student's program, or a staff
-/// member's department.
+/// What follows the role under the name: a student's program.
 String _identitySuffix(User user) {
-  final value = user.role == UserRole.student ? user.program : user.department;
+  final value = user.role == UserRole.student ? user.program : null;
   return value == null || value.trim().isEmpty ? '' : ' · $value';
 }
 

@@ -9,8 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { RoomSelect, type RoomAvailabilityInfo, type RoomValue } from '@/components/rooms/RoomSelect'
-import { RoomTakenDialog } from '@/components/rooms/RoomTakenDialog'
-import { ReserveRoomToggle } from '@/components/rooms/ReserveRoomToggle'
+import { RoomSharedDialog } from '@/components/rooms/RoomSharedDialog'
 
 interface RescheduleSessionDialogProps {
   session: Session
@@ -32,8 +31,6 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
     availability: null,
   })
   const [takenBy, setTakenBy] = useState<RoomOverlapConflict[] | null>(null)
-  // A class that had no listed room made no choice yet, so it starts switched on.
-  const [reserveRoom, setReserveRoom] = useState(session.roomId ? session.roomReserved !== false : true)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const today = formatCampusDate()
@@ -47,13 +44,12 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
     showRoom &&
     (roomText !== (session.room ?? '').trim() || roomValue.roomId !== session.roomId)
   const changed = moved || roomChanged
-  const catalogRoom = showRoom && Boolean(roomValue.roomId || roomAvailability.room)
   const problem = !date
     ? 'Choose a date.'
     : (sessionTimeIssue(startTime, endTime) ??
       (moved && date < today ? 'A class cannot be moved to a past date.' : null))
 
-  const save = async () => {
+  const save = async (confirmedRoom = false) => {
     setSaving(true)
     setFailure(null)
     try {
@@ -65,7 +61,7 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
           // The room string stays the display snapshot; the catalog link is additive.
           ...(showRoom ? { room: roomText } : {}),
           ...(showRoom && roomValue.roomId ? { roomId: roomValue.roomId } : {}),
-          ...(catalogRoom ? { reserveRoom } : {}),
+          ...(confirmedRoom ? { allowRoomOverlap: true } : {}),
         }),
       )
     } catch (cause) {
@@ -79,14 +75,13 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
     }
   }
 
-  // A time another professor reserved is shown before the request goes out.
+  // A room another class is already in is shown before the request goes out.
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
     if (saving || problem || !changed) return
     const occupants =
       roomAvailability.state === 'ready' ? (roomAvailability.availability?.occupants ?? []) : []
     const reserved = occupants
-      .filter((occupant) => occupant.blocking)
       .map((occupant) => ({
         roomId: roomAvailability.room?.id ?? '',
         roomCode: roomAvailability.room?.code ?? '',
@@ -172,14 +167,6 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
                 excludeSectionId={session.sectionId}
               />
             ) : null}
-            {showRoom ? (
-              <ReserveRoomToggle
-                id="reschedule-reserve-room"
-                checked={reserveRoom}
-                onChange={setReserveRoom}
-                catalogRoom={catalogRoom}
-              />
-            ) : null}
             {message ? (
               <p role="alert" className="border-l-4 border-red-600 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
                 {message}
@@ -198,7 +185,16 @@ export function RescheduleSessionDialog({ session, label, onClose, onSaved }: Re
       </Dialog>
 
       {takenBy ? (
-        <RoomTakenDialog roomCode={roomCode} conflicts={takenBy} onClose={() => setTakenBy(null)} />
+        <RoomSharedDialog
+          roomCode={roomCode}
+          conflicts={takenBy}
+          busy={saving}
+          onClose={() => setTakenBy(null)}
+          onUseAnyway={() => {
+            setTakenBy(null)
+            void save(true)
+          }}
+        />
       ) : null}
     </>
   )

@@ -38,10 +38,10 @@ abstract class RoomOccupant with _$RoomOccupant {
     @Default(false) bool live,
     @Default('') String sectionId,
 
-    /// The class reserved the room.
+    /// Rooms are no longer reserved; always false.
     @Default(false) bool reserved,
 
-    /// Another professor's reservation: this time cannot be booked.
+    /// Another class is already listed here, so the professor is asked to confirm.
     @Default(false) bool blocking,
   }) = _RoomOccupant;
 
@@ -91,7 +91,7 @@ abstract class RoomAvailabilityResult with _$RoomAvailabilityResult {
     String? name,
     required RoomAvailabilityStatus status,
 
-    /// Another professor reserved part of this time.
+    /// Another class is listed in part of this time, so the professor is asked to confirm.
     @Default(false) bool blocked,
     @Default(<RoomOccupant>[]) List<RoomOccupant> occupants,
   }) = _RoomAvailabilityResult;
@@ -162,7 +162,7 @@ abstract class UpdateRoomInput with _$UpdateRoomInput {
 enum RoomLiveStatus {
   available('available', 'Available'),
   occupied('occupied', 'Occupied'),
-  reserved('reserved', 'Reserved'),
+  reserved('reserved', 'Scheduled'),
   inactive('inactive', 'Inactive');
 
   const RoomLiveStatus(this.wire, this.label);
@@ -274,4 +274,96 @@ abstract class RoomOverlapConflict with _$RoomOverlapConflict {
 
   factory RoomOverlapConflict.fromJson(Map<String, dynamic> json) =>
       _$RoomOverlapConflictFromJson(json);
+}
+
+/// One side of a room swap: a face-to-face class, the room it is in, and who
+/// teaches it.
+class RoomSwapSide {
+  const RoomSwapSide({
+    required this.sessionId,
+    required this.subjectName,
+    required this.sectionLabel,
+    required this.teacherName,
+    required this.date,
+    required this.startTime,
+    required this.endTime,
+    required this.roomId,
+    required this.room,
+  });
+
+  factory RoomSwapSide.fromJson(Map<String, dynamic> json) => RoomSwapSide(
+    sessionId: json['sessionId'] as String,
+    subjectName: json['subjectName'] as String? ?? '',
+    sectionLabel: json['sectionLabel'] as String? ?? '',
+    teacherName: json['teacherName'] as String? ?? '',
+    date: json['date'] as String,
+    startTime: json['startTime'] as String,
+    endTime: json['endTime'] as String,
+    roomId: json['roomId'] as String? ?? '',
+    room: json['room'] as String? ?? '',
+  );
+
+  final String sessionId;
+  final String subjectName;
+  final String sectionLabel;
+  final String teacherName;
+  final String date;
+  final String startTime;
+  final String endTime;
+  final String roomId;
+  final String room;
+
+  /// Subject, section and room on one line.
+  String get summary => '$subjectName · $sectionLabel · $room';
+}
+
+enum RoomSwapStatus {
+  pending,
+  accepted,
+  declined,
+  cancelled,
+  expired;
+
+  static RoomSwapStatus parse(Object? value) => RoomSwapStatus.values
+      .firstWhere((item) => item.name == value, orElse: () => pending);
+}
+
+/// A professor's request to exchange the rooms of two classes. Nothing changes
+/// until the other professor accepts.
+class RoomSwapRequest {
+  const RoomSwapRequest({
+    required this.id,
+    required this.status,
+    required this.incoming,
+    required this.mine,
+    required this.theirs,
+    required this.expiresAt,
+  });
+
+  factory RoomSwapRequest.fromJson(Map<String, dynamic> json) =>
+      RoomSwapRequest(
+        id: json['id'] as String,
+        status: RoomSwapStatus.parse(json['status']),
+        incoming: json['direction'] == 'incoming',
+        mine: RoomSwapSide.fromJson(
+          Map<String, dynamic>.from(json['mine'] as Map),
+        ),
+        theirs: RoomSwapSide.fromJson(
+          Map<String, dynamic>.from(json['theirs'] as Map),
+        ),
+        expiresAt: json['expiresAt'] as String? ?? '',
+      );
+
+  final String id;
+  final RoomSwapStatus status;
+
+  /// True when someone asked me; false when I asked.
+  final bool incoming;
+
+  /// My own class (the one that would change room).
+  final RoomSwapSide mine;
+
+  /// The other professor's class.
+  final RoomSwapSide theirs;
+  final String expiresAt;
 }

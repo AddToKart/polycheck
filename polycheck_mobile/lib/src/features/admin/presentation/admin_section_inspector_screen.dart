@@ -252,12 +252,6 @@ class _InspectorBody extends StatelessWidget {
                     ? 'No expiry set'
                     : 'Expires ${section.enrollmentCodeExpiry}',
               ),
-              if ((section.teacherDepartment ?? '').isNotEmpty)
-                _InspectorRow(
-                  icon: Icons.account_tree_outlined,
-                  label: 'Department',
-                  value: section.teacherDepartment!,
-                ),
               const SizedBox(height: 6),
               for (final slot in scheduleSlotsForSection(section))
                 Row(

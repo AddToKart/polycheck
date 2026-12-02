@@ -3,16 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/polycheck_core.dart';
 import '../../data/session_wizard.dart';
-import 'reserve_room_tile.dart';
 import 'room_picker.dart';
-import 'room_taken_dialog.dart';
+import 'room_shared_dialog.dart';
 
 /// Moves a class that has not started to another date, time or room. Returns the
 /// saved session, or null when cancelled.
 ///
 /// The room field is the catalog picker (W6) with a live availability chip for
-/// the candidate window; a time another professor reserved cannot be saved, and
-/// the dialog says who has it. Online classes use no room.
+/// the candidate window; a room another class already has is never refused,
+/// the dialog says who is there and asks once. Online classes use no room.
 Future<Session?> showRescheduleSheet(
   BuildContext context, {
   required Session session,
@@ -51,14 +50,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
   bool _saving = false;
   String? _failure;
 
-  // A class that had no listed room made no choice yet, so it starts on.
-  late bool _reserveRoom =
-      widget.session.roomId == null || widget.session.roomReserved;
-
   bool get _inPerson => widget.session.mode != SessionMode.online;
-
-  bool get _catalogRoom =>
-      _roomValue.roomId != null || _roomAvailability.room != null;
 
   @override
   void initState() {
@@ -112,18 +104,19 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
     _edited();
   }
 
-  Future<void> _showTaken(List<RoomOverlapConflict> conflicts) =>
-      showRoomTakenDialog(
+  /// True when the professor chose to use the room anyway.
+  Future<bool> _askToShare(List<RoomOverlapConflict> conflicts) =>
+      showRoomSharedDialog(
         context,
         roomCode: _roomAvailability.room?.code ?? _roomValue.room,
         conflicts: conflicts,
       );
 
-  Future<void> _save() async {
+  Future<void> _save({bool confirmedRoom = false}) async {
     if (_saving || !_changed || _problem != null) return;
-    // A time another professor reserved is shown before the request goes out.
-    if (_inPerson && _roomAvailability.isBlocked) {
-      await _showTaken(
+    // A room another class already has is shown before the request goes out.
+    if (_inPerson && !confirmedRoom && _roomAvailability.isBlocked) {
+      final useAnyway = await _askToShare(
         occupantConflicts(
           occupants: _roomAvailability.result?.occupants ?? const [],
           roomId: _roomAvailability.room?.id ?? '',
@@ -131,6 +124,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
           date: _date.text,
         ),
       );
+      if (useAnyway && mounted) await _save(confirmedRoom: true);
       return;
     }
     setState(() {
@@ -147,7 +141,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
             endTime: _end.text.trim(),
             room: _roomValue.room.trim(),
             roomId: _roomValue.roomId,
-            reserveRoom: _inPerson && _catalogRoom ? _reserveRoom : null,
+            allowRoomOverlap: confirmedRoom ? true : null,
           );
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiRequestError catch (error) {
@@ -158,7 +152,9 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
         _saving = false;
         _failure = taken ? null : error.message;
       });
-      if (taken) await _showTaken(conflicts);
+      if (taken && await _askToShare(conflicts) && mounted) {
+        await _save(confirmedRoom: true);
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -232,12 +228,6 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
             startTime: _start.text,
             endTime: _end.text,
             excludeSectionId: widget.session.sectionId,
-          ),
-          const SizedBox(height: 10),
-          ReserveRoomTile(
-            value: _reserveRoom,
-            catalogRoom: _catalogRoom,
-            onChanged: (value) => setState(() => _reserveRoom = value),
           ),
         ],
         const SizedBox(height: 14),

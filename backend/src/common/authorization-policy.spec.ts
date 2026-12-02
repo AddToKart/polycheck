@@ -5,6 +5,7 @@ import { DisputesController } from '../disputes/disputes.controller'
 import { ProofsController } from '../proofs/proofs.controller'
 import { SectionsController } from '../sections/sections.controller'
 import { SessionsController } from '../sessions/sessions.controller'
+import { RoomSwapsController } from '../rooms/room-swaps.controller'
 import { SubjectsController } from '../subjects/subjects.controller'
 import { UsersController } from '../users/users.controller'
 import { AuditLogsController } from '../audit-logs/audit-logs.controller'
@@ -104,15 +105,24 @@ describe('role capability policy', () => {
     expect(designationsFor(method as ControllerMethod)).toEqual([])
   })
 
-  // Approval is the administrator's; a room reservation is the professor's, and the administrator may
-  // cancel one (the service refuses an administrator who tries to make one).
-  it('keeps subject approval with the super_admin and lets both manage room reservations', () => {
+  // Approval is the administrator's. Rooms are no longer reserved, so there is nothing to release.
+  it('keeps subject approval with the super_admin', () => {
     expect(rolesFor(SubjectsController.prototype.approve as ControllerMethod)).toEqual(['super_admin'])
-    expect(rolesFor(SessionsController.prototype.setRoomReservation as ControllerMethod)).toEqual([
-      'teacher',
-      'super_admin',
-    ])
   })
+
+  // A cancelled class leaves an audit entry the administrator reads, so only the class's professor may do it.
+  it('keeps cancelling and moving a class with the professor', () => {
+    expect(rolesFor(SessionsController.prototype.cancel as ControllerMethod)).toEqual(['teacher'])
+    expect(rolesFor(SessionsController.prototype.reschedule as ControllerMethod)).toEqual(['teacher'])
+  })
+
+  // A swap changes another professor's class, so only professors take part; the administrator reads the audit log.
+  it.each(['list', 'candidates', 'request', 'accept', 'decline', 'cancel'] as const)(
+    'keeps room swap %s with professors only',
+    (method) => {
+      expect(rolesFor(RoomSwapsController.prototype[method] as ControllerMethod)).toEqual(['teacher'])
+    },
+  )
 
   it('keeps bulk section enrollment with the owning teacher only', () => {
     expect(rolesFor(SectionsController.prototype.importEnrollments as ControllerMethod)).toEqual(['teacher'])

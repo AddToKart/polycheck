@@ -23,7 +23,7 @@ async function facultyApi(browser: Browser, email = 'jmdelacruz@example.edu.ph')
 }
 
 test.describe('Subject catalog + room availability', () => {
-  test('a reserved time cannot be booked until it is released', async ({ browser }) => {
+  test('a room another class has asks first, sharing it is audited, and a class can be cancelled', async ({ browser }) => {
     const teacher = await facultyApi(browser)
     const other = await facultyApi(browser, FACULTY_B_EMAIL)
     const admin = await facultyApi(browser, ADMIN_EMAIL)
@@ -32,7 +32,7 @@ test.describe('Subject catalog + room availability', () => {
       // Idempotent across reruns: 201 on first, 409 when the code already exists.
       expect([201, 409]).toContain(created.status())
 
-      // A date of its own for this run, so an earlier run's reservation cannot be in the way.
+      // A date of its own for this run, so an earlier run's classes cannot be in the way.
       const date = new Date(Date.parse(`${FUTURE_DATE}T00:00:00Z`) + (Date.now() % 3000) * 86_400_000)
         .toISOString()
         .slice(0, 10)
@@ -59,49 +59,81 @@ test.describe('Subject catalog + room availability', () => {
 
       const first = await book(teacher, 'sec-001', '09:00', '10:30')
       expect(first.status()).toBe(201)
-      const reservation = await first.json()
-      expect(reservation).toMatchObject({ room: ROOM_CODE, roomReserved: true })
+      const firstClass = await first.json()
+      // Rooms are monitored, not reserved: nothing is held.
+      expect(firstClass).toMatchObject({ room: ROOM_CODE })
+      expect(firstClass.roomReserved).toBeFalsy()
 
-      // Availability reports the reservation with the occupant details.
+      // Availability shows what is scheduled, with the details the owner decided to reveal.
       const availability = await admin.request.get(`${API_BASE}/rooms/availability?date=${date}&startTime=10:00&endTime=11:00`)
       expect(availability.ok()).toBeTruthy()
       const rooms = (await availability.json()) as Array<{
         code: string
-        blocked: boolean
+        status: string
         occupants?: Array<Record<string, unknown>>
       }>
-      const booked = rooms.find((room) => room.code === ROOM_CODE)
-      expect(booked?.blocked).toBe(true)
-      expect(booked?.occupants?.[0]).toMatchObject({
+      const listed = rooms.find((room) => room.code === ROOM_CODE)
+      expect(listed?.status).toBe('occupied')
+      expect(listed?.occupants?.[0]).toMatchObject({
         teacherName: expect.stringContaining('Dela Cruz'),
         startTime: '09:00',
         endTime: '10:30',
-        blocking: true,
       })
 
-      // Another professor is refused, even with the old "Use anyway" flag.
-      const refused = await book(other, 'sec-004', '10:00', '11:00', { allowRoomOverlap: true })
-      expect(refused.status()).toBe(409)
-      const conflict = await refused.json()
+      // Another professor is asked first: a 409 listing who is there, and nothing is saved.
+      const asked = await book(other, 'sec-004', '10:00', '11:00')
+      expect(asked.status()).toBe(409)
+      const conflict = await asked.json()
       expect(conflict.code).toBe('room_conflict')
       expect(conflict.conflicts[0]).toMatchObject({ roomCode: ROOM_CODE, startTime: '09:00' })
 
-      // A class starting as the reserved one ends is fine.
-      expect((await book(other, 'sec-004', '10:30', '12:00')).status()).toBe(201)
+      // After the professor confirms, the class is saved in the same room.
+      const shared = await book(other, 'sec-004', '10:00', '11:00', { allowRoomOverlap: true })
+      expect(shared.status()).toBe(201)
 
-      // Releasing the room frees the time.
-      const released = await teacher.request.patch(`${API_BASE}/sessions/${reservation.id}/room-reservation`, {
+      // A class starting as the other one ends needs no question.
+      expect((await book(other, 'sec-005', '11:00', '12:30')).status()).toBe(201)
+
+      // Using a busy room is written to the audit log the administrator reads.
+      const audit = await admin.request.get(`${API_BASE}/audit-logs?action=session.room_overlap_acknowledged&pageSize=5`)
+      expect(audit.ok()).toBeTruthy()
+      const entries = (await audit.json()) as { items: Array<{ action: string; actorName?: string; flag?: string }> }
+      expect(entries.items.length).toBeGreaterThan(0)
+      expect(entries.items[0]).toMatchObject({ action: 'session.room_overlap_acknowledged' })
+
+      // There is no reservation to release any more.
+      const released = await teacher.request.patch(`${API_BASE}/sessions/${firstClass.id}/room-reservation`, {
         data: { reserved: false },
       })
-      expect(released.ok()).toBeTruthy()
-      expect((await released.json()).roomReleasedAt).toBeTruthy()
-      expect((await book(other, 'sec-005', '09:00', '10:00')).status()).toBe(201)
+      expect(released.status()).toBe(404)
 
-      // …and the first professor cannot take it back over the new reservation.
-      const again = await teacher.request.patch(`${API_BASE}/sessions/${reservation.id}/room-reservation`, {
-        data: { reserved: true },
+      // A professor can cancel a class that has not started, but must say why.
+      const noReason = await teacher.request.post(`${API_BASE}/sessions/${firstClass.id}/cancel`, { data: { reason: 'no' } })
+      expect(noReason.status()).toBe(400)
+      const cancelled = await teacher.request.post(`${API_BASE}/sessions/${firstClass.id}/cancel`, {
+        data: { reason: 'E2E: the professor is at a seminar' },
       })
-      expect(again.status()).toBe(409)
+      expect(cancelled.ok()).toBeTruthy()
+      expect(await cancelled.json()).toMatchObject({ id: firstClass.id, cancelled: true })
+
+      // The class is gone: cancelling it again finds nothing.
+      const gone = await teacher.request.post(`${API_BASE}/sessions/${firstClass.id}/cancel`, {
+        data: { reason: 'E2E: cancelling twice' },
+      })
+      expect(gone.status()).toBe(404)
+
+      // The super admin sees who cancelled what, and why.
+      const cancelAudit = await admin.request.get(`${API_BASE}/audit-logs?action=session.cancelled&pageSize=5`)
+      expect(cancelAudit.ok()).toBeTruthy()
+      const cancelEntries = (await cancelAudit.json()) as { items: Array<{ action: string; detail?: string; severity?: string }> }
+      expect(cancelEntries.items[0]).toMatchObject({ action: 'session.cancelled' })
+      expect(cancelEntries.items[0]?.detail ?? '').toContain('seminar')
+      expect(cancelEntries.items[0]).toMatchObject({ severity: 'review', flag: 'Class cancelled' })
+
+      // The room is free again at the cancelled time.
+      const after = await admin.request.get(`${API_BASE}/rooms/availability?date=${date}&startTime=09:00&endTime=09:45`)
+      const freed = ((await after.json()) as Array<{ code: string; status: string }>).find((room) => room.code === ROOM_CODE)
+      expect(freed?.status).toBe('available')
     } finally {
       for (const context of [teacher, other, admin]) {
         await apiLogout(context.request).catch(() => undefined)

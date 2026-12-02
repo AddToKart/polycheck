@@ -133,6 +133,14 @@ export class DisputesService {
     if (!record) throw new NotFoundException('Attendance record not found')
     if (user.role === 'teacher' && record.session.teacherId !== user.id)
       throw new ForbiddenException('You can only resolve your own session disputes')
+    // Only a dispute that is still open can be resolved. Without this, "override" worked as an unlogged way to
+    // rewrite any attendance mark, and a decided dispute could be decided again.
+    if (record.status !== 'disputed' || record.disputeResolved) {
+      throw new ConflictException({
+        message: 'This record has no open dispute to resolve.',
+        code: 'dispute_not_open',
+      })
+    }
     const status: AttendanceStatus | undefined =
       resolution === 'accept'
         ? 'present'

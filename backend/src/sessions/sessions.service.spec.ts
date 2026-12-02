@@ -13,6 +13,7 @@ import { validPayload } from '../../test/test-fixtures'
 
 jest.mock('@polycheck/shared', () => ({
   formatCampusDate: jest.requireActual('@polycheck/shared').formatCampusDate,
+  formatDisplayDate: jest.requireActual('@polycheck/shared').formatDisplayDate,
   sessionTimeIssue: jest.requireActual('@polycheck/shared').sessionTimeIssue,
   isClassTimeOver: jest.requireActual('@polycheck/shared').isClassTimeOver,
   isWebLink: jest.requireActual('@polycheck/shared').isWebLink,
@@ -93,6 +94,7 @@ describe('SessionsService', () => {
     resolve: jest.Mock
     assertAvailable: jest.Mock
     assertAllAvailable: jest.Mock
+    auditOverlap: jest.Mock
   }
   let redis: {
     consumeRateLimit: jest.Mock
@@ -113,6 +115,7 @@ describe('SessionsService', () => {
         create: jest.fn(),
         updateMany: jest.fn(),
         update: jest.fn(),
+        deleteMany: jest.fn(),
         findUniqueOrThrow: jest.fn(),
       },
       user: { findMany: jest.fn(), findUnique: jest.fn() },
@@ -125,6 +128,8 @@ describe('SessionsService', () => {
       $executeRaw: jest.fn().mockResolvedValue(0),
       $transaction: jest.fn(),
     }
+    // No other class of the section by default; the overlap check reads this before a class is saved or moved.
+    prisma.session.findMany.mockResolvedValue([])
     realtime = {
       emitAttendanceUpdated: jest.fn(),
       emitSessionState: jest.fn(),
@@ -142,7 +147,8 @@ describe('SessionsService', () => {
     roomsService = {
       resolve: jest.fn().mockResolvedValue(null),
       assertAvailable: jest.fn().mockResolvedValue(null),
-      assertAllAvailable: jest.fn().mockResolvedValue(undefined),
+      assertAllAvailable: jest.fn().mockResolvedValue([]),
+      auditOverlap: jest.fn().mockResolvedValue(undefined),
     }
     mockedVerifyQRToken.mockReset()
     mockedHaversineDistance.mockReset().mockReturnValue(20)
@@ -226,6 +232,121 @@ describe('SessionsService', () => {
     })
   })
 
+  describe('cancel', () => {
+    const idle = (overrides: any = {}) => ({
+      ...makeSession({ date: '2099-03-02', startTime: '09:00', endTime: '10:30', room: 'R-1', ...overrides }),
+      section: { section: '3-1', course: 'BSIT' },
+      _count: { attendanceRecords: 0, scanAttempts: 0, proofsOfClass: 0 },
+    })
+    const reason = { reason: 'Professor is at a seminar' }
+
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
+      prisma.session.deleteMany.mockResolvedValue({ count: 1 })
+      prisma.session.findUnique.mockResolvedValue(idle())
+    })
+
+    it('removes a class that has not started and writes everything about it to the audit log', async () => {
+      await service.cancel('sess-1', reason, teacherUser)
+
+      expect(prisma.session.deleteMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: 'sess-1',
+          teacherId: 'teacher-1',
+          isActive: false,
+          endedAt: null,
+          qrToken: null,
+          attendanceRecords: { none: {} },
+          scanAttempts: { none: {} },
+          proofsOfClass: { none: {} },
+        }),
+      })
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'session.cancelled',
+          actorId: 'teacher-1',
+          entityId: 'sess-1',
+          metadata: expect.objectContaining({
+            section: 'BSIT 3-1',
+            date: '2099-03-02',
+            startTime: '09:00',
+            endTime: '10:30',
+            room: 'R-1',
+            reason: 'Professor is at a seminar',
+          }),
+        }),
+      })
+    })
+
+    it('tells every enrolled student why', async () => {
+      const notifications = { notify: jest.fn().mockResolvedValue(undefined) }
+      ;(service as any).notifications = notifications
+      prisma.enrollment.findMany.mockResolvedValue([{ studentId: 'stu-1' }, { studentId: 'stu-2' }])
+
+      await service.cancel('sess-1', reason, teacherUser)
+
+      expect(notifications.notify).toHaveBeenCalledTimes(2)
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'stu-2',
+        expect.objectContaining({
+          type: 'session_cancelled',
+          body: expect.stringContaining('Professor is at a seminar'),
+        }),
+      )
+    })
+
+    it('still cancels when the students cannot be told', async () => {
+      ;(service as any).notifications = { notify: jest.fn().mockRejectedValue(new Error('push down')) }
+      prisma.enrollment.findMany.mockResolvedValue([{ studentId: 'stu-1' }])
+      await expect(service.cancel('sess-1', reason, teacherUser)).resolves.toEqual({ id: 'sess-1', cancelled: true })
+    })
+
+    it.each([
+      ['is running', { isActive: true }],
+      ['has ended', { endedAt: new Date() }],
+      ['already has a QR code', { qrToken: 'token' }],
+      ['was started and closed', { autoEndAt: new Date() }],
+    ])('refuses to cancel a class that %s', async (_label, overrides) => {
+      prisma.session.findUnique.mockResolvedValue(idle(overrides))
+      await expect(service.cancel('sess-1', reason, teacherUser)).rejects.toThrow(ConflictException)
+      expect(prisma.session.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['attendance', { attendanceRecords: 1, scanAttempts: 0, proofsOfClass: 0 }],
+      ['a scan attempt', { attendanceRecords: 0, scanAttempts: 1, proofsOfClass: 0 }],
+      ['a class photo', { attendanceRecords: 0, scanAttempts: 0, proofsOfClass: 1 }],
+    ])('keeps a class that already has %s', async (_label, counts) => {
+      prisma.session.findUnique.mockResolvedValue({ ...idle(), _count: counts })
+      await expect(service.cancel('sess-1', reason, teacherUser)).rejects.toThrow(ConflictException)
+      expect(prisma.session.deleteMany).not.toHaveBeenCalled()
+    })
+
+    it('refuses when the class started between the check and the delete', async () => {
+      prisma.session.deleteMany.mockResolvedValue({ count: 0 })
+      await expect(service.cancel('sess-1', reason, teacherUser)).rejects.toThrow(ConflictException)
+      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    })
+
+    it('does not cancel when the audit entry cannot be written', async () => {
+      prisma.auditLog.create.mockRejectedValueOnce(new Error('audit table down'))
+      await expect(service.cancel('sess-1', reason, teacherUser)).rejects.toThrow('audit table down')
+    })
+
+    it('is only for the class’s own professor', async () => {
+      prisma.session.findUnique.mockResolvedValue(idle({ teacherId: 'someone-else' }))
+      await expect(service.cancel('sess-1', reason, teacherUser)).rejects.toThrow(ForbiddenException)
+      await expect(service.cancel('sess-1', reason, adminUser)).rejects.toThrow(ForbiddenException)
+      expect(prisma.session.deleteMany).not.toHaveBeenCalled()
+    })
+
+    it('says so when the class does not exist', async () => {
+      prisma.session.findUnique.mockResolvedValue(null)
+      await expect(service.cancel('sess-9', reason, teacherUser)).rejects.toThrow(NotFoundException)
+    })
+  })
+
   describe('reschedule', () => {
     const upcoming = (overrides: any = {}) => ({
       ...makeSession({ date: '2099-03-02', startTime: '09:00', endTime: '10:30', room: 'R-1', ...overrides }),
@@ -247,15 +368,45 @@ describe('SessionsService', () => {
         ...move,
         room: 'R-1',
         roomId: null,
-        roomReserved: false,
-        roomReleasedAt: null,
-        roomReleasedById: null,
         isRescheduled: true,
         rescheduledFromDate: '2099-03-02',
         originalScheduleTime: '09:00 - 10:30',
         originalRoom: 'R-1',
       })
       expect(realtime.emitSessionState).toHaveBeenCalledWith(expect.anything(), 'rescheduled')
+    })
+
+    it('writes where the class was and where it went to the audit log, and tells the students', async () => {
+      const notifications = { notify: jest.fn().mockResolvedValue(undefined) }
+      ;(service as any).notifications = notifications
+      prisma.enrollment.findMany.mockResolvedValue([{ studentId: 'stu-1' }, { studentId: 'stu-2' }])
+      prisma.session.findUnique.mockResolvedValue(upcoming())
+
+      await service.reschedule('sess-1', move, teacherUser)
+
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'session.rescheduled',
+          actorId: 'teacher-1',
+          entityId: 'sess-1',
+          metadata: expect.objectContaining({
+            from: expect.objectContaining({ date: '2099-03-02', startTime: '09:00', endTime: '10:30', room: 'R-1' }),
+            to: expect.objectContaining({ date: '2099-03-05', startTime: '13:00', endTime: '14:30' }),
+          }),
+        }),
+      })
+      expect(notifications.notify).toHaveBeenCalledTimes(2)
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'stu-1',
+        expect.objectContaining({ type: 'session_rescheduled', link: '/student/schedule' }),
+      )
+    })
+
+    it('does not move a class when its audit entry cannot be written', async () => {
+      prisma.session.findUnique.mockResolvedValue(upcoming())
+      prisma.auditLog.create.mockRejectedValueOnce(new Error('audit table down'))
+      await expect(service.reschedule('sess-1', move, teacherUser)).rejects.toThrow('audit table down')
+      expect(realtime.emitSessionState).not.toHaveBeenCalled()
     })
 
     it('remembers the first schedule when a class is moved twice', async () => {
@@ -302,28 +453,41 @@ describe('SessionsService', () => {
       expect(prisma.session.updateMany).not.toHaveBeenCalled()
     })
 
-    it.each([
-      [
-        'a class that chose not to reserve keeps that choice',
-        { roomId: 'room-1', roomReserved: false },
-        undefined,
-        false,
-      ],
-      ['a class that reserved keeps its reservation', { roomId: 'room-1', roomReserved: true }, undefined, true],
-      ['a class moved into a catalog room reserves it', { roomId: null, roomReserved: false }, undefined, true],
-      ['the professor can switch the reservation off', { roomId: 'room-1', roomReserved: true }, false, false],
-    ])('%s', async (_label, current, reserveRoom, expected) => {
-      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1' })
-      prisma.session.findUnique.mockResolvedValue(upcoming({ ...current, roomReleasedAt: new Date() }))
-      await service.reschedule('sess-1', { ...move, reserveRoom }, teacherUser)
-      expect(prisma.session.updateMany.mock.calls[0][0].data).toEqual(
-        expect.objectContaining({ roomReserved: expected, roomReleasedAt: null }),
-      )
+    it('asks the room check inside the same transaction, and audits a confirmed shared room after the move', async () => {
+      const overlaps = [{ date: '2099-03-03', startTime: '09:00', endTime: '10:30', teacherName: 'Prof. Other' }]
+      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1', overlaps })
+      prisma.session.findUnique.mockResolvedValue(upcoming({ roomId: 'room-1' }))
+      await service.reschedule('sess-1', { ...move, allowRoomOverlap: true }, teacherUser)
       // The room is checked inside the same transaction that moves the class.
       expect(roomsService.assertAvailable).toHaveBeenCalledWith(
         prisma,
-        expect.objectContaining({ excludeSessionId: 'sess-1' }),
+        expect.objectContaining({ excludeSessionId: 'sess-1', allowOverlap: true }),
       )
+      expect(roomsService.auditOverlap).toHaveBeenCalledWith(
+        teacherUser,
+        expect.objectContaining({ id: 'room-1' }),
+        overlaps,
+        ['sess-1'],
+      )
+      // No reservation is written any more.
+      expect(Object.keys(prisma.session.updateMany.mock.calls[0][0].data)).not.toContain('roomReserved')
+    })
+
+    it('refuses to move a class onto another class of the same section, never counting itself', async () => {
+      prisma.session.findUnique.mockResolvedValue(upcoming())
+      prisma.session.findMany.mockResolvedValue([{ startTime: '13:30', endTime: '15:00' }])
+      await expect(service.reschedule('sess-1', move, teacherUser)).rejects.toMatchObject({
+        response: { code: 'section_session_overlap' },
+      })
+      expect(prisma.session.updateMany).not.toHaveBeenCalled()
+      expect(prisma.session.findMany.mock.calls[0][0].where).toMatchObject({ id: { not: 'sess-1' } })
+    })
+
+    it('writes no audit entry when nothing was shared', async () => {
+      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+      prisma.session.findUnique.mockResolvedValue(upcoming({ roomId: 'room-1' }))
+      await service.reschedule('sess-1', move, teacherUser)
+      expect(roomsService.auditOverlap).not.toHaveBeenCalled()
     })
 
     it('refuses to move a class that already has attendance', async () => {
@@ -481,21 +645,50 @@ describe('SessionsService', () => {
     }
     const online = { ...dto, mode: 'online' as const, geofence: undefined, room: undefined }
 
-    it.each([
-      ['reserves a catalog room unless told otherwise', dto, { id: 'room-1', code: 'R-1' }, true],
-      [
-        'leaves the room unreserved when switched off',
-        { ...dto, reserveRoom: false },
-        { id: 'room-1', code: 'R-1' },
-        false,
-      ],
-      ['has nothing to reserve for a typed room', dto, null, false],
-      ['reserves no room for an online class', online, { id: 'room-1', code: 'R-1' }, false],
-    ])('%s', async (_label, input, room, expected) => {
+    it('passes the confirmation on and audits a confirmed shared room once the class is saved', async () => {
       const tx = creationTx()
-      roomsService.assertAvailable.mockResolvedValue(room)
-      await service.create(input as CreateSessionDto, teacherUser)
-      expect(tx.session.create.mock.calls[0][0].data.roomReserved).toBe(expected)
+      const overlaps = [{ date: '2026-07-13', startTime: '09:00', endTime: '10:30', teacherName: 'Prof. Other' }]
+      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1', overlaps })
+      await service.create({ ...dto, roomId: 'room-1', allowRoomOverlap: true } as CreateSessionDto, teacherUser)
+      expect(roomsService.assertAvailable).toHaveBeenCalledWith(tx, expect.objectContaining({ allowOverlap: true }))
+      expect(roomsService.auditOverlap).toHaveBeenCalledWith(
+        teacherUser,
+        expect.objectContaining({ id: 'room-1' }),
+        overlaps,
+        expect.any(Array),
+      )
+    })
+
+    it('does not audit a room nobody else was using, and never writes a reservation', async () => {
+      const tx = creationTx()
+      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+      await service.create({ ...dto, roomId: 'room-1', reserveRoom: true } as CreateSessionDto, teacherUser)
+      expect(roomsService.auditOverlap).not.toHaveBeenCalled()
+      expect(Object.keys(tx.session.create.mock.calls[0][0].data)).not.toContain('roomReserved')
+    })
+
+    it.each([
+      ['starts inside it', '09:30', '11:00'],
+      ['covers it', '08:00', '12:00'],
+      ['is inside it', '09:15', '09:45'],
+      ['ends inside it', '08:00', '09:30'],
+    ])('refuses a class that %s of another class of the same section that day', async (_label, startTime, endTime) => {
+      const tx = creationTx()
+      prisma.session.findMany.mockResolvedValue([{ startTime: '09:00', endTime: '10:30' }])
+      await expect(
+        service.create({ ...dto, startTime, endTime } as CreateSessionDto, teacherUser),
+      ).rejects.toMatchObject({
+        response: { code: 'section_session_overlap' },
+      })
+      expect(tx.session.create).not.toHaveBeenCalled()
+      expect(prisma.session.findMany.mock.calls[0][0].where).toMatchObject({ sectionId: dto.sectionId, date: dto.date })
+    })
+
+    it('allows a class that starts as the other one ends', async () => {
+      const tx = creationTx()
+      prisma.session.findMany.mockResolvedValue([{ startTime: '09:00', endTime: '10:30' }])
+      await service.create({ ...dto, startTime: '10:30', endTime: '12:00' } as CreateSessionDto, teacherUser)
+      expect(tx.session.create).toHaveBeenCalledTimes(1)
     })
 
     it('saves an online meeting and names the platform from its link', async () => {
@@ -1957,7 +2150,7 @@ describe('SessionsService', () => {
       expect(realtime.emitSessionState).toHaveBeenCalledTimes(1)
     })
 
-    it('checks every meeting of a catalog room, then reserves each one', async () => {
+    it('checks every meeting of a catalog room, then audits the ones that share it', async () => {
       prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
       prisma.session.findMany.mockResolvedValue([])
       prisma.session.create.mockResolvedValue(makeSession())
@@ -1975,11 +2168,55 @@ describe('SessionsService', () => {
           { date: '2026-07-20', startTime: '10:00', endTime: '11:00' },
         ],
         'sec-1',
+        undefined,
       )
-      expect(prisma.session.create.mock.calls.map((call: any) => call[0].data.roomReserved)).toEqual([true, true])
+      expect(prisma.session.create.mock.calls.map((call: any) => 'roomReserved' in call[0].data)).toEqual([
+        false,
+        false,
+      ])
+      expect(roomsService.auditOverlap).not.toHaveBeenCalled()
     })
 
-    it('saves nothing when a meeting falls on a reserved time', async () => {
+    it('refuses a request whose own meetings overlap on the same day', async () => {
+      prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
+      await expect(
+        service.createBulk(
+          {
+            ...dto,
+            endDate: '2026-07-22',
+            slots: [
+              { day: 'Mon', startTime: '09:00', endTime: '10:30' },
+              { day: 'Mon', startTime: '10:00', endTime: '11:00' },
+            ],
+          } as never,
+          teacherUser,
+        ),
+      ).rejects.toThrow(/overlap on 2026-07-13/)
+      expect(prisma.session.create).not.toHaveBeenCalled()
+    })
+
+    it('audits the meetings a confirmed bulk request shares with another class', async () => {
+      prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
+      prisma.session.findMany.mockResolvedValue([])
+      prisma.session.create.mockResolvedValue(makeSession())
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
+      roomsService.resolve.mockResolvedValue({ id: 'room-1', code: 'R-1' })
+      const overlaps = [{ date: '2026-07-13', startTime: '10:00', endTime: '11:00', teacherName: 'Prof. Other' }]
+      roomsService.assertAllAvailable.mockResolvedValue(overlaps)
+
+      await service.createBulk({ ...dto, endDate: '2026-07-22', roomId: 'room-1', allowRoomOverlap: true }, teacherUser)
+
+      expect(roomsService.assertAllAvailable.mock.calls[0][4]).toBe(true)
+      expect(roomsService.auditOverlap).toHaveBeenCalledWith(
+        teacherUser,
+        { id: 'room-1', code: 'R-1' },
+        overlaps,
+        expect.any(Array),
+      )
+    })
+
+    it('saves nothing when a meeting falls on a room that is not confirmed', async () => {
       prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
       prisma.session.findMany.mockResolvedValue([])
       prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
@@ -2113,92 +2350,6 @@ describe('SessionsService', () => {
         expect(result).toHaveLength(1)
         expect(prisma.session.create).toHaveBeenCalledTimes(1)
       })
-    })
-  })
-
-  describe('room reservation', () => {
-    // 08:00 in Manila, before the class.
-    const now = new Date('2099-03-02T00:00:00Z')
-    const booked = (overrides: any = {}) =>
-      makeSession({
-        date: '2099-03-02',
-        startTime: '09:00',
-        endTime: '12:00',
-        room: 'R-1',
-        roomId: 'room-1',
-        roomReserved: true,
-        roomReleasedAt: null,
-        ...overrides,
-      })
-    const admin = { id: 'admin-1', role: 'super_admin' as const, scope: 'institution' as const }
-
-    beforeEach(() => {
-      prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma))
-      prisma.session.findUnique.mockResolvedValue(booked())
-      prisma.session.findUniqueOrThrow.mockResolvedValue(booked({ roomReleasedAt: now }))
-      prisma.session.updateMany.mockResolvedValue({ count: 1 })
-      prisma.session.update.mockResolvedValue(booked())
-      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
-    })
-
-    it('lets the professor release the room, keeping the choice for a later move', async () => {
-      await service.setRoomReservation('sess-1', false, teacherUser, now)
-      expect(prisma.session.updateMany).toHaveBeenCalledWith({
-        where: { id: 'sess-1', roomReleasedAt: null },
-        data: { roomReleasedAt: now, roomReleasedById: 'teacher-1' },
-      })
-      expect(realtime.emitSessionState).toHaveBeenCalledWith(expect.anything(), 'updated')
-      expect(prisma.auditLog.create).not.toHaveBeenCalled()
-    })
-
-    it('lets the administrator cancel a reservation, and tells the professor', async () => {
-      const notifications = { notify: jest.fn() }
-      ;(service as any).notifications = notifications
-
-      const result = await service.setRoomReservation('sess-1', false, admin, now)
-
-      expect(prisma.session.updateMany.mock.calls[0][0].data).toEqual({
-        roomReleasedAt: now,
-        roomReleasedById: 'admin-1',
-        roomReserved: false,
-      })
-      expect(prisma.auditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ action: 'admin.room.reservation_cancelled', entityId: 'sess-1' }),
-      })
-      expect(notifications.notify).toHaveBeenCalledWith(
-        'teacher-1',
-        expect.objectContaining({ type: 'room_reservation_cancelled', link: '/faculty/sessions/sess-1' }),
-      )
-      expect(result).not.toHaveProperty('roomReleasedById')
-    })
-
-    it('reserves again only after checking the room', async () => {
-      prisma.session.findUnique.mockResolvedValue(booked({ roomReleasedAt: now }))
-      roomsService.assertAvailable.mockRejectedValue(new ConflictException({ code: 'room_conflict' }))
-      await expect(service.setRoomReservation('sess-1', true, teacherUser, now)).rejects.toThrow(ConflictException)
-      expect(prisma.session.update).not.toHaveBeenCalled()
-
-      roomsService.assertAvailable.mockResolvedValue({ id: 'room-1', code: 'R-1' })
-      await service.setRoomReservation('sess-1', true, teacherUser, now)
-      expect(prisma.session.update).toHaveBeenCalledWith({
-        where: { id: 'sess-1' },
-        data: { roomReserved: true, roomReleasedAt: null, roomReleasedById: null },
-      })
-    })
-
-    it.each([
-      ['an administrator making a reservation', admin, true, {}, ForbiddenException],
-      ['another professor', { id: 'teacher-2', role: 'teacher' as const }, false, {}, ForbiddenException],
-      ['a department administrator', { ...admin, scope: 'department' as const }, false, {}, ForbiddenException],
-      ['an online class', teacherUser, false, { mode: 'online' }, BadRequestException],
-      ['a typed room', teacherUser, true, { roomId: null }, BadRequestException],
-      ['a class whose time is over', teacherUser, false, { date: '2099-03-01' }, BadRequestException],
-      ['an administrator cancelling nothing', admin, false, { roomReserved: false }, ConflictException],
-    ])('refuses %s', async (_label, user, reserved, overrides, error) => {
-      prisma.session.findUnique.mockResolvedValue(booked(overrides))
-      await expect(service.setRoomReservation('sess-1', reserved, user, now)).rejects.toThrow(error)
-      expect(prisma.session.updateMany).not.toHaveBeenCalled()
-      expect(prisma.session.update).not.toHaveBeenCalled()
     })
   })
 

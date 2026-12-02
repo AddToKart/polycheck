@@ -1,5 +1,17 @@
 import { Type } from 'class-transformer'
-import { IsArray, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator'
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+  ValidateNested,
+} from 'class-validator'
+import { Trim } from '../../common/dto/trim'
 
 // Same validation as CreateSectionDto: a schedule entry always replaces a
 // persisted row, so `day` must be a real weekday and times must be HH:mm.
@@ -25,38 +37,50 @@ class ScheduleDayDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(128)
   roomId?: string
 }
 
+// The same limits as CreateSectionDto: an update must not accept what a create would refuse.
 export class UpdateSectionDto {
+  @Trim()
   @IsString()
   @MinLength(1)
+  @MaxLength(100)
   @IsOptional()
   section?: string
 
+  @Trim()
   @IsString()
   @IsOptional()
   @MinLength(1)
   @MaxLength(30)
   course?: string
 
+  @Trim()
   @IsString()
   @MinLength(1)
+  @MaxLength(100)
   @IsOptional()
   room?: string
 
   @IsString()
   @IsOptional()
+  @MaxLength(128)
   roomId?: string
 
   @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(7)
   @ValidateNested({ each: true })
   @Type(() => ScheduleDayDto)
   @IsOptional()
   schedule?: ScheduleDayDto[]
 
+  @Trim()
   @IsString()
   @MinLength(1)
+  @MaxLength(100)
   @IsOptional()
   semester?: string
 }

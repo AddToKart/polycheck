@@ -221,7 +221,36 @@ function detailOf({ action, metadata }: DescribedEntry, changes: Record<string, 
   const parts: string[] = []
   const mark = (value: unknown) => MARKS[String(value)] ?? String(value)
 
-  if (action === 'session.activation_override') {
+  if (action === 'session.cancelled') {
+    if (text(metadata.subject)) parts.push(String(metadata.subject))
+    if (text(metadata.date))
+      parts.push(
+        `${String(metadata.date)} ${String(metadata.startTime ?? '')}–${String(metadata.endTime ?? '')}`.trim(),
+      )
+    if (text(metadata.reason)) parts.push(`Reason: ${String(metadata.reason)}`)
+  } else if (action === 'session.rooms_swapped') {
+    const first = (metadata.first ?? {}) as Record<string, unknown>
+    const second = (metadata.second ?? {}) as Record<string, unknown>
+    const line = (side: Record<string, unknown>) =>
+      `${String(side.subjectName ?? 'A class')} (${String(side.teacherName ?? '?')}) ${String(side.room ?? '?')} to ${String(side.toRoom ?? '?')}`
+    parts.push(line(first), line(second))
+    if (text(first.date))
+      parts.push(`${String(first.date)} ${String(first.startTime ?? '')}–${String(first.endTime ?? '')}`)
+  } else if (action === 'session.rescheduled') {
+    const from = (metadata.from ?? {}) as Record<string, unknown>
+    const to = (metadata.to ?? {}) as Record<string, unknown>
+    if (text(metadata.subject)) parts.push(String(metadata.subject))
+    parts.push(
+      `From ${String(from.date ?? '?')} ${String(from.startTime ?? '')}–${String(from.endTime ?? '')}${text(from.room) ? ` in ${String(from.room)}` : ''}`,
+    )
+    parts.push(
+      `to ${String(to.date ?? '?')} ${String(to.startTime ?? '')}–${String(to.endTime ?? '')}${text(to.room) ? ` in ${String(to.room)}` : ''}`,
+    )
+  } else if (action === 'session.room_overlap_acknowledged') {
+    if (text(metadata.room)) parts.push(`Room ${String(metadata.room)}`)
+    const clashes = number(metadata.clashes)
+    if (clashes) parts.push(`${plural(clashes, 'class meeting')} shared`)
+  } else if (action === 'session.activation_override') {
     const distance = number(metadata.distanceMeters)
     const allowed = number(metadata.allowedDistanceMeters)
     if (distance !== undefined) {

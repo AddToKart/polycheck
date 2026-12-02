@@ -2,10 +2,10 @@ import type { RoomBooking, RoomLiveStatus } from '@polycheck/shared'
 import type { Prisma } from '../prisma/client'
 
 /**
- * How a class uses a room:
- * - it **holds** the room while it is reserved and not released. Nobody else can book over a held time.
- *   Closing attendance does not change this: a three-hour class keeps its room after its QR closes.
- * - it **occupies** the room once it has been started, until its scheduled end or until it is released.
+ * Rooms are monitored, not reserved. A class is **scheduled** in a room for its listed time, and it
+ * **occupies** the room once it has been started, until its scheduled end. Closing attendance does not
+ * change this: a three-hour class keeps its room after its QR closes. Nothing is held: another class may be
+ * saved in the same room after the professor confirms, and that is audited.
  */
 
 export const BOOKING_SELECT = {
@@ -33,10 +33,6 @@ export const BOOKING_SELECT = {
 } satisfies Prisma.SessionSelect
 
 export type BookingRow = Prisma.SessionGetPayload<{ select: typeof BOOKING_SELECT }>
-
-export function holdsRoom(row: { roomReserved?: boolean | null; roomReleasedAt?: Date | null }): boolean {
-  return Boolean(row.roomReserved) && !row.roomReleasedAt
-}
 
 /** Opening attendance leaves at least one of these behind, even after it closes. */
 export function hasStarted(row: {
@@ -70,30 +66,32 @@ export function presentBooking(row: BookingRow): RoomBooking {
     subjectName: row.section.subject.name,
     sectionLabel: sectionLabelOf(row.section),
     teacherName: row.section.teacher.fullName,
-    reserved: holdsRoom(row),
+    // Older apps still read these two; rooms are no longer reserved or released.
+    reserved: false,
     started: hasStarted(row),
     live: Boolean(row.isActive),
-    released: Boolean(row.roomReleasedAt),
+    released: false,
   }
 }
 
 /**
  * What one room is doing at `time` today. `rows` are that room's face-to-face classes for the day.
  *
- * A class started early counts from the moment its attendance is open. One that was only tried early and
- * closed again does not: the room shows reserved when its time comes.
+ * `occupied`: a class that has started is using it. `reserved` (the wire name stayed; screens say
+ * "Scheduled"): a class is listed now but has not started. A class started early counts from the moment its
+ * attendance is open; one that was only tried early and closed again does not.
  */
 export function roomStatusAt(
   rows: readonly BookingRow[],
   time: string,
 ): { status: Exclude<RoomLiveStatus, 'inactive'>; current: RoomBooking | null; next: RoomBooking | null } {
   const open = rows
-    .filter((row) => !row.roomReleasedAt && time < row.endTime)
+    .filter((row) => time < row.endTime)
     .sort((left, right) => left.startTime.localeCompare(right.startTime))
   const occupying = open.find((row) => hasStarted(row) && (time >= row.startTime || row.isActive))
-  const holding = occupying ? undefined : open.find((row) => holdsRoom(row) && time >= row.startTime)
+  const holding = occupying ? undefined : open.find((row) => time >= row.startTime)
   const current = occupying ?? holding
-  const next = open.find((row) => row.id !== current?.id && holdsRoom(row) && row.startTime > time)
+  const next = open.find((row) => row.id !== current?.id && row.startTime > time)
   return {
     status: occupying ? 'occupied' : holding ? 'reserved' : 'available',
     current: current ? presentBooking(current) : null,

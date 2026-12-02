@@ -23,7 +23,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [teachersLoading, setTeachersLoading] = useState(false)
   const [teacherId, setTeacherId] = useState('')
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', department: '' })
+  const [form, setForm] = useState({ fullName: '', email: '', password: '' })
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -31,7 +31,7 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
     if (!open) return
     setMode('promote')
     setTeacherId('')
-    setForm({ fullName: '', email: '', password: '', department: '' })
+    setForm({ fullName: '', email: '', password: '' })
     setError('')
   }, [open])
 
@@ -87,7 +87,6 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
         fullName,
         email,
         password,
-        ...(form.department.trim() ? { department: form.department.trim() } : {}),
       }
     }
     setSubmitting(true)
@@ -168,11 +167,11 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
                 </select>
               </div>
               <p className="text-xs text-zinc-500">
-                The selected professor keeps their department and gains institution administration access.
+                The selected professor gains institution administration access and keeps teaching.
               </p>
               {selectedTeacher ? (
                 <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-800/50">
-                  {selectedTeacher.fullName} · {selectedTeacher.department ?? 'No department'}
+                  {selectedTeacher.fullName}{selectedTeacher.email ? ` · ${selectedTeacher.email}` : ''}
                 </p>
               ) : null}
             </>
@@ -196,14 +195,6 @@ export function CreateAdminDialog({ open, onOpenChange, onCreated }: CreateAdmin
                   value={form.email}
                   onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
                   required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="admin-department">Department</Label>
-                <Input
-                  id="admin-department"
-                  value={form.department}
-                  onChange={(event) => setForm((current) => ({ ...current, department: event.target.value }))}
                 />
               </div>
               <div className="space-y-2">

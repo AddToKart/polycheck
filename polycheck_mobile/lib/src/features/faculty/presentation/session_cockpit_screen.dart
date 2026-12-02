@@ -1045,10 +1045,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                     const SizedBox(height: 12),
                     SessionRoomCard(
                       session: session,
-                      onChanged: (updated) {
-                        setState(() => _session = updated);
-                        unawaited(_refresh());
-                      },
+                      now: _clock.now(deviceNow: _deviceNow),
                     ),
                   ],
                   if (session.mode == SessionMode.online) ...[

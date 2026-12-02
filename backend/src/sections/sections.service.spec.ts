@@ -27,6 +27,16 @@ const section = {
   schedule: [],
 }
 
+/** What a transaction needs to judge who may join: the student, the section, and the subject's other sections. */
+function withEligibility<T extends Record<string, any>>(tx: T): T {
+  Object.assign(tx, {
+    user: { findUnique: jest.fn().mockResolvedValue({ id: 'student', program: 'BSIT' }) },
+    section: { ...tx.section, findUnique: jest.fn().mockResolvedValue(section) },
+    enrollment: { ...tx.enrollment, findMany: jest.fn().mockResolvedValue([]) },
+  })
+  return tx
+}
+
 describe('SectionsService', () => {
   it('prevents teachers from opening another teacher section', async () => {
     const prisma = { section: { findUnique: jest.fn().mockResolvedValue(section) } }
@@ -40,20 +50,23 @@ describe('SectionsService', () => {
       institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(section) },
       enrollment: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            studentId: 'student-1',
-            student: {
-              id: 'student-1',
-              studentId: 'S-1',
-              fullName: 'Student One',
-              email: 's1@example.test',
-              program: 'BSIT',
-              yearLevel: 2,
-              photoUrl: null,
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              studentId: 'student-1',
+              student: {
+                id: 'student-1',
+                studentId: 'S-1',
+                fullName: 'Student One',
+                email: 's1@example.test',
+                program: 'BSIT',
+                yearLevel: 2,
+                photoUrl: null,
+              },
             },
-          },
-        ]),
+          ])
+          .mockResolvedValue([]),
       },
       attendanceRecord: { groupBy: jest.fn().mockResolvedValue([]) },
     }
@@ -228,6 +241,79 @@ describe('SectionsService', () => {
     })
   })
 
+  describe('weekly schedule rules', () => {
+    const base = { subjectId: 'subject-1', section: 'A', course: 'BSIT', room: 'R1', semester: '2026' }
+    const create = (schedule: Array<{ day: string; startTime: string; endTime: string }>) => {
+      const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
+        subject: {
+          findUnique: jest.fn().mockResolvedValue({ approvedAt: new Date(), createdById: null, sections: [] }),
+        },
+        section: { create: jest.fn().mockResolvedValue(section) },
+      }
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
+      return { prisma, run: () => service.create({ ...base, schedule }, { id: 'teacher-1', role: 'teacher' }) }
+    }
+
+    it.each([
+      ['ends before it starts', [{ day: 'Mon', startTime: '10:00', endTime: '09:00' }], /after startTime/],
+      ['is shorter than a class can be', [{ day: 'Mon', startTime: '09:00', endTime: '09:05' }], /Mon meeting/],
+      ['runs past twelve hours', [{ day: 'Tue', startTime: '06:00', endTime: '19:00' }], /Tue meeting/],
+      [
+        'overlaps another meeting that day',
+        [
+          { day: 'Wed', startTime: '09:00', endTime: '10:30' },
+          { day: 'Wed', startTime: '10:00', endTime: '11:30' },
+        ],
+        /overlap/,
+      ],
+      [
+        'is listed twice',
+        [
+          { day: 'Thu', startTime: '09:00', endTime: '10:30' },
+          { day: 'Thu', startTime: '09:00', endTime: '10:30' },
+        ],
+        /overlap/,
+      ],
+    ])('refuses a schedule where a meeting %s', async (_label, schedule, message) => {
+      const { prisma, run } = create(schedule)
+      await expect(run()).rejects.toThrow(message)
+      expect(prisma.section.create).not.toHaveBeenCalled()
+    })
+
+    it('accepts back-to-back meetings, and the same time on different days', async () => {
+      const { prisma, run } = create([
+        { day: 'Mon', startTime: '09:00', endTime: '10:30' },
+        { day: 'Mon', startTime: '10:30', endTime: '12:00' },
+        { day: 'Tue', startTime: '09:00', endTime: '10:30' },
+      ])
+      await run()
+      expect(prisma.section.create).toHaveBeenCalled()
+    })
+
+    it('holds an update to the same rules', async () => {
+      const prisma = {
+        institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
+        section: { findUnique: jest.fn().mockResolvedValue(section) },
+        $transaction: jest.fn(),
+      }
+      const service = new SectionsService(prisma as never, settings as never, roomsService as never)
+      await expect(
+        service.update(
+          'section-1',
+          {
+            schedule: [
+              { day: 'Mon', startTime: '09:00', endTime: '10:30' },
+              { day: 'Mon', startTime: '10:00', endTime: '11:00' },
+            ],
+          },
+          { id: 'teacher-1', role: 'teacher' },
+        ),
+      ).rejects.toThrow(/overlap/)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+  })
+
   it('updates schedules and section fields in one transaction', async () => {
     const tx = {
       scheduleDay: { deleteMany: jest.fn(), createMany: jest.fn() },
@@ -302,6 +388,7 @@ describe('SectionsService', () => {
       enrollmentTombstone: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       section: { update: jest.fn().mockResolvedValue({}) },
     }
+    withEligibility(tx)
     const prisma = {
       institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       section: { findUnique: jest.fn().mockResolvedValue(section) },
@@ -468,6 +555,7 @@ describe('SectionsService', () => {
         },
         section: { update: jest.fn().mockResolvedValue({}) },
       }
+      withEligibility(tx)
       const prisma = {
         institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCodeExpiry: null }) },
@@ -494,6 +582,7 @@ describe('SectionsService', () => {
         enrollmentTombstone: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
         section: { update: jest.fn().mockResolvedValue({}) },
       }
+      withEligibility(tx)
       const prisma = {
         institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue(section) },
@@ -526,6 +615,7 @@ describe('SectionsService', () => {
         },
         section: { update: jest.fn().mockResolvedValue({}) },
       }
+      withEligibility(tx)
       const prisma = {
         institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         section: { findUnique: jest.fn().mockResolvedValue({ ...section, enrollmentCodeExpiry: null }) },

@@ -589,21 +589,36 @@ class SectionStudentAttendance {
 /// `GET /sections/:id/students` row: the student payload plus section counts.
 @immutable
 class SectionStudent {
-  const SectionStudent({required this.student, required this.attendance});
+  const SectionStudent({
+    required this.student,
+    required this.attendance,
+    this.isRetake = false,
+    this.differentProgram = false,
+  });
 
   factory SectionStudent.fromJson(Map<String, dynamic> json) {
     return SectionStudent(
       student: User.fromJson(json),
       attendance: SectionStudentAttendance.fromJson(_map(json['attendance'])),
+      isRetake: json['isRetake'] == true,
+      differentProgram: json['differentProgram'] == true,
     );
   }
 
   final User student;
   final SectionStudentAttendance attendance;
 
+  /// Took this subject in an earlier term.
+  final bool isRetake;
+
+  /// The student's program is not the section's course.
+  final bool differentProgram;
+
   Map<String, dynamic> toJson() => {
     ...student.toJson(),
     'attendance': attendance.toJson(),
+    'isRetake': isRetake,
+    'differentProgram': differentProgram,
   };
 }
 

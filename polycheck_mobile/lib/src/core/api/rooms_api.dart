@@ -111,4 +111,50 @@ class RoomsApi extends ApiBase {
   Future<void> deleteRoom(String id) async {
     await deleteJson('/rooms/$id');
   }
+
+  /// Other professors' classes in a different room at an overlapping time:
+  /// who this class could swap rooms with.
+  Future<List<RoomSwapSide>> getRoomSwapCandidates(String sessionId) async {
+    final data = await getJson(
+      '/room-swaps/candidates',
+      query: {'sessionId': sessionId},
+    );
+    return asList(data)
+        .whereType<Map>()
+        .map((item) => RoomSwapSide.fromJson(asMap(item)))
+        .toList(growable: false);
+  }
+
+  /// Open requests (asked and received) and recently answered ones.
+  Future<List<RoomSwapRequest>> getRoomSwaps() async {
+    final data = await getJson('/room-swaps');
+    return asList(data)
+        .whereType<Map>()
+        .map((item) => RoomSwapRequest.fromJson(asMap(item)))
+        .toList(growable: false);
+  }
+
+  /// Asks the other professor to swap. Nothing changes until they accept.
+  Future<RoomSwapRequest> requestRoomSwap(
+    String sessionId,
+    String targetSessionId,
+  ) async {
+    final data = await postJson(
+      '/room-swaps',
+      body: <String, dynamic>{
+        'sessionId': sessionId,
+        'targetSessionId': targetSessionId,
+      },
+    );
+    return RoomSwapRequest.fromJson(asMap(data));
+  }
+
+  /// `accept` or `decline` a request made to me, or `cancel` one I made.
+  Future<RoomSwapRequest> answerRoomSwap(String id, String action) async {
+    final data = await postJson(
+      '/room-swaps/$id/$action',
+      body: const <String, dynamic>{},
+    );
+    return RoomSwapRequest.fromJson(asMap(data));
+  }
 }

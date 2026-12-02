@@ -157,7 +157,6 @@ export function AdminSubjectInspector({
                       <dd className="min-w-0 text-right">
                         <span className="block font-semibold">{section.teacherName}</span>
                         {section.teacherEmail ? <span className="block break-all text-xs text-zinc-500">{section.teacherEmail}</span> : null}
-                        {section.teacherDepartment ? <span className="block text-xs text-zinc-500">Department {section.teacherDepartment}</span> : null}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">

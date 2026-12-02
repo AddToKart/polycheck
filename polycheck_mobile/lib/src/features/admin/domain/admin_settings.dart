@@ -352,8 +352,8 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
     tab: SettingsTab.ai,
     label: 'Available to professors',
     caption:
-        'Hides the assistant entry point for professors and department '
-        'administrators.',
+        'Hides the assistant entry point for professors and administrators '
+        'with a limited scope.',
     defaultValue: true,
   ),
   SettingSwitchDef(

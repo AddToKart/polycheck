@@ -66,6 +66,10 @@ export interface Student extends User {
   program: string
   yearLevel: number
   enrolledSectionIds: string[]
+  /** On a section roster: took this subject in an earlier term. */
+  isRetake?: boolean
+  /** On a section roster: the student's program is not the section's course. */
+  differentProgram?: boolean
 }
 
 export interface SuperAdmin extends User {

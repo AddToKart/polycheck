@@ -73,10 +73,9 @@ class _FakeSessionsApi extends SessionsApi {
 }
 
 class _FakeRoomsApi extends RoomsApi {
-  _FakeRoomsApi({this.occupied = true, this.reserved = true}) : super(Dio());
+  _FakeRoomsApi({this.occupied = true}) : super(Dio());
 
   final bool occupied;
-  final bool reserved;
 
   @override
   Future<List<PolyRoom>> getRooms({bool includeInactive = false}) async =>
@@ -98,7 +97,7 @@ class _FakeRoomsApi extends RoomsApi {
       status: occupied
           ? RoomAvailabilityStatus.occupied
           : RoomAvailabilityStatus.available,
-      blocked: occupied && reserved,
+      blocked: occupied,
       occupants: occupied
           ? [
               RoomOccupant(
@@ -109,8 +108,8 @@ class _FakeRoomsApi extends RoomsApi {
                 teacherName: 'Prof. Reyes',
                 live: false,
                 sectionId: 'sec-other',
-                reserved: reserved,
-                blocking: reserved,
+                reserved: false,
+                blocking: true,
               ),
             ]
           : const [],
@@ -152,9 +151,7 @@ Future<void> _pumpCreateScreen(
 }
 
 void main() {
-  const reserveSwitch = ValueKey<String>('reserve-room');
-
-  testWidgets('an available room is reserved unless switched off', (
+  testWidgets('a free room is saved with no confirmation and no reservation', (
     tester,
   ) async {
     final sessionsApi = _FakeSessionsApi();
@@ -167,77 +164,55 @@ void main() {
     await tester.tap(find.text('Create session'));
     await tester.pumpAndSettle();
 
-    expect(sessionsApi.created.single.reserveRoom, isTrue);
+    expect(sessionsApi.created.single.allowRoomOverlap, isNull);
     // The section's room arrives as free text; the server resolves it to the
     // catalog room and writes both columns.
     expect(sessionsApi.created.single.roomId, isNull);
     expect(sessionsApi.created.single.room, 'CCIS Lab 3');
   });
 
-  testWidgets('the reservation can be switched off', (tester) async {
-    final sessionsApi = _FakeSessionsApi();
-    await _pumpCreateScreen(
-      tester,
-      sessionsApi: sessionsApi,
-      roomsApi: _FakeRoomsApi(occupied: false),
-    );
+  testWidgets(
+    'a room another class has asks first, and saves only after the professor confirms',
+    (tester) async {
+      final sessionsApi = _FakeSessionsApi();
+      await _pumpCreateScreen(
+        tester,
+        sessionsApi: sessionsApi,
+        roomsApi: _FakeRoomsApi(),
+      );
 
-    await tester.ensureVisible(find.byKey(reserveSwitch));
-    await tester.tap(find.byKey(reserveSwitch));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Create session'));
-    await tester.pumpAndSettle();
+      // The picker chip already shows who is there.
+      expect(find.text('ALREADY SCHEDULED AT THIS TIME'), findsOneWidget);
+      expect(
+        find.textContaining('Discrete Mathematics · BSIT 1-A · Prof. Reyes'),
+        findsOneWidget,
+      );
 
-    expect(sessionsApi.created.single.reserveRoom, isFalse);
-  });
+      await tester.tap(find.text('Create session'));
+      await tester.pumpAndSettle();
 
-  testWidgets('a reserved time cannot be submitted', (tester) async {
-    final sessionsApi = _FakeSessionsApi();
-    await _pumpCreateScreen(
-      tester,
-      sessionsApi: sessionsApi,
-      roomsApi: _FakeRoomsApi(),
-    );
+      expect(find.text('CCIS Lab 3 is already scheduled'), findsOneWidget);
+      expect(sessionsApi.created, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('room-shared-close')));
+      await tester.pumpAndSettle();
+      expect(sessionsApi.created, isEmpty);
 
-    // The picker chip already shows the reservation.
-    expect(find.text('RESERVED AT THIS TIME'), findsOneWidget);
-    expect(
-      find.textContaining('Discrete Mathematics · BSIT 1-A · Prof. Reyes'),
-      findsOneWidget,
-    );
+      await tester.tap(find.text('Create session'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('room-shared-confirm')));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create session'));
-    await tester.pumpAndSettle();
+      expect(sessionsApi.created, hasLength(1));
+      expect(sessionsApi.created.single.allowRoomOverlap, isTrue);
+    },
+  );
 
-    expect(find.text('CCIS Lab 3 is reserved'), findsOneWidget);
-    expect(find.text('Use anyway'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('room-taken-close')));
-    await tester.pumpAndSettle();
-    expect(sessionsApi.created, isEmpty);
-  });
-
-  testWidgets('a class that did not reserve the room is not in the way', (
-    tester,
-  ) async {
-    final sessionsApi = _FakeSessionsApi();
-    await _pumpCreateScreen(
-      tester,
-      sessionsApi: sessionsApi,
-      roomsApi: _FakeRoomsApi(reserved: false),
-    );
-
-    await tester.tap(find.text('Create session'));
-    await tester.pumpAndSettle();
-
-    expect(sessionsApi.created, hasLength(1));
-  });
-
-  testWidgets('a raced 409 shows the reservation and sends nothing more', (
+  testWidgets('a raced 409 asks once and resends with the confirmation', (
     tester,
   ) async {
     final sessionsApi = _FakeSessionsApi(
       conflictOnFirstCreate: const ApiRequestError(
-        message: 'CCIS Lab 3 is reserved.',
+        message: 'CCIS Lab 3 is already scheduled.',
         status: 409,
         code: 'room_conflict',
         conflicts: [
@@ -265,10 +240,12 @@ void main() {
     await tester.tap(find.text('Create session'));
     await tester.pumpAndSettle();
 
-    expect(find.text('CCIS Lab 3 is reserved'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('room-taken-close')));
-    await tester.pumpAndSettle();
+    expect(find.text('CCIS Lab 3 is already scheduled'), findsOneWidget);
     expect(sessionsApi.created, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('room-shared-confirm')));
+    await tester.pumpAndSettle();
+    expect(sessionsApi.created, hasLength(2));
+    expect(sessionsApi.created.last.allowRoomOverlap, isTrue);
   });
 
   testWidgets('online mode takes a meeting instead of a room', (tester) async {
@@ -285,7 +262,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('session-room')), findsNothing);
-    expect(find.byKey(reserveSwitch), findsNothing);
 
     await tester.enterText(
       find.descendant(
@@ -302,7 +278,7 @@ void main() {
     expect(created.mode, SessionMode.online);
     expect(created.room, isNull);
     expect(created.roomId, isNull);
-    expect(created.reserveRoom, isNull);
+    expect(created.allowRoomOverlap, isNull);
     expect(created.geofence, isNull);
     expect(created.meetingLink, 'https://zoom.us/j/123');
     expect(created.onlinePlatform, 'Zoom');
