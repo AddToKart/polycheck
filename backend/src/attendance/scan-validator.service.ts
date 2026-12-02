@@ -12,6 +12,7 @@ import { GeofenceService } from './geofence.service'
 import {
   MAX_LOCATION_ACCURACY_METERS,
   MAX_LOCATION_AGE_MS,
+  MAX_LOCATION_LEAD_MS,
   MAX_ONLINE_CHECKPOINT_VALIDITY_SECONDS,
   MAX_WEB_LOCATION_ACCURACY_METERS,
   MIN_ONLINE_CHECKPOINT_VALIDITY_SECONDS,
@@ -290,7 +291,7 @@ export class ScanValidatorService {
         const locationReference =
           clientTimestamp && !Number.isNaN(clientTimestamp.getTime()) ? clientTimestamp : scannedAt
         const age = locationReference.getTime() - locationCapturedAt.getTime()
-        if (Number.isNaN(locationCapturedAt.getTime()) || age < -30_000 || age > MAX_LOCATION_AGE_MS)
+        if (Number.isNaN(locationCapturedAt.getTime()) || age < -MAX_LOCATION_LEAD_MS || age > MAX_LOCATION_AGE_MS)
           return withLocation(
             failed('disputed', 'stale_location', 'Location fix is stale or has an invalid timestamp', [
               'stale_location',

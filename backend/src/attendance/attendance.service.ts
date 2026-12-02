@@ -398,6 +398,23 @@ export class AttendanceService {
       return validation
     }
     if (activation === 'expired_offline') {
+      // A late replay from outside the class area is evidence of that, never a check-in to review.
+      const outside = await this.outsideClassArea(evidence)
+      if (outside) {
+        const validation: ScanValidation = {
+          success: false,
+          status: 'absent',
+          reason: 'outside_geofence',
+          message: 'You are outside the session geofence',
+          mode: 'in_person',
+          ...outside,
+          scannedAt: this.scanValidator.clientScannedAt(evidence, offline, receivedAt),
+          receivedAt,
+          riskSignals: ['outside_geofence', 'expired_offline_activation'],
+        }
+        await this.recordScanAttempt(user, evidence, validation, 'denied', offline)
+        return validation
+      }
       // BE-01: ending the session from a student replay would stamp `endedAt`
       // and permanently 409 the instructor's real activation. Keep the replay
       // as teacher-visible evidence and leave activation authority intact.
@@ -1296,6 +1313,31 @@ export class AttendanceService {
       )
       return null
     }
+  }
+
+  /** The distance and radius when the evidence lies outside the class area, otherwise null. */
+  private async outsideClassArea(evidence: ScanEvidence) {
+    if (evidence.latitude === undefined || evidence.longitude === undefined) return null
+    const session = await this.prisma.session.findUnique({
+      where: { id: evidence.sessionId },
+      select: { geofenceLatitude: true, geofenceLongitude: true, geofenceRadiusMeters: true },
+    })
+    if (
+      !session ||
+      session.geofenceLatitude === null ||
+      session.geofenceLongitude === null ||
+      session.geofenceRadiusMeters === null
+    )
+      return null
+    const distanceMeters = this.geofence.calculateDistance(
+      evidence.latitude,
+      evidence.longitude,
+      session.geofenceLatitude,
+      session.geofenceLongitude,
+    )
+    return distanceMeters > session.geofenceRadiusMeters
+      ? { distanceMeters, geofenceRadiusMeters: session.geofenceRadiusMeters }
+      : null
   }
 
   private async recordScanAttempt(

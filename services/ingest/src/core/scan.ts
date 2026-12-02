@@ -17,6 +17,8 @@ import { haversineDistance, originalQrToken } from '@polycheck/shared/utils'
 export const MAX_QR_VALIDITY_MINUTES = 15
 export const MAX_QR_GRACE_MINUTES = 60
 export const MAX_LOCATION_AGE_MS = 2 * 60_000
+/** Mirrors the API: GPS can finish well after the QR is read. */
+export const MAX_LOCATION_LEAD_MS = 90_000
 export const MAX_LOCATION_ACCURACY_METERS = 50
 export const MAX_WEB_LOCATION_ACCURACY_METERS = 500
 export const MIN_ONLINE_CHECKPOINT_VALIDITY_SECONDS = 60
@@ -316,7 +318,7 @@ export async function validateScan({
       const locationReference =
         clientTimestamp && !Number.isNaN(clientTimestamp.getTime()) ? clientTimestamp : scannedAt
       const age = locationReference.getTime() - locationCapturedAt.getTime()
-      if (Number.isNaN(locationCapturedAt.getTime()) || age < -30_000 || age > MAX_LOCATION_AGE_MS) {
+      if (Number.isNaN(locationCapturedAt.getTime()) || age < -MAX_LOCATION_LEAD_MS || age > MAX_LOCATION_AGE_MS) {
         return withLocation(
           failed('disputed', 'stale_location', 'Location fix is stale or has an invalid timestamp', ['stale_location']),
         )

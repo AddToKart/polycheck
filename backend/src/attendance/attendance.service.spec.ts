@@ -1089,6 +1089,37 @@ describe('AttendanceService', () => {
       )
     })
 
+    it('keeps a late replay from outside the class area as a denied attempt, not a check-in', async () => {
+      const issuedAt = Date.now() - 3 * 60 * 60_000
+      const scannedAt = new Date(issuedAt + 60_000).toISOString()
+      prisma.session.findUnique.mockResolvedValue(makeSession({ isActive: false, endedAt: null, qrToken: null }))
+      prisma.user.findUnique.mockResolvedValue({ teacherPublicKey: 'pk' })
+      prisma.enrollment.findUnique.mockResolvedValue({ id: 'enr-1' })
+      mockedVerifyQRToken.mockReturnValue(validPayload({ issuedAt, validityMinutes: 10, gracePeriodMinutes: 5 }))
+      mockedHaversineDistance.mockReturnValue(5_000)
+
+      const result = await service.syncScan(studentUser, {
+        ...submitArgs,
+        lat: 14.6,
+        lon: 121,
+        scannedAt,
+        locationCapturedAt: scannedAt,
+      })
+
+      expect(result).toEqual({ error: 'You are outside the session geofence', retryable: false })
+      expect(prisma.attendanceRecord.create).not.toHaveBeenCalled()
+      expect(prisma.session.updateMany).not.toHaveBeenCalled()
+      expect(prisma.scanAttempt.create.mock.calls.at(-1)?.[0]?.data).toEqual(
+        expect.objectContaining({
+          outcome: 'denied',
+          reason: 'outside_geofence',
+          latitude: 14.6,
+          longitude: 121,
+          distanceMeters: 5_000,
+        }),
+      )
+    })
+
     it('leaves the session claimable so the instructor can still activate it', async () => {
       const issuedAt = Date.now() - 3 * 60 * 60_000
       const scannedAt = new Date(issuedAt + 60_000).toISOString()

@@ -173,6 +173,19 @@ describe('validateScan — in-person parity', () => {
     expect(result.reason).toBe('stale_location')
   })
 
+  it('accepts GPS that finished up to 90 s after the QR was read, and no later', async () => {
+    const fixAfter = (seconds: number) =>
+      run(
+        completeEvidence({
+          scannedAt: now.toISOString(),
+          locationCapturedAt: new Date(now.getTime() + seconds * 1000).toISOString(),
+        }),
+      )
+
+    expect((await fixAfter(75)).reason).not.toBe('stale_location')
+    expect((await fixAfter(91)).reason).toBe('stale_location')
+  })
+
   it('rejects an inactive session for live scans', async () => {
     const result = await run(completeEvidence(), inPersonSnapshot({ isActive: false }))
     expect(result.success).toBe(false)

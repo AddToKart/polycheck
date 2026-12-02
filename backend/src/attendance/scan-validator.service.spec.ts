@@ -288,6 +288,22 @@ describe('ScanValidatorService', () => {
       expect(result.reason).toBe('stale_location')
     })
 
+    it('accepts GPS that finished up to 90 s after the QR was read, and no later', async () => {
+      const validate = (secondsAfter: number) =>
+        service.validateScan(
+          studentUser,
+          makeEvidence({
+            scannedAt: new Date(ISSUED_AT + 5_000).toISOString(),
+            locationCapturedAt: new Date(ISSUED_AT + 5_000 + secondsAfter * 1000).toISOString(),
+          }),
+          false,
+          new Date(ISSUED_AT + 120_000),
+        )
+
+      expect((await validate(75)).reason).not.toBe('stale_location')
+      expect((await validate(91)).reason).toBe('stale_location')
+    })
+
     it('returns disputed for poor location accuracy', async () => {
       const result = await service.validateScan(studentUser, makeEvidence({ accuracyMeters: 100 }), false, new Date())
       expect(result.success).toBe(false)

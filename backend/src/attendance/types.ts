@@ -4,6 +4,8 @@ import type { DeviceSecurityEvidence } from '@polycheck/shared'
 // ── Constants ──
 
 export const MAX_LOCATION_AGE_MS = 2 * 60_000
+/** A fix may follow the scan by this long: without internet, GPS can finish well after the QR is read. */
+export const MAX_LOCATION_LEAD_MS = 90_000
 export const MAX_LOCATION_ACCURACY_METERS = 50
 export const MAX_WEB_LOCATION_ACCURACY_METERS = 500
 export const RAW_ATTENDANCE_LIMIT = 1_000
