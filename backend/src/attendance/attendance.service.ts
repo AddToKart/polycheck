@@ -470,6 +470,7 @@ export class AttendanceService {
       validation.message = 'Coordinates were implausibly identical across multiple sessions and require review.'
     }
     const finalStatus: AttendanceStatus = disputed ? 'disputed' : validation.status
+    const delayedOfflineAccepted = !disputed && validation.riskSignals.includes('delayed_offline_accepted')
     const outcome = disputed ? 'flagged' : finalStatus
     let transactionResult: { record: AttendanceRecord | null; priorStatus: AttendanceStatus }
     try {
@@ -574,7 +575,9 @@ export class AttendanceService {
           : await tx.attendanceRecord.updateMany({
               where: {
                 id: rosterRecord.id,
-                status: disputed ? { in: ['pending', 'absent'] } : 'pending',
+                // A valid check-in made in class that arrives after the class closed replaces the "absent"
+                // the close wrote automatically (never a mark the professor set by hand).
+                status: disputed || delayedOfflineAccepted ? { in: ['pending', 'absent'] } : 'pending',
                 manuallySet: false,
                 tokenSnapshot: null,
                 acceptedScanAttemptId: null,

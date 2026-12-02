@@ -31,6 +31,7 @@ import { presidentSigningKey } from './session-signing-key'
 
 const MAX_QR_VALIDITY_MINUTES = 15
 const MAX_QR_GRACE_MINUTES = 60
+const DEFAULT_OFFLINE_ACCEPT_HOURS = 24
 const CODE_ENTRY_NOT_ALLOWED_MESSAGE =
   'Your professor did not allow typing or uploading the code for this class. Scan the QR code on the screen with the camera.'
 const CODE_ENTRY_OFF_MESSAGE =
@@ -51,6 +52,17 @@ export class ScanValidatorService {
       select: { value: true },
     })
     return row ? row.value === 'true' : true
+  }
+
+  /** Hours after a class ends during which a valid offline check-in still counts by itself. 0 sends every late one to review. */
+  private async offlineAcceptHours(): Promise<number> {
+    const row = await this.prisma.institutionSetting.findUnique({
+      where: { key: 'offline_sync_accept_hours' },
+      select: { value: true },
+    })
+    const parsed = row ? Number.parseInt(row.value.trim(), 10) : NaN
+    if (!Number.isSafeInteger(parsed)) return DEFAULT_OFFLINE_ACCEPT_HOURS
+    return Math.min(168, Math.max(0, parsed))
   }
 
   async findReplay(studentId: string, evidence: ScanEvidence, tokenHash: string) {
@@ -393,22 +405,32 @@ export class ScanValidatorService {
       }
     }
     if (offline && (receivedAt.getTime() > graceEnd || session.endedAt)) {
-      return {
-        success: true,
-        status: 'disputed',
-        reason: 'delayed_offline_sync',
-        scannedAt,
-        receivedAt,
-        mode,
-        checkpoint,
-        message: 'Offline check-in arrived after the attendance window and requires teacher review.',
-        distanceMeters,
-        geofenceRadiusMeters,
-        riskSignals: [
-          ...riskSignals,
-          'delayed_offline_sync',
-          ...(session.endedAt ? ['received_after_session_end'] : []),
-        ],
+      // A valid in-person check-in that was made inside the class and only reached the server afterwards still
+      // counts, as long as it arrives within the school's limit. The phone's clock cannot be trusted for long,
+      // so anything later, anything dated after the class closed, and online classes go to the professor.
+      const closedAtMs = session.endedAt ? new Date(session.endedAt).getTime() : graceEnd
+      const limitHours = mode === 'in_person' ? await this.offlineAcceptHours() : 0
+      const madeBeforeClose = !session.endedAt || scannedAt.getTime() <= closedAtMs
+      if (limitHours > 0 && madeBeforeClose && receivedAt.getTime() - closedAtMs <= limitHours * 3_600_000) {
+        riskSignals.push('delayed_offline_sync', 'delayed_offline_accepted')
+      } else {
+        return {
+          success: true,
+          status: 'disputed',
+          reason: 'delayed_offline_sync',
+          scannedAt,
+          receivedAt,
+          mode,
+          checkpoint,
+          message: 'Offline check-in arrived after the attendance window and requires teacher review.',
+          distanceMeters,
+          geofenceRadiusMeters,
+          riskSignals: [
+            ...riskSignals,
+            'delayed_offline_sync',
+            ...(session.endedAt ? ['received_after_session_end'] : []),
+          ],
+        }
       }
     }
     const missingCoreEvidence: string[] = []

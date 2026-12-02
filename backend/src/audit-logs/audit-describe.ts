@@ -190,6 +190,7 @@ export const SETTING_LABELS: Record<string, string> = {
   maintenance_until: 'Maintenance expected until',
   device_cooldown_hours: 'Hours before another phone may sign in',
   geolocation_retention_days: 'Days location data is kept',
+  offline_sync_accept_hours: 'Hours after class an offline check-in still counts',
   enrollment_code_expiry_days: 'Days a class code lasts',
   allow_teacher_student_provisioning: 'Professors may create student accounts',
   allow_teacher_password_reset: 'Professors may reset student passwords',

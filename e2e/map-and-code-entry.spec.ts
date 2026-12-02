@@ -91,6 +91,8 @@ test.describe('Class code switch and check-in map', () => {
     await expect(counters).toContainText(/Checked in: 0/, { timeout: 20_000 })
     await expect(counters).toContainText(/Not accepted: [1-9]/, { timeout: 20_000 })
     await page.keyboard.press('Escape')
+    // Leave nothing running: an open class would give the student a pending row that later journeys trip over.
+    await page.request.post(`${API_BASE}/sessions/${sessionId}/end`)
     assertNoErrors(errors)
   })
 })

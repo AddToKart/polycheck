@@ -145,6 +145,17 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
     caption: 'Standing threshold — students below this rate are flagged on their dashboard.',
   },
   {
+    key: 'offline_sync_accept_hours',
+    tab: 'sessions',
+    label: 'Hours after class an offline check-in still counts',
+    type: 'number',
+    defaultValue: '24',
+    min: 0,
+    max: 168,
+    caption:
+      'A student who scanned in class with no internet is counted automatically if the check-in reaches the server within this many hours after the class ended. Later ones go to the professor for review. 0 sends every late one to the professor.',
+  },
+  {
     key: 'device_cooldown_hours',
     tab: 'accounts',
     label: 'Device change cooldown (hours)',

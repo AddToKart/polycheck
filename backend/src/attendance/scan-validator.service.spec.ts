@@ -359,9 +359,46 @@ describe('ScanValidatorService', () => {
       expect(result.distanceMeters).toBe(5)
     })
 
-    it('requires teacher review when an on-time offline scan arrives after expiry', async () => {
-      const result = await service.validateScan(studentUser, makeEvidence(), true, new Date(ISSUED_AT + 90 * 60_000))
-      expect(result).toMatchObject({ success: true, status: 'disputed', reason: 'delayed_offline_sync' })
+    describe('an offline check-in that reaches the server after the class window', () => {
+      const lateBy = (minutes: number) => new Date(ISSUED_AT + minutes * 60_000)
+
+      it('counts by itself when it was made in class and arrives within the school limit (default 24 h)', async () => {
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue(null) }
+        const result = await service.validateScan(studentUser, makeEvidence(), true, lateBy(90))
+        expect(result).toMatchObject({ success: true, status: 'present' })
+        expect(result.riskSignals).toEqual(expect.arrayContaining(['delayed_offline_sync', 'delayed_offline_accepted']))
+      })
+
+      it('still counts when the professor ended the class before the phone reconnected', async () => {
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue(null) }
+        const closed = makeCachedSession({ isActive: false, endedAt: lateBy(20) })
+        redis.getJson.mockResolvedValue(closed)
+        prisma.session.findUnique.mockResolvedValue(closed)
+        const result = await service.validateScan(studentUser, makeEvidence(), true, lateBy(60))
+        expect(result).toMatchObject({ success: true, status: 'present' })
+        expect(result.riskSignals).toContain('delayed_offline_accepted')
+      })
+
+      it('goes to the professor when the school limit is 0', async () => {
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue({ value: '0' }) }
+        const result = await service.validateScan(studentUser, makeEvidence(), true, lateBy(90))
+        expect(result).toMatchObject({ success: true, status: 'disputed', reason: 'delayed_offline_sync' })
+      })
+
+      it('goes to the professor when it arrives after the school limit', async () => {
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue({ value: '24' }) }
+        const result = await service.validateScan(studentUser, makeEvidence(), true, lateBy(25 * 60))
+        expect(result).toMatchObject({ success: true, status: 'disputed', reason: 'delayed_offline_sync' })
+      })
+
+      it('goes to the professor when the phone says it scanned after the class had closed', async () => {
+        prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue(null) }
+        const closed = makeCachedSession({ isActive: false, endedAt: new Date(ISSUED_AT - 60_000 + 1_000) })
+        redis.getJson.mockResolvedValue(closed)
+        prisma.session.findUnique.mockResolvedValue(closed)
+        const result = await service.validateScan(studentUser, makeEvidence(), true, lateBy(60))
+        expect(result).toMatchObject({ success: true, status: 'disputed', reason: 'delayed_offline_sync' })
+      })
     })
 
     it('keeps a clock-behind offline replay as a reviewable dispute instead of a dead end', async () => {

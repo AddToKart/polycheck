@@ -1073,6 +1073,22 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - Browser tests changed with the wording: radar counters read "Checked in" / "Not accepted"; the radar
     opens from "Open the live check-in map".
 
+- **Offline check-ins that arrive after the class ended (2026-12-02, server, website and app settings):** the old
+  rule sent every offline scan that reached the server after the class closed to disputes
+  (`delayed_offline_sync`), so offline mode credited almost nobody. Now an **in-person** offline check-in that is
+  otherwise valid (signature, class area, scan time inside the QR window, no fake-GPS flags) and was made **before
+  the class closed** counts automatically as present or late when it reaches the server within
+  `offline_sync_accept_hours` after the class ended (default 24, 0-168, Institution Settings > Sessions; 0 = always
+  dispute). The record keeps the risk signals `delayed_offline_sync` + `delayed_offline_accepted`, and it replaces
+  the "absent" the class close wrote (never a mark the professor set by hand: the write requires
+  `manuallySet: false`). Online classes, scans dated after the class closed, and anything past the limit still go to
+  disputes. Only the main server decides this: the gateway never handles offline replays (`offline: false`), so its
+  mirror in `services/ingest/src/core/scan.ts` is unreachable and was left unchanged.
+  - Pending rows (made when a class starts) cannot be disputed: the website and app no longer offer Report Issue on
+    them (the server refused with "Pending attendance cannot be disputed").
+  - Browser journeys must not leave a class running: an open class gives the seeded student a pending row that
+    other journeys trip over. End what you start (see `e2e/map-and-code-entry.spec.ts`).
+
 ### Blocked
 - (none)
 

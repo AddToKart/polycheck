@@ -346,7 +346,8 @@ class _StudentHistoryScreenState extends ConsumerState<StudentHistoryScreen> {
                 variant: CampusButtonVariant.outline,
                 onPressed:
                     record.isSynced &&
-                        record.status != AttendanceStatus.disputed
+                        record.status != AttendanceStatus.disputed &&
+                        record.status != AttendanceStatus.pending
                     ? () {
                         Navigator.of(sheetContext).pop();
                         _openDisputeDialog(context, ref, record);

@@ -284,7 +284,7 @@ export function AttendanceRow({
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-maroon dark:text-golden">
               <AlertTriangle className="w-3 h-3" />Disputed
             </span>
-          ) : (
+          ) : record.status === 'pending' ? null : (
             <button
               onClick={() => onReportIssue(record)}
               className="text-xs font-bold uppercase tracking-wider text-zinc-400 hover:text-maroon dark:hover:text-golden transition-colors border border-zinc-300 dark:border-zinc-700 px-2 py-1 hover:border-maroon dark:hover:border-golden"

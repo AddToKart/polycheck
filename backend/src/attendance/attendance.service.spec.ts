@@ -1009,7 +1009,38 @@ describe('AttendanceService', () => {
       expect(redis.releaseLock).not.toHaveBeenCalled()
     })
 
-    it('marks a valid but delayed offline sync as disputed', async () => {
+    it('records a valid offline check-in that arrives after class as present, replacing the automatic absent', async () => {
+      const issuedAt = Date.now() - 20 * 60_000
+      const scannedAt = new Date(issuedAt + 2 * 60_000).toISOString()
+      prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue(null) }
+      prisma.session.findUnique.mockResolvedValue(makeCachedSession({ isActive: false, endedAt: new Date() }))
+      redis.getJson.mockResolvedValue(makeCachedSession({ isActive: false, endedAt: new Date() }))
+      prisma.enrollment.findUnique.mockResolvedValue({ id: 'enr-1' })
+      mockedVerifyQRToken.mockReturnValue(validPayload({ issuedAt }))
+      mockedHaversineDistance.mockReturnValue(0)
+      prisma.attendanceRecord.findUnique.mockResolvedValue(makeRosterRecord({ status: 'absent' }))
+      prisma.attendanceRecord.findMany.mockResolvedValue([])
+      prisma.attendanceRecord.updateMany.mockResolvedValue({ count: 1 })
+      prisma.attendanceRecord.findUniqueOrThrow.mockResolvedValue(makeRosterRecord({ status: 'present' }))
+
+      const result = await service.syncScan(studentUser, {
+        ...submitArgs,
+        lat: 14.6,
+        lon: 121,
+        scannedAt,
+        locationCapturedAt: scannedAt,
+      })
+
+      expect(result).toBeDefined()
+      expect('error' in result!).toBe(false)
+      const call = prisma.attendanceRecord.updateMany.mock.calls[0][0]
+      expect(call.data).toEqual(expect.objectContaining({ status: 'present' }))
+      expect(call.where.status).toEqual({ in: ['pending', 'absent'] })
+      expect(call.where.manuallySet).toBe(false)
+    })
+
+    it('marks a valid but delayed offline sync as disputed when the school limit is 0', async () => {
+      prisma.institutionSetting = { findUnique: jest.fn().mockResolvedValue({ value: '0' }) }
       const issuedAt = Date.now() - 20 * 60_000
       const scannedAt = new Date(issuedAt + 2 * 60_000).toISOString()
       prisma.session.findUnique.mockResolvedValue(makeCachedSession({ isActive: false, endedAt: new Date() }))

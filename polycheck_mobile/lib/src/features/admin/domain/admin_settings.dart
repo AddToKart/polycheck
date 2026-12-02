@@ -182,6 +182,20 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
         'dashboard.',
   ),
   SettingFieldDef(
+    key: 'offline_sync_accept_hours',
+    tab: SettingsTab.sessions,
+    label: 'Hours after class an offline check-in still counts',
+    type: SettingFieldType.number,
+    defaultValue: '24',
+    min: 0,
+    max: 168,
+    caption:
+        'A student who scanned in class with no internet is counted '
+        'automatically if the check-in reaches the server within this many '
+        'hours after the class ended. Later ones go to the professor for '
+        'review. 0 sends every late one to the professor.',
+  ),
+  SettingFieldDef(
     key: 'device_cooldown_hours',
     tab: SettingsTab.accounts,
     label: 'Device change cooldown (hours)',
