@@ -554,10 +554,10 @@ void main() {
       expect(api.calls, 0);
     });
 
-    test('matches the server: 2 min is the hard age ceiling, −30 s tolerance '
-        'applies to the clock-ahead side only', () {
-      // Server parity (`scan-validator.service.ts:243`): age > 2 min is
-      // stale — the 30 s tolerance is NOT added to the age bound, so a fix
+    test('matches the server: 2 min is the hard age ceiling; a fix may follow '
+        'the scan by up to 90 s', () {
+      // Server parity (`scan-validator.service.ts`): age > 2 min is
+      // stale — the 90 s lead is NOT added to the age bound, so a fix
       // aged 120–150 s is rejected locally instead of being disputed
       // server-side as `stale_location` (DD-F20).
       expect(
@@ -585,18 +585,18 @@ void main() {
         ),
         isFalse,
       );
-      // Clock-ahead side keeps its −30 s tolerance.
+      // GPS may finish after the QR is read.
       expect(
         isLocationFixStale(
           trustedReference: now,
-          locationCapturedAt: now.add(const Duration(seconds: 30)),
+          locationCapturedAt: now.add(const Duration(seconds: 90)),
         ),
         isFalse,
       );
       expect(
         isLocationFixStale(
           trustedReference: now,
-          locationCapturedAt: now.add(const Duration(seconds: 31)),
+          locationCapturedAt: now.add(const Duration(seconds: 91)),
         ),
         isTrue,
       );
@@ -610,7 +610,7 @@ void main() {
       expect(
         isLocationFixStale(
           trustedReference: now,
-          locationCapturedAt: now.add(const Duration(minutes: 1)),
+          locationCapturedAt: now.add(const Duration(minutes: 2)),
         ),
         isTrue,
       );

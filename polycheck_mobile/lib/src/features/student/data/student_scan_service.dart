@@ -1,145 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:polycheck_mobile/src/core/polycheck_core.dart';
 import 'package:polycheck_mobile/src/core/sync/readiness.dart';
 import 'package:polycheck_mobile/src/core/utils/device_security.dart';
 import 'package:uuid/uuid.dart';
 
 import 'scan_cache.dart';
+import 'scan_location.dart';
 import 'student_cache.dart';
 
-class ScanLocation {
-  const ScanLocation({
-    required this.latitude,
-    required this.longitude,
-    required this.accuracyMeters,
-    required this.isMocked,
-    required this.capturedAt,
-    this.deviceNowAtFix,
-  });
+export 'scan_location.dart';
 
-  final double latitude;
-  final double longitude;
-  final double accuracyMeters;
-  final bool isMocked;
-
-  /// The reader's fix epoch (`position.timestamp`, GNSS/device clock).
-  final DateTime capturedAt;
-
-  /// The device wall clock right after the fix resolved. Age math cancels
-  /// device drift: `trustedCapturedAt = trustedScannedAt − (deviceNowAtFix −
-  /// capturedAt)` — both operands are the device clock. Null on fakes that
-  /// predate trust math (then the captured value is trusted as-is).
-  final DateTime? deviceNowAtFix;
-}
-
-class ScanLocationException implements Exception {
-  const ScanLocationException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-abstract interface class ScanLocationReader {
-  Future<ScanLocation> current();
-}
-
-/// High-accuracy, mock-aware geolocation.
-///
-/// Gates (gap report A-a/A-c parity):
-/// * `bestForNavigation` with a 20 s limit — kept;
-/// * fixes worse than **50 m** are rejected with the server's
-///   `poor_location_accuracy` copy (mobile cap `MAX_LOCATION_ACCURACY_METERS
-///   = 50`, `backend/src/attendance/types.ts:7`) — a 50–100 m fix used to
-///   pass Flutter locally and then get disputed server-side;
-/// * a slow fix surfaces "GPS was slow" instead of the generic message.
-class GeolocatorScanLocationReader implements ScanLocationReader {
-  const GeolocatorScanLocationReader();
-
-  @override
-  Future<ScanLocation> current() async {
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw const ScanLocationException(
-          'Turn on location services to verify that you are inside the class geofence.',
-        );
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw const ScanLocationException(
-          'Location access is required to verify that you are inside the class geofence.',
-        );
-      }
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: bestForNavigationAccuracy,
-          timeLimit: locationFixTimeLimit,
-        ),
-      );
-      if (position.accuracy > maxScanLocationAccuracyMeters) {
-        throw const ScanLocationException(
-          'Location accuracy is too poor to verify attendance',
-        );
-      }
-      return ScanLocation(
-        latitude: position.latitude,
-        longitude: position.longitude,
-        accuracyMeters: position.accuracy,
-        isMocked: position.isMocked,
-        capturedAt: position.timestamp.toUtc(),
-        deviceNowAtFix: DateTime.now().toUtc(),
-      );
-    } on TimeoutException {
-      // The GNSS fix never landed within the 20 s budget (RN parity: expo
-      // waits indefinitely; Flutter surfaces the slowness instead).
-      throw const ScanLocationException('GPS was slow — try again.');
-    } on ScanLocationException {
-      rethrow;
-    } on Object {
-      throw const ScanLocationException(
-        'Your location could not be verified. Turn on GPS and try again.',
-      );
-    }
-  }
-}
-
-/// Live accuracy cap — the server's mobile cap
-/// (`backend/src/attendance/types.ts:7`); fixes at or better than this pass
-/// locally *and* survive server validation.
-const double maxScanLocationAccuracyMeters = 50;
-
-/// GNSS acquisition budget (`Location.Accuracy.BestForNavigation` + 20 s,
-/// `android/app/(tabs)/scan.tsx:251-253` parity).
-const LocationAccuracy bestForNavigationAccuracy =
-    LocationAccuracy.bestForNavigation;
-const Duration locationFixTimeLimit = Duration(seconds: 20);
-
-/// Server staleness bounds (`backend/src/attendance/types.ts:6`): a fix is
-/// stale when its age is outside the accepted window; the server grants a
-/// −30 s tolerance for a fix timestamped moments after the reference.
-const Duration maxLocationAgeMs = Duration(minutes: 2);
-const Duration locationStalenessTolerance = Duration(seconds: 30);
-
-/// Server parity of the staleness decision: age < −30 s (fix "in the future")
-/// or age > 2 min (RN copy: "Location fix is stale. Acquire a fresh location
-/// and try again.").
-///
-/// The tolerance applies to the **clock-ahead side only** — the server's
-/// `scan-validator.service.ts:243` checks `age < -30_000 || age >
-/// MAX_LOCATION_AGE_MS`, so a fix aged 120–150 s passes here and is then
-/// disputed server-side as `stale_location` (DD-F20).
+/// Server parity of the staleness decision: the fix is stale when it is more
+/// than 2 minutes older than the scan, or arrived more than [maxLocationLead]
+/// after it. GPS can finish after the QR is read, hence the second allowance.
 bool isLocationFixStale({
   required DateTime trustedReference,
   required DateTime locationCapturedAt,
-  Duration tolerance = locationStalenessTolerance,
+  Duration tolerance = maxLocationLead,
 }) {
   final age = trustedReference.difference(locationCapturedAt);
   return age < -tolerance || age > maxLocationAgeMs;
@@ -148,9 +27,8 @@ bool isLocationFixStale({
 String staleLocationMessage() =>
     'Location fix is stale. Acquire a fresh location and try again.';
 
-/// Converts a GNSS fix epoch into the trusted-clock space:
-/// `trustedCapturedAt = trustedNow − (deviceNowAtFix − fixEpoch)` (gap report
-/// A-k; both device operands cancel drift, the reference is trusted).
+/// Converts a fix timestamp into the trusted-clock space. [trustedNow] is the
+/// trusted time when the fix was handed over.
 DateTime trustedLocationCapturedAt({
   required ScanLocation location,
   required DateTime trustedNow,
@@ -160,12 +38,46 @@ DateTime trustedLocationCapturedAt({
     // No device-clock anchor (unit-test fakes): trust the captured value.
     return location.capturedAt;
   }
-  final fixAgeMs =
-      deviceNowAtFix.millisecondsSinceEpoch -
-      location.capturedAt.millisecondsSinceEpoch;
-  return DateTime.fromMillisecondsSinceEpoch(
-    trustedNow.millisecondsSinceEpoch - fixAgeMs,
-    isUtc: true,
+  return trustedNow.subtract(
+    locationFixAge(
+      fixedAt: location.capturedAt,
+      deviceNow: deviceNowAtFix,
+      trustedNow: trustedNow,
+    ),
+  );
+}
+
+/// Far enough outside the class area that GPS error cannot explain it.
+bool _clearlyOutside(ScanLocation location, GeofenceConfig? geofence) {
+  if (geofence == null) return false;
+  final distance = haversineDistance(
+    location.latitude,
+    location.longitude,
+    geofence.latitude,
+    geofence.longitude,
+  );
+  return distance - location.accuracyMeters > geofence.radiusMeters;
+}
+
+String outsideClassAreaMessage(double distanceMeters, double radiusMeters) =>
+    'You are ${distanceMeters.round()} m from the class location '
+    '(${radiusMeters.round()} m geofence), so you are not checked in. Move '
+    'into the class area and scan again.';
+
+const String outsideAttemptSentNote =
+    'This attempt and your location were sent to your instructor.';
+
+const String outsideAttemptSavedNote =
+    'This attempt and your location are saved on this phone and will be sent '
+    'to your instructor when you reconnect.';
+
+/// Whether a face-to-face class that has not ended falls on [campusDay].
+bool hasInPersonClassOn(List<Session> sessions, String campusDay) {
+  return sessions.any(
+    (session) =>
+        session.mode == SessionMode.inPerson &&
+        session.date == campusDay &&
+        (session.endedAt ?? '').isEmpty,
   );
 }
 
@@ -218,9 +130,20 @@ const String offlineVerificationKeyMissingMessage =
     'This class has no offline verification key on this device. Reconnect '
     'once and run Prepare for offline class.';
 
-final scanLocationReaderProvider = Provider<ScanLocationReader>(
-  (ref) => const GeolocatorScanLocationReader(),
-);
+final scanLocationReaderProvider = Provider<ScanLocationReader>((ref) {
+  final deviceNow = ref.watch(deviceNowProvider);
+  final finder = ScanLocationFinder(
+    source: const GeolocatorGpsSource(),
+    deviceNow: deviceNow,
+    fixAge: (fixedAt) => locationFixAge(
+      fixedAt: fixedAt,
+      deviceNow: deviceNow(),
+      trustedNow: ref.read(trustedClockProvider).now(deviceNow: deviceNow),
+    ),
+  );
+  ref.onDispose(finder.release);
+  return finder;
+});
 
 enum ScanOutcomeKind { success, offlineQueued, rejected, error, pinRequired }
 
@@ -346,11 +269,19 @@ class StudentScanService {
     double? haversineMeters;
     bool? mocked;
     DateTime? locationCapturedAt;
+    // Set when the phone is outside the class area. The scan is still sent:
+    // the server refuses it and keeps it as evidence for the instructor.
+    ({double distance, double radius})? outside;
 
     if (!online) {
       ScanLocation location;
       try {
         location = await locationReader.current();
+      } on ScanLocationInaccurate catch (error) {
+        if (!_clearlyOutside(error.location, session?.geofence)) {
+          return _rejected(error.message);
+        }
+        location = error.location;
       } on ScanLocationException catch (error) {
         return _rejected(error.message);
       } on Object {
@@ -364,16 +295,17 @@ class StudentScanService {
         );
       }
 
-      final trustedNow = DateTime.fromMillisecondsSinceEpoch(
-        trustedNowMs,
-        isUtc: true,
+      // Judged against the moment the QR was read; GPS may have finished later.
+      final capturedAt = trustedLocationCapturedAt(
+        location: location,
+        trustedNow: trustedClock.now(deviceNow: deviceNow),
       );
       if (isLocationFixStale(
-        trustedReference: trustedNow,
-        locationCapturedAt: trustedLocationCapturedAt(
-          location: location,
-          trustedNow: trustedNow,
+        trustedReference: DateTime.fromMillisecondsSinceEpoch(
+          trustedNowMs,
+          isUtc: true,
         ),
+        locationCapturedAt: capturedAt,
       )) {
         return _rejected(staleLocationMessage());
       }
@@ -388,10 +320,7 @@ class StudentScanService {
         );
         haversineMeters = distance;
         if (distance > geofence.radiusMeters) {
-          return _rejected(
-            'You are ${distance.round()} m from the class location '
-            '(${geofence.radiusMeters.round()} m geofence). Move closer and try again.',
-          );
+          outside = (distance: distance, radius: geofence.radiusMeters);
         }
       }
 
@@ -399,10 +328,7 @@ class StudentScanService {
       longitude = location.longitude;
       accuracyMeters = location.accuracyMeters;
       mocked = location.isMocked;
-      locationCapturedAt = trustedLocationCapturedAt(
-        location: location,
-        trustedNow: trustedNow,
-      );
+      locationCapturedAt = capturedAt;
     }
 
     final scannedAt = DateTime.fromMillisecondsSinceEpoch(
@@ -515,6 +441,48 @@ class StudentScanService {
           }
         }
 
+        Future<void> saveToQueue() => database.enqueueAttendanceScan(
+          clientReceiptId: clientAttemptId,
+          userId: student.id,
+          sessionId: payload.sessionId,
+          studentId: student.id,
+          scannedToken: token,
+          checkpoint: payload.checkpoint?.wire,
+          inputChannel: channel.wire,
+          pinHash: payload.pinRequired ? payload.pinHash : null,
+          pin: payload.pinRequired ? pin?.trim() : null,
+          latitude: latitude,
+          longitude: longitude,
+          accuracy: accuracyMeters,
+          // In-person only: `locationCapturedAt` is null for online
+          // checkpoints (RA 10173), so the replay stays location-free.
+          locationCapturedAt: locationCapturedAt,
+          haversineDistance: haversineMeters,
+          isMocked: mocked ?? false,
+          scannedAtUtc: scannedAt,
+        );
+
+        if (outside != null) {
+          final area = outside;
+          try {
+            // One waiting attempt per class is enough evidence.
+            final waiting = await database.pendingAttendanceQueue(student.id);
+            if (!waiting.any(
+              (row) =>
+                  row.sessionId == payload.sessionId &&
+                  _isOutsideAttempt(row, area.radius),
+            )) {
+              await saveToQueue();
+            }
+          } catch (_) {
+            return _outsideRejected(
+              area,
+              'This attempt could not be saved on this phone.',
+            );
+          }
+          return _outsideRejected(area, outsideAttemptSavedNote);
+        }
+
         // Queue-side assertions (RN `api-client.ts:1329-1368` parity): the
         // same accuracy + staleness walls the live check enforced, since a
         // queued scan replays the *captured* evidence later.
@@ -534,31 +502,13 @@ class StudentScanService {
           payload.sessionId,
           online: online,
           checkpoint: payload.checkpoint?.wire,
+          radiusMeters: cached.geofence?.radiusMeters,
         )) {
           return _rejected(alreadySavedOnDeviceMessage);
         }
 
         try {
-          await database.enqueueAttendanceScan(
-            clientReceiptId: clientAttemptId,
-            userId: student.id,
-            sessionId: payload.sessionId,
-            studentId: student.id,
-            scannedToken: token,
-            checkpoint: payload.checkpoint?.wire,
-            inputChannel: channel.wire,
-            pinHash: payload.pinRequired ? payload.pinHash : null,
-            pin: payload.pinRequired ? pin?.trim() : null,
-            latitude: latitude,
-            longitude: longitude,
-            accuracy: accuracyMeters,
-            // In-person only: `locationCapturedAt` is null for online
-            // checkpoints (RA 10173), so the replay stays location-free.
-            locationCapturedAt: locationCapturedAt,
-            haversineDistance: haversineMeters,
-            isMocked: mocked ?? false,
-            scannedAtUtc: scannedAt,
-          );
+          await saveToQueue();
           if (payload.pinRequired && pin != null) {
             // Memory lane: process lifetime fast-path; the queue row also
             // carries an AES-GCM encrypted copy (cold-start parity B-7).
@@ -583,6 +533,9 @@ class StudentScanService {
               : 'Offline — Pending Sync. Check-in saved securely on this device and queued for sync. Confirmation may require instructor review. Open your dashboard to check sync status.',
         );
       }
+      if (outside != null && isOutsideAreaRejection(error.message)) {
+        return _outsideRejected(outside, outsideAttemptSentNote);
+      }
       return _rejected(
         error.message.trim().isEmpty
             ? 'Your check-in was rejected.'
@@ -604,13 +557,16 @@ class StudentScanService {
     String sessionId, {
     required bool online,
     String? checkpoint,
+    double? radiusMeters,
   }) async {
     try {
       final waiting = await database.pendingAttendanceQueue(userId);
       if (waiting.any(
         (row) =>
             row.sessionId == sessionId &&
-            (!online || row.checkpoint == checkpoint),
+            (!online || row.checkpoint == checkpoint) &&
+            // A saved attempt from outside is evidence, not a check-in.
+            (online || !_isOutsideAttempt(row, radiusMeters)),
       )) {
         return true;
       }
@@ -699,6 +655,23 @@ class StudentScanService {
           ? 'Start-of-class check-in recorded.'
           : 'Attendance recorded as present.',
       status: AttendanceStatus.present,
+    );
+  }
+
+  bool _isOutsideAttempt(OfflineAttendanceQueueRow row, double? radiusMeters) {
+    final distance = row.haversineDistance;
+    return distance != null && radiusMeters != null && distance > radiusMeters;
+  }
+
+  StudentScanOutcome _outsideRejected(
+    ({double distance, double radius}) outside,
+    String note,
+  ) {
+    return StudentScanOutcome(
+      kind: ScanOutcomeKind.rejected,
+      title: 'OUTSIDE CLASS AREA',
+      message:
+          '${outsideClassAreaMessage(outside.distance, outside.radius)} $note',
     );
   }
 

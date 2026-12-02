@@ -15,6 +15,7 @@ class OfflineSyncIssue {
     required this.error,
     required this.disputed,
     this.flagged = false,
+    this.reported = false,
   });
 
   final String receiptId;
@@ -30,9 +31,13 @@ class OfflineSyncIssue {
   /// instructor review, so it is not a failure and is never retried.
   final bool flagged;
 
-  /// Failures only. Duplicates and synced-but-flagged receipts are terminal
-  /// server outcomes the student cannot retry from this panel.
-  bool get needsRetry => !disputed && !flagged;
+  /// An attempt from outside the class area that the server has saved for the
+  /// instructor. Delivered, so there is nothing to retry.
+  final bool reported;
+
+  /// Failures only. Duplicates, synced-but-flagged receipts and delivered
+  /// outside attempts are final outcomes the student cannot retry here.
+  bool get needsRetry => !disputed && !flagged && !reported;
 }
 
 /// Drift-table issue rows: retryable/terminal failures, first-arrival-wins
@@ -69,12 +74,21 @@ List<OfflineSyncIssue> offlineSyncIssuesFromRows(
         error: issueErrorText(row),
         disputed: row.syncStatus == AttendanceSyncStatus.disputedDuplicate,
         flagged: row.syncStatus == AttendanceSyncStatus.confirmedFlagged,
+        reported: isReportedOutsideAttempt(row),
       ),
   ];
 }
 
+bool isReportedOutsideAttempt(OfflineAttendanceQueueRow row) {
+  final raw = row.serverError ?? '';
+  return raw.startsWith('terminal: ') && isOutsideAreaRejection(raw);
+}
+
 String issueErrorText(OfflineAttendanceQueueRow row) {
   final raw = row.serverError ?? '';
+  if (isReportedOutsideAttempt(row)) {
+    return 'Not checked in: outside the class area. Sent to your instructor.';
+  }
   // The sync engine writes `flagged: <disputeReason.wire>` (or `flagged:
   // disputed` when the server sent no reason); the row is a confirmation, not
   // an error, so the raw stamp is never shown verbatim.

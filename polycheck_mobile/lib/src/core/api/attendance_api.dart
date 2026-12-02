@@ -3,6 +3,7 @@ import '../models/attendance.dart';
 import '../models/list_filters.dart';
 import '../models/report_insights.dart';
 import '../models/standing.dart';
+import '../network/api_error.dart';
 import '../utils/calendar_utils.dart';
 import 'api_base.dart';
 import 'api_models.dart';
@@ -206,7 +207,19 @@ class AttendanceApi extends ApiBase {
         if (pin != null && pin.isNotEmpty) 'pin': pin,
       },
     );
-    return AttendanceRecord.fromJson(asMap(data));
+    final reply = asMap(data);
+    // A refused scan is answered with `{ "error": reason }`, not a record.
+    final refusal = reply['error'];
+    if (refusal is String) {
+      throw ApiRequestError(
+        message: refusal,
+        status: 422,
+        code: 'attendance_rejected',
+        method: 'POST',
+        path: '/attendance/scan',
+      );
+    }
+    return AttendanceRecord.fromJson(reply);
   }
 
   /// `POST /attendance/check` — validation probe (no attendance record).

@@ -86,10 +86,15 @@ class _FakeRoomsApi extends RoomsApi {
   ];
 }
 
-const _session = Session(
+/// A week ahead: a class whose day has passed cannot be rescheduled.
+final String _classDate = formatCampusDate(
+  DateTime.now().add(const Duration(days: 7)),
+);
+
+final _session = Session(
   id: 'sess-1',
   sectionId: 'sec-1',
-  date: '2026-12-01',
+  date: _classDate,
   startTime: '09:00',
   endTime: '10:30',
   room: 'CCIS Lab 3',
@@ -181,7 +186,7 @@ void main() {
     tester,
   ) async {
     final sessionsApi = _FakeSessionsApi(
-      conflictOnFirstSave: const ApiRequestError(
+      conflictOnFirstSave: ApiRequestError(
         message: 'CCIS Lab 3 is reserved.',
         status: 409,
         code: 'room_conflict',
@@ -189,7 +194,7 @@ void main() {
           RoomOverlapConflict(
             roomId: 'rm-1',
             roomCode: 'CCIS Lab 3',
-            date: '2026-12-01',
+            date: _classDate,
             startTime: '09:00',
             endTime: '10:30',
             subjectName: 'Discrete Mathematics',

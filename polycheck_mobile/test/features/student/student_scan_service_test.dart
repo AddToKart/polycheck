@@ -95,6 +95,15 @@ class FakeLocationReader implements ScanLocationReader {
   }
 }
 
+class _SlowLocationReader implements ScanLocationReader {
+  _SlowLocationReader(this.find);
+
+  final ScanLocation Function() find;
+
+  @override
+  Future<ScanLocation> current() async => find();
+}
+
 const double _latitude = 14.8697;
 const double _longitude = 120.9991;
 
@@ -284,14 +293,139 @@ void main() {
     expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
   });
 
-  test('rejects a position outside the class geofence', () async {
+  /// About 1.1 km north of the 50 m class area.
+  const double outsideLatitude = _latitude + 0.01;
+
+  Future<AttendanceRecord> Function({
+    required String sessionId,
+    required String studentId,
+    required double? lat,
+    required double? lon,
+    required String qrToken,
+    String? pin,
+    ScanEvidenceInput? evidence,
+  })
+  failing(ApiRequestError error) =>
+      ({
+        required sessionId,
+        required studentId,
+        required lat,
+        required lon,
+        required qrToken,
+        pin,
+        evidence,
+      }) async => throw error;
+
+  test(
+    'sends a scan from outside the class area so it is kept as evidence',
+    () async {
+      final fixture = await signTokenFor(now: now);
+      double? sentLatitude;
+      final attendance = FakeAttendanceApi(
+        onSubmitScan:
+            ({
+              required sessionId,
+              required studentId,
+              required lat,
+              required lon,
+              required qrToken,
+              pin,
+              evidence,
+            }) async {
+              sentLatitude = lat;
+              throw const ApiRequestError(
+                message: 'You are outside the session geofence',
+                status: 422,
+              );
+            },
+      );
+      final service = buildService(
+        attendanceApi: attendance,
+        session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+        locationReader: FakeLocationReader(
+          location: locationAt(latitude: outsideLatitude, deviceNow: now),
+        ),
+      );
+
+      final outcome = await service.submitToken(
+        rawToken: fixture.token,
+        student: studentUser,
+        channel: ScanInputChannel.camera,
+      );
+
+      expect(attendance.calls, 1);
+      expect(sentLatitude, closeTo(outsideLatitude, 0.000001));
+      expect(outcome.kind, ScanOutcomeKind.rejected);
+      expect(outcome.title, 'OUTSIDE CLASS AREA');
+      expect(outcome.message, contains('m from the class location'));
+      expect(outcome.message, contains('50 m geofence'));
+      expect(outcome.message, contains(outsideAttemptSentNote));
+      expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
+    },
+  );
+
+  test('offline, keeps one outside attempt and still lets the student check in '
+      'from inside', () async {
     final fixture = await signTokenFor(now: now);
-    final attendance = FakeAttendanceApi();
-    final service = buildService(
+    final attendance = FakeAttendanceApi(
+      onSubmitScan: failing(
+        const ApiRequestError(message: 'offline', status: 0),
+      ),
+    );
+    final session = inPersonSession(teacherPublicKey: fixture.key.publicKey);
+    final fromOutside = buildService(
       attendanceApi: attendance,
-      session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+      session: session,
       locationReader: FakeLocationReader(
-        location: locationAt(latitude: _latitude + 0.01, deviceNow: now),
+        location: locationAt(latitude: outsideLatitude, deviceNow: now),
+      ),
+    );
+    Future<StudentScanOutcome> scan(StudentScanService service) =>
+        service.submitToken(
+          rawToken: fixture.token,
+          student: studentUser,
+          channel: ScanInputChannel.camera,
+        );
+
+    final first = await scan(fromOutside);
+    await scan(fromOutside);
+
+    expect(first.kind, ScanOutcomeKind.rejected);
+    expect(first.title, 'OUTSIDE CLASS AREA');
+    expect(first.message, contains(outsideAttemptSavedNote));
+    var queued = await database.pendingAttendanceQueue(studentUser.id);
+    expect(queued, hasLength(1));
+    expect(queued.single.latitude, closeTo(outsideLatitude, 0.000001));
+    expect(queued.single.haversineDistance, greaterThan(1000));
+    expect(queued.single.locationCapturedAt, isNotNull);
+
+    final inside = await scan(
+      buildService(
+        attendanceApi: attendance,
+        session: session,
+        locationReader: FakeLocationReader(
+          location: locationAt(deviceNow: now),
+        ),
+      ),
+    );
+
+    expect(inside.kind, ScanOutcomeKind.offlineQueued);
+    queued = await database.pendingAttendanceQueue(studentUser.id);
+    expect(queued, hasLength(2));
+  });
+
+  test('offline, a forged QR from outside is not saved', () async {
+    final fixture = await signTokenFor(now: now);
+    final other = await signTokenFor(now: now);
+    final service = buildService(
+      attendanceApi: FakeAttendanceApi(
+        onSubmitScan: failing(
+          const ApiRequestError(message: 'offline', status: 0),
+        ),
+      ),
+      session: inPersonSession(teacherPublicKey: other.key.publicKey),
+      locationReader: FakeLocationReader(
+        location: locationAt(latitude: outsideLatitude, deviceNow: now),
       ),
     );
 
@@ -301,10 +435,119 @@ void main() {
       channel: ScanInputChannel.camera,
     );
 
-    expect(outcome.kind, ScanOutcomeKind.rejected);
-    expect(outcome.message, contains('m from the class location'));
-    expect(outcome.message, contains('50 m geofence'));
-    expect(attendance.calls, 0);
+    expect(outcome.message, qrTokenSignatureInvalidMessage);
+    expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
+  });
+
+  test('a rough position that is clearly outside is still sent', () async {
+    final fixture = await signTokenFor(now: now);
+    final attendance = FakeAttendanceApi(
+      onSubmitScan: failing(
+        const ApiRequestError(
+          message: 'You are outside the session geofence',
+          status: 422,
+        ),
+      ),
+    );
+    final service = buildService(
+      attendanceApi: attendance,
+      session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+      locationReader: FakeLocationReader(
+        error: ScanLocationInaccurate(
+          locationAt(
+            latitude: outsideLatitude,
+            accuracyMeters: 200,
+            deviceNow: now,
+          ),
+        ),
+      ),
+    );
+
+    final outcome = await service.submitToken(
+      rawToken: fixture.token,
+      student: studentUser,
+      channel: ScanInputChannel.camera,
+    );
+
+    expect(attendance.calls, 1);
+    expect(outcome.title, 'OUTSIDE CLASS AREA');
+  });
+
+  test(
+    'a rough position that could be inside is neither sent nor saved',
+    () async {
+      final fixture = await signTokenFor(now: now);
+      final attendance = FakeAttendanceApi();
+      final service = buildService(
+        attendanceApi: attendance,
+        session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+        locationReader: FakeLocationReader(
+          error: ScanLocationInaccurate(
+            locationAt(accuracyMeters: 200, deviceNow: now),
+          ),
+        ),
+      );
+
+      final outcome = await service.submitToken(
+        rawToken: fixture.token,
+        student: studentUser,
+        channel: ScanInputChannel.camera,
+      );
+
+      expect(outcome.message, poorLocationAccuracyAdvice);
+      expect(attendance.calls, 0);
+    },
+  );
+
+  test(
+    'offline, GPS that finishes a minute after the QR is read still saves',
+    () async {
+      final fixture = await signTokenFor(now: now);
+      final scannedAt = now;
+      final service = buildService(
+        attendanceApi: FakeAttendanceApi(
+          onSubmitScan: failing(
+            const ApiRequestError(message: 'offline', status: 0),
+          ),
+        ),
+        session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+        locationReader: _SlowLocationReader(() {
+          now = now.add(const Duration(seconds: 60));
+          return locationAt(deviceNow: now);
+        }),
+      );
+
+      final outcome = await service.submitToken(
+        rawToken: fixture.token,
+        student: studentUser,
+        channel: ScanInputChannel.camera,
+      );
+
+      expect(outcome.kind, ScanOutcomeKind.offlineQueued);
+      final row = (await database.pendingAttendanceQueue(
+        studentUser.id,
+      )).single;
+      expect(row.scannedAtUtc.toUtc(), scannedAt);
+      expect(
+        row.locationCapturedAt!.toUtc(),
+        scannedAt.add(const Duration(seconds: 60)),
+      );
+    },
+  );
+
+  test('GPS warms up only for a face-to-face class that day', () {
+    final face = testSession().copyWith(date: '2026-12-02');
+    final online = face.copyWith(mode: SessionMode.online);
+
+    expect(hasInPersonClassOn(<Session>[face], '2026-12-02'), isTrue);
+    expect(hasInPersonClassOn(<Session>[online], '2026-12-02'), isFalse);
+    expect(hasInPersonClassOn(<Session>[face], '2026-12-03'), isFalse);
+    expect(
+      hasInPersonClassOn(<Session>[
+        face.copyWith(endedAt: '2026-12-02T03:00:00.000Z'),
+      ], '2026-12-02'),
+      isFalse,
+    );
   });
 
   test('rejects expired tokens using the trusted clock', () async {

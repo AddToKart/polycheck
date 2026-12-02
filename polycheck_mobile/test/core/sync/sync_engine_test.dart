@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:polycheck_mobile/src/features/student/presentation/dashboard/offline_sync_panel.dart';
 import 'package:polycheck_mobile/src/core/api/api_models.dart';
 import 'package:polycheck_mobile/src/core/api/sync_api.dart';
 import 'package:polycheck_mobile/src/core/database/app_database.dart';
@@ -389,6 +390,44 @@ void main() {
 
         await drain(engine());
         expect(transport.submitted, hasLength(1));
+      },
+    );
+
+    test(
+      'an attempt from outside the class area counts as delivered evidence',
+      () async {
+        await seed();
+        transport.onSubmit = (_, _) async => const SyncBatchSubmitResult(
+          queued: false,
+          results: <SyncRecordResult>[
+            SyncRecordFailure(
+              error: 'You are outside the session geofence',
+              retryable: false,
+            ),
+          ],
+        );
+
+        final report = await engine().drain(
+          userId: 'u1',
+          isOwnerCurrent: () => true,
+        );
+
+        expect(report.outsideArea, 1);
+        expect(report.terminalFailed, 0);
+        expect(
+          syncDrainMessage(report),
+          '1 attempt from outside the class area sent to your instructor.',
+        );
+        final row = (await database.attendanceQueueEntry('r1'))!;
+        expect(await database.drainableAttendanceQueue('u1'), isEmpty);
+        final issue = offlineSyncIssuesFromRows(<OfflineAttendanceQueueRow>[
+          row,
+        ]).single;
+        expect(issue.needsRetry, isFalse);
+        expect(
+          issue.error,
+          'Not checked in: outside the class area. Sent to your instructor.',
+        );
       },
     );
 

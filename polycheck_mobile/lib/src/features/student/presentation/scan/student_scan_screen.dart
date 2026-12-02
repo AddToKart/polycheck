@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:polycheck_mobile/src/core/polycheck_core.dart';
+
+import 'package:polycheck_mobile/src/core/database/session_cache.dart';
 
 import '../../data/student_scan_service.dart';
 import '../../student_paths.dart';
@@ -39,6 +42,9 @@ class _StudentScanScreenState extends ConsumerState<StudentScanScreen> {
   StudentScanOutcome? _outcome;
   Timer? _resultTimer;
 
+  /// Set when the location reader can look for GPS ahead of the scan.
+  WarmableLocationReader? _gps;
+
   @override
   void initState() {
     super.initState();
@@ -55,12 +61,46 @@ class _StudentScanScreenState extends ConsumerState<StudentScanScreen> {
     _scannerController = controller;
     _torchState = controller.value.torchState;
     controller.addListener(_handleScannerState);
+    final reader = ref.read(scanLocationReaderProvider);
+    if (reader is WarmableLocationReader) {
+      _gps = reader;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_warmUpGps());
+      });
+    }
+  }
+
+  /// Starts GPS while the student is still aiming the camera, because a first
+  /// position can take a long time without internet. Only when this phone knows
+  /// of a face-to-face class today, so a day of online classes reads no GPS.
+  Future<void> _warmUpGps() async {
+    final user = ref.read(sessionProvider).user;
+    if (!mounted || user == null) return;
+    try {
+      final today = formatCampusDate(
+        ref
+            .read(trustedClockProvider)
+            .now(deviceNow: ref.read(deviceNowProvider)),
+      );
+      final sessions = await readCachedSessions(
+        ref.read(appDatabaseProvider),
+        user.id,
+      );
+      if (!hasInPersonClassOn(sessions, today)) return;
+    } on Object catch (error) {
+      // GPS then starts when the QR is read.
+      debugPrint('StudentScanScreen: could not check today classes: $error');
+      return;
+    }
+    if (!mounted) return;
+    await _gps?.warmUp();
   }
 
   @override
   void dispose() {
     _generation += 1;
     _resultTimer?.cancel();
+    _gps?.release();
     final controller = _scannerController;
     _scannerController = null;
     if (controller != null) {
@@ -545,45 +585,101 @@ class _StudentScanScreenState extends ConsumerState<StudentScanScreen> {
                 ),
               ),
             ),
-            if ((_processing || _analyzing) && outcome == null)
+            if (outcome == null)
               Positioned(
-                left: 0,
-                right: 0,
-                top: 90,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    color: BrandColors.surfaceDark.withValues(alpha: 0.9),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tokens.gold,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _analyzing
-                              ? 'Reading QR image…'
-                              : 'Verifying check-in…',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                left: 16,
+                right: 16,
+                top: 90 + (offlineBannerVisible ? offlineBannerHeight : 0),
+                child: _ScanStatus(
+                  gps: _gps?.progress,
+                  busy: _processing || _analyzing,
+                  busyLabel: _analyzing
+                      ? 'Reading QR image…'
+                      : 'Verifying check-in…',
+                  spinnerColor: tokens.gold,
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The line under the header: what the scanner is waiting for.
+class _ScanStatus extends StatelessWidget {
+  const _ScanStatus({
+    required this.gps,
+    required this.busy,
+    required this.busyLabel,
+    required this.spinnerColor,
+  });
+
+  final ValueListenable<GpsProgress?>? gps;
+  final bool busy;
+  final String busyLabel;
+  final Color spinnerColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final listenable = gps;
+    if (listenable == null) return _line(null);
+    return ValueListenableBuilder<GpsProgress?>(
+      valueListenable: listenable,
+      builder: (context, progress, _) => _line(progress),
+    );
+  }
+
+  Widget _line(GpsProgress? progress) {
+    final accuracy = progress?.accuracyMeters?.round();
+    final String text;
+    var spinning = busy;
+    if (progress != null && progress.waiting) {
+      spinning = true;
+      text =
+          '${accuracy == null ? 'Finding your location…' : 'Improving GPS (±$accuracy m)…'}'
+          '\nKeep this screen open. Without internet this can take about a '
+          'minute. Near a window helps.';
+    } else if (busy) {
+      text = busyLabel;
+    } else if (progress == null) {
+      return const SizedBox.shrink();
+    } else if (progress.ready) {
+      text = 'GPS ready (±$accuracy m)';
+    } else {
+      spinning = true;
+      text = accuracy == null ? 'Finding GPS…' : 'GPS ±$accuracy m, improving…';
+    }
+    return Center(
+      child: Container(
+        key: const ValueKey('scan-status'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        color: BrandColors.surfaceDark.withValues(alpha: 0.9),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (spinning) ...<Widget>[
+              SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: spinnerColor,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                ),
+              ),
+            ),
           ],
         ),
       ),

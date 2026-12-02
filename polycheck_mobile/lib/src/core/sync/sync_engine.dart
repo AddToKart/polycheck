@@ -56,6 +56,7 @@ class SyncDrainReport {
     this.duplicates = 0,
     this.retryableFailed = 0,
     this.terminalFailed = 0,
+    this.outsideArea = 0,
     this.batches = 0,
     this.remaining = 0,
     this.abortReason = SyncAbortReason.none,
@@ -68,6 +69,7 @@ class SyncDrainReport {
       duplicates = 0,
       retryableFailed = 0,
       terminalFailed = 0,
+      outsideArea = 0,
       batches = 0,
       remaining = 0,
       abortReason = SyncAbortReason.none;
@@ -83,13 +85,17 @@ class SyncDrainReport {
   final int duplicates;
   final int retryableFailed;
   final int terminalFailed;
+
+  /// Attempts from outside the class area that reached the server, which keeps
+  /// them as evidence for the instructor. Not a check-in.
+  final int outsideArea;
   final int batches;
   final int remaining;
   final SyncAbortReason abortReason;
 
   bool get isEmpty => attempted == 0;
   bool get hasNeedsAttention =>
-      duplicates > 0 || terminalFailed > 0 || flagged > 0;
+      duplicates > 0 || terminalFailed > 0 || flagged > 0 || outsideArea > 0;
   bool get isClean => abortReason == SyncAbortReason.none;
 
   SyncDrainReport copyWith({
@@ -99,6 +105,7 @@ class SyncDrainReport {
     int? duplicates,
     int? retryableFailed,
     int? terminalFailed,
+    int? outsideArea,
     int? batches,
     int? remaining,
     SyncAbortReason? abortReason,
@@ -110,6 +117,7 @@ class SyncDrainReport {
       duplicates: duplicates ?? this.duplicates,
       retryableFailed: retryableFailed ?? this.retryableFailed,
       terminalFailed: terminalFailed ?? this.terminalFailed,
+      outsideArea: outsideArea ?? this.outsideArea,
       batches: batches ?? this.batches,
       remaining: remaining ?? this.remaining,
       abortReason: abortReason ?? this.abortReason,
@@ -216,6 +224,12 @@ const List<String> _terminalSyncFailures = <String>[
   'clientattemptid was already used',
   'already used for a different scan payload',
 ];
+
+/// The server refused a scan taken outside the class area. It saves the attempt
+/// and its location, so the instructor sees it.
+bool isOutsideAreaRejection(String message) {
+  return message.toLowerCase().contains('outside the session geofence');
+}
 
 bool isTerminalAttendanceSyncError(String message) {
   final normalized = message.toLowerCase();
@@ -497,6 +511,7 @@ class SyncEngine {
       var duplicates = report.duplicates;
       var retryableFailed = report.retryableFailed;
       var terminalFailed = report.terminalFailed;
+      var outsideArea = report.outsideArea;
 
       for (var index = 0; index < claimed.length; index++) {
         final row = claimed[index];
@@ -548,7 +563,11 @@ class SyncEngine {
                   serverError: 'terminal: $error',
                   incrementRetry: false,
                 );
-                terminalFailed++;
+                if (isOutsideAreaRejection(error)) {
+                  outsideArea++;
+                } else {
+                  terminalFailed++;
+                }
               }
               await database.clearQueuePin(row.clientReceiptId);
               pinVault?.forget(row.clientReceiptId);
@@ -569,6 +588,7 @@ class SyncEngine {
         duplicates: duplicates,
         retryableFailed: retryableFailed,
         terminalFailed: terminalFailed,
+        outsideArea: outsideArea,
         batches: report.batches + 1,
       );
     }
@@ -896,6 +916,12 @@ String syncDrainMessage(SyncDrainReport report) {
   if (report.duplicates > 0) {
     parts.add(
       '${report.duplicates} duplicate${report.duplicates == 1 ? '' : 's'} flagged',
+    );
+  }
+  if (report.outsideArea > 0) {
+    parts.add(
+      '${report.outsideArea} attempt${report.outsideArea == 1 ? '' : 's'} from '
+      'outside the class area sent to your instructor',
     );
   }
   final failed = report.retryableFailed + report.terminalFailed;
