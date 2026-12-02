@@ -953,6 +953,20 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - Browser tests skip it through `skipAppTour` in `e2e/helpers.ts` (called by `installSessionCleanup`
     and the sign-in helpers).
 
+- **Offline GPS and scans from outside (2026-12-02, website, app, server and gateway):**
+  - **Never reject an outside scan on the device only.** It is sent (or queued) so the server saves a denied
+    attempt for the radar. It is not a check-in, must not block a later one from inside, and its queue row
+    shows as delivered with no Retry. A late replay from outside never creates a disputed record.
+  - **The app waits for a good position** (`features/student/data/scan_location.dart`): up to 75 s, taking
+    the first fix within 50 m, and switching to the phone's own location service if Google's gives none in
+    20 s. The scanner warms GPS up only when the phone knows of a face-to-face class that day.
+  - **A fix may follow the scan by up to 90 s** (`MAX_LOCATION_LEAD_MS`, server and gateway;
+    `maxLocationLead`, app). Keep the app's wait below it. **A server without this rejects slow offline
+    scans as stale, so deploy the server before the app.**
+  - `/attendance/scan` answers a refusal with `{ error }`, not a record.
+  - The web radar keeps a student's outside pin after they check in. Mock GPS is still blocked on the
+    device and does not reach the radar. The new GPS code has not run on a real phone or emulator.
+
 ### Blocked
 - (none)
 
