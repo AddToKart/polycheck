@@ -327,6 +327,52 @@ describe('offline scan location policy', () => {
     expect('error' in result ? null : result.status).toBe('present')
   })
 
+  it('saves a scan from outside the class area as evidence, not as a check-in', async () => {
+    const { api, store } = await prepare({ offsetMs: 0 })
+    const deviceNow = SERVER_NOW + 10_000
+    const submit = (latitude: number) =>
+      api.submitScan(
+        session.id,
+        student.id,
+        student.fullName,
+        latitude,
+        session.geofence!.longitude,
+        'web-device-1',
+        signedToken(),
+        new Date(deviceNow).toISOString(),
+        scanEvidence(deviceNow),
+      )
+
+    const outside = await submit(session.geofence!.latitude + 0.01)
+
+    expect(errorOf(outside)).toMatch(/outside the session geofence/)
+    expect(errorOf(outside)).toMatch(/saved on this device/)
+    expect(await store.getPendingSyncCount()).toBe(1)
+    expect(await store.getCachedAttendanceForSession(session.id)).toEqual([])
+
+    // Walking in still checks the student in.
+    const inside = await submit(session.geofence!.latitude)
+    expect(inside).toMatchObject({ status: 'present', isSynced: false })
+    expect(await store.getPendingSyncCount()).toBe(2)
+
+    // The server refuses the outside one; the saved check-in must survive that.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options: RequestInit) => {
+        const body = String(options.body ?? '')
+        return body.includes(String(session.geofence!.latitude + 0.01))
+          ? jsonResponse(
+              { queued: false, results: [{ error: 'You are outside the session geofence', retryable: false }] },
+              202,
+            )
+          : jsonResponse({ error: 'unavailable' }, 503)
+      }),
+    )
+    await api.syncOfflineQueue()
+
+    expect(await store.getCachedAttendanceForSession(session.id)).toHaveLength(1)
+  })
+
   it('rejects a 600 m fix', async () => {
     const { api } = await prepare({ offsetMs: 0 })
     const deviceNow = SERVER_NOW + 10_000

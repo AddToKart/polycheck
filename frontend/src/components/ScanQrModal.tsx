@@ -166,7 +166,8 @@ export default function ScanQrModal({
       }
       navigator.geolocation.getCurrentPosition(resolve, reject, {
         enableHighAccuracy: true,
-        timeout: 15_000,
+        // Without internet a first GPS position can take far longer than 15 s.
+        timeout: 45_000,
         maximumAge: 0,
       });
     });

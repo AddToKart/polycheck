@@ -219,6 +219,27 @@ describe('radar shaping helpers', () => {
     expect(data.deniedCount).toBe(1)
   })
 
+  it('keeps the scan from outside on the map after the student checks in', () => {
+    const outside = attemptFixture({
+      id: 'a-1',
+      outcome: 'denied',
+      denialReason: 'outside_geofence',
+      distanceMeters: 200,
+      geofenceRadiusMeters: 50,
+      timestamp: '2026-08-06T07:59:00.000Z',
+    })
+    const accepted = attemptFixture({ id: 'a-2', distanceMeters: 21, timestamp: '2026-08-06T08:01:00.000Z' })
+    const data = shapeRadarData(geofenceConfig, [outside, accepted], [], [student])
+
+    expect(data.pins.map((pin) => [pin.key, pin.denied])).toEqual([
+      ['attempt:a-2', false],
+      ['attempt:a-1', true],
+    ])
+    expect(data.pins[1].outsideMeters).toBe(150)
+    expect(data.insideCount).toBe(1)
+    expect(data.deniedCount).toBe(1)
+  })
+
   it('computes distances server-side variants: stored value preferred, haversine fallback', () => {
     const noStored = attemptFixture({ distanceMeters: null, coordinates: { latitude: 14.87, longitude: 120.9991 } })
     const data = shapeRadarData(geofenceConfig, [noStored], [], [student])

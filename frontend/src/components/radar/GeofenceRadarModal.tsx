@@ -205,6 +205,39 @@ export function shapeRadarData(
     })
   }
 
+  // A scan from outside stays on the map after the student walks in and checks
+  // in: it is evidence of where they first scanned from.
+  const outsideByStudent = new Map<string, ScanAttemptView>()
+  for (const attempt of attempts) {
+    if (attempt.outcome !== 'denied' || attempt.denialReason !== 'outside_geofence') continue
+    if (latestPerStudent.get(attempt.studentId)?.outcome === 'denied') continue
+    const existing = outsideByStudent.get(attempt.studentId)
+    if (!existing || new Date(attempt.timestamp).getTime() >= new Date(existing.timestamp).getTime()) {
+      outsideByStudent.set(attempt.studentId, attempt)
+    }
+  }
+  for (const [studentId, attempt] of outsideByStudent) {
+    const coords = plotable(attempt.coordinates?.latitude ?? null, attempt.coordinates?.longitude ?? null)
+    if (!coords) continue
+    const distance = resolveDistance(geofence, coords.latitude, coords.longitude, attempt.distanceMeters)
+    pins.push({
+      key: `attempt:${attempt.id}`,
+      studentId,
+      studentName: attempt.studentName,
+      studentNumber: numberFor(studentId, attempt.studentNumber),
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      distanceMeters: distance,
+      outsideMeters: distance !== null && geofence ? Math.max(0, distance - geofence.radiusMeters) : null,
+      denied: true,
+      reason: attempt.denialReason,
+      timestamp: attempt.timestamp,
+      channel: attempt.inputChannel ?? null,
+      checkpoint: attempt.checkpoint ?? null,
+      source: 'attempt',
+    })
+  }
+
   // Roster fallback: manual overrides / offline rows that never became an
   // attempt for this student still carry classroom geometry — plot them.
   for (const record of records) {

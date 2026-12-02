@@ -684,6 +684,17 @@ function scanCheckpoint(payload: Record<string, unknown>): "start" | "end" | nul
   return decodeTokenPayload(token)?.checkpoint ?? null;
 }
 
+/** An attempt saved from outside the class area never had an optimistic record of its own. */
+async function wasSavedFromOutside(payload: Record<string, unknown>): Promise<boolean> {
+  const { lat, lon } = payload;
+  if (typeof lat !== "number" || typeof lon !== "number") return false;
+  const geofence = (await getCachedSession(String(payload.sessionId)))?.geofence;
+  return Boolean(
+    geofence &&
+      haversineDistance(lat, lon, geofence.latitude, geofence.longitude) > geofence.radiusMeters,
+  );
+}
+
 function optimisticRecordId(payload: Record<string, unknown>): string | null {
   return typeof payload.recordId === "string" && payload.recordId
     ? payload.recordId
@@ -1838,23 +1849,27 @@ const apiBase = {
         (checkpoint === "end" ? 0 : tokenPayload.gracePeriodMinutes * 60_000);
       if (!online && evidence?.mocked === true)
         return { error: "Mocked locations are not accepted" };
+      // Set when the phone is outside the class area: the attempt is still
+      // saved, so the server can keep it as evidence for the instructor.
+      let outsideMessage: string | null = null;
       if (!online) {
         if (lat === null || lon === null || !cachedSession.geofence) {
           return { error: "Location is required for in-person attendance." };
         }
+        const { radiusMeters } = cachedSession.geofence;
         const distance = haversineDistance(
           lat,
           lon,
           cachedSession.geofence.latitude,
           cachedSession.geofence.longitude,
         );
-        if (distance > cachedSession.geofence.radiusMeters) {
-          return {
-            error: `You are outside the session geofence (${Math.round(distance)} m away, allowed ${cachedSession.geofence.radiusMeters} m).`,
-          };
+        if (distance > radiusMeters) {
+          outsideMessage = `You are outside the session geofence (${Math.round(distance)} m away, allowed ${radiusMeters} m).`;
         }
         if (
-          (evidence?.accuracyMeters ?? 0) > WEB_MAX_LOCATION_ACCURACY_METERS
+          (evidence?.accuracyMeters ?? 0) > WEB_MAX_LOCATION_ACCURACY_METERS &&
+          // A rough fix still proves it when even the error cannot reach the area.
+          distance - (evidence?.accuracyMeters ?? 0) <= radiusMeters
         )
           return {
             error: "Location accuracy is too poor to verify attendance",
@@ -1875,6 +1890,18 @@ const apiBase = {
         trustedCapturedAt > graceEnd
       ) {
         return { error: "The QR attendance window has expired" };
+      }
+      if (outsideMessage) {
+        await enqueueOfflineOperation("attendance_scan", {
+          ...payload,
+          scannedAt: new Date(trustedCapturedAt).toISOString(),
+          ...(locationTime !== undefined
+            ? { locationCapturedAt: new Date(locationTime + clockOffset).toISOString() }
+            : {}),
+        });
+        return {
+          error: `${outsideMessage} You are not checked in. This attempt and your location are saved on this device and will be sent to your instructor when you reconnect.`,
+        };
       }
       const existing = await getCachedAttendanceForSession(sessionId);
       // The roster's `pending` rows are cached too; they are not check-ins.
@@ -2640,7 +2667,10 @@ const apiBase = {
                 result.retryable === false
                   ? { outcome: "terminal" as const, error: result.error }
                   : classifyAttendanceSyncError(result.error);
-              if (classified.outcome === "terminal") {
+              if (
+                classified.outcome === "terminal" &&
+                !(await wasSavedFromOutside(payload))
+              ) {
                 // Terminal evidence will never sync, so drop the optimistic
                 // cached row: keeping it would make the "already saved on this
                 // device" guard block every retry of that checkpoint (RN MP5).
