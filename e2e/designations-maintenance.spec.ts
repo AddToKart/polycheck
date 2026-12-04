@@ -39,6 +39,8 @@ test.describe('Campus designations & maintenance mode', () => {
     await expect(page.getByRole('link', { name: 'Server Status' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Issue Reports' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Maintenance Controls' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'IT Console' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Audit Log' })).toBeVisible()
     await expect(page.getByText('Academic Course Oversight', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Course Reports' })).toHaveCount(0)
 

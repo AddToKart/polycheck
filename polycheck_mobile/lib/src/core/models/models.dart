@@ -14,6 +14,7 @@ export 'dashboard.dart';
 export 'device_integrity.dart';
 export 'list_filters.dart';
 export 'maintenance.dart';
+export 'mfa.dart';
 export 'monitoring_form.dart';
 export 'notification.dart';
 export 'photo_session.dart';

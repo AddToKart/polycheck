@@ -9,6 +9,8 @@ export interface RequestUser {
   scope?: string | null
   authSessionId?: string
   mustChangePassword?: boolean
+  /** Two-step sign-in is on (staff). */
+  mfaEnabled?: boolean
   privacyConsentVersion?: string | null
   privacyConsentedAt?: Date | null
   /** Concurrent administrative designations (dual-hat model). */

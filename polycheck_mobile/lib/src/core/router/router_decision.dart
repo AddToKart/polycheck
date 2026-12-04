@@ -34,6 +34,8 @@ bool isStudentRole(AppRole? role) =>
 /// Their visible settings tabs are narrowed in-screen by `adminAccessFor`.
 const Set<String> itCoordinatorAdminPaths = <String>{
   '/admin/server-status',
+  '/admin/it-console',
+  '/admin/audit-logs',
   '/admin/system-reports',
   '/admin/settings',
 };
@@ -216,6 +218,16 @@ RouteDecision decideRoute({
     return const RouteDecision.redirect(AppRoutes.forcePasswordChange);
   }
 
+  // Super admins (and professors when the institution requires it) set up
+  // two-step sign-in before anything else; the server refuses every other
+  // request with 403 `mfa_setup_required` meanwhile.
+  if (user.mfaSetupRequired) {
+    if (path == AppRoutes.mfaSetup || path == AppRoutes.maintenance) {
+      return const RouteDecision.allow();
+    }
+    return const RouteDecision.redirect(AppRoutes.mfaSetup);
+  }
+
   final exempt = isMaintenanceExempt(user);
   if (maintenanceActive && !exempt && path != AppRoutes.maintenance) {
     return const RouteDecision.redirect(AppRoutes.maintenance);
@@ -232,6 +244,13 @@ RouteDecision decideRoute({
 
   if (path == AppRoutes.forcePasswordChange) {
     return RouteDecision.redirect(roleHome(role));
+  }
+
+  // Opt-in setup from the profile: staff only.
+  if (path == AppRoutes.mfaSetup) {
+    return user.role == UserRole.student
+        ? RouteDecision.redirect(roleHome(role))
+        : const RouteDecision.allow();
   }
 
   if (AppRoutes.sharedPaths.contains(path)) {
@@ -281,7 +300,8 @@ String? resolvePostLoginDestination({
   }
   final path = _normalizePath(uri.path);
   if (AppRoutes.authPaths.contains(path) ||
-      path == AppRoutes.forcePasswordChange) {
+      path == AppRoutes.forcePasswordChange ||
+      path == AppRoutes.mfaSetup) {
     return null;
   }
   if (AppRoutes.sharedPaths.contains(path)) return uri.toString();

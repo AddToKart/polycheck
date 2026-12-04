@@ -67,6 +67,7 @@ describe('SessionAuthenticator', () => {
       scope: null,
       authSessionId: 'auth-sess-1',
       mustChangePassword: false,
+      mfaEnabled: false,
       isItCoordinator: false,
       isDepartmentHead: false,
       managedCourses: [],

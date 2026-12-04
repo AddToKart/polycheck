@@ -580,9 +580,11 @@ void main() {
       );
     });
 
-    test('IT coordinators open only their three suites', () {
+    test('IT coordinators open only their IT suites', () {
       for (final path in <String>[
         '/admin/server-status',
+        '/admin/it-console',
+        '/admin/audit-logs',
         '/admin/system-reports',
         '/admin/settings',
         '/admin/settings?tab=system',
@@ -592,7 +594,6 @@ void main() {
       for (final path in <String>[
         '/admin/dashboard',
         '/admin/users',
-        '/admin/audit-logs',
         '/admin/search',
         '/admin/not-a-real-screen',
       ]) {

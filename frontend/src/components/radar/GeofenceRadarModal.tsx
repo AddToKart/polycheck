@@ -466,6 +466,15 @@ function RadarCampusLayer({ campus }: { campus: CampusConfig }) {
 
 // ── Modal chrome ────────────────────────────────────────────────────────────
 
+/** A check-in from a phone running a fake-location app. */
+function isFakeGps(reason?: string | null): boolean {
+  return reason === 'mocked_location'
+}
+
+function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] ?? fullName
+}
+
 function humanizeReason(reason?: string | null): string | null {
   return reason ? denialReasonText(reason) : null
 }
@@ -527,6 +536,7 @@ export default function GeofenceRadarModal({
     () => shapeRadarData(session.geofence, attempts, records, students, anomalies),
     [session.geofence, attempts, records, students, anomalies],
   )
+  const fakeGpsPins = useMemo(() => data.pins.filter((pin) => pin.denied && isFakeGps(pin.reason)), [data.pins])
   const geofence = session.geofence
 
   return (
@@ -554,7 +564,14 @@ export default function GeofenceRadarModal({
               aria-atomic="true"
               className="text-sm font-bold text-white tabular-nums"
             >
-              Checked in: {data.insideCount} <span className="mx-1 text-golden">·</span> Not accepted:{' '}
+              Checked in: {data.insideCount} <span className="mx-1 text-golden">·</span>
+              {fakeGpsPins.length > 0 ? (
+                <>
+                  <span className="text-red-300">Fake GPS: {fakeGpsPins.length}</span>
+                  <span className="mx-1 text-golden">·</span>
+                </>
+              ) : null}
+              Not accepted:{' '}
               {data.deniedCount}
             </p>
             <button
@@ -608,7 +625,22 @@ export default function GeofenceRadarModal({
                 {data.pins.map((pin) => (
                   <MapMarker key={pin.key} latitude={pin.latitude} longitude={pin.longitude}>
                     <MarkerContent>
-                      {pin.denied ? (
+                      {pin.denied && isFakeGps(pin.reason) ? (
+                        <span
+                          data-testid="radar-pin"
+                          data-denied="true"
+                          data-fake-gps="true"
+                          className="relative flex flex-col items-center"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-5 w-5 animate-[radar-blink_0.8s_ease-in-out_infinite] rounded-full border-2 border-white bg-red-600 shadow-lg ring-4 ring-red-600/50 motion-reduce:animate-none"
+                          />
+                          <span className="mt-1 whitespace-nowrap border border-red-200 bg-red-700 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow">
+                            Fake GPS · {firstName(pin.studentName)}
+                          </span>
+                        </span>
+                      ) : pin.denied ? (
                         <span
                           data-testid="radar-pin"
                           data-denied="true"
@@ -646,7 +678,11 @@ export default function GeofenceRadarModal({
                             pin.denied ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'
                           }`}
                         >
-                          {pin.denied ? 'Not accepted' : 'Checked in'}
+                          {pin.denied && isFakeGps(pin.reason)
+                            ? 'Fake GPS (mock location) — refused'
+                            : pin.denied
+                              ? 'Not accepted'
+                              : 'Checked in'}
                         </p>
                         <p
                           data-testid="radar-distance-copy"
@@ -694,6 +730,10 @@ export default function GeofenceRadarModal({
                 Not accepted
               </span>
               <span className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full border-2 border-white bg-red-600 ring-2 ring-red-600/50" />
+                Fake GPS
+              </span>
+              <span className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full border-2 border-zinc-300 bg-zinc-400" />
                 No location sent
               </span>
@@ -705,6 +745,28 @@ export default function GeofenceRadarModal({
             aria-label="Students without check-in coordinates"
             className="flex min-h-0 flex-col overflow-y-auto border border-golden/25 bg-maroon p-3"
           >
+            {fakeGpsPins.length > 0 ? (
+              <section data-testid="radar-fake-gps" aria-label="Fake GPS attempts" className="mb-3 border border-red-400 bg-red-900/60 p-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-red-200">
+                  Fake GPS attempts ({fakeGpsPins.length})
+                </p>
+                <p className="mt-1 text-xs text-red-100">
+                  These students checked in from a phone running a fake-location app. The attempts were refused and
+                  are in the administrator&apos;s audit log.
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {fakeGpsPins.map((pin) => (
+                    <li key={pin.key} className="border-l-4 border-red-400 px-2 py-1">
+                      <p className="text-xs font-semibold text-white">{pin.studentName}</p>
+                      <p className="text-xs text-red-100 tabular-nums">
+                        {pin.studentNumber ? `${pin.studentNumber} · ` : ''}
+                        {formatTimeOfDay(pin.timestamp)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-golden">
               <Users className="h-3.5 w-3.5" aria-hidden="true" /> Without coordinates ({data.noGps.length})
             </p>

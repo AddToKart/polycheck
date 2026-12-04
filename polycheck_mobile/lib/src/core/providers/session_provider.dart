@@ -273,6 +273,7 @@ class SessionController extends Notifier<SessionState> {
   Future<User> loginFaculty({
     required String email,
     required String password,
+    String? mfaCode,
   }) async {
     _noteLoginStarted();
     state = state.copyWith(
@@ -286,6 +287,7 @@ class SessionController extends Notifier<SessionState> {
         email: email,
         password: password,
         deviceId: deviceId,
+        mfaCode: mfaCode,
       );
       await _acceptLogin(result);
       // NOTE: Android provisions the teacher's Ed25519 public key immediately

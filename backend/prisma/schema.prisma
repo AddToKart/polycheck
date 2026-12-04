@@ -122,6 +122,9 @@ model User {
   // Version of the AI assistant terms this account accepted before using it.
   aiTermsVersion            String?
   aiTermsAcceptedAt         DateTime?
+  // Two-step sign-in (authenticator app) is on. Kept on User so the session check sees it without a
+  // second query; the secret and backup codes live in UserMfa.
+  mfaEnabled                Boolean   @default(false)
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
 
@@ -142,8 +145,9 @@ model User {
   activationTokens    AccountActivationToken[]
   passwordResetTokens PasswordResetToken[]
   accountMails        AccountMail[]
+  mfa                 UserMfa?
 
-  sectionRemovals           EnrollmentTombstone[] @relation("SectionRemovals")
+  sectionRemovals          EnrollmentTombstone[] @relation("SectionRemovals")
   removedSectionEnrollments EnrollmentTombstone[] @relation("SectionBlockedStudent")
 
   atRiskReferralsGenerated AtRiskReferral[]  @relation("AtRiskReferralGenerator")
@@ -155,6 +159,25 @@ model User {
   @@index([studentId])
   @@index([email])
   @@index([privacyConsentVersion])
+}
+
+// Two-step sign-in for staff. Secrets are sealed (AES-256-GCM, see common/utils/secret-box.ts); backup codes are
+// stored only as SHA-256 hashes. A separate table so no auth library ever returns these columns with the user.
+model UserMfa {
+  userId           String    @id
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Active authenticator secret (sealed). Null while only a setup is in progress.
+  secret           String?
+  // Secret offered by an unfinished setup (sealed); replaced on every new setup.
+  pendingSecret    String?
+  pendingCreatedAt DateTime?
+  enabledAt        DateTime?
+  // Last accepted 30-second time step, so one code cannot be used twice.
+  lastUsedStep     Int?
+  backupCodeHashes String[]  @default([])
+  // Optimistic lock for backup-code consumption.
+  version          Int       @default(0)
+  updatedAt        DateTime  @updatedAt
 }
 
 model AuthAccount {

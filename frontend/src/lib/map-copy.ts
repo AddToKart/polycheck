@@ -20,8 +20,9 @@ export function denialReasonText(reason?: string | null): string {
     case 'missing_location':
       return 'no location came from the phone'
     case 'mocked_location':
+      return 'the phone was running a fake-location app (mock GPS)'
     case 'mock_status_unavailable':
-      return 'a fake-location app may be in use'
+      return 'the phone could not say whether its location was faked'
     case 'qr_expired':
     case 'expired_offline_activation':
       return 'the QR code had already expired'

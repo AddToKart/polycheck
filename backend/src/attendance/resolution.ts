@@ -8,8 +8,11 @@ import type { Prisma } from '../prisma/client'
  * single `status` column used by every existing report/badge surface:
  *
  *   check-in (present|late) + check-out        -> checkInStatus
- *   exactly one accepted leg                   -> incomplete
+ *   exactly one accepted leg                   -> absent (notes: missed_checkout | missed_checkin)
  *   neither leg                                -> absent
+ *
+ * Attendance in an online class takes both QR codes: a student who scanned only one is absent, and the
+ * note says which one they missed. (Earlier sessions were resolved to `incomplete`; those rows keep it.)
  *
  * `disputed` records and teacher manual overrides are never touched. In-person
  * sessions keep the original pending -> absent behavior.
@@ -112,15 +115,15 @@ export async function resolveSessionAttendance(
   if (missedCheckout.length > 0) {
     await tx.attendanceRecord.updateMany({
       where: { ...baseWhere, studentId: { in: missedCheckout }, checkOutToken: null },
-      data: { status: 'incomplete', notes: 'missed_checkout' },
+      data: { status: 'absent', notes: 'missed_checkout' },
     })
   }
   if (missedCheckin.length > 0) {
     await tx.attendanceRecord.updateMany({
       where: { ...baseWhere, studentId: { in: missedCheckin }, checkInToken: null },
-      data: { status: 'incomplete', notes: 'missed_checkin' },
+      data: { status: 'absent', notes: 'missed_checkin' },
     })
   }
 
-  return { absentStudentIds }
+  return { absentStudentIds: [...absentStudentIds, ...missedCheckout, ...missedCheckin] }
 }

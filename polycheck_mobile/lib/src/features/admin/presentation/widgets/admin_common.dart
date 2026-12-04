@@ -175,6 +175,7 @@ IconData _sectionIcon(AdminSection section) {
     AdminSection.subjects => Icons.menu_book_outlined,
     AdminSection.rooms => Icons.meeting_room_outlined,
     AdminSection.reports => Icons.bar_chart_outlined,
+    AdminSection.itConsole => Icons.support_agent_outlined,
   };
 }
 
@@ -190,6 +191,7 @@ IconData _activeSectionIcon(AdminSection section) {
     AdminSection.subjects => Icons.menu_book,
     AdminSection.rooms => Icons.meeting_room,
     AdminSection.reports => Icons.bar_chart,
+    AdminSection.itConsole => Icons.support_agent,
   };
 }
 

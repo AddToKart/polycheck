@@ -28,7 +28,7 @@ void main() {
         '/admin/reports',
       ]),
     );
-    expect(routes.length, 11);
+    expect(routes.length, 12);
   });
 
   test('settings arrives as a deep-linkable tab query', () {

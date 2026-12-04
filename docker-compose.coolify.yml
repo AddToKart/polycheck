@@ -107,6 +107,8 @@ services:
       TRUST_PROXY: "true"
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
       COURSE_SCOPE_MODE: ${COURSE_SCOPE_MODE:-course}
+      # Super administrators must use two-step sign-in. Set false only for automated test stacks.
+      MFA_REQUIRED_SUPER_ADMIN: ${MFA_REQUIRED_SUPER_ADMIN:-true}
       SYNC_WORKER_ENABLED: ${SYNC_WORKER_ENABLED:-true}
       SYNC_WORKER_CONCURRENCY: ${SYNC_WORKER_CONCURRENCY:-20}
       MAIL_DRIVER: ${MAIL_DRIVER:-disabled}

@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
 import { AUDIT_CATEGORIES } from '@polycheck/shared'
 import { Roles } from '../common/decorators/roles.decorator'
+import { RequireDesignation } from '../common/decorators/require-designation.decorator'
 import { LedgerService } from '../attendance/ledger.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { AuditLogsService } from './audit-logs.service'
@@ -22,8 +23,13 @@ export class AuditLogQueryDto {
   @IsOptional() @IsIn(['true', 'false']) includeRoutine?: 'true' | 'false'
 }
 
+/**
+ * Read-only for IT coordinators (designation `it_operations`): the people responsible for system integrity can
+ * read the trail and check the attendance ledger, but nothing here changes data.
+ */
 @Controller('audit-logs')
-@Roles('super_admin')
+@Roles('teacher', 'super_admin')
+@RequireDesignation('it_operations')
 export class AuditLogsController {
   private readonly logger = new Logger(AuditLogsController.name)
 
@@ -34,7 +40,8 @@ export class AuditLogsController {
   ) {}
 
   @Get()
-  @Roles('super_admin')
+  @Roles('teacher', 'super_admin')
+  @RequireDesignation('it_operations')
   list(@Request() req: AuthenticatedRequest, @Query() query: AuditLogQueryDto) {
     return this.auditLogs.list(req.user, query)
   }
@@ -45,7 +52,8 @@ export class AuditLogsController {
    * mutates attendance rows.
    */
   @Post('ledger/verify')
-  @Roles('super_admin')
+  @Roles('teacher', 'super_admin')
+  @RequireDesignation('it_operations')
   async verifyLedger(@Request() req: AuthenticatedRequest) {
     const result = await this.ledger.verifyLedger(this.prisma)
     try {

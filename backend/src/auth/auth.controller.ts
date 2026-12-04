@@ -57,7 +57,14 @@ export class AuthController {
     @Req() req: ExpressRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.loginFaculty(dto.email, dto.password, req.ip, toWebHeaders(req.headers))
+    const result = await this.auth.loginFaculty(
+      dto.email,
+      dto.password,
+      req.ip,
+      toWebHeaders(req.headers),
+      undefined,
+      dto.mfaCode,
+    )
     this.applyAuthHeaders(res, result.headers)
     return { user: result.user }
   }
@@ -76,9 +83,14 @@ export class AuthController {
   @Public()
   @Post('mobile/login/faculty')
   async loginFacultyMobile(@Body() dto: LoginFacultyDto, @Req() req: ExpressRequest) {
-    const result = await this.auth.loginFaculty(dto.email, dto.password, req.ip, toWebHeaders(req.headers), {
-      channel: 'mobile',
-    })
+    const result = await this.auth.loginFaculty(
+      dto.email,
+      dto.password,
+      req.ip,
+      toWebHeaders(req.headers),
+      { channel: 'mobile' },
+      dto.mfaCode,
+    )
     if (!result.token) throw new Error('Better Auth did not issue a mobile bearer token')
     return { user: result.user, token: result.token }
   }

@@ -22,6 +22,8 @@ export const ROUTINE_ACTIONS: string[] = [
   route('POST', 'auth/logout'),
   route('POST', 'auth/privacy-consent'),
   route('POST', 'auth/provision-key'),
+  route('POST', 'auth/mfa/setup'),
+  route('POST', 'auth/mfa/email-code'),
   route('POST', 'attendance/scan'),
   route('POST', 'attendance/submit'),
   route('POST', 'attendance/check'),
@@ -85,6 +87,12 @@ export const TWIN_ACTIONS: string[] = [
   route('POST', 'users/students/:id/device-release'),
   route('POST', 'users/me/device/unregister'),
   route('PATCH', 'users/me/contacts'),
+  route('POST', 'auth/mfa/enable'),
+  route('POST', 'auth/mfa/disable'),
+  route('POST', 'auth/mfa/backup-codes'),
+  route('POST', 'users/:id/mfa/reset'),
+  route('POST', 'it/accounts/:id/:action'),
+  route('POST', 'it/sessions/:id/end'),
 ]
 
 export interface AuditRule {
@@ -109,6 +117,8 @@ const done = (level: AuditRule['level'], flag: string, ...actions: string[]): Au
 export const AUDIT_RULES: AuditRule[] = [
   { level: 'critical', flag: 'Started from outside the class area', actions: ['session.activation_override'] },
   { level: 'critical', flag: 'Class area set away from campus', actions: ['session.geofence_off_campus'] },
+  { level: 'critical', flag: 'Fake GPS (mock location) at check-in', actions: ['attendance.mock_location_detected'] },
+  { level: 'critical', flag: 'Several wrong two-step sign-in codes', actions: ['account.mfa_locked'] },
   { level: 'review', flag: 'Shared a room another class had', actions: ['session.room_overlap_acknowledged'] },
   {
     level: 'critical',
@@ -145,6 +155,13 @@ export const AUDIT_RULES: AuditRule[] = [
   { level: 'review', flag: 'Student password reset', actions: ['teacher.password_reset', 'admin.user.password_reset'] },
   { level: 'review', flag: 'Student phone released', actions: ['teacher.device_release'] },
   { level: 'review', flag: 'Account role changed', actions: ['admin.user.role_changed', 'admin.user.promoted'] },
+  { level: 'review', flag: 'Two-step sign-in reset by an administrator', actions: ['admin.user.mfa_reset'] },
+  { level: 'review', flag: 'Account disabled by IT', actions: ['it.account.disabled'] },
+  { level: 'review', flag: 'Password reset by IT', actions: ['it.account.password_reset'] },
+  { level: 'review', flag: 'Signed out by IT', actions: ['it.account.signed_out', 'it.session.ended'] },
+  { level: 'review', flag: 'Account turned back on by IT', actions: ['it.account.enabled'] },
+  { level: 'review', flag: 'Two-step sign-in turned off', actions: ['account.mfa_disabled'] },
+  { level: 'review', flag: 'Signed in with a backup code', actions: ['account.mfa_backup_code_used'] },
   done('review', 'Account turned on or off', route('PATCH', 'users/:id/status')),
   done('review', 'Setting changed', route('PUT', 'settings/:key')),
   { level: 'review', flag: 'Maintenance mode changed', actions: ['system.maintenance_changed'] },

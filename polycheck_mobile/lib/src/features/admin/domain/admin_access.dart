@@ -20,7 +20,8 @@ enum AdminSection {
   search('/admin/search', 'Global search'),
   subjects('/admin/subjects', 'Subjects'),
   rooms('/admin/rooms', 'Rooms'),
-  reports('/admin/reports', 'Attendance reports');
+  reports('/admin/reports', 'Attendance reports'),
+  itConsole('/admin/it-console', 'IT console');
 
   const AdminSection(this.route, this.label);
 
@@ -113,8 +114,12 @@ AdminAccess adminAccessFor(PolyUser? user) {
   final itCoordinator = canAccessItOperations(user);
 
   if (itCoordinator) {
+    // IT coordinators also read the audit log (read-only) and run the IT
+    // console: account lockdown, sessions, diagnostics.
     sections.addAll(<AdminSection>{
       AdminSection.serverStatus,
+      AdminSection.itConsole,
+      AdminSection.auditLogs,
       AdminSection.systemReports,
       AdminSection.settings,
     });

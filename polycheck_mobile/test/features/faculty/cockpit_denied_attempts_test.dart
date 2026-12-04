@@ -81,7 +81,7 @@ void main() {
   test('denial reasons use the RN dispute-rail voice with web fallbacks', () {
     expect(
       deniedAttemptReasonLabel('mocked_location'),
-      'Mock GPS · fake location',
+      'Fake GPS (mock location) · refused',
     );
     expect(
       deniedAttemptReasonLabel('suspicious_coordinates'),
@@ -191,9 +191,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('DENIED ATTEMPTS (2)'), findsOneWidget);
+    expect(find.text('DENIED ATTEMPTS (2) · 1 FAKE GPS'), findsOneWidget);
     expect(find.text('Ada Meza'), findsOneWidget);
-    expect(find.text('Mock GPS · fake location'), findsOneWidget);
+    expect(find.text('Fake GPS (mock location) · refused'), findsOneWidget);
+    expect(find.text('FAKE GPS'), findsOneWidget);
     expect(find.text('Cy Lim'), findsOneWidget);
     expect(
       find.textContaining(

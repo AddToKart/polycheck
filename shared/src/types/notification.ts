@@ -20,6 +20,9 @@ export type NotificationType =
   | 'room_swap_requested'
   | 'room_swap_answered'
   | 'room_swapped'
+  | 'mock_location_attempt'
+  | 'online_class_link'
+  | 'system_alert'
 
 export interface AppNotification {
   id: string

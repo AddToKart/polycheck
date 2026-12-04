@@ -5,6 +5,7 @@ import '../../../features/auth/presentation/faculty_login_screen.dart';
 import '../../../features/auth/presentation/forgot_password_screen.dart';
 import '../../../features/auth/presentation/force_password_change_screen.dart';
 import '../../../features/auth/presentation/maintenance_screen.dart';
+import '../../../features/auth/presentation/mfa_setup_screen.dart';
 import '../../../features/auth/presentation/portal_select_screen.dart';
 import '../../../features/auth/presentation/student_login_screen.dart';
 import 'app_routes.dart';
@@ -41,6 +42,10 @@ final List<RouteBase> authRoutes = <RouteBase>[
   GoRoute(
     path: AppRoutes.forcePasswordChange,
     builder: (context, state) => const ForcePasswordChangeScreen(),
+  ),
+  GoRoute(
+    path: AppRoutes.mfaSetup,
+    builder: (context, state) => const MfaSetupScreen(),
   ),
   GoRoute(
     path: AppRoutes.maintenance,

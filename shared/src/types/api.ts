@@ -123,6 +123,16 @@ import type {
   UpdateSystemReportStatusInput,
 } from "./system-report";
 import type { PrivacyCenterSnapshot } from "./privacy";
+import type { MfaBackupCodes, MfaEmailCodeResult, MfaSetupStart, MfaStatus } from "./mfa";
+import type {
+  ItAccountAction,
+  ItAccountActionResult,
+  ItAccountPage,
+  ItAccountQuery,
+  ItDiagnostics,
+  ItSessionPage,
+  ItSessionQuery,
+} from "./it-operations";
 
 /**
  * Statuses `UpdateAttendanceStatusDto` and `CreateManualAttendanceDto` accept.
@@ -266,7 +276,7 @@ export interface CreateSessionInput {
   qrValidityMinutes?: number;
   /** Optional - set at QR generation time. Defaults to 15 if omitted. */
   gracePeriodMinutes?: number;
-  /** Online checkpoint timing defaults (60-300 seconds). */
+  /** Online checkpoint timer defaults (60-3600 seconds: 1 to 60 minutes). */
   startQrValiditySeconds?: number;
   startGraceMinutes?: number;
   endQrValiditySeconds?: number;
@@ -575,7 +585,11 @@ export interface ApiClient {
   getPrivacyNotice(): Promise<PrivacyNotice>;
   acceptPrivacyConsent(version: string): Promise<User>;
   loginStudent(studentId: string, password?: string): Promise<User | null>;
-  loginFaculty(email: string, password?: string): Promise<User | null>;
+  /**
+   * Staff sign-in. When the account uses two-step sign-in the first call fails with `mfa_required`
+   * (see `MfaChallenge`); call again with the same email and password plus `mfaCode`.
+   */
+  loginFaculty(email: string, password?: string, options?: { mfaCode?: string }): Promise<User | null>;
   logout(): Promise<void>;
   restoreSession(): Promise<User | null>;
   changePassword(
@@ -838,6 +852,25 @@ export interface ApiClient {
     password?: string,
   ): Promise<ResetUserPasswordResult>;
   setUserStatus(id: string, isActive: boolean): Promise<User>;
+
+  // ── Two-step sign-in (staff) ──
+  getMfaStatus(): Promise<MfaStatus>;
+  startMfaSetup(): Promise<MfaSetupStart>;
+  /** Confirms the setup with a code from the app; returns the one-time backup codes. */
+  enableMfa(code: string): Promise<MfaBackupCodes>;
+  disableMfa(code: string): Promise<MfaStatus>;
+  regenerateMfaBackupCodes(code: string): Promise<MfaBackupCodes>;
+  /** During sign-in: email a code to the account (needs the `mfaToken` from the `mfa_required` answer). */
+  requestMfaEmailCode(mfaToken: string): Promise<MfaEmailCodeResult>;
+  /** Super admin: clear another staff account's two-step sign-in (lost phone). Signs that account out. */
+  resetUserMfa(id: string, reason: string): Promise<User>;
+
+  // ── IT coordinator operations (designation `it_operations`; super admins too) ──
+  getItAccounts(query?: ItAccountQuery): Promise<ItAccountPage>;
+  runItAccountAction(id: string, action: ItAccountAction, reason: string): Promise<ItAccountActionResult>;
+  getItSessions(query?: ItSessionQuery): Promise<ItSessionPage>;
+  endItSession(id: string, reason: string): Promise<{ ended: boolean }>;
+  getItDiagnostics(): Promise<ItDiagnostics>;
 
   // ── Account governance (GOV) ──
   teacherResetStudentPassword(

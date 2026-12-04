@@ -94,6 +94,13 @@ abstract class User with _$User implements PolyUser {
     String? privacyConsentVersion,
     String? privacyConsentedAt,
     @Default(false) bool mustChangePassword,
+
+    /// Two-step sign-in (authenticator app) is on for this staff account.
+    @Default(false) bool mfaEnabled,
+
+    /// The role requires two-step sign-in and it is not set up yet: the
+    /// router shows the setup screen before anything else.
+    @Default(false) bool mfaSetupRequired,
     String? boundDeviceId,
     String? deviceBoundAt,
     String? deviceCooldownUntil,

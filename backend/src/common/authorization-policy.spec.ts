@@ -9,6 +9,7 @@ import { RoomSwapsController } from '../rooms/room-swaps.controller'
 import { SubjectsController } from '../subjects/subjects.controller'
 import { UsersController } from '../users/users.controller'
 import { AuditLogsController } from '../audit-logs/audit-logs.controller'
+import { ItOperationsController } from '../it-operations/it-operations.controller'
 import { DashboardController } from '../dashboard/dashboard.controller'
 import { SettingsController } from '../settings/settings.controller'
 import { ReportsController } from '../reports/reports.controller'
@@ -96,11 +97,24 @@ describe('role capability policy', () => {
     UsersController.prototype.update,
     UsersController.prototype.changeRole,
     UsersController.prototype.createAdmin,
-    AuditLogsController.prototype.list,
     DashboardController.prototype.adminOverview,
   ])('keeps %p restricted to super_admin', (method) => {
     expect(rolesFor(method as ControllerMethod)).toEqual(['super_admin'])
     expect(designationsFor(method as ControllerMethod)).toEqual([])
+  })
+
+  // IT coordinators answer for system integrity: they read the audit log and check the ledger (read-only).
+  it.each([AuditLogsController.prototype.list, AuditLogsController.prototype.verifyLedger])(
+    'opens %p to IT coordinators and super admins only',
+    (method) => {
+      expect(rolesFor(method as ControllerMethod)).toEqual(['teacher', 'super_admin'])
+      expect(designationsFor(method as ControllerMethod)).toEqual(['it_operations'])
+    },
+  )
+
+  it('keeps the IT console behind the IT designation', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, ItOperationsController)).toEqual(['teacher', 'super_admin'])
+    expect(Reflect.getMetadata(REQUIRED_DESIGNATIONS_KEY, ItOperationsController)).toEqual(['it_operations'])
   })
 
   // Approval is the administrator's. Rooms are no longer reserved, so there is nothing to release.

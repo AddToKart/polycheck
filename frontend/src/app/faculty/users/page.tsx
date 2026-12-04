@@ -19,6 +19,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  ShieldOff,
   ShieldPlus,
   UserCog,
 } from 'lucide-react'
@@ -106,6 +107,8 @@ function UserRowActions({
   onResetPassword,
   onToggleStatus,
   onResendActivation,
+  onResetMfa,
+  actorId,
 }: {
   row: User
   actorRole: User['role']
@@ -116,8 +119,21 @@ function UserRowActions({
   onResetPassword: (target: User) => void
   onToggleStatus: (target: User) => void
   onResendActivation?: (target: User) => void
+  /** Clears another staff account's two-step sign-in (lost phone). */
+  onResetMfa?: (target: User) => void
+  actorId?: string
 }) {
+  const canResetMfa = Boolean(onResetMfa && row.mfaEnabled && row.role !== 'student' && row.id !== actorId)
   if (!canManageUser(row)) {
+    if (canResetMfa) {
+      return (
+        <div className={touchTarget ? 'flex items-center gap-2' : 'flex items-center justify-end gap-2'}>
+          <Button variant="outline" size="sm" className={touchTarget ? 'min-h-11' : undefined} onClick={() => onResetMfa?.(row)}>
+            <ShieldOff className="h-3.5 w-3.5" /> Reset two-step sign-in
+          </Button>
+        </div>
+      )
+    }
     return (
       <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
         Managed by operations
@@ -134,6 +150,9 @@ function UserRowActions({
       ? [{ label: 'Resend activation', icon: <Mail />, disabled: busy, onSelect: () => onResendActivation(row) }]
       : []),
     { label: 'Reset password', icon: <KeyRound />, onSelect: () => onResetPassword(row) },
+    ...(canResetMfa
+      ? [{ label: 'Reset two-step sign-in', icon: <ShieldOff />, onSelect: () => onResetMfa?.(row) }]
+      : []),
     {
       label: row.isActive ? 'Disable' : 'Enable',
       icon: <Power />,
@@ -184,6 +203,8 @@ function UsersContent() {
   const [editTarget, setEditTarget] = useState<User | null>(null)
   const [roleTarget, setRoleTarget] = useState<User | null>(null)
   const [resetTarget, setResetTarget] = useState<User | null>(null)
+  const [mfaTarget, setMfaTarget] = useState<User | null>(null)
+  const [mfaReason, setMfaReason] = useState('')
   const [credentials, setCredentials] = useState<CredentialSummary | null>(null)
   const [teacherForm, setTeacherForm] = useState({ fullName: '', email: '' })
   const [studentForm, setStudentForm] = useState({
@@ -304,6 +325,12 @@ function UsersContent() {
   const openResetPassword = (target: User) => {
     setError('')
     setResetTarget(target)
+  }
+
+  const openResetMfa = (target: User) => {
+    setError('')
+    setMfaReason('')
+    setMfaTarget(target)
   }
 
   const handleLogout = () => {
@@ -482,6 +509,31 @@ function UsersContent() {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to reset password')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleResetMfa = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!mfaTarget) return
+    if (mfaReason.trim().length < 5) {
+      setError('Say why, in at least 5 characters (for example: lost phone, confirmed in person).')
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      await api.resetUserMfa(mfaTarget.id, mfaReason.trim())
+      addNotification(
+        'success',
+        'Two-step sign-in reset',
+        `${mfaTarget.fullName} was signed out and will set up two-step sign-in again at the next sign-in.`,
+      )
+      setMfaTarget(null)
+      refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to reset two-step sign-in')
     } finally {
       setSubmitting(false)
     }
@@ -784,6 +836,8 @@ function UsersContent() {
                               onResetPassword={openResetPassword}
                               onToggleStatus={toggleStatus}
                               onResendActivation={(target) => void handleResendActivation(target)}
+                              onResetMfa={openResetMfa}
+                              actorId={user.id}
                             />
                           </td>
                         </tr>
@@ -845,6 +899,8 @@ function UsersContent() {
                         onResetPassword={openResetPassword}
                         onToggleStatus={toggleStatus}
                         onResendActivation={(target) => void handleResendActivation(target)}
+                        onResetMfa={openResetMfa}
+                        actorId={user.id}
                       />
                     </div>
                   ))}
@@ -966,6 +1022,35 @@ function UsersContent() {
             <div className="flex justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => setResetTarget(null)}>Cancel</Button>
               <Button type="submit" disabled={submitting}>{submitting ? 'Resetting…' : 'Generate password'}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={mfaTarget !== null} onOpenChange={(open) => { if (!open) setMfaTarget(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset two-step sign-in</DialogTitle>
+            <DialogDescription>
+              {mfaTarget?.fullName} will be signed out everywhere and must set up two-step sign-in again. Only do this
+              after confirming who is asking, for example in person: anyone with the password could otherwise get in.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="mt-5 space-y-4" onSubmit={handleResetMfa}>
+            <div className="space-y-2">
+              <Label htmlFor="mfa-reset-reason">Reason (saved in the audit log)</Label>
+              <Input
+                id="mfa-reset-reason"
+                value={mfaReason}
+                maxLength={300}
+                onChange={(event) => setMfaReason(event.target.value)}
+                placeholder="Lost phone, confirmed in person"
+              />
+            </div>
+            {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            <div className="flex justify-end gap-3 pt-2">
+              <Button type="button" variant="outline" onClick={() => setMfaTarget(null)}>Cancel</Button>
+              <Button type="submit" disabled={submitting}>{submitting ? 'Resetting…' : 'Reset two-step sign-in'}</Button>
             </div>
           </form>
         </DialogContent>

@@ -1,4 +1,18 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Request } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Optional,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Request,
+  ServiceUnavailableException,
+} from '@nestjs/common'
+import { MfaService } from '../mfa/mfa.service'
+import { MfaResetDto } from '../mfa/mfa.controller'
 import { UsersService } from './users.service'
 import { Roles } from '../common/decorators/roles.decorator'
 import { CreateStudentDto, CreateTeacherDto, ResetPasswordDto, SetUserStatusDto } from './dto/manage-user.dto'
@@ -19,7 +33,17 @@ export class UsersController {
   constructor(
     private users: UsersService,
     private readonly importQueue: StudentImportQueueService,
+    @Optional() private readonly mfa?: MfaService,
   ) {}
+
+  /** Lost phone: clears another staff account's two-step sign-in and signs it out everywhere. */
+  @Post(':id/mfa/reset')
+  @Roles('super_admin')
+  @HttpCode(200)
+  resetMfa(@Param('id') id: string, @Body() dto: MfaResetDto, @Request() req: AuthenticatedRequest) {
+    if (!this.mfa) throw new ServiceUnavailableException('Two-step sign-in is not available')
+    return this.mfa.adminReset(req.user, id, dto.reason)
+  }
 
   @Get()
   @Roles('super_admin')

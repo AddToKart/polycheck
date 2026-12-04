@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { User } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { PendingPasswordChange } from '@/components/auth/PendingPasswordChange'
+import { MfaSetupFlow } from '@/components/auth/MfaSetupFlow'
 import { ProfilePage } from '@/components/profile/ProfilePage'
 import { rememberVerifiedSession, verifiedSessionUser } from '@/components/auth/SessionGuard'
 import { AppShell } from '@/components/layout/AppShell'
@@ -30,7 +31,7 @@ export default function ProfileRoute() {
         router.replace('/')
         return
       }
-      if (current.mustChangePassword) {
+      if (current.mustChangePassword || current.mfaSetupRequired) {
         setPendingUser(current)
         setState('ready')
         return
@@ -62,6 +63,22 @@ export default function ProfileRoute() {
     })
   }
 
+  if (pendingUser && !pendingUser.mustChangePassword && pendingUser.mfaSetupRequired) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 dark:bg-brand-black">
+        <div className="w-full max-w-lg border border-zinc-200 border-t-[3px] border-t-maroon bg-white p-8 dark:border-zinc-800 dark:bg-zinc-950">
+          <MfaSetupFlow
+            onDone={() => {
+              setPendingUser(null)
+              void load()
+            }}
+            onCancel={logout}
+          />
+        </div>
+      </div>
+    )
+  }
+
   if (pendingUser) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 dark:bg-brand-black">
@@ -69,6 +86,10 @@ export default function ProfileRoute() {
           <PendingPasswordChange
             user={pendingUser}
             onDone={(updated) => {
+              if (updated.mfaSetupRequired) {
+                setPendingUser(updated)
+                return
+              }
               setPendingUser(null)
               setUser(updated)
             }}

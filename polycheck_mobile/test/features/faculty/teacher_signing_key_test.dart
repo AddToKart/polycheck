@@ -288,7 +288,7 @@ void main() {
       expect(payload.pinHash, isNull);
     });
 
-    test('checkpoint validity is capped at 60-300 seconds', () {
+    test('an online QR timer runs for 1 to 60 minutes', () {
       expect(
         () => buildCheckpointTokenPayload(
           session: _session(mode: SessionMode.online),
@@ -305,7 +305,7 @@ void main() {
           teacher: _teacher,
           issuedAtMs: 0,
           checkpoint: CheckpointType.start,
-          validitySeconds: 301,
+          validitySeconds: 3601,
         ),
         throwsArgumentError,
       );

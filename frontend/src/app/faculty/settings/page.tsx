@@ -1,5 +1,7 @@
 'use client'
 
+import { isMaintenanceSettingKey } from '@polycheck/shared'
+
 import {
   Suspense,
   useCallback,
@@ -526,7 +528,8 @@ function InstitutionSettingsPageInner() {
   const handleSave = async () => {
     if (!user) return
     const tab = activeTab
-    const keys = TAB_SETTING_KEYS[tab]
+    // IT coordinators save the maintenance keys only; the retention policy stays with super admins.
+    const keys = TAB_SETTING_KEYS[tab].filter((key) => user.role === 'super_admin' || isMaintenanceSettingKey(key))
     setSavingTab(tab)
     setFeedback((current) => {
       if (!current[tab]) return current
@@ -1100,20 +1103,28 @@ function InstitutionSettingsPageInner() {
                       ) : null}
                     </section>
                     <section className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-                      {SETTING_FIELDS.filter((field) => field.tab === 'system').map((field) => (
-                        <SettingFieldRow
-                          key={field.key}
-                          field={field}
-                          value={values[field.key] ?? ''}
-                          disabled={!canEdit || loading}
-                          onChange={(value) => updateValue(field.key, value)}
-                        />
-                      ))}
+                      {SETTING_FIELDS.filter((field) => field.tab === 'system').map((field) => {
+                        const policyOnly = !isSuperAdmin && !isMaintenanceSettingKey(field.key)
+                        return (
+                          <div key={field.key}>
+                            <SettingFieldRow
+                              field={field}
+                              value={values[field.key] ?? ''}
+                              disabled={!canEdit || loading || policyOnly}
+                              onChange={(value) => updateValue(field.key, value)}
+                            />
+                            {policyOnly ? (
+                              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400" data-testid={`read-only-${field.key}`}>
+                                Read-only: only a super admin can change the retention policy.
+                              </p>
+                            ) : null}
+                          </div>
+                        )
+                      })}
                     </section>
                     <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                      The estimated resumption is display-only and never switches maintenance off by itself.
-                      Health endpoints (<code>/health</code>, <code>/health/ready</code>) and the public status
-                      probe stay reachable throughout.
+                      Times are your device’s local time. Health endpoints (<code>/health</code>,{' '}
+                      <code>/health/ready</code>) and the public status probe stay reachable throughout.
                     </p>
                   </div>
                 ) : null}

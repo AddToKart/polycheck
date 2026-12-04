@@ -212,6 +212,28 @@ export class NotificationsService {
     return true
   }
 
+  /**
+   * Tells the professor that a student tried to check in from a phone running a fake-location app. One
+   * notice per student per class: repeated attempts are already on the check-in map and in the audit log.
+   */
+  async notifyMockLocationAttempt(
+    teacherId: string,
+    context: { sessionId: string; studentId: string; studentName: string; subjectName: string },
+  ): Promise<boolean> {
+    const shouldNotify = await this.firstWithinWindow(
+      `notify:mock-location:${context.sessionId}:${context.studentId}`,
+      12 * 60 * 60,
+    )
+    if (!shouldNotify) return false
+    await this.notify(teacherId, {
+      type: 'mock_location_attempt',
+      title: 'Fake GPS check-in attempt',
+      body: `${context.studentName} tried to check in to ${context.subjectName} with a fake location (mock GPS). The attempt was refused and is marked in red on the check-in map.`,
+      link: `/faculty/sessions/${context.sessionId}`,
+    })
+    return true
+  }
+
   /** Deletes notifications past the retention window (default 30 days). */
   async pruneExpired(retentionDays = NOTIFICATION_RETENTION_DAYS): Promise<number> {
     const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)

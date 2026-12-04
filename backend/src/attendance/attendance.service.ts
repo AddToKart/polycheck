@@ -1355,14 +1355,75 @@ export class AttendanceService {
       select: { id: true, mode: true, geofenceLatitude: true, geofenceLongitude: true, geofenceRadiusMeters: true },
     })
     if (!session) return
+    let replayed = false
     try {
       await this.prisma.scanAttempt.create({
         data: this.scanValidator.buildScanAttemptData(user.id, evidence, validation, outcome, offline),
       })
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'P2002')) throw error
+      replayed = true
+    }
+    if (outcome === 'denied' && validation.reason === 'mocked_location' && !replayed) {
+      await this.auditMockLocation(user, evidence, offline)
     }
     await this.maybeEmitScanAnomaly(user, evidence, validation.reason ?? '', validation)
+  }
+
+  /**
+   * A check-in sent from a phone running a fake-location app. The attempt is refused and kept on the
+   * professor's check-in map; this entry puts it in the administrator's audit log as a broken rule. Fail-open:
+   * a missing audit row must never change the scan answer.
+   */
+  private async auditMockLocation(user: RequestUser, evidence: ScanEvidence, offline: boolean) {
+    try {
+      const session = await this.prisma.session.findUnique({
+        where: { id: evidence.sessionId },
+        select: { id: true, sectionId: true, subjectName: true, date: true, startTime: true, teacherId: true },
+      })
+      const student = await this.prisma.user.findUnique({
+        where: { id: user.id },
+        select: { fullName: true, studentId: true },
+      })
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'attendance.mock_location_detected',
+          entityType: 'session',
+          entityId: evidence.sessionId,
+          metadata: {
+            studentName: student?.fullName ?? null,
+            studentNumber: student?.studentId ?? null,
+            sectionId: session?.sectionId ?? null,
+            subjectName: session?.subjectName ?? null,
+            classDate: session?.date ?? null,
+            startTime: session?.startTime ?? null,
+            teacherId: session?.teacherId ?? null,
+            latitude: evidence.latitude ?? null,
+            longitude: evidence.longitude ?? null,
+            accuracyMeters: evidence.accuracyMeters ?? null,
+            deviceId: evidence.deviceId ?? null,
+            inputChannel: evidence.inputChannel ?? null,
+            offline,
+          },
+        },
+      })
+      if (session?.teacherId) {
+        await this.notifications?.notifyMockLocationAttempt(session.teacherId, {
+          sessionId: evidence.sessionId,
+          studentId: user.id,
+          studentName: student?.fullName ?? 'A student',
+          subjectName: session.subjectName,
+        })
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not record the mock-location audit for session ${evidence.sessionId}: ${
+          error instanceof Error ? error.message : 'unknown'
+        }`,
+      )
+    }
   }
 
   // ── Private: F2 anomaly broadcast ──

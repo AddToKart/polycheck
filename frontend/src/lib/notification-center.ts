@@ -126,6 +126,9 @@ const FALLBACK_LINKS: Partial<Record<NotificationType, string>> = {
   room_swap_requested: '/faculty/sessions',
   room_swap_answered: '/faculty/sessions',
   room_swapped: '/student/schedule',
+  mock_location_attempt: '/faculty/sessions',
+  online_class_link: '/student/dashboard',
+  system_alert: '/faculty/server-status',
 }
 
 /** Student outcomes land on the attendance history, not the dashboard summary. */
@@ -174,4 +177,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   room_swap_requested: 'Rooms',
   room_swap_answered: 'Rooms',
   room_swapped: 'Rooms',
+  mock_location_attempt: 'Anti-cheat',
+  online_class_link: 'Online class',
+  system_alert: 'System alert',
 }

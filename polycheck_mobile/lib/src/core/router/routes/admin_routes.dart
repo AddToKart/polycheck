@@ -10,6 +10,7 @@ import '../../../features/admin/presentation/admin_subjects_screen.dart';
 import '../../../features/admin/presentation/audit_logs_screen.dart';
 import '../../../features/admin/presentation/global_search_screen.dart';
 import '../../../features/admin/presentation/server_status_screen.dart';
+import '../../../features/admin/presentation/it_console_screen.dart';
 import '../../../features/admin/presentation/settings_screen.dart';
 import '../../../features/admin/presentation/system_reports_screen.dart';
 import '../../../features/admin/presentation/users_screen.dart';
@@ -55,6 +56,10 @@ final List<RouteBase> adminRoutes = <RouteBase>[
       GoRoute(
         path: '/admin/server-status',
         builder: (context, state) => const ServerStatusScreen(),
+      ),
+      GoRoute(
+        path: '/admin/it-console',
+        builder: (context, state) => const ItConsoleScreen(),
       ),
       GoRoute(
         path: '/admin/system-reports',

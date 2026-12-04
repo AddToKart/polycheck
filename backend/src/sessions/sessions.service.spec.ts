@@ -1711,7 +1711,7 @@ describe('SessionsService', () => {
       expect(updates.some((update: any) => update.data.notes === 'missed_checkout')).toBe(false)
     })
 
-    it('keeps the incomplete penalty when the teacher did arm the end checkpoint', async () => {
+    it('marks a missed checkout absent when the teacher did arm the end checkpoint', async () => {
       const session = makeSession({ mode: 'online', isActive: true, endQrToken: 'e-tok', startQrToken: 's-tok' })
       prisma.session.findUnique.mockResolvedValue(session)
       prisma.section.findUnique.mockResolvedValue({ teacherId: 'teacher-1', subject: { name: 'CS 101' } })
@@ -1738,7 +1738,7 @@ describe('SessionsService', () => {
       expect(tx.attendanceRecord.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ studentId: { in: ['stu-1'] }, checkOutToken: null }),
-          data: expect.objectContaining({ status: 'incomplete', notes: 'missed_checkout' }),
+          data: expect.objectContaining({ status: 'absent', notes: 'missed_checkout' }),
         }),
       )
     })

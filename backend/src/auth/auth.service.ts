@@ -25,6 +25,7 @@ import type { ChangePasswordDto } from './dto/change-password.dto'
 import { NotificationsService } from '../notifications/notifications.service'
 import { DeviceBindingService } from '../users/device-binding.service'
 import { SystemMaintenanceService } from '../maintenance-mode/system-maintenance.service'
+import { MfaService } from '../mfa/mfa.service'
 import { courseScopeMode, type CourseScopeMode } from '../common/course-scope'
 import { DEFAULT_MAINTENANCE_MESSAGE, isMaintenanceExempt, type DelegatedTeacherPermissions } from '@polycheck/shared'
 
@@ -85,6 +86,8 @@ export interface AuthResult {
     scope?: string | null
     isActive: boolean
     mustChangePassword: boolean
+    mfaEnabled?: boolean
+    mfaSetupRequired?: boolean
     createdAt: Date
     updatedAt: Date
     privacyConsentVersion?: string | null
@@ -120,6 +123,7 @@ export class AuthService {
     @Optional() private notifications?: NotificationsService,
     @Optional() private deviceBinding?: DeviceBindingService,
     @Optional() private maintenance?: SystemMaintenanceService,
+    @Optional() private mfa?: MfaService,
   ) {}
 
   privacyNotice() {
@@ -212,6 +216,7 @@ export class AuthService {
     clientAddress = 'unknown',
     headers = new Headers(),
     mobile?: { channel: 'mobile' },
+    mfaCode?: string,
   ): Promise<AuthResult> {
     const normalizedEmail = email.toLowerCase()
     await this.assertLoginWithinLimit('faculty', normalizedEmail, clientAddress)
@@ -234,17 +239,21 @@ export class AuthService {
     // while the institution is in maintenance mode.
     await this.assertLoginAllowedDuringMaintenance(user)
 
+    // Two-step sign-in: with it on, the session is only created once a valid code arrives in a second request
+    // (same email and password plus `mfaCode`). Nothing is kept on the server between the two requests.
+    await this.mfa?.assertLoginStep(user, mfaCode)
+
     // Staff accounts are never device-locked; the mobile flag only documents
     // the caller for future policy hooks.
     void mobile
     const result = await this.createSession(user, password, headers)
-    return this.withDelegatedPermissions(result, user)
+    return this.withMfaFlags(await this.withDelegatedPermissions(result, user), user)
   }
 
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } })
     if (!user) throw new NotFoundException('User not found')
-    const sanitized = this.sanitizeUser(user)
+    const sanitized = { ...this.sanitizeUser(user), ...(await this.mfaFlags(user)) }
     if (user.role !== 'teacher' || !this.deviceBinding) return sanitized
     try {
       const delegatedPermissions = await this.deviceBinding.getEffectiveTeacherPermissions(user.id)
@@ -658,6 +667,23 @@ export class AuthService {
         }`,
       )
     }
+  }
+
+  /** Two-step sign-in state for the profile; students always read false. */
+  private async mfaFlags(user: User): Promise<{ mfaEnabled: boolean; mfaSetupRequired: boolean }> {
+    if (!this.mfa) return { mfaEnabled: user.mfaEnabled === true, mfaSetupRequired: false }
+    try {
+      return await this.mfa.profileFlags(user)
+    } catch (error) {
+      this.logger.warn(
+        `Could not resolve two-step state for ${user.id}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return { mfaEnabled: user.mfaEnabled === true, mfaSetupRequired: false }
+    }
+  }
+
+  private async withMfaFlags(result: AuthResult, user: User): Promise<AuthResult> {
+    return { ...result, user: { ...result.user, ...(await this.mfaFlags(user)) } }
   }
 
   private async withDelegatedPermissions(result: AuthResult, user: User): Promise<AuthResult> {

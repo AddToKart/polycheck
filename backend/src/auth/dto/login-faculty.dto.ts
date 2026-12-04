@@ -16,4 +16,11 @@ export class LoginFacultyDto {
   @MaxLength(64)
   @Matches(/^[A-Za-z0-9_-]+$/, { message: 'deviceId must be URL-safe' })
   deviceId?: string
+
+  /** Second step of two-step sign-in: an authenticator, backup or emailed code. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(/^[A-Za-z0-9 -]+$/, { message: 'mfaCode may only contain letters, digits, spaces and dashes' })
+  mfaCode?: string
 }

@@ -71,6 +71,8 @@ class PolycheckInterceptor extends Interceptor {
     '/auth/login',
     '/auth/privacy-notice',
     '/auth/logout',
+    // Public step of a two-step sign-in; a 401 there means the step expired.
+    '/auth/mfa/email-code',
     '/health',
     '/maintenance/status',
   };
@@ -80,6 +82,7 @@ class PolycheckInterceptor extends Interceptor {
   static const Set<String> _noAuthPrefixes = {
     '/auth/mobile/login',
     '/auth/login',
+    '/auth/mfa/email-code',
   };
 
   @override

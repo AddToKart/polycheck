@@ -400,6 +400,25 @@ describe('Institution Settings tabs', () => {
     expect(screen.getByLabelText('Maintenance announcement (optional)')).toBeEnabled()
   })
 
+  it('shows IT coordinators the retention policy read-only and never sends it', async () => {
+    apiMock.getCurrentUser.mockReturnValue(itCoordinator)
+    navMock.tab = 'system'
+
+    render(<InstitutionSettingsPage />)
+
+    expect(await screen.findByLabelText('Geolocation retention (days)')).toBeDisabled()
+    expect(screen.getByTestId('read-only-geolocation_retention_days')).toBeInTheDocument()
+    expect(screen.getByLabelText('Scheduled start (optional)')).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'End automatically at the end time' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Maintenance mode' }))
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() => expect(apiMock.setSetting).toHaveBeenCalled())
+    const savedKeys = apiMock.setSetting.mock.calls.map(([key]) => key as string)
+    expect(savedKeys).not.toContain('geolocation_retention_days')
+    expect(savedKeys).toContain('maintenance_auto_end')
+  })
+
   it('redirects IT coordinators from non-System/Privacy deep links to the System tab', async () => {
     apiMock.getCurrentUser.mockReturnValue(itCoordinator)
     navMock.tab = 'accounts'

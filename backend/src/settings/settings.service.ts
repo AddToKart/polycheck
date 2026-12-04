@@ -62,8 +62,12 @@ const BOOLEAN_SETTING_KEYS = [
   'ai_assistant_teacher_enabled',
   'ai_assistant_student_enabled',
   'maintenance_mode_enabled',
+  // Maintenance ends itself at maintenance_until unless this is 'false'.
+  'maintenance_auto_end',
   'activation_email_enabled',
   'allow_code_entry',
+  // Professors must set up two-step sign-in (super admins always must).
+  'mfa_required_professors',
   ADMIN_MANAGED_SCHEDULES_SETTING,
   AI_SHEET_READING_SETTING,
 ] as const
@@ -82,7 +86,7 @@ const OPTIONAL_TEXT_SETTING_KEYS = ['maintenance_message'] as const
 const SIGNATORY_SETTING_KEYS: readonly string[] = [FORM_ACADEMIC_HEAD_SETTING, FORM_CAMPUS_DIRECTOR_SETTING]
 
 /** ISO-8601 datetime settings stored as strings; an empty value clears them. */
-const OPTIONAL_DATETIME_SETTING_KEYS = ['maintenance_until'] as const
+const OPTIONAL_DATETIME_SETTING_KEYS = ['maintenance_until', 'maintenance_starts_at'] as const
 
 /** True for actors allowed to read the administrative settings surface. */
 function canReadAdministrativeSettings(actor: { role: string; isItCoordinator?: boolean }): boolean {

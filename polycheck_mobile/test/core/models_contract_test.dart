@@ -498,6 +498,9 @@ void main() {
       'room_swap_requested': NotificationType.roomSwapRequested,
       'room_swap_answered': NotificationType.roomSwapAnswered,
       'room_swapped': NotificationType.roomSwapped,
+      'mock_location_attempt': NotificationType.mockLocationAttempt,
+      'online_class_link': NotificationType.onlineClassLink,
+      'system_alert': NotificationType.systemAlert,
     };
 
     Map<String, dynamic> row(String type, {String id = 'n1'}) =>
@@ -509,8 +512,8 @@ void main() {
           'createdAt': '2026-11-10T08:00:00.000Z',
         };
 
-    test('every one of the 21 known types decodes exactly', () {
-      expect(knownTypes, hasLength(21));
+    test('every one of the 24 known types decodes exactly', () {
+      expect(knownTypes, hasLength(24));
       expect(knownTypes, hasLength(NotificationType.values.length - 1));
       for (final entry in knownTypes.entries) {
         final notification = AppNotification.fromJson(row(entry.key));

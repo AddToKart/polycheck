@@ -22,6 +22,7 @@ import { api, requestUserLogout } from '@/lib/api-client'
 import { subscribeToServerStatus } from '@/lib/realtime'
 import { Sidebar } from '@/components/layout/sidebar'
 import { PageHeader } from '@/components/list/ListParts'
+import { OpsHealthPanel, useItDiagnostics } from '@/components/it/OpsHealthPanel'
 import { LiveDot } from '@/components/visual/visual'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -164,6 +165,7 @@ export default function ServerStatusPage() {
   const [connected, setConnected] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const diagnostics = useItDiagnostics()
 
   useEffect(() => {
     const current = api.getCurrentUser()
@@ -461,6 +463,10 @@ export default function ServerStatusPage() {
                 </Badge>
               </CardContent>
             </Card>
+          </div>
+
+          <div className="mt-8">
+            <OpsHealthPanel diagnostics={diagnostics} />
           </div>
 
           <p className="mt-8 text-xs uppercase tracking-wider text-zinc-400">

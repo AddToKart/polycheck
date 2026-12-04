@@ -15,6 +15,10 @@ export interface User {
   privacyConsentedAt?: string
   /** True for bulk-generated or admin-reset credentials until the user changes it. */
   mustChangePassword?: boolean
+  /** Two-step sign-in (authenticator app) is on for this staff account. */
+  mfaEnabled?: boolean
+  /** The account's role requires two-step sign-in and it is not set up yet: show the setup screen first. */
+  mfaSetupRequired?: boolean
   /** Mobile installation id bound to a student account (anti-cheat device binding). */
   boundDeviceId?: string | null
   deviceBoundAt?: string | null

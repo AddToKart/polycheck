@@ -299,15 +299,26 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
         'built-in copy about offline attendance preservation.',
   ),
   SettingFieldDef(
-    key: 'maintenance_until',
+    key: 'maintenance_starts_at',
     tab: SettingsTab.system,
-    label: 'Estimated resumption (optional)',
+    label: 'Scheduled start (optional)',
     type: SettingFieldType.datetimeLocal,
     defaultValue: '',
     optional: true,
     caption:
-        'Display-only estimate. Maintenance never turns off automatically at '
-        'this time — an exempt administrator must switch it off.',
+        'Leave maintenance off and set a time: PolyCheck switches it on by '
+        'itself then and clears this field.',
+  ),
+  SettingFieldDef(
+    key: 'maintenance_until',
+    tab: SettingsTab.system,
+    label: 'End time (optional)',
+    type: SettingFieldType.datetimeLocal,
+    defaultValue: '',
+    optional: true,
+    caption:
+        'Shown to students as the expected return. With “End automatically” '
+        'on, maintenance switches itself off at this time.',
   ),
   SettingFieldDef(
     key: 'geolocation_retention_days',
@@ -352,6 +363,16 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
         'Let professors issue temporary passwords to students enrolled in their '
         'own sections. Per-professor overrides can restrict this further.',
     defaultValue: true,
+  ),
+  SettingSwitchDef(
+    key: 'mfa_required_professors',
+    tab: SettingsTab.accounts,
+    label: 'Require two-step sign-in for professors',
+    caption:
+        'When on, every professor must connect an authenticator app before '
+        'using PolyCheck. Administrators always must. Takes effect within a '
+        'minute.',
+    defaultValue: false,
   ),
   SettingSwitchDef(
     key: 'allow_teacher_emergency_device_unbind',
@@ -406,6 +427,16 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
         'Closes PolyCheck for students and non-designated professors. Super '
         'admins and IT coordinators stay signed in; health probes remain open.',
     defaultValue: false,
+  ),
+  SettingSwitchDef(
+    key: 'maintenance_auto_end',
+    tab: SettingsTab.system,
+    label: 'End automatically at the end time',
+    caption:
+        'On: maintenance switches itself off at the end time. Off: someone '
+        'must switch it off; IT and super admins are alerted if it stays on '
+        'past the end time.',
+    defaultValue: true,
   ),
 ];
 

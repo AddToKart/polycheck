@@ -270,28 +270,96 @@ void main() {
     expect(attendance.calls, 1);
   });
 
-  test('rejects mocked locations before submitting', () async {
-    final fixture = await signTokenFor(now: now);
-    final attendance = FakeAttendanceApi();
-    final service = buildService(
-      attendanceApi: attendance,
-      session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
-      locationReader: FakeLocationReader(
-        location: locationAt(mocked: true, deviceNow: now),
-      ),
-    );
+  test(
+    'sends a fake-GPS scan so the instructor and audit log see it',
+    () async {
+      final fixture = await signTokenFor(now: now);
+      bool? sentMocked;
+      double? sentLatitude;
+      final attendance = FakeAttendanceApi(
+        onSubmitScan:
+            ({
+              required sessionId,
+              required studentId,
+              required lat,
+              required lon,
+              required qrToken,
+              pin,
+              evidence,
+            }) async {
+              sentMocked = evidence?.mocked;
+              sentLatitude = lat;
+              throw const ApiRequestError(
+                message: 'Mocked locations are not accepted',
+                status: 422,
+              );
+            },
+      );
+      final service = buildService(
+        attendanceApi: attendance,
+        session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+        locationReader: FakeLocationReader(
+          location: locationAt(mocked: true, deviceNow: now),
+        ),
+      );
 
-    final outcome = await service.submitToken(
-      rawToken: fixture.token,
-      student: studentUser,
-      channel: ScanInputChannel.camera,
-    );
+      final outcome = await service.submitToken(
+        rawToken: fixture.token,
+        student: studentUser,
+        channel: ScanInputChannel.camera,
+      );
 
-    expect(outcome.kind, ScanOutcomeKind.rejected);
-    expect(outcome.message, contains('Mock location'));
-    expect(attendance.calls, 0);
-    expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
-  });
+      expect(attendance.calls, 1);
+      expect(sentMocked, isTrue);
+      expect(sentLatitude, closeTo(_latitude, 0.000001));
+      expect(outcome.kind, ScanOutcomeKind.rejected);
+      expect(outcome.title, 'FAKE GPS DETECTED');
+      expect(outcome.message, contains('reported to your instructor'));
+      expect(await database.pendingAttendanceQueue(studentUser.id), isEmpty);
+    },
+  );
+
+  test(
+    'offline, a fake-GPS scan is saved once as evidence, never as a check-in',
+    () async {
+      final fixture = await signTokenFor(now: now);
+      final attendance = FakeAttendanceApi(
+        onSubmitScan:
+            ({
+              required sessionId,
+              required studentId,
+              required lat,
+              required lon,
+              required qrToken,
+              pin,
+              evidence,
+            }) async {
+              throw const ApiRequestError(message: 'offline', status: 0);
+            },
+      );
+      final service = buildService(
+        attendanceApi: attendance,
+        session: inPersonSession(teacherPublicKey: fixture.key.publicKey),
+        locationReader: FakeLocationReader(
+          location: locationAt(mocked: true, deviceNow: now),
+        ),
+      );
+
+      for (var i = 0; i < 2; i++) {
+        final outcome = await service.submitToken(
+          rawToken: fixture.token,
+          student: studentUser,
+          channel: ScanInputChannel.camera,
+        );
+        expect(outcome.kind, ScanOutcomeKind.rejected);
+        expect(outcome.title, 'FAKE GPS DETECTED');
+        expect(outcome.message, contains('saved on this phone'));
+      }
+      final queued = await database.pendingAttendanceQueue(studentUser.id);
+      expect(queued, hasLength(1));
+      expect(queued.single.isMocked, isTrue);
+    },
+  );
 
   /// About 1.1 km north of the 50 m class area.
   const double outsideLatitude = _latitude + 0.01;

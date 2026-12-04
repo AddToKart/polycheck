@@ -34,6 +34,7 @@ import {
   DoorOpen,
   TriangleAlert,
   CalendarCog,
+  LifeBuoy,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -87,6 +88,8 @@ const teacherNav: NavItem[] = [
 // unchanged console list above instead.
 const itOperationsNav: NavItem[] = [
   { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'IT Operations Suite' },
+  { label: 'IT Console', href: '/faculty/it-console', icon: LifeBuoy, group: 'IT Operations Suite' },
+  { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'IT Operations Suite' },
   { label: 'Issue Reports', href: '/faculty/system-reports', icon: Flag, group: 'IT Operations Suite' },
   {
     label: 'Maintenance Controls',
@@ -126,6 +129,7 @@ const superAdminNav: NavItem[] = [
   { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Setup' },
   { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'System' },
   { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'System' },
+  { label: 'IT Console', href: '/faculty/it-console', icon: LifeBuoy, group: 'System' },
   { label: 'Institution Settings', href: '/faculty/settings', icon: Settings, group: 'System' },
   { label: 'Global Search', href: '/faculty/search', icon: Search, group: 'Tools' },
   { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools' },

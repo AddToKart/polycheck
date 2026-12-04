@@ -45,9 +45,9 @@ export class CreateSessionDto {
   @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.meetingLink) meetingLink?: string
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) qrValidityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
-  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) startQrValiditySeconds?: number
+  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(3600) startQrValiditySeconds?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) startGraceMinutes?: number
-  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) endQrValiditySeconds?: number
+  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(3600) endQrValiditySeconds?: number
   // Required for in-person sessions; must be omitted for online (RA 10173
   // zero-GPS). Validated again in the service for defense-in-depth.
   @ValidateIf((dto: CreateSessionDto) => dto.mode !== 'online')
@@ -64,7 +64,7 @@ export class ActivateSessionDto {
   @IsOptional() @IsIn(['start', 'end']) checkpoint?: 'start' | 'end'
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) validityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
-  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) validitySeconds?: number
+  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(3600) validitySeconds?: number
   @IsOptional() @IsBoolean() regenerate?: boolean
   @IsOptional() @IsBoolean() offlineProof?: boolean
   @IsString() @MinLength(80) @MaxLength(4096) token!: string
@@ -119,9 +119,9 @@ export class CreateBulkSessionsDto {
   @IsOptional() @IsString() @MaxLength(MONITORING_FORM_LIMITS.meetingLink) meetingLink?: string
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(15) qrValidityMinutes?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) gracePeriodMinutes?: number
-  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) startQrValiditySeconds?: number
+  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(3600) startQrValiditySeconds?: number
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) startGraceMinutes?: number
-  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(300) endQrValiditySeconds?: number
+  @IsOptional() @Type(() => Number) @IsInt() @Min(60) @Max(3600) endQrValiditySeconds?: number
   @ValidateIf((dto: CreateBulkSessionsDto) => dto.mode !== 'online')
   @ValidateNested()
   @Type(() => GeofenceDto)

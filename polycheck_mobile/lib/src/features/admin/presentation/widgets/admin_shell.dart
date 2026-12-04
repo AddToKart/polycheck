@@ -59,6 +59,7 @@ String adminBarLabel(AdminSection section) {
     AdminSection.subjects => 'Subjects',
     AdminSection.rooms => 'Rooms',
     AdminSection.reports => 'Attendance',
+    AdminSection.itConsole => 'IT',
   };
 }
 

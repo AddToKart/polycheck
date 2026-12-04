@@ -13,6 +13,8 @@ const List<String> maintenanceSettingKeys = [
   'maintenance_mode_enabled',
   'maintenance_message',
   'maintenance_until',
+  'maintenance_starts_at',
+  'maintenance_auto_end',
 ];
 
 bool isMaintenanceSettingKey(String key) =>

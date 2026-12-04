@@ -6,9 +6,11 @@ import {
   PASSWORD_RESET_MAIL_KIND,
   PASSWORD_RESET_TTL_MINUTES,
 } from '../password-reset/password-reset.service'
+import { MfaService, MFA_CODE_MAIL_KIND, MFA_EMAIL_CODE_TTL_MINUTES } from '../mfa/mfa.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { buildActivationEmail } from './activation-email'
 import { buildPasswordResetEmail } from './password-reset-email'
+import { buildMfaCodeEmail } from './mfa-code-email'
 import { MailService } from './mail.service'
 import { MailSendError } from './mail.types'
 
@@ -44,6 +46,7 @@ export class AccountMailProcessor {
     private readonly activation: AccountActivationService,
     private readonly passwordReset: PasswordResetService,
     @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly mfa?: MfaService,
   ) {}
 
   /** Best effort: a branding lookup failure must never block (or fail) an activation email. */
@@ -101,6 +104,10 @@ export class AccountMailProcessor {
       message = built.message
     } else if (row.kind === PASSWORD_RESET_MAIL_KIND) {
       const built = await this.buildPasswordReset(row.userId)
+      if ('failure' in built) return this.fail(id, built.failure)
+      message = built.message
+    } else if (row.kind === MFA_CODE_MAIL_KIND) {
+      const built = await this.buildMfaCode(row.userId)
       if ('failure' in built) return this.fail(id, built.failure)
       message = built.message
     } else {
@@ -183,6 +190,22 @@ export class AccountMailProcessor {
       institutionName: await this.institutionName(),
     })
     return { message: { to, subject: email.subject, html: email.html, text: email.text } }
+  }
+
+  /** Two-step sign-in code for a staff account; the code is minted here, at send time, and stored hashed. */
+  private async buildMfaCode(
+    userId: string,
+  ): Promise<{ message: { to: string; subject: string; html: string; text: string } } | { failure: string }> {
+    if (!this.mfa) return { failure: 'unsupported_kind' }
+    const issued = await this.mfa.issueEmailCode(userId)
+    if (!issued) return { failure: 'not_eligible' }
+    const email = buildMfaCodeEmail({
+      fullName: issued.fullName,
+      code: issued.code,
+      validMinutes: MFA_EMAIL_CODE_TTL_MINUTES,
+      institutionName: await this.institutionName(),
+    })
+    return { message: { to: issued.to, subject: email.subject, html: email.html, text: email.text } }
   }
 
   /**

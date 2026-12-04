@@ -21,6 +21,10 @@ export const MAINTENANCE_SETTING_KEYS = [
   'maintenance_mode_enabled',
   'maintenance_message',
   'maintenance_until',
+  // Scheduled window: switches maintenance on at this time (then clears itself).
+  'maintenance_starts_at',
+  // When 'true' (the default), maintenance switches itself off at `maintenance_until`.
+  'maintenance_auto_end',
 ] as const
 
 export type MaintenanceSettingKey = (typeof MAINTENANCE_SETTING_KEYS)[number]

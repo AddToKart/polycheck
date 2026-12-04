@@ -33,6 +33,7 @@ export class SessionAuthenticator {
       scope: user.scope,
       authSessionId: session.id,
       mustChangePassword: user.mustChangePassword === true,
+      mfaEnabled: user.mfaEnabled === true,
       privacyConsentVersion: user.privacyConsentVersion,
       privacyConsentedAt: user.privacyConsentedAt,
       isItCoordinator: user.isItCoordinator === true,

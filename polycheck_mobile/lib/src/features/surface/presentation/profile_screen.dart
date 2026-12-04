@@ -27,6 +27,7 @@ import 'widgets/outage_widgets.dart';
 import 'widgets/profile_security_panels.dart';
 import 'widgets/report_widgets.dart';
 import 'widgets/sign_out_tile.dart';
+import 'widgets/two_step_panel.dart';
 
 /// Universal profile surface for every role.
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -248,6 +249,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               PasswordSecurityPanel(user: user, onUpdated: _updateUser),
               const SizedBox(height: 12),
+              if (user.role != UserRole.student) ...[
+                const TwoStepPanel(),
+                const SizedBox(height: 12),
+              ],
               if (user.role == UserRole.student ||
                   user.role == UserRole.teacher) ...[
                 const AppTourReplayCard(),

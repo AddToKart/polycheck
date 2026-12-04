@@ -268,6 +268,42 @@ describe('AuthService', () => {
       expect(events.emit).not.toHaveBeenCalledWith('auth.session-replaced', expect.anything())
     })
 
+    it('creates no session until the second step passes when two-step sign-in is on', async () => {
+      const user = { ...facultyUser(), mfaEnabled: true }
+      prisma.user.findUnique.mockResolvedValue(user)
+      const challenge = new UnauthorizedException({ code: 'mfa_required', mfaToken: 't', mfaMethods: ['totp'] })
+      const mfa = {
+        assertLoginStep: jest.fn().mockRejectedValueOnce(challenge).mockResolvedValueOnce(undefined),
+        profileFlags: jest.fn().mockResolvedValue({ mfaEnabled: true, mfaSetupRequired: false }),
+      }
+      const withMfa = new AuthService(
+        prisma as never,
+        redis as never,
+        betterAuth as never,
+        events as never,
+        { getOrThrow: jest.fn() } as never,
+        notifications as never,
+        deviceBinding as never,
+        maintenance as never,
+        mfa as never,
+      )
+      await expect(withMfa.loginFaculty('teacher@example.edu', VALID_PASSWORD)).rejects.toBe(challenge)
+      expect(betterAuth.signInWithDevice).not.toHaveBeenCalled()
+
+      const result = await withMfa.loginFaculty(
+        'teacher@example.edu',
+        VALID_PASSWORD,
+        'ip',
+        new Headers(),
+        undefined,
+        '123456',
+      )
+      expect(mfa.assertLoginStep).toHaveBeenLastCalledWith(user, '123456')
+      expect(betterAuth.signInWithDevice).toHaveBeenCalledTimes(1)
+      expect(result.user.mfaEnabled).toBe(true)
+      expect(result.user.mfaSetupRequired).toBe(false)
+    })
+
     it('rejects invalid password', async () => {
       prisma.user.findUnique.mockResolvedValue(facultyUser())
       await expect(service.loginFaculty('teacher@example.edu', 'bad')).rejects.toThrow(UnauthorizedException)

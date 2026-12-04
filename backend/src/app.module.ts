@@ -21,6 +21,9 @@ import { ProofsModule } from './proofs/proofs.module'
 import { DashboardModule } from './dashboard/dashboard.module'
 import { SessionAuthGuard } from './common/guards/session-auth.guard'
 import { PasswordChangeGuard } from './common/guards/password-change.guard'
+import { MfaSetupGuard } from './common/guards/mfa-setup.guard'
+import { MfaModule } from './mfa/mfa.module'
+import { ItOperationsModule } from './it-operations/it-operations.module'
 import { RolesGuard } from './common/guards/roles.guard'
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter'
 import { HealthController } from './health.controller'
@@ -101,6 +104,8 @@ import { ImportProfilesModule } from './import-profiles/import-profiles.module'
     ReportsModule,
     AccountActivationModule,
     PasswordResetModule,
+    MfaModule,
+    ItOperationsModule,
     MailModule,
     ImportProfilesModule,
 
@@ -119,6 +124,10 @@ import { ImportProfilesModule } from './import-profiles/import-profiles.module'
     {
       provide: APP_GUARD,
       useClass: PasswordChangeGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: MfaSetupGuard,
     },
     {
       provide: APP_GUARD,

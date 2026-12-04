@@ -35,6 +35,9 @@ enum NotificationType {
   roomSwapRequested('room_swap_requested'),
   roomSwapAnswered('room_swap_answered'),
   roomSwapped('room_swapped'),
+  mockLocationAttempt('mock_location_attempt'),
+  onlineClassLink('online_class_link'),
+  systemAlert('system_alert'),
 
   /// Sentinel only — never a value the backend emits today.
   unknown('unknown');

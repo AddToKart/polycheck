@@ -29,7 +29,7 @@ import { adminSessionWhere, assertSectionInAdminScope } from '../common/admin-sc
 import { lockStudentSection } from '../common/student-section-lock'
 import { NotificationsService } from '../notifications/notifications.service'
 import { RoomsService, type ResolvedRoom, type RoomConflict } from '../rooms/rooms.service'
-import { meetingForNewClass } from '../common/meeting'
+import { meetingForNewClass, notifyOnlineClassLink } from '../common/meeting'
 import { resolveSessionAttendance } from '../attendance/resolution'
 import { presidentSigningKey } from '../attendance/session-signing-key'
 import { presidentSessionKeyPair } from './president-signer'
@@ -38,10 +38,11 @@ const AUTO_END_LOCK_TTL_SECONDS = 5 * 60
 const MAX_QR_VALIDITY_MINUTES = 15
 const MAX_QR_GRACE_MINUTES = 60
 const MIN_ONLINE_QR_VALIDITY_SECONDS = 60
-const MAX_ONLINE_QR_VALIDITY_SECONDS = 300
-const DEFAULT_ONLINE_START_VALIDITY_SECONDS = 90
-const DEFAULT_ONLINE_START_GRACE_MINUTES = 10
-const DEFAULT_ONLINE_END_VALIDITY_SECONDS = 90
+// Online checkpoints run on a timer the professor picks (1 to 60 minutes); a start-of-class grace is optional.
+const MAX_ONLINE_QR_VALIDITY_SECONDS = 60 * 60
+const DEFAULT_ONLINE_START_VALIDITY_SECONDS = 10 * 60
+const DEFAULT_ONLINE_START_GRACE_MINUTES = 0
+const DEFAULT_ONLINE_END_VALIDITY_SECONDS = 10 * 60
 const ONLINE_AUTO_END_BUFFER_MINUTES = 15
 const ABSENT_NOTIFICATION_BATCH_SIZE = 10
 // A year of weekly classes is saved in one transaction, so the room check and the inserts cannot be split.
@@ -226,6 +227,9 @@ export class SessionsService {
     const shared = sharedRoom as ResolvedRoom | null
     if (shared?.overlaps?.length) await this.rooms.auditOverlap(user, shared, shared.overlaps, [session.id])
     await this.reportUnusualClassArea([session], user)
+    await notifyOnlineClassLink(this.prisma, this.notifications, [session], (message) =>
+      Logger.warn(message, 'SessionsService'),
+    )
     return this.present(session, await this.teacherPublicKey(teacherId), user.role !== 'student')
   }
 
@@ -329,6 +333,9 @@ export class SessionsService {
       )
     }
     await this.reportUnusualClassArea(sessions, user)
+    await notifyOnlineClassLink(this.prisma, this.notifications, sessions, (message) =>
+      Logger.warn(message, 'SessionsService'),
+    )
     const publicKey = await this.teacherPublicKey(user.id)
     return sessions.map((session) => this.present(session, publicKey, true))
   }
@@ -937,7 +944,7 @@ export class SessionsService {
       validitySeconds < MIN_ONLINE_QR_VALIDITY_SECONDS ||
       validitySeconds > MAX_ONLINE_QR_VALIDITY_SECONDS
     ) {
-      throw new BadRequestException('Online QR validity is limited to 60-300 seconds')
+      throw new BadRequestException('An online QR timer runs for 1 to 60 minutes')
     }
     if (dto.validitySeconds !== undefined && dto.validitySeconds !== validitySeconds) {
       throw new BadRequestException('QR token timing does not match the request')
@@ -1395,10 +1402,10 @@ export class SessionsService {
       (dto.startQrValiditySeconds < MIN_ONLINE_QR_VALIDITY_SECONDS ||
         dto.startQrValiditySeconds > MAX_ONLINE_QR_VALIDITY_SECONDS)
     ) {
-      throw new BadRequestException('Start-of-class QR validity is limited to 60-300 seconds')
+      throw new BadRequestException('The start-of-class QR timer runs for 1 to 60 minutes')
     }
     if (dto.endQrValiditySeconds !== undefined && dto.endQrValiditySeconds > MAX_ONLINE_QR_VALIDITY_SECONDS) {
-      throw new BadRequestException('End-of-class QR validity is limited to 300 seconds')
+      throw new BadRequestException('The end-of-class QR timer runs for 1 to 60 minutes')
     }
     if (dto.startGraceMinutes !== undefined && dto.startGraceMinutes > MAX_QR_GRACE_MINUTES) {
       throw new BadRequestException('QR grace period is limited to 60 minutes')

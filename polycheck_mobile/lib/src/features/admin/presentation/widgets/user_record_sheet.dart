@@ -75,7 +75,74 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
     for (final controller in _controllers.values) {
       controller.dispose();
     }
+    _mfaReason.dispose();
     super.dispose();
+  }
+
+  /// Owned by the sheet (not the dialog) so it outlives the dialog's exit
+  /// animation.
+  final TextEditingController _mfaReason = TextEditingController();
+
+  Future<void> _resetMfa() async {
+    _mfaReason.clear();
+    final confirmed = await showCampusDialog<bool>(
+      context,
+      title: 'Reset two-step sign-in',
+      description:
+          '${widget.account.fullName} will be signed out everywhere and must '
+          'set up two-step sign-in again. Only do this after confirming who '
+          'is asking, for example in person.',
+      child: CampusTextField(
+        controller: _mfaReason,
+        label: 'Reason (saved in the audit log)',
+        hint: 'Lost phone, confirmed in person',
+        maxLength: 300,
+      ),
+      actionBuilders: <CampusDialogActionBuilder>[
+        (dialogContext) => TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Cancel'),
+        ),
+        (dialogContext) => CampusButton(
+          label: 'Reset',
+          expand: false,
+          height: 44,
+          variant: CampusButtonVariant.destructive,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
+    );
+    if (confirmed != true || !mounted) return;
+    final reason = _mfaReason.text.trim();
+    if (reason.length < 5) {
+      setState(
+        () => _error =
+            'Say why, in at least 5 characters (for example: lost phone, '
+            'confirmed in person).',
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    final navigatorContext = Navigator.of(context).context;
+    try {
+      await ref
+          .read(sessionApiProvider)
+          .resetUserMfa(widget.account.id, reason);
+      if (!mounted || !navigatorContext.mounted) return;
+      setState(() => _busy = false);
+      widget.onChanged();
+      CampusToast.showIn(
+        navigatorContext,
+        '${widget.account.fullName} must set up two-step sign-in again.',
+        tone: CampusToastTone.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = adminUsersErrorMessage(error);
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -530,6 +597,18 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
               ),
             ],
           ),
+          if (target.mfaEnabled &&
+              target.role != UserRole.student &&
+              target.id != ref.read(sessionProvider).user?.id) ...<Widget>[
+            const SizedBox(height: 8),
+            CampusButton(
+              key: const ValueKey('reset-mfa'),
+              label: 'Reset two-step sign-in',
+              icon: Icons.phonelink_erase_outlined,
+              variant: CampusButtonVariant.outline,
+              onPressed: _busy ? null : _resetMfa,
+            ),
+          ],
           if (access.canManageDesignations && nextRole != null) ...<Widget>[
             const SizedBox(height: 8),
             CampusButton(

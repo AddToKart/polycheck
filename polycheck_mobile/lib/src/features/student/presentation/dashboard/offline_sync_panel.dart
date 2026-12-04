@@ -81,13 +81,16 @@ List<OfflineSyncIssue> offlineSyncIssuesFromRows(
 
 bool isReportedOutsideAttempt(OfflineAttendanceQueueRow row) {
   final raw = row.serverError ?? '';
-  return raw.startsWith('terminal: ') && isOutsideAreaRejection(raw);
+  return raw.startsWith('terminal: ') &&
+      (isOutsideAreaRejection(raw) || isFakeGpsRejection(raw));
 }
 
 String issueErrorText(OfflineAttendanceQueueRow row) {
   final raw = row.serverError ?? '';
   if (isReportedOutsideAttempt(row)) {
-    return 'Not checked in: outside the class area. Sent to your instructor.';
+    return isFakeGpsRejection(raw)
+        ? 'Not checked in: fake GPS (mock location). Reported to your instructor.'
+        : 'Not checked in: outside the class area. Sent to your instructor.';
   }
   // The sync engine writes `flagged: <disputeReason.wire>` (or `flagged:
   // disputed` when the server sent no reason); the row is a confirmation, not

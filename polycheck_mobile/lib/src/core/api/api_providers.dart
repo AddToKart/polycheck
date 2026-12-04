@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/dio_client.dart';
 import 'ai_api.dart';
+import 'it_api.dart';
 import 'attendance_import_api.dart';
 import 'attendance_api.dart';
 import 'audit_api.dart';
@@ -62,6 +63,8 @@ final aiApiProvider = Provider<AiApi>(
 final usersApiProvider = Provider<UsersApi>(
   (ref) => UsersApi(ref.watch(dioProvider)),
 );
+
+final itApiProvider = Provider<ItApi>((ref) => ItApi(ref.watch(dioProvider)));
 
 final settingsApiProvider = Provider<SettingsApi>(
   (ref) => SettingsApi(ref.watch(dioProvider)),

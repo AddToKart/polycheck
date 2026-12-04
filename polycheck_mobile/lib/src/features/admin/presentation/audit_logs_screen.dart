@@ -18,6 +18,7 @@ import '../../../core/widgets/campus_empty_state.dart';
 import '../domain/admin_access.dart';
 import '../domain/ledger_banner.dart';
 import 'widgets/admin_common.dart';
+import 'widgets/audit_entry_sheet.dart';
 
 class AuditLogsScreen extends ConsumerStatefulWidget {
   const AuditLogsScreen({super.key});
@@ -423,71 +424,91 @@ class _AuditRow extends StatelessWidget {
     final section = RegExp(
       r'^/faculty/sections/([^/?]+)$',
     ).firstMatch(entry.href ?? '')?.group(1);
-    return Container(
-      decoration: BoxDecoration(
-        color: critical ? alarm.withValues(alpha: 0.06) : tokens.surface,
-        border: Border(
-          left: BorderSide(color: edge, width: critical || review ? 4 : 1),
-          top: BorderSide(color: tokens.borderSubtle),
-          right: BorderSide(color: tokens.borderSubtle),
-          bottom: BorderSide(color: tokens.borderSubtle),
+    void openSection() => context.push('/admin/sections/$section');
+    // Tap the row to inspect the full record; Open (below) navigates. The two
+    // never share a tap: the Open button wins the gesture inside the row.
+    return Semantics(
+      button: true,
+      label:
+          'Inspect: ${entry.summary ?? describeAuditAction(entry.action)}, '
+          'by ${entry.actorName}',
+      child: InkWell(
+        key: ValueKey('audit-row-${entry.id}'),
+        onTap: () => showAuditEntrySheet(
+          context,
+          entry,
+          onOpen: section == null ? null : openSection,
         ),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (entry.flag != null) ...<Widget>[
-            Container(
-              color: critical ? alarm : tokens.gold,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              child: Text(
-                '${critical ? 'Rule broken' : 'Review'}: ${entry.flag}',
-                style: text.labelSmall?.copyWith(
-                  color: critical ? Colors.white : tokens.deepMaroon,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: critical ? alarm.withValues(alpha: 0.06) : tokens.surface,
+            border: Border(
+              left: BorderSide(color: edge, width: critical || review ? 4 : 1),
+              top: BorderSide(color: tokens.borderSubtle),
+              right: BorderSide(color: tokens.borderSubtle),
+              bottom: BorderSide(color: tokens.borderSubtle),
             ),
-            const SizedBox(height: 6),
-          ],
-          Text(
-            entry.summary ?? describeAuditAction(entry.action),
-            style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          if (entry.context != null)
-            Text(entry.context!, style: text.bodySmall),
-          if (entry.detail != null)
-            Text(
-              entry.detail!,
-              style: text.bodySmall?.copyWith(color: tokens.muted),
-            ),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  '${entry.actorName.isEmpty ? 'Unknown account' : entry.actorName}'
-                  ' · ${_roleLabels[entry.actorRole] ?? entry.actorRole}'
-                  ' · ${formatTimeOfDay(entry.createdAt)}',
+              if (entry.flag != null) ...<Widget>[
+                Container(
+                  color: critical ? alarm : tokens.gold,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    '${critical ? 'Rule broken' : 'Review'}: ${entry.flag}',
+                    style: text.labelSmall?.copyWith(
+                      color: critical ? Colors.white : tokens.deepMaroon,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              Text(
+                entry.summary ?? describeAuditAction(entry.action),
+                style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (entry.context != null)
+                Text(entry.context!, style: text.bodySmall),
+              if (entry.detail != null)
+                Text(
+                  entry.detail!,
                   style: text.bodySmall?.copyWith(color: tokens.muted),
                 ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '${entry.actorName.isEmpty ? 'Unknown account' : entry.actorName}'
+                      ' · ${_roleLabels[entry.actorRole] ?? entry.actorRole}'
+                      ' · ${formatTimeOfDay(entry.createdAt)}',
+                      style: text.bodySmall?.copyWith(color: tokens.muted),
+                    ),
+                  ),
+                  if (entry.outcome != AuditOutcome.succeeded)
+                    AdminStatusChip(
+                      label: _outcomeLabel(entry.outcome),
+                      active: false,
+                      positive: entry.outcome != AuditOutcome.failed,
+                    ),
+                  if (section != null)
+                    TextButton(
+                      onPressed: openSection,
+                      child: const Text('Open'),
+                    ),
+                ],
               ),
-              if (entry.outcome != AuditOutcome.succeeded)
-                AdminStatusChip(
-                  label: _outcomeLabel(entry.outcome),
-                  active: false,
-                  positive: entry.outcome != AuditOutcome.failed,
-                ),
-              if (section != null)
-                TextButton(
-                  onPressed: () => context.push('/admin/sections/$section'),
-                  child: const Text('Open'),
-                ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

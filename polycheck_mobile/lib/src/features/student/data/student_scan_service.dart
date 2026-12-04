@@ -67,6 +67,17 @@ String outsideClassAreaMessage(double distanceMeters, double radiusMeters) =>
 const String outsideAttemptSentNote =
     'This attempt and your location were sent to your instructor.';
 
+const String fakeGpsMessage =
+    'A fake-location (mock GPS) app is running on this phone, so you are not '
+    'checked in. Turn it off and scan again.';
+
+const String fakeGpsAttemptSentNote =
+    'This attempt was reported to your instructor and recorded in the audit log.';
+
+const String fakeGpsAttemptSavedNote =
+    'This attempt is saved on this phone and will be reported to your '
+    'instructor when you reconnect.';
+
 const String outsideAttemptSavedNote =
     'This attempt and your location are saved on this phone and will be sent '
     'to your instructor when you reconnect.';
@@ -277,6 +288,10 @@ class StudentScanService {
     // Set when the phone is outside the class area. The scan is still sent:
     // the server refuses it and keeps it as evidence for the instructor.
     ({double distance, double radius})? outside;
+    // Set when a fake-location app is supplying the GPS. Never accepted, but
+    // always sent: the instructor sees it on the check-in map and it goes into
+    // the administrator's audit log.
+    var fakeGps = false;
 
     if (!online) {
       ScanLocation location;
@@ -294,24 +309,21 @@ class StudentScanService {
           'Your location could not be verified. Turn on GPS and try again.',
         );
       }
-      if (location.isMocked) {
-        return _rejected(
-          'Mock location detected. Turn off any location-spoofing app and try again.',
-        );
-      }
+      fakeGps = location.isMocked;
 
       // Judged against the moment the QR was read; GPS may have finished later.
       final capturedAt = trustedLocationCapturedAt(
         location: location,
         trustedNow: trustedClock.now(deviceNow: deviceNow),
       );
-      if (isLocationFixStale(
-        trustedReference: DateTime.fromMillisecondsSinceEpoch(
-          trustedNowMs,
-          isUtc: true,
-        ),
-        locationCapturedAt: capturedAt,
-      )) {
+      if (!fakeGps &&
+          isLocationFixStale(
+            trustedReference: DateTime.fromMillisecondsSinceEpoch(
+              trustedNowMs,
+              isUtc: true,
+            ),
+            locationCapturedAt: capturedAt,
+          )) {
         return _rejected(staleLocationMessage());
       }
 
@@ -471,6 +483,22 @@ class StudentScanService {
           scannedAtUtc: scannedAt,
         );
 
+        if (fakeGps) {
+          try {
+            final waiting = await database.pendingAttendanceQueue(student.id);
+            if (!waiting.any(
+              (row) => row.sessionId == payload.sessionId && row.isMocked,
+            )) {
+              await saveToQueue();
+            }
+          } catch (_) {
+            return _fakeGpsRejected(
+              'This attempt could not be saved on this phone.',
+            );
+          }
+          return _fakeGpsRejected(fakeGpsAttemptSavedNote);
+        }
+
         if (outside != null) {
           final area = outside;
           try {
@@ -549,6 +577,9 @@ class StudentScanService {
                     'it has been sent.',
         );
       }
+      if (fakeGps && isFakeGpsRejection(error.message)) {
+        return _fakeGpsRejected(fakeGpsAttemptSentNote);
+      }
       if (outside != null && isOutsideAreaRejection(error.message)) {
         return _outsideRejected(outside, outsideAttemptSentNote);
       }
@@ -581,7 +612,8 @@ class StudentScanService {
         (row) =>
             row.sessionId == sessionId &&
             (!online || row.checkpoint == checkpoint) &&
-            // A saved attempt from outside is evidence, not a check-in.
+            // A saved attempt from outside, or with fake GPS, is evidence, not a check-in.
+            !row.isMocked &&
             (online || !_isOutsideAttempt(row, radiusMeters)),
       )) {
         return true;
@@ -688,6 +720,14 @@ class StudentScanService {
       title: 'OUTSIDE CLASS AREA',
       message:
           '${outsideClassAreaMessage(outside.distance, outside.radius)} $note',
+    );
+  }
+
+  StudentScanOutcome _fakeGpsRejected(String note) {
+    return StudentScanOutcome(
+      kind: ScanOutcomeKind.rejected,
+      title: 'FAKE GPS DETECTED',
+      message: '$fakeGpsMessage $note',
     );
   }
 

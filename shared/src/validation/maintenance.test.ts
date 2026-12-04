@@ -46,11 +46,13 @@ describe('maintenance validation', () => {
     expect(MaintenanceUntilSchema.safeParse('x'.repeat(65)).success).toBe(false)
   })
 
-  it('exposes the three setting keys and a stable key guard', () => {
+  it('exposes the maintenance setting keys (incl. the schedule) and a stable key guard', () => {
     expect(MAINTENANCE_SETTING_KEYS).toEqual([
       'maintenance_mode_enabled',
       'maintenance_message',
       'maintenance_until',
+      'maintenance_starts_at',
+      'maintenance_auto_end',
     ])
     expect(isMaintenanceSettingKey('maintenance_mode_enabled')).toBe(true)
     expect(isMaintenanceSettingKey('ai_model')).toBe(false)

@@ -7,13 +7,21 @@ import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileSpreadsheet, FileText, CheckCircle2 } from 'lucide-react'
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
-import { randomMeetingPin } from '@polycheck/shared'
+import {
+  ONLINE_CHECKPOINT_DEFAULT_MINUTES,
+  ONLINE_CHECKPOINT_MINUTE_CHOICES,
+  ONLINE_START_GRACE_MINUTE_CHOICES,
+  QR_GRACE_MINUTE_CHOICES,
+  QR_VALIDITY_MINUTE_CHOICES,
+  nearestMinuteChoice,
+  randomMeetingPin,
+} from '@polycheck/shared'
 import type { User, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus, Student, ProofOfClass } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { FinderMark, LiveDot, Monogram, RateMeter } from '@/components/visual/visual'
 import { ImportedLabel } from '@/components/attendance-import/ImportedLabel'
 import { ClassProofPanel } from '@/components/proofs/ClassProofPanel'
-import { NumberField, numberRangeIssue } from '@/components/NumberField'
+import { MinuteChoices } from '@/components/sessions/MinuteChoices'
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
 import { downloadSessionAttendance } from '@/lib/download'
@@ -73,8 +81,10 @@ const STATUS_STYLES: Record<string, string> = {
   incomplete: 'bg-white text-maroon-dark border border-dashed border-maroon dark:bg-transparent dark:text-golden dark:border-golden',
 }
 
-const DEFAULT_CHECKPOINT_VALIDITY_SECONDS = '90'
-const DEFAULT_CHECKPOINT_GRACE_MINUTES = '10'
+const DEFAULT_CHECKPOINT_VALIDITY_SECONDS = String(ONLINE_CHECKPOINT_DEFAULT_MINUTES * 60)
+const DEFAULT_CHECKPOINT_GRACE_MINUTES = '0'
+/** "10 min" for a timer saved in seconds. */
+const timerText = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.'
 
@@ -187,7 +197,7 @@ export default function SessionDetailPage() {
       setRecords(nextRecords)
       setProofsOfClass(nextProofs)
       setValidityMinutes(String(Math.min(s.qrValidityMinutes || 15, 15)))
-      setGraceMinutes(String(Math.min(s.gracePeriodMinutes || 15, 60)))
+      setGraceMinutes(String(nearestMinuteChoice(s.gracePeriodMinutes ?? 15, QR_GRACE_MINUTE_CHOICES)))
       setRefreshError(null)
       setRefreshLabel('Updated just now')
       setLastUpdatedAt(Date.now())
@@ -249,7 +259,7 @@ export default function SessionDetailPage() {
       setRecords(nextRecords)
       setProofsOfClass(nextProofs)
       setValidityMinutes(String(Math.min(nextSession.qrValidityMinutes || 15, 15)))
-      setGraceMinutes(String(Math.min(nextSession.gracePeriodMinutes || 15, 60)))
+      setGraceMinutes(String(nearestMinuteChoice(nextSession.gracePeriodMinutes ?? 15, QR_GRACE_MINUTE_CHOICES)))
       setEnrolledStudents(students as Student[])
       setRefreshLabel('Updated just now')
       setLastUpdatedAt(Date.now())
@@ -458,16 +468,19 @@ export default function SessionDetailPage() {
     if (!session) return
     const remembered = checkpoint === 'start' ? startPinPlain : endPinPlain
     setCheckpointTab(checkpoint)
+    const savedSeconds =
+      (checkpoint === 'start' ? session.startQrValiditySeconds : session.endQrValiditySeconds) ??
+      Number(DEFAULT_CHECKPOINT_VALIDITY_SECONDS)
     setCheckpointValiditySeconds(
-      String(
-        (checkpoint === 'start' ? session.startQrValiditySeconds : session.endQrValiditySeconds) ??
-          Number(DEFAULT_CHECKPOINT_VALIDITY_SECONDS),
-      ),
+      String(nearestMinuteChoice(Math.round(savedSeconds / 60), ONLINE_CHECKPOINT_MINUTE_CHOICES) * 60),
     )
     setCheckpointGraceMinutes(
       String(
         checkpoint === 'start'
-          ? session.startGraceMinutes ?? Number(DEFAULT_CHECKPOINT_GRACE_MINUTES)
+          ? nearestMinuteChoice(
+              session.startGraceMinutes ?? Number(DEFAULT_CHECKPOINT_GRACE_MINUTES),
+              ONLINE_START_GRACE_MINUTE_CHOICES,
+            )
           : 0,
       ),
     )
@@ -482,8 +495,8 @@ export default function SessionDetailPage() {
     if (!session || generatingQr) return
     const validitySeconds = parseInt(checkpointValiditySeconds, 10)
     const grace = parseInt(checkpointGraceMinutes, 10)
-    if (!Number.isInteger(validitySeconds) || validitySeconds < 60 || validitySeconds > 300) {
-      setCheckpointPinError('Validity must be between 60 and 300 seconds.')
+    if (!Number.isInteger(validitySeconds) || validitySeconds < 60 || validitySeconds > 3600) {
+      setCheckpointPinError('Pick how long the QR stays open (1 to 60 minutes).')
       return
     }
     if (checkpointTab === 'start' && (!Number.isInteger(grace) || grace < 0 || grace > 60)) {
@@ -513,7 +526,7 @@ export default function SessionDetailPage() {
       addNotification(
         'success',
         regeneratingCheckpoint ? 'Checkpoint QR regenerated' : 'Checkpoint QR generated',
-        `${checkpointTab === 'start' ? 'Start-of-class' : 'End-of-class'} QR is live for ${validitySeconds}s${
+        `${checkpointTab === 'start' ? 'Start-of-class' : 'End-of-class'} QR is open for ${timerText(validitySeconds)}${
           checkpointPinRequired ? ' · announce the PIN aloud' : ''
         }.`,
       )
@@ -612,7 +625,7 @@ export default function SessionDetailPage() {
 
   const handleEndSession = async () => {
     const message = onlineMode
-      ? 'End the session and resolve the checkpoint matrix (present / late / incomplete; students with neither scan become absent)?'
+      ? 'End the class? Students who scanned both QR codes keep present or late; anyone who missed one is marked absent. (If you never opened the end-of-class QR, the start scan alone counts.)'
       : 'Mark all pending students as absent and end the session?'
     if (!confirm(message)) return
     setEndingSession(true)
@@ -1027,12 +1040,13 @@ export default function SessionDetailPage() {
                     <div>
                       <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Start checkpoint</p>
                       <p className="text-sm font-semibold dark:text-white">
-                        {session.startQrValiditySeconds ?? 90}s + {session.startGraceMinutes ?? 0}m grace
+                        {timerText(session.startQrValiditySeconds ?? Number(DEFAULT_CHECKPOINT_VALIDITY_SECONDS))}
+                        {session.startGraceMinutes ? ` + ${session.startGraceMinutes} min grace` : ' · no grace'}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">End checkpoint</p>
-                      <p className="text-sm font-semibold dark:text-white">{session.endQrValiditySeconds ?? 90}s · no grace</p>
+                      <p className="text-sm font-semibold dark:text-white">{timerText(session.endQrValiditySeconds ?? Number(DEFAULT_CHECKPOINT_VALIDITY_SECONDS))} · no grace</p>
                     </div>
                     <div>
                       <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Meeting PIN</p>
@@ -1275,23 +1289,19 @@ export default function SessionDetailPage() {
             </DialogDescription>
           </DialogHeader>
             <div className="space-y-4 mb-6">
-              <NumberField
-                id="qr-validity"
+              <MinuteChoices
                 label="QR Validity"
-                unit="minutes"
-                value={validityMinutes}
-                onChange={setValidityMinutes}
-                min={1}
-                max={15}
+                hint="Students who scan within this time are present."
+                choices={QR_VALIDITY_MINUTE_CHOICES}
+                value={Number(validityMinutes)}
+                onChange={(minutes) => setValidityMinutes(String(minutes))}
               />
-              <NumberField
-                id="grace-period"
+              <MinuteChoices
                 label="Grace Period"
-                unit="minutes"
-                value={graceMinutes}
-                onChange={setGraceMinutes}
-                min={0}
-                max={60}
+                hint="After the QR time, scans still count as late for this long. None closes check-in right away."
+                choices={QR_GRACE_MINUTE_CHOICES}
+                value={Number(graceMinutes)}
+                onChange={(minutes) => setGraceMinutes(String(minutes))}
               />
               {session.mode !== 'online' && codeEntryAvailable ? (
                 <div className="flex items-start justify-between gap-4 border border-zinc-200 p-3 text-left dark:border-zinc-700">
@@ -1313,10 +1323,7 @@ export default function SessionDetailPage() {
               <Button
                 className="flex-1 bg-maroon hover:bg-maroon-dark dark:bg-golden dark:hover:bg-golden-dark dark:text-maroon-dark"
                 onClick={() => void handleGenerateQr(false)}
-                disabled={
-                  generatingQr ||
-                  Boolean(numberRangeIssue(validityMinutes, 1, 15) || numberRangeIssue(graceMinutes, 0, 60))
-                }
+                disabled={generatingQr}
               >
                 {generatingQr ? 'Generating…' : 'Generate'}
               </Button>
@@ -1441,29 +1448,25 @@ export default function SessionDetailPage() {
             </DialogTitle>
             <DialogDescription className="text-xs text-center">
               {checkpointTab === 'start'
-                ? 'Students check in once at the start of the online lecture. The QR stays valid for 60–300 seconds.'
-                : 'Students check out at the end of the lecture. Zero grace: late check-outs are rejected.'}
+                ? 'Students scan this when the online class starts. It stays open for the time you pick, with an optional late window.'
+                : 'Students scan this when you finish teaching. Anyone who misses either QR code is marked absent.'}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 mb-6">
-            <NumberField
-              id="checkpoint-validity"
-              label="Validity (seconds)"
-              unit="sec"
-              value={checkpointValiditySeconds}
-              onChange={setCheckpointValiditySeconds}
-              min={60}
-              max={300}
+            <MinuteChoices
+              label="QR timer"
+              hint="The QR code stays open this long, counting down on screen."
+              choices={ONLINE_CHECKPOINT_MINUTE_CHOICES}
+              value={Math.round(Number(checkpointValiditySeconds) / 60)}
+              onChange={(minutes) => setCheckpointValiditySeconds(String(minutes * 60))}
             />
             {checkpointTab === 'start' ? (
-              <NumberField
-                id="checkpoint-grace"
-                label="Grace period (minutes)"
-                unit="min"
-                value={checkpointGraceMinutes}
-                onChange={setCheckpointGraceMinutes}
-                min={0}
-                max={60}
+              <MinuteChoices
+                label="Grace period"
+                hint="Optional. Scans after the timer and within this window count as late."
+                choices={ONLINE_START_GRACE_MINUTE_CHOICES}
+                value={Number(checkpointGraceMinutes)}
+                onChange={(minutes) => setCheckpointGraceMinutes(String(minutes))}
               />
             ) : null}
             <div className="border border-zinc-200 p-3 dark:border-zinc-700">
@@ -1521,13 +1524,7 @@ export default function SessionDetailPage() {
             <Button
               className="flex-1 bg-maroon hover:bg-maroon-dark dark:bg-golden dark:hover:bg-golden-dark dark:text-maroon-dark"
               onClick={() => void handleGenerateCheckpointQr()}
-              disabled={
-                generatingQr ||
-                Boolean(
-                  numberRangeIssue(checkpointValiditySeconds, 60, 300) ||
-                    (checkpointTab === 'start' && numberRangeIssue(checkpointGraceMinutes, 0, 60)),
-                )
-              }
+              disabled={generatingQr}
             >
               {generatingQr ? 'Generating…' : regeneratingCheckpoint ? 'Regenerate' : 'Generate'}
             </Button>

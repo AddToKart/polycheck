@@ -5,6 +5,7 @@ import { AccountActivationModule } from '../account-activation/account-activatio
 import { MailModule } from '../mail/mail.module'
 import { FileReaderModule } from '../attendance-import/readers/file-reader.module'
 import { InfrastructureModule } from '../infrastructure/infrastructure.module'
+import { MfaModule } from '../mfa/mfa.module'
 import { StudentImportFilesController } from './student-import-files.controller'
 import { UsersController } from './users.controller'
 import { UsersService } from './users.service'
@@ -20,6 +21,7 @@ import { DeviceBindingService } from './device-binding.service'
     MailModule,
     InfrastructureModule,
     FileReaderModule,
+    MfaModule,
   ],
   controllers: [UsersController, StudentImportFilesController],
   providers: [UsersService, StudentImportService, StudentImportQueueService, DeviceBindingService],

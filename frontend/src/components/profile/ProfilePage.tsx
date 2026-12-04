@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/list/ListParts'
 import { Button } from '@/components/ui/button'
 import { ChangePasswordForm } from './ChangePasswordForm'
 import { ContactSettingsForm, DevicePanel } from './ProfileSecurity'
+import { TwoStepPanel } from './TwoStepPanel'
 import { ReportIssueDialog } from '@/components/reports/ReportIssueDialog'
 import { MyReportsPanel } from '@/components/reports/MyReportsPanel'
 import { useStickySide } from '@/lib/hooks/use-sticky-side'
@@ -150,6 +151,7 @@ export function ProfilePage({
                   {tab === 'security' ? (
                     <div className="flex flex-col gap-5">
                       <ChangePasswordForm user={user} onUpdated={onUpdated} />
+                      {!isStudent ? <TwoStepPanel user={user} onUpdated={onUpdated} /> : null}
                       {canReport ? (
                         <section className="border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900">
                           <h3 className="font-heading text-base font-bold text-foreground">Guided app tour</h3>

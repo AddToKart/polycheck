@@ -46,6 +46,7 @@ const SAFE_USER_SELECT = {
   photoUrl: true,
   isActive: true,
   mustChangePassword: true,
+  mfaEnabled: true,
   isItCoordinator: true,
   isDepartmentHead: true,
   managedCourses: true,

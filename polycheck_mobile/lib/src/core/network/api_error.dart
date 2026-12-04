@@ -26,6 +26,9 @@ class ApiRequestError implements Exception {
     this.allowedDistanceMeters,
     this.canRequestOverride,
     this.conflicts,
+    this.mfaToken,
+    this.mfaMethods,
+    this.emailHint,
     this.method,
     this.path,
     this.cause,
@@ -77,6 +80,15 @@ class ApiRequestError implements Exception {
           ? body!['canRequestOverride'] as bool
           : null,
       conflicts: _asConflicts(body?['conflicts']),
+      mfaToken: body?['mfaToken'] is String
+          ? body!['mfaToken'] as String
+          : null,
+      mfaMethods: body?['mfaMethods'] is List
+          ? (body!['mfaMethods'] as List).whereType<String>().toList()
+          : null,
+      emailHint: body?['emailHint'] is String
+          ? body!['emailHint'] as String
+          : null,
       method: error.requestOptions.method,
       path: error.requestOptions.path,
       cause: error,
@@ -98,6 +110,13 @@ class ApiRequestError implements Exception {
   /// Parsed `409 room_conflict` body (W5/W6); absent on every other error.
   /// Each entry is one occupied occurrence the teacher is about to overlap.
   final List<RoomOverlapConflict>? conflicts;
+
+  /// Two-step sign-in (401 `mfa_required`): handle for asking an email code,
+  /// the methods offered (`totp`, `backup_code`, `email`) and the masked
+  /// address an email code would go to.
+  final String? mfaToken;
+  final List<String>? mfaMethods;
+  final String? emailHint;
   final String? method;
   final String? path;
   final Object? cause;
@@ -118,6 +137,12 @@ class ApiRequestError implements Exception {
 
   bool get isPasswordChangeRequired =>
       status == 403 && code == 'password_change_required';
+
+  /// Password accepted; the account needs a code before a session is made.
+  bool get isMfaRequired => status == 401 && code == 'mfa_required';
+
+  /// The account must set up two-step sign-in before anything else.
+  bool get isMfaSetupRequired => status == 403 && code == 'mfa_setup_required';
 
   bool get isTeacherLocationRejected =>
       status == 409 && code == 'teacher_location_outside_geofence';

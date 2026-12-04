@@ -321,11 +321,11 @@ QRTokenPayload buildCheckpointTokenPayload({
   int graceMinutes = 10,
   String? pinHash,
 }) {
-  if (validitySeconds < 60 || validitySeconds > 300) {
+  if (validitySeconds < 60 || validitySeconds > 3600) {
     throw ArgumentError.value(
       validitySeconds,
       'validitySeconds',
-      'Checkpoint QR validity must be 60-300 seconds',
+      'An online QR timer runs for 1 to 60 minutes',
     );
   }
   final effectiveGrace = checkpoint == CheckpointType.start ? graceMinutes : 0;

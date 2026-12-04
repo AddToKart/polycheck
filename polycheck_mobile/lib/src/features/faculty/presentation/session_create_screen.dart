@@ -987,8 +987,11 @@ class _SessionCreateScreenState extends ConsumerState<SessionCreateScreen> {
                           ),
                         ] else
                           Text(
-                            'Online sessions use two 60–300 second checkpoints '
-                            'configured in the cockpit. No location is '
+                            'Online classes use two QR codes: one when class '
+                            'starts and one when you finish teaching, each on '
+                            'a timer you pick (1–60 min). Missing either one '
+                            'means absent. Paste the meeting link and students '
+                            'get a Join class button. No location is '
                             'collected (RA 10173).',
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: tokens.muted),

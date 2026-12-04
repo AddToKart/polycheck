@@ -1,4 +1,13 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { NotificationsService } from '../notifications/notifications.service'
+import { notifyOnlineClassLink } from '../common/meeting'
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common'
 import {
   FORM_ACADEMIC_HEAD_SETTING,
   FORM_CAMPUS_DIRECTOR_SETTING,
@@ -232,6 +241,7 @@ export class MonitoringFormService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: ProofStorageService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   async preview(
@@ -319,7 +329,14 @@ export class MonitoringFormService {
   async saveClassDetails(user: RequestUser, sessionId: string, input: ClassDetailsInput): Promise<ClassDetailsView> {
     const session = await this.findSession(sessionId)
     await this.ownSection(user, session.sectionId)
-    await this.prisma.session.update({ where: { id: sessionId }, data: classDetailsUpdate(session, input) })
+    const updated = await this.prisma.session.update({
+      where: { id: sessionId },
+      data: classDetailsUpdate(session, input),
+    })
+    // A link added or changed on an online class that has not ended reaches the students in PolyCheck.
+    if (updated.mode === 'online' && updated.meetingLink && updated.meetingLink !== session.meetingLink) {
+      await notifyOnlineClassLink(this.prisma, this.notifications, [updated], (message) => this.logger.warn(message))
+    }
     return this.classDetails(user, sessionId)
   }
 

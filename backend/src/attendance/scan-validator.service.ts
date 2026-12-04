@@ -320,6 +320,10 @@ export class ScanValidatorService {
         distanceMeters,
         geofenceRadiusMeters: radiusMeters,
       })
+      // A fake-location app is the clearest cheating signal, so it is judged before distance, accuracy or age:
+      // the professor's check-in map and the audit log then name it for what it is.
+      if (evidence.mocked === true)
+        return withLocation(failed('disputed', 'mocked_location', 'Mocked locations are not accepted'))
       if (evidence.locationCapturedAt) {
         const locationCapturedAt = new Date(evidence.locationCapturedAt)
         const clientTimestamp = evidence.scannedAt ? new Date(evidence.scannedAt) : null
@@ -366,8 +370,6 @@ export class ScanValidatorService {
         return withLocation(
           failed('absent', 'qr_expired', 'The QR attendance window has expired', ['client_scan_outside_window']),
         )
-      if (evidence.mocked === true)
-        return withLocation(failed('disputed', 'mocked_location', 'Mocked locations are not accepted'))
     } else {
       // Online sessions are location-free by design (RA 10173 data minimization).
       riskSignals.push('mode_online_no_gps')

@@ -29,6 +29,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
               estimatedEnd?: unknown
               designation?: unknown
               conflicts?: unknown
+              mfaToken?: unknown
+              mfaMethods?: unknown
+              emailHint?: unknown
             })
           : null
 
@@ -80,6 +83,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
           : {}),
         // Room clashes list who has the room and when, for the "pick another room" dialog.
         ...(responseObject && Array.isArray(responseObject.conflicts) ? { conflicts: responseObject.conflicts } : {}),
+        // Two-step sign-in: the handle for asking an email code, the methods offered and the masked address.
+        ...(responseObject && typeof responseObject.mfaToken === 'string' ? { mfaToken: responseObject.mfaToken } : {}),
+        ...(responseObject && Array.isArray(responseObject.mfaMethods)
+          ? { mfaMethods: responseObject.mfaMethods }
+          : {}),
+        ...(responseObject && typeof responseObject.emailHint === 'string'
+          ? { emailHint: responseObject.emailHint }
+          : {}),
         path: request.originalUrl,
         timestamp: new Date().toISOString(),
       })

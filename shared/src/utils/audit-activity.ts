@@ -5,6 +5,14 @@
  */
 
 const ROUTES: Record<string, string> = {
+  'POST auth/mfa/setup': 'Started setting up two-step sign-in',
+  'POST auth/mfa/enable': 'Turned on two-step sign-in',
+  'POST auth/mfa/disable': 'Turned off two-step sign-in',
+  'POST auth/mfa/backup-codes': 'Made new two-step backup codes',
+  'POST auth/mfa/email-code': 'Asked for a sign-in code by email',
+  'POST users/:id/mfa/reset': 'Reset an account’s two-step sign-in',
+  'POST it/accounts/:id/:id': 'Changed an account from the IT console',
+  'POST it/sessions/:id/end': 'Ended a sign-in session',
   'POST attendance/scan': 'Checked in to a class',
   'POST attendance/submit': 'Submitted attendance',
   'POST attendance/check': 'Checked a QR code',
@@ -135,6 +143,7 @@ const NAMES: Record<string, string> = {
   'attendance.referral_created': 'Filed an at-risk notice',
   'attendance.referral_updated': 'Updated an at-risk notice',
   'session.geofence_off_campus': 'Set a class area away from campus',
+  'attendance.mock_location_detected': 'Tried to check in with a fake location (mock GPS)',
   'session.geofence_wide': 'Set an unusually wide class area',
   'admin.room.created': 'Added a room',
   'admin.room.updated': 'Edited a room',
@@ -158,6 +167,17 @@ const NAMES: Record<string, string> = {
   'account.activation_link_requested': 'Asked for an activation link',
   'account.password_reset_requested': 'Asked to reset a password',
   'account.password_reset_completed': 'Reset their password by email',
+  'account.mfa_enabled': 'Turned on two-step sign-in',
+  'account.mfa_disabled': 'Turned off two-step sign-in',
+  'account.mfa_backup_codes_regenerated': 'Made new two-step backup codes',
+  'account.mfa_backup_code_used': 'Signed in with a two-step backup code',
+  'account.mfa_locked': 'Entered several wrong two-step codes',
+  'admin.user.mfa_reset': 'Reset an account’s two-step sign-in',
+  'it.account.disabled': 'IT disabled an account',
+  'it.account.enabled': 'IT turned an account back on',
+  'it.account.signed_out': 'IT signed an account out everywhere',
+  'it.account.password_reset': 'IT issued a temporary password',
+  'it.session.ended': 'IT ended a sign-in session',
   'student.device_cooldown_armed': 'Started the wait before another phone may sign in',
 }
 

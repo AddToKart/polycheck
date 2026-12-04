@@ -175,3 +175,5 @@ export const SERVER_SUBSCRIBE_EVENT = 'server:subscribe'
 export const SERVER_SUBSCRIBED_EVENT = 'server:subscribed'
 export const SERVER_UNSUBSCRIBE_EVENT = 'server:unsubscribe'
 export const SERVER_METRICS_ROOM = 'server:metrics'
+/** A system alert started or cleared (sent to the Server Status room). Payload: `SystemAlert`. */
+export const SERVER_ALERT_EVENT = 'server:alert'

@@ -33,7 +33,7 @@ describe('resolveSessionAttendance', () => {
     })
   })
 
-  it('applies the full online matrix: present, late, incomplete (both legs), and absent', async () => {
+  it('applies the full online matrix: present, late, and absent for a missed checkpoint or none', async () => {
     const tx = makeTx([
       pending({ studentId: 'present-student', checkInToken: 't1', checkOutToken: 't2', checkInStatus: 'present' }),
       pending({ studentId: 'late-student', checkInToken: 't1', checkOutToken: 't2', checkInStatus: 'late' }),
@@ -44,7 +44,8 @@ describe('resolveSessionAttendance', () => {
 
     const result = await resolveSessionAttendance(tx, { id: 'sess-online', mode: 'online' })
 
-    expect(result.absentStudentIds).toEqual(['ghost'])
+    // A student who scanned only one of the two QR codes is absent and is told so.
+    expect(result.absentStudentIds).toEqual(['ghost', 'left-early', 'late-only'])
     const updates = tx.attendanceRecord.updateMany.mock.calls.map((call: any[]) => call[0])
     expect(updates).toEqual(
       expect.arrayContaining([
@@ -62,11 +63,11 @@ describe('resolveSessionAttendance', () => {
         }),
         expect.objectContaining({
           where: expect.objectContaining({ studentId: { in: ['left-early'] }, checkOutToken: null }),
-          data: expect.objectContaining({ status: 'incomplete', notes: 'missed_checkout' }),
+          data: expect.objectContaining({ status: 'absent', notes: 'missed_checkout' }),
         }),
         expect.objectContaining({
           where: expect.objectContaining({ studentId: { in: ['late-only'] }, checkInToken: null }),
-          data: expect.objectContaining({ status: 'incomplete', notes: 'missed_checkin' }),
+          data: expect.objectContaining({ status: 'absent', notes: 'missed_checkin' }),
         }),
       ]),
     )
@@ -137,7 +138,7 @@ describe('resolveSessionAttendance', () => {
       expect(Object.keys(update.where)).not.toContain('checkOutToken')
     })
 
-    it('check-out-only rows stay incomplete in both modes of operation', async () => {
+    it('check-out-only rows are absent (missed check-in) in both modes of operation', async () => {
       const rows = [pending({ studentId: 'late-only', checkInToken: null, checkOutToken: 't2', checkInStatus: null })]
 
       const unarmed = makeTx(rows)
@@ -149,7 +150,7 @@ describe('resolveSessionAttendance', () => {
         expect(tx.attendanceRecord.updateMany).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({ studentId: { in: ['late-only'] }, checkInToken: null }),
-            data: expect.objectContaining({ status: 'incomplete', notes: 'missed_checkin' }),
+            data: expect.objectContaining({ status: 'absent', notes: 'missed_checkin' }),
           }),
         )
       }
@@ -164,7 +165,7 @@ describe('resolveSessionAttendance', () => {
       const result = await resolveSessionAttendance(tx, { id: 'sess-online', mode: 'online', endArmed: true })
 
       const updates = tx.attendanceRecord.updateMany.mock.calls.map((call: any[]) => call[0])
-      expect(result.absentStudentIds).toEqual([])
+      expect(result.absentStudentIds).toEqual(['left-early'])
       expect(updates).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -177,7 +178,7 @@ describe('resolveSessionAttendance', () => {
           }),
           expect.objectContaining({
             where: expect.objectContaining({ studentId: { in: ['left-early'] }, checkOutToken: null }),
-            data: expect.objectContaining({ status: 'incomplete', notes: 'missed_checkout' }),
+            data: expect.objectContaining({ status: 'absent', notes: 'missed_checkout' }),
           }),
         ]),
       )
@@ -198,7 +199,7 @@ describe('resolveSessionAttendance', () => {
         expect.arrayContaining([
           expect.objectContaining({
             where: expect.objectContaining({ studentId: { in: ['left-early'] }, checkOutToken: null }),
-            data: expect.objectContaining({ status: 'incomplete', notes: 'missed_checkout' }),
+            data: expect.objectContaining({ status: 'absent', notes: 'missed_checkout' }),
           }),
         ]),
       )

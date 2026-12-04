@@ -261,14 +261,24 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
       'Shown on the branded maintenance screen. Leave blank to use the built-in copy about offline attendance preservation.',
   },
   {
-    key: 'maintenance_until',
+    key: 'maintenance_starts_at',
     tab: 'system',
-    label: 'Estimated resumption (optional)',
+    label: 'Scheduled start (optional)',
     type: 'datetime-local',
     defaultValue: '',
     optional: true,
     caption:
-      'Display-only estimate. Maintenance never turns off automatically at this time — an exempt administrator must switch it off.',
+      'Leave maintenance off and set a time: PolyCheck switches it on by itself then (within half a minute) and clears this field.',
+  },
+  {
+    key: 'maintenance_until',
+    tab: 'system',
+    label: 'End time (optional)',
+    type: 'datetime-local',
+    defaultValue: '',
+    optional: true,
+    caption:
+      'Shown to students as the expected return. With “End automatically” on, maintenance switches itself off at this time.',
   },
   {
     key: 'geolocation_retention_days',
@@ -341,6 +351,14 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     defaultValue: 'true',
   },
   {
+    key: 'mfa_required_professors',
+    tab: 'accounts',
+    label: 'Require two-step sign-in for professors',
+    caption:
+      'When on, every professor must connect an authenticator app before using PolyCheck (they are asked at their next page load). Administrators always must. Takes effect within a minute.',
+    defaultValue: 'false',
+  },
+  {
     key: 'ai_assistant_enabled',
     tab: 'ai',
     label: 'AI assistant enabled',
@@ -377,6 +395,14 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     caption:
       'Closes PolyCheck for students and non-designated professors. Super admins and IT coordinators stay signed in; health probes remain open.',
     defaultValue: 'false',
+  },
+  {
+    key: 'maintenance_auto_end',
+    tab: 'system',
+    label: 'End automatically at the end time',
+    caption:
+      'On: maintenance switches itself off at the end time, so a forgotten switch never leaves the campus closed. Off: someone must switch it off; IT coordinators and super admins are alerted if it stays on past the end time.',
+    defaultValue: 'true',
   },
 ]
 

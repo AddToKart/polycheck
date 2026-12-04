@@ -549,8 +549,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
           (checkpoint == CheckpointType.start
               ? session.startQrValiditySeconds
               : session.endQrValiditySeconds) ??
-          90,
-      initialGraceMinutes: session.startGraceMinutes ?? 10,
+          onlineCheckpointDefaultMinutes * 60,
+      initialGraceMinutes: session.startGraceMinutes ?? 0,
       rememberedPin: remembered,
     );
     if (settings == null || !mounted) return;
@@ -1547,6 +1547,13 @@ List<ScanAttemptView> deniedAttemptsFrom(List<ScanAttemptView> attempts) {
   return List<ScanAttemptView>.unmodifiable(denied.reversed);
 }
 
+/// A check-in sent from a phone running a fake-location app.
+bool isFakeGpsAttempt(ScanAttemptView attempt) =>
+    attempt.denialReason == 'mocked_location';
+
+int fakeGpsCount(List<ScanAttemptView> attempts) =>
+    attempts.where(isFakeGpsAttempt).length;
+
 /// Humanized denial reasons (RN dispute-rail copy where one exists; unknown
 /// reasons degrade to underscore-humanized strings like web `humanizeReason`).
 String? deniedAttemptReasonLabel(String? reason) {
@@ -1557,7 +1564,7 @@ String? deniedAttemptReasonLabel(String? reason) {
     'qr_expired' => 'Expired QR',
     'token_mismatch' => 'QR code from another class',
     'rate_limited' => 'Too many attempts',
-    'mocked_location' => 'Mock GPS · fake location',
+    'mocked_location' => 'Fake GPS (mock location) · refused',
     'suspicious_coordinates' => 'Suspicious GPS · unusual jump',
     'outside_geofence' => 'Outside the class area',
     'geofence_uncertain' => 'Location may be outside the class area',
@@ -1676,7 +1683,9 @@ class _CockpitDeniedAttemptsSectionState
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  'DENIED ATTEMPTS (${attempts.length})',
+                  fakeGpsCount(attempts) > 0
+                      ? 'DENIED ATTEMPTS (${attempts.length}) · ${fakeGpsCount(attempts)} FAKE GPS'
+                      : 'DENIED ATTEMPTS (${attempts.length})',
                   key: const ValueKey('cockpit-denied-count'),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: tokens.onSurface,
@@ -1743,13 +1752,22 @@ class _DeniedAttemptRow extends StatelessWidget {
         : (attempt.studentNumber?.trim().isNotEmpty == true
               ? attempt.studentNumber!
               : 'A student');
+    final fakeGps = isFakeGpsAttempt(attempt);
+    const fakeRed = Color(0xFFC62828);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: tokens.maroon.withValues(alpha: tokens.isDark ? 0.14 : 0.05),
-          border: Border(left: BorderSide(color: tokens.maroon, width: 4)),
+          color: fakeGps
+              ? fakeRed.withValues(alpha: tokens.isDark ? 0.28 : 0.10)
+              : tokens.maroon.withValues(alpha: tokens.isDark ? 0.14 : 0.05),
+          border: Border(
+            left: BorderSide(
+              color: fakeGps ? fakeRed : tokens.maroon,
+              width: 4,
+            ),
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1758,14 +1776,39 @@ class _DeniedAttemptRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    student,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: tokens.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          student,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: tokens.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (fakeGps) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Container(
+                          key: ValueKey('cockpit-fake-gps-${attempt.id}'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          color: fakeRed,
+                          child: Text(
+                            'FAKE GPS',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(

@@ -231,6 +231,12 @@ bool isOutsideAreaRejection(String message) {
   return message.toLowerCase().contains('outside the session geofence');
 }
 
+/// The server refused a scan sent with a fake-location (mock GPS) app. It keeps
+/// the attempt for the instructor's check-in map and the audit log.
+bool isFakeGpsRejection(String message) {
+  return message.toLowerCase().contains('mocked locations are not accepted');
+}
+
 bool isTerminalAttendanceSyncError(String message) {
   final normalized = message.toLowerCase();
   return _terminalSyncFailures.any(normalized.contains);
@@ -563,7 +569,9 @@ class SyncEngine {
                   serverError: 'terminal: $error',
                   incrementRetry: false,
                 );
-                if (isOutsideAreaRejection(error)) {
+                if (isOutsideAreaRejection(error) ||
+                    isFakeGpsRejection(error)) {
+                  // Reported evidence, not a failed check-in to retry.
                   outsideArea++;
                 } else {
                   terminalFailed++;

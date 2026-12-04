@@ -7,6 +7,10 @@ abstract final class AppRoutes {
   static const String forcePasswordChange = '/force-password-change';
   static const String maintenance = '/maintenance';
 
+  /// Two-step sign-in setup: forced for roles that require it, also opened
+  /// from the profile by staff who choose to turn it on.
+  static const String mfaSetup = '/mfa-setup';
+
   /// Cold-start restore gate (FLR-02).
   ///
   /// Protected routes are never rendered while the session is
@@ -66,6 +70,7 @@ abstract final class AppRoutes {
     '/admin/subjects/create',
     '/admin/rooms',
     '/admin/reports',
+    '/admin/it-console',
   };
 
   /// Console detail screens with a parameter: any path under these prefixes

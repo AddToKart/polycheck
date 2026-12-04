@@ -589,6 +589,63 @@ describe('AttendanceService', () => {
       expect(realtime.emitAttendanceUpdated).not.toHaveBeenCalled()
     })
 
+    it('writes a fake-GPS audit entry naming the student and class', async () => {
+      prisma.auditLog = { create: jest.fn().mockResolvedValue({}) }
+      prisma.session.findUnique.mockResolvedValue({
+        ...makeCachedSession(),
+        sectionId: 'sec-1',
+        subjectName: 'Software Engineering',
+        date: '2026-12-03',
+        startTime: '09:00',
+        teacherId: 'teacher-1',
+      })
+      redis.getJson.mockResolvedValue(makeCachedSession())
+      prisma.enrollment.findUnique.mockResolvedValue({ id: 'enr-1' })
+      prisma.user.findUnique.mockResolvedValue({
+        teacherPublicKey: 'pk',
+        fullName: 'Juan Dela Cruz',
+        studentId: '2024-1',
+      })
+      mockedVerifyQRToken.mockReturnValue(validPayload())
+
+      await service.submit(studentUser, {
+        ...submitArgs,
+        clientAttemptId: 'attempt-fake-gps',
+        accuracyMeters: 5,
+        locationCapturedAt: new Date().toISOString(),
+        mocked: true,
+        inputChannel: 'camera',
+      })
+
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'attendance.mock_location_detected',
+          actorId: studentUser.id,
+          entityType: 'session',
+          metadata: expect.objectContaining({ studentName: 'Juan Dela Cruz', subjectName: 'Software Engineering' }),
+        }),
+      })
+    })
+
+    it('a fake-GPS scan from outside the room is named fake GPS, not outside the area', async () => {
+      prisma.session.findUnique.mockResolvedValue(makeCachedSession())
+      redis.getJson.mockResolvedValue(makeCachedSession())
+      prisma.enrollment.findUnique.mockResolvedValue({ id: 'enr-1' })
+      mockedVerifyQRToken.mockReturnValue(validPayload())
+      mockedHaversineDistance.mockReturnValue(5000)
+
+      const result = await service.submit(studentUser, {
+        ...submitArgs,
+        clientAttemptId: 'attempt-fake-outside',
+        accuracyMeters: 5,
+        locationCapturedAt: new Date().toISOString(),
+        mocked: true,
+        inputChannel: 'camera',
+      })
+
+      expect(result).toEqual(expect.objectContaining({ success: false, reason: 'mocked_location' }))
+    })
+
     it('persists rooted-device evidence as a disputed attendance event for review', async () => {
       prisma.session.findUnique.mockResolvedValue(makeCachedSession())
       redis.getJson.mockResolvedValue(makeCachedSession())

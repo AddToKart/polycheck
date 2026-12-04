@@ -233,6 +233,7 @@ test.describe('Auth & Session', () => {
       'Subjects',
       'Audit Log',
       'Server Status',
+      'IT Console',
       'Institution Settings',
       'Global Search',
       'Assistant',

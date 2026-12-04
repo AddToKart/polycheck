@@ -644,7 +644,7 @@ export default function CreateSessionPage() {
                   </div>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {mode === 'online'
-                      ? 'Dual checkpoints: a start-of-class check-in and an end-of-class check-out.'
+                      ? 'Two QR codes: one when class starts, one when you finish teaching. Each runs on a timer you pick (1–60 min). Missing either one means absent. Paste the meeting link below and students get a Join class button.'
                       : 'Students scan one QR code, and must be inside the class area.'}
                   </p>
                 </div>

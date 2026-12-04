@@ -24,7 +24,7 @@ export const MAX_LOCATION_LEAD_MS = 90_000
 export const MAX_LOCATION_ACCURACY_METERS = 50
 export const MAX_WEB_LOCATION_ACCURACY_METERS = 500
 export const MIN_ONLINE_CHECKPOINT_VALIDITY_SECONDS = 60
-export const MAX_ONLINE_CHECKPOINT_VALIDITY_SECONDS = 300
+export const MAX_ONLINE_CHECKPOINT_VALIDITY_SECONDS = 60 * 60
 export const PIN_ATTEMPT_LIMIT = 6
 export const PIN_ATTEMPT_WINDOW_SECONDS = 10 * 60
 /**
@@ -318,6 +318,10 @@ export async function validateScan({
       distanceMeters,
       geofenceRadiusMeters: radiusMeters,
     })
+    // Mirrors the API validator: a fake-location app is judged before distance, accuracy or age.
+    if (evidence.mocked === true) {
+      return withLocation(failed('disputed', 'mocked_location', 'Mocked locations are not accepted'))
+    }
 
     if (evidence.locationCapturedAt) {
       const locationCapturedAt = new Date(evidence.locationCapturedAt)
@@ -363,9 +367,6 @@ export async function validateScan({
       return withLocation(
         failed('absent', 'qr_expired', 'The QR attendance window has expired', ['client_scan_outside_window']),
       )
-    }
-    if (evidence.mocked === true) {
-      return withLocation(failed('disputed', 'mocked_location', 'Mocked locations are not accepted'))
     }
   } else {
     // Online sessions are location-free by design (RA 10173 data minimization).

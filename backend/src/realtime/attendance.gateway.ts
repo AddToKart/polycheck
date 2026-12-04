@@ -18,6 +18,7 @@ import {
   KIOSK_LEAVE_EVENT,
   SESSION_FINALE_EVENT,
   SERVER_METRICS_ROOM,
+  SERVER_ALERT_EVENT,
   SERVER_SUBSCRIBE_EVENT,
   SERVER_SUBSCRIBED_EVENT,
   SERVER_UNSUBSCRIBE_EVENT,
@@ -170,6 +171,12 @@ export class AttendanceGateway implements OnGatewayInit, OnModuleDestroy {
     const room = this.userRoom(event.userId)
     this.server.to(room).emit('auth:session-replaced', { reason: event.reason ?? 'session_revoked' })
     this.server.in(room).disconnectSockets(true)
+  }
+
+  /** A health alert started or cleared: live Server Status pages refresh their alert list. */
+  @OnEvent('system.alert')
+  handleSystemAlert(alert: unknown) {
+    this.server?.to(SERVER_METRICS_ROOM).emit(SERVER_ALERT_EVENT, alert)
   }
 
   @OnEvent(NOTIFICATION_CREATED_EVENT)

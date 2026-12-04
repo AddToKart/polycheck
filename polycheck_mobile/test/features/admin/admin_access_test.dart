@@ -77,6 +77,8 @@ void main() {
       final access = adminAccessFor(itCoordinator);
       expect(access.sections, <AdminSection>{
         AdminSection.serverStatus,
+        AdminSection.itConsole,
+        AdminSection.auditLogs,
         AdminSection.systemReports,
         AdminSection.settings,
       });

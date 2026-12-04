@@ -152,14 +152,18 @@ void main() {
       expect(adminShowsBottomBar(_superAdmin), isTrue);
     });
 
-    test('IT coordinator: its three sections in console order', () {
-      expect(_ids(adminBarSectionsFor(_itCoordinator)), <String>[
-        'settings',
-        'serverStatus',
-        'systemReports',
-      ]);
-      expect(adminShowsBottomBar(_itCoordinator), isTrue);
-    });
+    test(
+      'IT coordinator: four sections in console order, IT console in the menu',
+      () {
+        expect(_ids(adminBarSectionsFor(_itCoordinator)), <String>[
+          'settings',
+          'auditLogs',
+          'serverStatus',
+          'systemReports',
+        ]);
+        expect(adminShowsBottomBar(_itCoordinator), isTrue);
+      },
+    );
 
     test('popup overflow never repeats a bar destination', () {
       final bar = adminBarSectionsFor(_superAdmin).toSet();
@@ -171,11 +175,12 @@ void main() {
         'subjects',
         'rooms',
         'reports',
+        'itConsole',
       ]);
       expect(menu.toSet().intersection(bar), isEmpty);
       expect(menu.length + bar.length, AdminSection.values.length);
 
-      expect(adminMenuSectionsFor(_itCoordinator), isEmpty);
+      expect(_ids(adminMenuSectionsFor(_itCoordinator)), <String>['itConsole']);
     });
   });
 
@@ -289,6 +294,7 @@ void main() {
         'Subjects',
         'Rooms',
         'Attendance reports',
+        'IT console',
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
@@ -301,40 +307,48 @@ void main() {
       ]) {
         expect(find.text(label), findsNothing, reason: label);
       }
-      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(6));
+      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(7));
     });
 
-    testWidgets('IT coordinator gets a three-item bar and no overflow popup', (
-      tester,
-    ) async {
-      await _pumpConsole(
-        tester,
-        user: _itCoordinator,
-        initialLocation: '/admin/server-status',
-      );
+    testWidgets(
+      'IT coordinator gets a four-item bar and the IT console in the menu',
+      (tester) async {
+        await _pumpConsole(
+          tester,
+          user: _itCoordinator,
+          initialLocation: '/admin/server-status',
+        );
 
-      expect(find.byType(CampusBottomNav), findsOneWidget);
-      for (final id in <String>['settings', 'serverStatus', 'systemReports']) {
+        expect(find.byType(CampusBottomNav), findsOneWidget);
+        for (final id in <String>[
+          'settings',
+          'auditLogs',
+          'serverStatus',
+          'systemReports',
+        ]) {
+          expect(
+            find.byKey(ValueKey<String>('campus-nav-$id')),
+            findsOneWidget,
+            reason: id,
+          );
+        }
+        for (final id in <String>['dashboard', 'users', 'search']) {
+          expect(
+            find.byKey(ValueKey<String>('campus-nav-$id')),
+            findsNothing,
+            reason: id,
+          );
+        }
         expect(
-          find.byKey(ValueKey<String>('campus-nav-$id')),
+          find.byKey(
+            const ValueKey<String>('campus-nav-selected-serverStatus'),
+          ),
           findsOneWidget,
-          reason: id,
         );
-      }
-      for (final id in <String>['dashboard', 'users', 'auditLogs', 'search']) {
-        expect(
-          find.byKey(ValueKey<String>('campus-nav-$id')),
-          findsNothing,
-          reason: id,
-        );
-      }
-      expect(
-        find.byKey(const ValueKey<String>('campus-nav-selected-serverStatus')),
-        findsOneWidget,
-      );
-      // Every permitted section is already in the bar.
-      expect(find.byTooltip('Administrator sections'), findsNothing);
-    });
+        // The fifth section (IT console) lives in the overflow menu.
+        expect(find.byTooltip('Administrator sections'), findsOneWidget);
+      },
+    );
 
     testWidgets('accounts without a console render no bar', (tester) async {
       await _pumpConsole(

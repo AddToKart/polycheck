@@ -13,7 +13,9 @@ import '../../../core/theme/brand_theme.dart';
 import '../../../core/widgets/campus_card.dart';
 import '../domain/admin_access.dart';
 import '../domain/server_metrics.dart';
+import '../../../core/api/it_api.dart';
 import 'widgets/admin_common.dart';
+import 'widgets/ops_health_section.dart';
 
 class ServerStatusScreen extends ConsumerStatefulWidget {
   const ServerStatusScreen({super.key});
@@ -29,6 +31,9 @@ class _ServerStatusScreenState extends ConsumerState<ServerStatusScreen> {
   bool _live = false;
   String? _error;
   String? _liveError;
+
+  /// Alerts and every backend instance (not just the one that answered).
+  ItDiagnosticsView? _ops;
   socket_io.Socket? _socket;
 
   @override
@@ -59,6 +64,7 @@ class _ServerStatusScreenState extends ConsumerState<ServerStatusScreen> {
   Future<void> _start() async {
     await _loadSnapshot();
     if (!mounted) return;
+    unawaited(_loadOps());
     await _connect();
   }
 
@@ -81,6 +87,15 @@ class _ServerStatusScreenState extends ConsumerState<ServerStatusScreen> {
         _loading = false;
         _error = error is ApiRequestError ? error.message : '$error';
       });
+    }
+  }
+
+  Future<void> _loadOps() async {
+    try {
+      final ops = await ref.read(itApiProvider).diagnostics();
+      if (mounted) setState(() => _ops = ops);
+    } catch (_) {
+      // Optional panel: the live metrics above still work without it.
     }
   }
 
@@ -148,7 +163,12 @@ class _ServerStatusScreenState extends ConsumerState<ServerStatusScreen> {
       actions: <Widget>[
         IconButton(
           tooltip: 'Refresh snapshot',
-          onPressed: _loading ? null : _loadSnapshot,
+          onPressed: _loading
+              ? null
+              : () {
+                  _loadSnapshot();
+                  _loadOps();
+                },
           icon: const Icon(Icons.refresh),
         ),
       ],
@@ -189,6 +209,10 @@ class _ServerStatusScreenState extends ConsumerState<ServerStatusScreen> {
                     ),
                   ],
                 ),
+                if (_ops != null) ...<Widget>[
+                  const SizedBox(height: 14),
+                  OpsHealthSection(diagnostics: _ops!),
+                ],
                 if (_liveError != null) ...<Widget>[
                   const SizedBox(height: 10),
                   AdminInfoBanner(

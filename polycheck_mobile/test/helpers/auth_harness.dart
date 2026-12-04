@@ -78,13 +78,18 @@ class FakeSessionApi extends SessionApi {
     required String email,
     required String password,
     String? deviceId,
+    String? mfaCode,
   }) {
+    lastMfaCode = mfaCode;
     final handler = onLoginFaculty;
     if (handler == null) {
       throw UnimplementedError('loginFaculty not configured');
     }
     return handler(email, password, deviceId);
   }
+
+  /// The two-step code sent with the most recent faculty login, if any.
+  String? lastMfaCode;
 
   @override
   Future<PasswordResetDelivery> requestPasswordReset(String studentId) {

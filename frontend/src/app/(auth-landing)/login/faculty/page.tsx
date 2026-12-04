@@ -6,7 +6,8 @@ import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api-client";
+import { api, type MfaChallengeInfo } from "@/lib/api-client";
+import { MfaLoginStep } from "@/components/auth/MfaLoginStep";
 import { PendingPasswordChange } from "@/components/auth/PendingPasswordChange";
 
 import { MaintenancePage } from "@/components/maintenance/MaintenancePage";
@@ -23,6 +24,7 @@ export default function FacultyLoginPage() {
   const [hydrated, setHydrated] = useState(false);
   const [pendingUser, setPendingUser] = useState<User | null>(null);
   const [maintenance, setMaintenance] = useState<{ message?: string; estimatedEnd?: string } | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<MfaChallengeInfo | null>(null);
   const { exitingRoute } = useLanding();
 
   useEffect(() => setHydrated(true), []);
@@ -33,15 +35,12 @@ export default function FacultyLoginPage() {
     setLoading(true);
     try {
       const user = await api.loginFaculty(email, password);
-      if (user?.mustChangePassword) {
-        setPendingUser(user);
-      } else if (user) {
-        router.push("/faculty");
-      } else {
-        setError("Invalid email or password.");
-      }
+      if (user) afterSignIn(user);
+      else setError("Invalid email or password.");
     } catch (err: any) {
-      if (err?.code === "system_maintenance") {
+      if (err?.code === "mfa_required" && err?.mfa) {
+        setMfaChallenge(err.mfa);
+      } else if (err?.code === "system_maintenance") {
         setMaintenance({ message: err.message, estimatedEnd: err.estimatedEnd });
       } else {
         setError(err.message || "Invalid email or password.");
@@ -50,6 +49,11 @@ export default function FacultyLoginPage() {
       setLoading(false);
     }
   };
+
+  function afterSignIn(user: User) {
+    if (user.mustChangePassword) setPendingUser(user);
+    else router.push("/faculty");
+  }
 
   if (maintenance) {
     return (
@@ -74,6 +78,29 @@ export default function FacultyLoginPage() {
             onCancel={() => {
               void api.logout();
               setPendingUser(null);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (mfaChallenge) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-8 md:p-12 lg:p-16">
+        <div className="w-full max-w-md">
+          <MfaLoginStep
+            email={email}
+            password={password}
+            challenge={mfaChallenge}
+            onSignedIn={(user) => {
+              setMfaChallenge(null);
+              setPassword("");
+              afterSignIn(user);
+            }}
+            onBack={() => {
+              setMfaChallenge(null);
+              setPassword("");
             }}
           />
         </div>

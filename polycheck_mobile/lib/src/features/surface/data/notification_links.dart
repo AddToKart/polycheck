@@ -37,6 +37,9 @@ const Map<NotificationType, String> notificationTypeLabels = {
   NotificationType.roomSwapRequested: 'Rooms',
   NotificationType.roomSwapAnswered: 'Rooms',
   NotificationType.roomSwapped: 'Rooms',
+  NotificationType.mockLocationAttempt: 'Anti-cheat',
+  NotificationType.onlineClassLink: 'Online class',
+  NotificationType.systemAlert: 'System alert',
 };
 
 const Map<NotificationType, IconData> notificationTypeIcons = {
@@ -61,6 +64,9 @@ const Map<NotificationType, IconData> notificationTypeIcons = {
   NotificationType.roomSwapRequested: Icons.swap_horiz,
   NotificationType.roomSwapAnswered: Icons.swap_horiz,
   NotificationType.roomSwapped: Icons.swap_horiz,
+  NotificationType.mockLocationAttempt: Icons.location_off_outlined,
+  NotificationType.onlineClassLink: Icons.videocam_outlined,
+  NotificationType.systemAlert: Icons.warning_amber_outlined,
 };
 
 bool isInternalNotificationLink(String? link) {
@@ -165,6 +171,12 @@ String? notificationFallbackDestination(NotificationType type, UserRole role) {
     case NotificationType.roomSwapRequested:
     case NotificationType.roomSwapAnswered:
       return isAdmin || isStudent ? null : '/faculty/sessions';
+    case NotificationType.mockLocationAttempt:
+      return isAdmin || isStudent ? null : '/faculty/sessions';
+    case NotificationType.onlineClassLink:
+      return isStudent ? '/student/dashboard' : null;
+    case NotificationType.systemAlert:
+      return isStudent ? null : '/admin/server-status';
     case NotificationType.unknown:
       // A type this build does not know has no safe destination; the server
       // link (when present) is still honored by [notificationDestination].

@@ -1089,6 +1089,89 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - Browser journeys must not leave a class running: an open class gives the seeded student a pending row that
     other journeys trip over. End what you start (see `e2e/map-and-code-entry.spec.ts`).
 
+- **Fake GPS reported, online classes on a timer, meeting links to students, QR presets (2026-12-03, website, app,
+  server and gateway; branch `feat/online-checkpoints-mock-audit`):**
+  - **A fake-location (mock GPS) scan is sent, never stopped on the phone.** The app keeps `mocked: true` and submits
+    (or queues it once per class when offline); the server checks mock first among the in-person location checks (API
+    validator and gateway mirror), so it is never mislabelled "outside the area". It stays a **denied** attempt (no
+    attendance credit), shows as a labelled red **FAKE GPS** pin with the student's name on the web check-in map, a
+    tagged row in the app's denied-attempts log, writes `attendance.mock_location_detected` (critical: "Fake GPS (mock
+    location) at check-in") to the audit log, and notifies the professor once per student per class
+    (`mock_location_attempt`). The student sees "FAKE GPS DETECTED … reported to your instructor". Web browsers cannot
+    detect mocking.
+  - **Online classes: two QR codes on a timer.** Each checkpoint runs 1–60 minutes (was 60–300 seconds;
+    `MAX_ONLINE_CHECKPOINT_VALIDITY_SECONDS = 3600` in the API, gateway, DTOs and shared zod), default 10 minutes, with
+    an optional start-of-class grace (default none). **A student who scans only one of the two QR codes is now `absent`**
+    (`notes: missed_checkout | missed_checkin`) and is notified like any absence; earlier rows keep `incomplete`. If the
+    end-of-class QR was never opened, the start scan alone still counts (unchanged).
+  - **Meeting links reach students.** An online class created (or bulk-created) with a link, or given one later in
+    Class details, sends enrolled students an `online_class_link` notice (one notice for a recurring schedule) pointing
+    at the class, where the existing Join class button opens the meeting. Helper: `notifyOnlineClassLink` in
+    `backend/src/common/meeting.ts`.
+  - **QR timing is picked, not typed.** Both clients use preset choices from `shared/src/constants/qr-timing.ts`
+    (mirrored in `core/utils/qr_timing.dart`): face-to-face validity 1–15 min and grace None–60 min; online timer 1–60
+    min and start grace None–30 min. Web `components/sessions/MinuteChoices.tsx` (radio group), app
+    `core/widgets/minute_choices.dart`. Browser specs click `radiogroup "QR Validity" → radio "5 min"`.
+  - Two new notification types (shared union, web maps, Dart enum and link map; the contract test now counts 23).
+
+- **Two-step sign-in for staff (2026-12-04, website, app and server; branch `feat/online-checkpoints-mock-audit`):**
+  - **Who:** super admins must use it (`MFA_REQUIRED_SUPER_ADMIN`, default true; set false only for automated test
+    stacks, since the seeded admin would otherwise stop at the setup screen); professors may, and the setting
+    `mfa_required_professors` (default off, Accounts tab) makes it required for them. Students never use it.
+  - **Sign-in is two requests.** `POST /auth/login/faculty` and `/auth/mobile/login/faculty` check the password
+    first; with two-step on they answer **401 `mfa_required`** with `mfaToken`, `mfaMethods`, `emailHint`, and the
+    client repeats the same email and password plus `mfaCode`. **No password or secret is stored between the two
+    requests; keep it that way.** Codes: authenticator (RFC 6238, ±1 step, each step accepted once via
+    `UserMfa.lastUsedStep`), 10 single-use backup codes (SHA-256 hashes, optimistic `version` lock), or an emailed
+    6-digit code (`POST /auth/mfa/email-code {mfaToken}`, public, through the `AccountMail` outbox as kind
+    `mfa_code`, valid 10 min, hashed in Redis). 5 wrong codes per 15 min → 429 `mfa_locked`, audited critical and
+    the owner notified.
+  - **Setup gate:** `MfaSetupGuard` (right after `PasswordChangeGuard`) answers 403 `mfa_setup_required` on every
+    route except those marked `@AllowPendingMfaSetup()` or `@AllowPendingPasswordChange()`. `/auth/me` and login
+    replies carry `mfaEnabled` and `mfaSetupRequired`; web `SessionGuard` and the app router (`/mfa-setup`) show
+    the setup screen first. `User.mfaEnabled` is a Better Auth additional field so the guard needs no query.
+  - **Storage:** `UserMfa` table (secret sealed with `secret-box`, key `MFA_ENCRYPTION_SECRET` →
+    `AI_KEY_ENCRYPTION_SECRET` → `BETTER_AUTH_SECRET`). Migration `20261204120000_two_step_sign_in`.
+    **Changing those secrets makes every enrolled authenticator unreadable.**
+  - **Recovery:** `POST /users/:id/mfa/reset {reason}` (super admin, never for oneself; resetting another admin
+    needs institution scope) signs the account out and audits `admin.user.mfa_reset`. Last resort on the server:
+    `node dist-seed/prisma/reset-mfa.js <email>`. Turning it on signs out every other session of that account.
+  - Code: `backend/src/mfa/`, web `components/auth/Mfa*.tsx` + `components/profile/TwoStepPanel.tsx`, app
+    `features/auth/presentation/mfa_setup_screen.dart` + `features/surface/presentation/widgets/two_step_panel.dart`.
+    Shared contract `shared/src/types/mfa.ts`, Dart mirror `core/models/mfa.dart`.
+
+- **Audit Log details panel and IT coordinator powers (2026-12-04, website, app and server):**
+  - **Audit Log:** clicking a row (one button over time, person and summary) opens the full record: exact and
+    campus time, name, role, account ID, **IP address**, plain summary and the **raw action**, target kind and ID,
+    outcome, highlight and why, and **Copy details** (plain text). **Open** stays a separate link and never shares
+    the row's click. Website: right-side Radix dialog (`components/audit/AuditEntryDrawer.tsx`; full width on
+    phones, Escape closes, focus returns to the row). App: tall bottom sheet
+    (`features/admin/presentation/widgets/audit_entry_sheet.dart`). No new endpoint: the list payload already
+    carries it.
+  - **IT coordinators** (designation `it_operations`; super admins pass too) now **read the audit log and run the
+    ledger check** (both read-only) and have an **IT Console** (`/faculty/it-console`, app `/admin/it-console`):
+    - **Accounts:** disable / turn on, sign out everywhere, temporary password. Each needs a 5–300 character
+      reason and writes `it.account.*` (review level). **Coordinators act on students and plain professors only;
+      super admins, other IT coordinators and oneself are left to a super admin** (`it_account_protected`).
+    - **Sign-in sessions:** every unexpired session (person, phone or browser from the `mobile-`/`web-` device id,
+      IP, user agent, times); ending one writes `it.session.ended` and leaves the person's other devices signed in.
+    - **Diagnostics:** BullMQ queues (counts and the reasons recent jobs failed, **never job data**), the email
+      outbox (sent today vs cap, waiting, failures), and a storage write test.
+  - **Every backend instance** reports itself to Redis every 5 s (`server:instance:*`); Server Status and the
+    console list all of them, not only the one that answered.
+  - **Alerts** (`it-operations/system-health.service.ts`, once a minute under a Redis lock): database, Redis,
+    failing jobs (≥5 new failures), failing emails (≥3 in an hour), storage (every 10 min), maintenance left on.
+    Start and recovery are notified in-app to IT coordinators and super admins (`system_alert`, 24 notification
+    types now) and pushed live to the Server Status room (`server:alert`). History lives in **Redis**, so a
+    database outage is still recorded; its in-app notice arrives when the database is back.
+  - **Maintenance can be scheduled and ends itself.** `maintenance_starts_at` switches it on (then clears);
+    `maintenance_auto_end` (default true when unset) switches it off at `maintenance_until`. Changes go through
+    `SettingsService.set` as actor `system`, so they are audited and every instance's cache refreshes. **This
+    replaces the old rule that `maintenance_until` is display-only.** With auto-end off, an alert fires 15 min
+    past the end time; with no end time, after 4 hours.
+  - **Retention is read-only for IT** on the website System tab too (it was editable there and then refused with a
+    403); IT saves only maintenance keys. The app already behaved this way.
+
 ### Blocked
 - (none)
 
@@ -1119,7 +1202,7 @@ import { haversineDistance } from '@polycheck/shared/utils'
 - **Dual-hat designations are additive teacher flags** (`isItCoordinator`/`isDepartmentHead`/`isUserRegistrar`). Super admins implicitly hold every suite; designation writes are super-admin-only (`PATCH /users/:id`, audited `admin.user.designations_changed`) and rejected for other actors with `403 designations_admin_only` before any field is applied. `admin-scope.ts` semantics are untouched — registrar scoping lives in `common/designations/department-pin.ts`.
 - **Registrar scope is department-pinned**: list/create students, create department teachers, reset passwords, enable/disable, and run bulk imports inside their own `User.department`; role changes, admin creation, email edits, capability overrides, and designation writes stay super-admin-only.
 - **Department-head scope** expands attendance reports/excuses/at-risk to the actor's department through `AttendanceScopeService` and the at-risk/excuse services; a plain teacher (or a head without a department) keeps today's own-session behavior. IT coordinators get server-status, SR triage, and maintenance controls but never academic oversight; heads never get telemetry.
-- **Maintenance mode** is settings-driven and default-off: Redis snapshot (60 s) + 2 s in-process memo, invalidated by `settings.maintenance-changed` on write, failing open (log-only) when both cache and DB are unreadable. `maintenance_until` is a display estimate only — it never switches the mode off. Exemptions are super admins + IT coordinators; the four `@Public` login routes enforce the same rule inside `AuthService` after credential validation. `/maintenance/status` and the health probes stay public (health lives under the global `/api` prefix).
+- **Maintenance mode** is settings-driven and default-off: Redis snapshot (60 s) + 2 s in-process memo, invalidated by `settings.maintenance-changed` on write, failing open (log-only) when both cache and DB are unreadable. Since 2026-12-04 `maintenance_until` also ends the window unless `maintenance_auto_end` is 'false', and `maintenance_starts_at` starts one (see the Done entry). Exemptions are super admins + IT coordinators; the four `@Public` login routes enforce the same rule inside `AuthService` after credential validation. `/maintenance/status` and the health probes stay public (health lives under the global `/api` prefix).
 - **IT coordinators may only write the three maintenance setting keys** (`PUT /settings/:key` per-key policy); every maintenance write is audited `system.maintenance_changed`.
 - **E2E enrollment hygiene**: the student enrollment journey uses a disposable student account because instructor removal stamps a V3 `EnrollmentTombstone`, which would block a reused seeded student from code enrollment on subsequent runs.
 - **Flutter port is a new sibling package, not a replacement:** `polycheck_mobile/` (Flutter 3.44+, Riverpod/go_router/freezed/drift/dio) ships with app id `app.polycheck.mobile` alongside the RN `android/` app; `android/` stays byte-identical as the reference/shippable client, and `backend/`/`frontend/`/`shared/` remain read-only contracts.

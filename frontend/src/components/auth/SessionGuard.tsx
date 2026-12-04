@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { FinderMark } from '@/components/visual/visual'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { PendingPasswordChange } from '@/components/auth/PendingPasswordChange'
+import { MfaSetupFlow } from '@/components/auth/MfaSetupFlow'
 import { MaintenancePage } from '@/components/maintenance/MaintenancePage'
 
 type DashboardArea = 'faculty' | 'student'
@@ -37,12 +38,14 @@ export function rememberVerifiedSession(user: User) {
 /** The account already confirmed in this tab, or null (always null on a fresh load). */
 export function verifiedSessionUser(): User | null {
   const user = api.getCurrentUser?.()
-  return user && user.id === verifiedUserId && !user.mustChangePassword ? user : null
+  return user && user.id === verifiedUserId && !user.mustChangePassword && !user.mfaSetupRequired ? user : null
 }
 
 const isVerified = (area: DashboardArea) => {
   const user = api.getCurrentUser?.()
-  return Boolean(user && user.id === verifiedUserId && canAccess(user, area) && !user.mustChangePassword)
+  return Boolean(
+    user && user.id === verifiedUserId && canAccess(user, area) && !user.mustChangePassword && !user.mfaSetupRequired,
+  )
 }
 
 export function SessionGuard({
@@ -56,6 +59,8 @@ export function SessionGuard({
   const [verifiedAtStart] = useState(() => isVerified(area))
   const [state, setState] = useState<GuardState>(verifiedAtStart ? 'ready' : 'checking')
   const [pendingUser, setPendingUser] = useState<User | null>(null)
+  // Role requires two-step sign-in and it is not set up yet: nothing else is reachable until it is.
+  const [mfaSetupUser, setMfaSetupUser] = useState<User | null>(null)
   const [maintenance, setMaintenance] = useState<{ message?: string; estimatedEnd?: string } | null>(null)
   const verificationInFlightRef = useRef(false)
 
@@ -76,8 +81,15 @@ export function SessionGuard({
         setState('ready')
         return
       }
+      if (user.mfaSetupRequired) {
+        setPendingUser(null)
+        setMfaSetupUser(user)
+        setState('ready')
+        return
+      }
       verifiedUserId = user.id
       setPendingUser(null)
+      setMfaSetupUser(null)
       setMaintenance(null)
       setState('ready')
     } catch (error) {
@@ -131,7 +143,14 @@ export function SessionGuard({
   // listener must only act when the cached user was actually cleared.
   useEffect(() => {
     const onAuthChanged = () => {
-      if (!api.getCurrentUser()) {
+      const current = api.getCurrentUser()
+      // A refusal (403 mfa_setup_required) flagged the cached profile: show the setup screen.
+      if (current?.mfaSetupRequired && !current.mustChangePassword) {
+        verifiedUserId = null
+        setMfaSetupUser(current)
+        return
+      }
+      if (!current) {
         verifiedUserId = null
         // Unmount protected content immediately and let the login flow take over.
         setState('checking')
@@ -190,14 +209,39 @@ export function SessionGuard({
     )
   }
 
+  if (mfaSetupUser && !pendingUser) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-zinc-100 px-6 py-12 dark:bg-brand-black">
+        <div className="w-full max-w-lg border border-zinc-200 bg-white p-8 dark:border-golden/15 dark:bg-surface-dark">
+          <p className="mb-4 border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            {mfaSetupUser.role === 'super_admin'
+              ? 'Administrator accounts must use two-step sign-in. Set it up to continue.'
+              : 'Your institution requires two-step sign-in for professors. Set it up to continue.'}
+          </p>
+          <MfaSetupFlow
+            onDone={() => {
+              setMfaSetupUser(null)
+              void verifySession()
+            }}
+            onCancel={() => {
+              void api.logout()
+              router.replace('/')
+            }}
+          />
+        </div>
+      </main>
+    )
+  }
+
   if (pendingUser) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-zinc-100 px-6 py-12 dark:bg-brand-black">
         <div className="w-full max-w-md border border-zinc-200 bg-white p-8 dark:border-golden/15 dark:bg-surface-dark">
           <PendingPasswordChange
             user={pendingUser}
-            onDone={() => {
+            onDone={(updated) => {
               setPendingUser(null)
+              if (updated.mfaSetupRequired) setMfaSetupUser(updated)
               setState('ready')
             }}
             onCancel={() => {

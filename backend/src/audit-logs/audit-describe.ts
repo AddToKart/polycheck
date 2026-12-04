@@ -188,6 +188,8 @@ export const SETTING_LABELS: Record<string, string> = {
   maintenance_mode_enabled: 'Maintenance mode',
   maintenance_message: 'Maintenance message',
   maintenance_until: 'Maintenance expected until',
+  maintenance_starts_at: 'Maintenance scheduled to start',
+  maintenance_auto_end: 'Maintenance ends by itself',
   device_cooldown_hours: 'Hours before another phone may sign in',
   geolocation_retention_days: 'Days location data is kept',
   offline_sync_accept_hours: 'Hours after class an offline check-in still counts',
@@ -195,6 +197,7 @@ export const SETTING_LABELS: Record<string, string> = {
   allow_teacher_student_provisioning: 'Professors may create student accounts',
   allow_teacher_password_reset: 'Professors may reset student passwords',
   allow_teacher_emergency_device_unbind: 'Professors may release student phones',
+  mfa_required_professors: 'Professors must use two-step sign-in',
   activation_email_enabled: 'Activation emails',
   ai_assistant_enabled: 'Assistant',
   ai_assistant_teacher_enabled: 'Assistant for professors',
@@ -251,6 +254,29 @@ function detailOf({ action, metadata }: DescribedEntry, changes: Record<string, 
     if (text(metadata.room)) parts.push(`Room ${String(metadata.room)}`)
     const clashes = number(metadata.clashes)
     if (clashes) parts.push(`${plural(clashes, 'class meeting')} shared`)
+  } else if (action.startsWith('it.account.') || action === 'it.session.ended') {
+    if (text(metadata.targetName)) parts.push(String(metadata.targetName))
+    if (text(metadata.reason)) parts.push(`reason: ${String(metadata.reason)}`)
+    const ended = number(metadata.sessionsEnded)
+    if (ended) parts.push(`${plural(ended, 'session')} ended`)
+  } else if (action === 'admin.user.mfa_reset') {
+    if (text(metadata.targetName)) parts.push(String(metadata.targetName))
+    if (text(metadata.reason)) parts.push(`reason: ${String(metadata.reason)}`)
+  } else if (action === 'account.mfa_backup_code_used') {
+    const remaining = number(metadata.remaining)
+    if (remaining !== undefined) parts.push(`${plural(remaining, 'backup code')} left`)
+  } else if (action === 'attendance.mock_location_detected') {
+    if (text(metadata.studentName)) {
+      parts.push(
+        `${String(metadata.studentName)}${text(metadata.studentNumber) ? ` (${String(metadata.studentNumber)})` : ''}`,
+      )
+    }
+    if (text(metadata.subjectName)) {
+      parts.push(
+        `${String(metadata.subjectName)}${text(metadata.classDate) ? ` · ${String(metadata.classDate)} ${String(metadata.startTime ?? '')}` : ''}`,
+      )
+    }
+    parts.push(metadata.offline === true ? 'sent later from a saved offline scan' : 'refused at check-in')
   } else if (action === 'session.activation_override') {
     const distance = number(metadata.distanceMeters)
     const allowed = number(metadata.allowedDistanceMeters)

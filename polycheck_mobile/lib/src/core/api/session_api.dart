@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../models/mfa.dart';
 import '../models/user.dart';
 import '../network/api_config.dart';
 import '../network/api_error.dart';
@@ -62,10 +63,15 @@ class SessionApi extends ApiBase {
   }
 
   /// `POST /auth/mobile/login/faculty` -> `{ user, token }`.
+  ///
+  /// With two-step sign-in on, the first call fails with 401 `mfa_required`
+  /// ([ApiRequestError.isMfaRequired]); call again with the same email and
+  /// password plus [mfaCode].
   Future<LoginResult> loginFaculty({
     required String email,
     required String password,
     String? deviceId,
+    String? mfaCode,
   }) async {
     final data = await postJson(
       '/auth/mobile/login/faculty',
@@ -73,6 +79,7 @@ class SessionApi extends ApiBase {
         'email': email,
         'password': password,
         'deviceId': ?deviceId,
+        'mfaCode': ?mfaCode,
       },
     );
     return LoginResult.fromJson(asMap(data));
@@ -127,6 +134,48 @@ class SessionApi extends ApiBase {
       },
     );
     return User.fromJson(asMap(data));
+  }
+
+  // ── Two-step sign-in (staff) ──
+
+  Future<MfaStatus> mfaStatus() async =>
+      MfaStatus.fromJson(asMap(await getJson('/auth/mfa')));
+
+  Future<MfaSetupStart> startMfaSetup() async => MfaSetupStart.fromJson(
+    asMap(await postJson('/auth/mfa/setup', body: <String, dynamic>{})),
+  );
+
+  /// Confirms the setup; returns the one-time backup codes.
+  Future<List<String>> enableMfa(String code) async =>
+      _codes(await postJson('/auth/mfa/enable', body: {'code': code}));
+
+  Future<MfaStatus> disableMfa(String code) async => MfaStatus.fromJson(
+    asMap(await postJson('/auth/mfa/disable', body: {'code': code})),
+  );
+
+  Future<List<String>> regenerateMfaBackupCodes(String code) async =>
+      _codes(await postJson('/auth/mfa/backup-codes', body: {'code': code}));
+
+  /// During sign-in; returns the masked address the code went to.
+  Future<String> requestMfaEmailCode(String mfaToken) async {
+    final data = await postJson(
+      '/auth/mfa/email-code',
+      body: <String, dynamic>{'mfaToken': mfaToken},
+    );
+    return '${asMap(data)['sentTo'] ?? ''}';
+  }
+
+  /// Super admin: clears another staff account's two-step sign-in.
+  Future<void> resetUserMfa(String userId, String reason) async {
+    await postJson(
+      '/users/$userId/mfa/reset',
+      body: <String, dynamic>{'reason': reason},
+    );
+  }
+
+  List<String> _codes(Object? data) {
+    final raw = asMap(data)['backupCodes'];
+    return raw is List ? raw.map((code) => '$code').toList() : const [];
   }
 
   Future<void> provisionKey(String publicKey) async {

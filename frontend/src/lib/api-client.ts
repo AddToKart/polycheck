@@ -13,6 +13,18 @@ import {
   parseActivatedQrProof,
   hashMeetingPin,
   verifyMeetingPin,
+  type ItAccountAction,
+  type ItAccountActionResult,
+  type ItAccountPage,
+  type ItAccountQuery,
+  type ItDiagnostics,
+  type ItSessionPage,
+  type ItSessionQuery,
+  type MfaBackupCodes,
+  type MfaEmailCodeResult,
+  type MfaMethod,
+  type MfaSetupStart,
+  type MfaStatus,
   type AttendanceImportAnalysis,
   type AttendanceImportAnalyzeInput,
   type AttendanceImportCapabilities,
@@ -260,9 +272,50 @@ export class ApiHttpError extends Error {
     readonly activeSessionLastActiveAt?: string,
     /** Parsed 409 `room_conflict` body (W5); absent on every other error. */
     readonly conflicts?: RoomOverlapConflict[],
+    /** 401 `mfa_required`: what the second sign-in step needs. */
+    readonly mfa?: MfaChallengeInfo,
   ) {
     super(message);
     this.name = "ApiHttpError";
+  }
+}
+
+/** The second step of a staff sign-in, from a 401 `mfa_required` answer. */
+export interface MfaChallengeInfo {
+  token: string;
+  methods: MfaMethod[];
+  emailHint?: string;
+}
+
+function parseMfaChallenge(err: Record<string, unknown>): MfaChallengeInfo | undefined {
+  if (err.code !== "mfa_required" || typeof err.mfaToken !== "string") return undefined;
+  const methods = Array.isArray(err.mfaMethods)
+    ? (err.mfaMethods.filter((m) => m === "totp" || m === "backup_code" || m === "email") as MfaMethod[])
+    : ["totp" as const];
+  return {
+    token: err.mfaToken,
+    methods,
+    ...(typeof err.emailHint === "string" ? { emailHint: err.emailHint } : {}),
+  };
+}
+
+function itQuery(query: object): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query as Record<string, unknown>)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+/** Re-reads the profile so `mfaEnabled` / `mfaSetupRequired` follow a change without a reload. */
+async function refreshProfileAfterMfaChange(): Promise<void> {
+  try {
+    const user = await get<User>("/auth/me");
+    currentUser = user;
+    saveUser(user);
+  } catch {
+    /* The next session check picks it up. */
   }
 }
 
@@ -421,6 +474,12 @@ async function handleResponse<T>(res: Response): Promise<T> {
     if (res.status === 401) {
       currentUser = null;
       saveUser(null);
+    }
+    // Two-step sign-in must be set up first: flag the cached profile so the session guard shows the setup
+    // screen instead of a page full of refusals.
+    if (res.status === 403 && err.code === "mfa_setup_required" && currentUser && !currentUser.mfaSetupRequired) {
+      currentUser = { ...currentUser, mfaSetupRequired: true };
+      saveUser(currentUser);
     }
     const message = Array.isArray(err.message)
       ? err.message.join(". ")
@@ -878,14 +937,22 @@ const apiBase = {
     }
   },
 
-  async loginFaculty(email: string, password?: string): Promise<User | null> {
+  async loginFaculty(
+    email: string,
+    password?: string,
+    options: { mfaCode?: string } = {},
+  ): Promise<User | null> {
     noteLoginStarted();
     try {
       const res = await fetchWithTimeout(`${API_BASE}/auth/login/faculty`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: password ?? "" }),
+        body: JSON.stringify({
+          email,
+          password: password ?? "",
+          ...(options.mfaCode ? { mfaCode: options.mfaCode } : {}),
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ message: "Login failed" }));
@@ -899,11 +966,16 @@ const apiBase = {
           msg,
           res.status,
           code,
-          undefined,
+          typeof err.remainingMinutes === "number" ? err.remainingMinutes : undefined,
           undefined,
           undefined,
           undefined,
           estimatedEnd,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          parseMfaChallenge(err),
         );
       }
       const data = await res.json();
@@ -1488,11 +1560,11 @@ const apiBase = {
     if (
       !Number.isInteger(validitySeconds) ||
       validitySeconds < 60 ||
-      validitySeconds > 300
+      validitySeconds > 3600
     ) {
-      throw new Error("Checkpoint QR validity must be 60-300 seconds");
+      throw new Error("An online QR timer runs for 1 to 60 minutes");
     }
-    const effectiveGrace = checkpoint === "start" ? (graceMinutes ?? 10) : 0;
+    const effectiveGrace = checkpoint === "start" ? (graceMinutes ?? 0) : 0;
     if (checkpoint === "start" && (effectiveGrace < 0 || effectiveGrace > 60)) {
       throw new Error("Check-in grace must be 0-60 minutes");
     }
@@ -2419,6 +2491,61 @@ const apiBase = {
   resendPendingActivation(): Promise<ResendPendingActivationResult> {
     return post("/users/activation/resend-pending");
   },
+  // ── Two-step sign-in (staff) ──
+  getMfaStatus(): Promise<MfaStatus> {
+    return get("/auth/mfa");
+  },
+
+  startMfaSetup(): Promise<MfaSetupStart> {
+    return post("/auth/mfa/setup", {});
+  },
+
+  async enableMfa(code: string): Promise<MfaBackupCodes> {
+    const result = await post<MfaBackupCodes>("/auth/mfa/enable", { code });
+    await refreshProfileAfterMfaChange();
+    return result;
+  },
+
+  async disableMfa(code: string): Promise<MfaStatus> {
+    const result = await post<MfaStatus>("/auth/mfa/disable", { code });
+    await refreshProfileAfterMfaChange();
+    return result;
+  },
+
+  regenerateMfaBackupCodes(code: string): Promise<MfaBackupCodes> {
+    return post("/auth/mfa/backup-codes", { code });
+  },
+
+  requestMfaEmailCode(mfaToken: string): Promise<MfaEmailCodeResult> {
+    return post("/auth/mfa/email-code", { mfaToken });
+  },
+
+  resetUserMfa(id: string, reason: string): Promise<User> {
+    return post(`/users/${id}/mfa/reset`, { reason });
+  },
+
+  // ── IT coordinator console ──
+  getItAccounts(query: ItAccountQuery = {}): Promise<ItAccountPage> {
+    return get(`/it/accounts${itQuery(query)}`);
+  },
+
+  runItAccountAction(id: string, action: ItAccountAction, reason: string): Promise<ItAccountActionResult> {
+    const path = { disable: "disable", enable: "enable", sign_out: "sign-out", reset_password: "reset-password" }[action];
+    return post(`/it/accounts/${encodeURIComponent(id)}/${path}`, { reason });
+  },
+
+  getItSessions(query: ItSessionQuery = {}): Promise<ItSessionPage> {
+    return get(`/it/sessions${itQuery(query)}`);
+  },
+
+  endItSession(id: string, reason: string): Promise<{ ended: boolean }> {
+    return post(`/it/sessions/${encodeURIComponent(id)}/end`, { reason });
+  },
+
+  getItDiagnostics(): Promise<ItDiagnostics> {
+    return get("/it/diagnostics");
+  },
+
   setUserStatus(id: string, isActive: boolean): Promise<User> {
     return patch(`/users/${id}/status`, { isActive });
   },

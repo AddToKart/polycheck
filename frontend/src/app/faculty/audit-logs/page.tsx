@@ -21,7 +21,7 @@ import {
   UserCog,
   type LucideIcon,
 } from 'lucide-react'
-import { formatCampusDate } from '@polycheck/shared'
+import { canAccessItOperations, formatCampusDate } from '@polycheck/shared'
 import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, AuditSeverity, LedgerVerifyResult, User } from '@polycheck/shared'
 import { AUDIT_CATEGORIES, describeAuditAction, formatDateTime, formatDisplayDate } from '@polycheck/shared/utils'
 import { api, requestUserLogout } from '@/lib/api-client'
@@ -35,7 +35,8 @@ import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
 import { activeFilters, type FilterDefinition } from '@/lib/list-filters'
 import { LoadingSpinner } from '@/lib/hooks'
-import { signedInAs, isSuperAdmin } from '@/lib/signed-in'
+import { signedInAs } from '@/lib/signed-in'
+import { AuditEntryDrawer } from '@/components/audit/AuditEntryDrawer'
 import { PageLoading } from '@/components/layout/PageLoading'
 
 const PAGE_SIZE = 25
@@ -100,14 +101,29 @@ const ACTION_ICONS: Array<[RegExp, LucideIcon]> = [
 
 const actionIcon = (action: string): LucideIcon => ACTION_ICONS.find(([pattern]) => pattern.test(action))?.[1] ?? FileText
 
-function Entry({ entry }: { entry: AuditLogEntry }) {
+/** Super admins and IT coordinators (read-only for the coordinators: the server refuses every change here). */
+const canReadAuditLog = (user: User) => canAccessItOperations(user)
+
+/**
+ * One row. Clicking the row (a single button over time, person and summary) opens the details panel; the
+ * separate Open link goes to the class, student or account it was about. The two never share a click.
+ */
+function Entry({ entry, onInspect }: { entry: AuditLogEntry; onInspect: (entry: AuditLogEntry) => void }) {
   const actionPicture = createElement(actionIcon(entry.action), { className: 'h-4 w-4' })
   const severity = entry.severity ?? 'normal'
   const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(
     new Date(entry.createdAt),
   )
   return (
-    <li className={`lift-row grid gap-x-4 gap-y-1 border-l-4 px-4 py-3 md:grid-cols-[5.5rem_minmax(0,15rem)_minmax(0,1fr)_auto] ${SEVERITY_BAR[severity]}`}>
+    <li className={`lift-row flex flex-col gap-2 border-l-4 md:flex-row md:items-start ${SEVERITY_BAR[severity]}`}>
+      <button
+        type="button"
+        onClick={() => onInspect(entry)}
+        aria-label={`Inspect: ${entry.summary ?? describeAuditAction(entry.action)}, by ${entry.actorName}`}
+        aria-haspopup="dialog"
+        data-testid="audit-entry-inspect"
+        className="grid min-w-0 flex-1 cursor-pointer gap-x-4 gap-y-1 px-4 pt-3 text-left hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-maroon md:grid-cols-[5.5rem_minmax(0,15rem)_minmax(0,1fr)] md:py-3 dark:hover:bg-zinc-800/50 dark:focus-visible:outline-golden"
+      >
       <time dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)} className="text-sm font-semibold tabular-nums text-zinc-600 dark:text-zinc-400">
         {time}
       </time>
@@ -149,7 +165,8 @@ function Entry({ entry }: { entry: AuditLogEntry }) {
         {entry.detail ? <p className="break-words text-sm text-zinc-600 dark:text-zinc-400">{entry.detail}</p> : null}
         </div>
       </div>
-      <div className="flex flex-wrap items-start gap-2 md:justify-end">
+      </button>
+      <div className="flex flex-wrap items-start gap-2 px-4 pb-3 md:justify-end md:py-3">
         {entry.outcome !== 'succeeded' ? (
           <span
             className={`border px-2 py-0.5 text-xs font-bold ${
@@ -175,7 +192,8 @@ function Entry({ entry }: { entry: AuditLogEntry }) {
 
 function AuditLogsContent() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(signedInAs<User>(isSuperAdmin))
+  const [user, setUser] = useState<User | null>(signedInAs<User>(canReadAuditLog))
+  const [inspecting, setInspecting] = useState<AuditLogEntry | null>(null)
   const filters = useUrlFilters(FILTER_SCHEMA)
   const { q, category, outcome, role, from, to, highlight, routine } = filters.values
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
@@ -188,7 +206,7 @@ function AuditLogsContent() {
 
   useEffect(() => {
     const current = api.getCurrentUser()
-    if (!current || current.role !== 'super_admin') {
+    if (!current || !canReadAuditLog(current)) {
       router.replace('/faculty')
       return
     }
@@ -278,7 +296,11 @@ function AuditLogsContent() {
         <div className="page-shell">
           <PageHeader
             title="Audit Log"
-            description="What people are doing with accounts, classes, attendance and settings. Broken rules and changes made by hand are highlighted."
+            description={
+              user.role === 'super_admin'
+                ? 'What people are doing with accounts, classes, attendance and settings. Broken rules and changes made by hand are highlighted. Select an entry for its full record.'
+                : 'Read-only for IT coordinators: what people are doing with accounts, classes, attendance and settings. Select an entry for its full record.'
+            }
             actions={
               <>
                 <Button
@@ -401,7 +423,7 @@ function AuditLogsContent() {
                   </h2>
                   <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                     {group.entries.map((entry) => (
-                      <Entry key={entry.id} entry={entry} />
+                      <Entry key={entry.id} entry={entry} onInspect={setInspecting} />
                     ))}
                   </ul>
                 </section>
@@ -418,6 +440,7 @@ function AuditLogsContent() {
           </div>
         </div>
       </main>
+      <AuditEntryDrawer entry={inspecting} onOpenChange={(open) => { if (!open) setInspecting(null) }} />
     </div>
   )
 }
