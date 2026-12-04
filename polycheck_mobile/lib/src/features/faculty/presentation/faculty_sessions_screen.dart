@@ -28,7 +28,9 @@ class FacultySessionsScreen extends ConsumerStatefulWidget {
 
 /// The tabs, in order. Upcoming covers scheduled and rescheduled classes that
 /// are still ahead.
-enum _Tab { all, upcoming, live, completed, rescheduled }
+// A moved class stays under Upcoming with its "Rescheduled" tag; it has no tab
+// of its own, as on the website.
+enum _Tab { upcoming, live, completed, all }
 
 const int _pageSize = 10;
 
@@ -41,7 +43,7 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
   int _swapToken = 0;
   List<Section> _sections = const <Section>[];
   Subject? _subject;
-  _Tab _tab = _Tab.all;
+  _Tab _tab = _Tab.upcoming;
   String _query = '';
   String _subjectFilter = '';
   String _sectionFilter = '';
@@ -95,7 +97,21 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
       final sectionsApi = ref.read(sectionsApiProvider);
       final sessionsApi = ref.read(sessionsApiProvider);
       final sections = await sectionsApi.getSections();
-      final sessions = await sessionsApi.getSessions();
+      // Only the shown term's classes come down (the server used to send
+      // every class ever). The administrator's current term is read first.
+      final chosen =
+          _chosenTermKey ??
+          await sectionsApi
+              .getTerms()
+              .then<String?>((terms) => terms.currentTermKey)
+              .catchError((Object _) => null);
+      final terms = listTerms(sections.map((section) => section.semester));
+      final current = terms.any((term) => term.key == chosen)
+          ? chosen
+          : pickCurrentTerm(terms)?.key;
+      final sessions = await sessionsApi.getSessions(
+        term: shownTermKey(_term, current, _sectionFilter),
+      );
       if (user != null && user.role == UserRole.teacher) {
         try {
           await database.replaceSections(user.id, sections);
@@ -199,7 +215,6 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
             status == SessionListStatus.rescheduled,
       _Tab.live => status == SessionListStatus.live,
       _Tab.completed => status == SessionListStatus.completed,
-      _Tab.rescheduled => wasRescheduled(session),
     };
   }
 
@@ -233,10 +248,13 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
         currentTermKey: _currentTermKey,
         value: _term,
         startsOnCurrent: true,
-        onChanged: (value) => _change(() {
-          _term = value;
-          _sectionFilter = '';
-        }),
+        onChanged: (value) {
+          _change(() {
+            _term = value;
+            _sectionFilter = '';
+          });
+          _load();
+        },
       ),
       if (widget.subjectId == null)
         ListFilter(
@@ -438,10 +456,10 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
     final user = ref.watch(sessionProvider).user;
 
     return FacultyScaffold(
-      title: _subject == null ? 'Sessions' : _subject!.name,
+      title: _subject == null ? 'Classes' : _subject!.name,
       subtitle: _subject == null
-          ? '${_sessions.length} session(s) · $activeCount live'
-          : '${_subject!.code} · ${_sessions.length} session(s)',
+          ? '${_sessions.length} class(es) · $activeCount live'
+          : '${_subject!.code} · ${_sessions.length} class(es)',
       floatingActionButton: AppTourTarget(
         id: 'faculty-create-session',
         child: FloatingActionButton(
@@ -479,11 +497,10 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
                   const SizedBox(height: 10),
                   FacultyTabs(
                     labels: const [
-                      'All',
-                      'Upcoming',
+                      'Upcoming & today',
                       'Live',
                       'Completed',
-                      'Rescheduled',
+                      'All',
                     ],
                     selectedIndex: _tab.index,
                     onSelected: (index) =>
@@ -493,17 +510,17 @@ class _FacultySessionsScreenState extends ConsumerState<FacultySessionsScreen> {
                   if (_sessions.isEmpty)
                     FacultyEmptyState(
                       icon: Icons.qr_code_2,
-                      title: 'No sessions here yet',
+                      title: 'No classes here yet',
                       message:
-                          'Create a session to open the live cockpit and arm '
+                          'Create a class to open its live screen and show '
                           'the attendance QR.',
-                      actionLabel: 'Create session',
+                      actionLabel: 'Create class',
                       onAction: () => context.push(_createPath()),
                     )
                   else if (matched.isEmpty)
                     FacultyEmptyState(
                       icon: Icons.filter_alt_off_outlined,
-                      title: 'No sessions match',
+                      title: 'No classes match',
                       message: 'Change the search, filters or tab.',
                       actionLabel: 'Clear filters',
                       onAction: () {

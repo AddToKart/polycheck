@@ -13,8 +13,13 @@ import 'api_base.dart';
 class SessionsApi extends ApiBase {
   SessionsApi(super.dio);
 
-  Future<List<Session>> getSessions({String? sectionId}) async {
-    final data = await getJson('/sessions', query: {'sectionId': sectionId});
+  /// [term] (a term key) asks only for that term's classes; older servers
+  /// ignore it and send every class.
+  Future<List<Session>> getSessions({String? sectionId, String? term}) async {
+    final data = await getJson(
+      '/sessions',
+      query: {'sectionId': sectionId, 'term': ?term},
+    );
     return asList(data)
         .whereType<Map>()
         .map((item) => Session.fromJson(asMap(item)))

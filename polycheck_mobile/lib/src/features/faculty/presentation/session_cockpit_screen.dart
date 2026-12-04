@@ -715,14 +715,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   /// while the class runs and for the super admin's window after it.
   String? _handEditClosedReason(Session session) {
     if (session.isActive) return null;
-    final end = attendanceClassEnd(
-      date: session.date,
-      endTime: session.endTime,
-      endedAt: session.endedAt,
-    );
-    if (end == null || end.isAfter(DateTime.now())) {
-      return 'This class has not started yet.';
-    }
+    // Same rule as the website and the server: marks can be set until the
+    // correction window after the class closes.
     final recorded = isAttendanceRecorded(
       date: session.date,
       endTime: session.endTime,
@@ -895,6 +889,16 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
     final summary = summarizeRoster(rows);
     final visible = filterRoster(rows, _filter);
     final online = session?.mode == SessionMode.online;
+    // Incomplete is an online class's live state (one of the two QR codes
+    // scanned); a face-to-face class shows it only for an old record.
+    final showIncomplete =
+        online || rows.any((row) => row.status == AttendanceStatus.incomplete);
+    final filters = CockpitStatusFilter.values
+        .where(
+          (filter) =>
+              filter != CockpitStatusFilter.incomplete || showIncomplete,
+        )
+        .toList(growable: false);
     final activeToken = session == null
         ? null
         : online
@@ -1418,14 +1422,27 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                     ),
                   ),
                   FacultyTabs(
-                    labels: CockpitStatusFilter.values
+                    labels: filters
                         .map((filter) => cockpitStatusFilterLabels[filter]!)
                         .toList(growable: false),
-                    selectedIndex: _filter.index,
-                    onSelected: (index) => setState(
-                      () => _filter = CockpitStatusFilter.values[index],
-                    ),
+                    selectedIndex: filters
+                        .indexOf(_filter)
+                        .clamp(0, filters.length - 1),
+                    onSelected: (index) =>
+                        setState(() => _filter = filters[index]),
                   ),
+                  if (online) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Incomplete: scanned one of the two QR codes. Present '
+                      '(or late) once they scan the other; absent if the '
+                      'class ends first.',
+                      key: const ValueKey<String>('incomplete-explainer'),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   if (visible.isEmpty)
                     FacultyEmptyState(

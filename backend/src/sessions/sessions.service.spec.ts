@@ -12,6 +12,7 @@ import { createSigningKeyPair, signQRToken, verifyActivatedQrToken } from '@poly
 import { validPayload } from '../../test/test-fixtures'
 
 jest.mock('@polycheck/shared', () => ({
+  parseTerm: jest.requireActual('@polycheck/shared').parseTerm,
   formatCampusDate: jest.requireActual('@polycheck/shared').formatCampusDate,
   formatDisplayDate: jest.requireActual('@polycheck/shared').formatDisplayDate,
   sessionTimeIssue: jest.requireActual('@polycheck/shared').sessionTimeIssue,
@@ -119,7 +120,7 @@ describe('SessionsService', () => {
         findUniqueOrThrow: jest.fn(),
       },
       user: { findMany: jest.fn(), findUnique: jest.fn() },
-      section: { findUnique: jest.fn(), findFirst: jest.fn() },
+      section: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       enrollment: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn().mockResolvedValue(4) },
       attendanceRecord: { createMany: jest.fn(), updateMany: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
       sectionRole: { findUnique: jest.fn() },
@@ -188,6 +189,19 @@ describe('SessionsService', () => {
       await service.findAll(teacherUser)
       const where = prisma.session.findMany.mock.calls[0][0]?.where
       expect(where.AND).toEqual([{ teacherId: 'teacher-1' }, notArchived])
+    })
+
+    it('narrows to one term by the section’s semester when asked', async () => {
+      prisma.section.findMany.mockResolvedValue([
+        { id: 'sec-now', semester: '1st Semester 2026-2027' },
+        { id: 'sec-old', semester: '2nd Semester 2025-2026' },
+      ])
+      prisma.session.findMany.mockResolvedValue([])
+      prisma.user.findMany.mockResolvedValue([])
+      const { parseTerm } = jest.requireActual('@polycheck/shared')
+      await service.findAll(teacherUser, undefined, parseTerm('1st Semester 2026-2027').key)
+      const where = prisma.session.findMany.mock.calls[0][0]?.where
+      expect(where.AND[1]).toEqual({ sectionId: { in: ['sec-now'] } })
     })
 
     it('student filters by enrolled sections', async () => {

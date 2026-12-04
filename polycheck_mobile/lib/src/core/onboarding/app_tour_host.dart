@@ -50,6 +50,9 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
   AppTourRole? _role;
   User? _user;
 
+  /// Showing only what changed, to someone who already finished the tour.
+  bool _whatsNew = false;
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(
@@ -92,7 +95,19 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
         ),
         if (showing)
           AppTourOverlay(
-            steps: appTourStepsFor(role),
+            key: ValueKey<bool>(_whatsNew),
+            steps: _whatsNew
+                ? <AppTourStep>[
+                    appWhatsNewIntro,
+                    ...appWhatsNewFor(
+                      role,
+                      itCoordinator: user?.isItCoordinator ?? false,
+                    ),
+                  ]
+                : appTourStepsFor(
+                    role,
+                    itCoordinator: user?.isItCoordinator ?? false,
+                  ),
             home: appTourHomeFor(role),
             navigate: (path) {
               final router = GoRouter.maybeOf(context);
@@ -118,7 +133,19 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
         'session: $error\n$stackTrace',
       );
     }
-    if (outcome != null || !mounted || _active) return;
+    if (!mounted || _active) return;
+    if (outcome != null) {
+      // Finished the tour before: show only what changed, once.
+      final news = appWhatsNewFor(role, itCoordinator: user.isItCoordinator);
+      if (news.isEmpty) return;
+      final seen = await ref
+          .read(appWhatsNewStoreProvider)
+          .seen(user.id, role)
+          .catchError((Object _) => true);
+      if (seen || !mounted || _active || widget.blocked) return;
+      _start(user, role, whatsNew: true);
+      return;
+    }
     if (widget.blocked ||
         (widget.location != null && widget.location != appTourHomeFor(role))) {
       _checkedAccount = null;
@@ -127,7 +154,7 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
     _start(user, role);
   }
 
-  void _start(User user, AppTourRole role) {
+  void _start(User user, AppTourRole role, {bool whatsNew = false}) {
     final session = ref.read(sessionProvider);
     if (!session.isSignedIn ||
         session.mustChangePassword ||
@@ -144,6 +171,7 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
       _checkedAccount = '${role.name}:${user.id}';
       _user = user;
       _role = role;
+      _whatsNew = whatsNew;
       _active = true;
     });
   }
@@ -151,8 +179,10 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
   Future<void> _finish(AppTourOutcome outcome) async {
     final user = _user;
     final role = _role;
+    final whatsNew = _whatsNew;
     setState(() => _active = false);
-    if (user != null && role != null) {
+    if (user == null || role == null) return;
+    if (!whatsNew) {
       try {
         await ref
             .read(appTourProgressStoreProvider)
@@ -163,6 +193,12 @@ class _AppTourHostState extends ConsumerState<AppTourHost> {
           '$error\n$stackTrace',
         );
       }
+    }
+    try {
+      // The main tour already shows everything new, so either marks it seen.
+      await ref.read(appWhatsNewStoreProvider).markSeen(user.id, role);
+    } on Object catch (error) {
+      debugPrint('AppTourHost: could not save What’s new: $error');
     }
   }
 }

@@ -60,7 +60,7 @@ class _FakeSessionsApi extends SessionsApi {
   _FakeSessionsApi() : super(Dio());
 
   @override
-  Future<List<Session>> getSessions({String? sectionId}) async =>
+  Future<List<Session>> getSessions({String? sectionId, String? term}) async =>
       const <Session>[];
 }
 

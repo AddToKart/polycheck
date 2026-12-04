@@ -67,8 +67,9 @@ class _OfflineReadinessChipState extends ConsumerState<OfflineReadinessChip> {
   Widget build(BuildContext context) {
     final snapshot = ref.watch(offlineReadinessProvider);
     // Watched here (not inside the data branch) so the subscription is stable.
+    final preparedAt = ref.watch(offlinePreparedOkAtProvider).value;
     final preparedToday = isOfflinePreparationCurrent(
-      ref.watch(offlinePreparedOkAtProvider).value,
+      preparedAt,
       ref.read(deviceNowProvider)(),
     );
     return snapshot.when(
@@ -79,7 +80,12 @@ class _OfflineReadinessChipState extends ConsumerState<OfflineReadinessChip> {
         // verifiable, or because a clean preparation already ran today. Either
         // way the button is gone: there is nothing left to press.
         if (value.isReady || (preparedToday && !value.keyCoverageMissing)) {
-          return const _ReadyPill(key: ValueKey('offline-ready'));
+          return _ReadyPill(
+            key: const ValueKey('offline-ready'),
+            preparedAt: preparedAt,
+            preparing: _preparing,
+            onUpdate: _preparing ? null : _prepare,
+          );
         }
         if (value.keyCoverageMissing) {
           return _KeyMissingChip(
@@ -99,17 +105,49 @@ class _OfflineReadinessChipState extends ConsumerState<OfflineReadinessChip> {
 }
 
 class _ReadyPill extends StatelessWidget {
-  const _ReadyPill({super.key});
+  const _ReadyPill({
+    super.key,
+    this.preparedAt,
+    this.preparing = false,
+    this.onUpdate,
+  });
+
+  /// When the last clean preparation finished, shown beside the pill.
+  final DateTime? preparedAt;
+  final bool preparing;
+  final VoidCallback? onUpdate;
 
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
-    return CampusBadge(
-      label: 'READY FOR OFFLINE CLASS',
-      background: tokens.maroon,
-      foreground: tokens.gold,
-      border: tokens.gold,
-      icon: Icons.verified_user_outlined,
+    final saved = preparedAt;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        CampusBadge(
+          label: 'READY FOR OFFLINE CLASS',
+          background: tokens.maroon,
+          foreground: tokens.gold,
+          border: tokens.gold,
+          icon: Icons.verified_user_outlined,
+        ),
+        if (saved != null)
+          Text(
+            'Saved ${formatDateTime(saved.toUtc().toIso8601String())}',
+            key: const ValueKey('offline-ready-saved-at'),
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: tokens.muted),
+          ),
+        TextButton.icon(
+          key: const ValueKey('offline-ready-update'),
+          onPressed: onUpdate,
+          icon: Icon(Icons.refresh, size: 16, color: tokens.maroon),
+          label: Text(preparing ? 'Saving…' : 'Update'),
+        ),
+      ],
     );
   }
 }

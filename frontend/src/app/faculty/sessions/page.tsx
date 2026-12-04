@@ -51,7 +51,13 @@ const FILTER_SCHEMA = {
   size: { defaultValue: '', allowed: ['25', '50'] },
 } as const
 
-const STATUS_ORDER: SessionListStatus[] = ['active', 'scheduled', 'completed', 'rescheduled']
+// A moved class is still scheduled: it shows under Scheduled with a "Moved" note (`?status=rescheduled` from old
+// links reads as Scheduled too).
+const STATUS_ORDER: SessionListStatus[] = ['active', 'scheduled', 'completed']
+const listStatusOf = (session: Session): SessionListStatus => {
+  const status = deriveSessionStatus(session)
+  return status === 'rescheduled' ? 'scheduled' : status
+}
 
 const shortDate = (date: string) => formatDisplayDate(date, { year: false })
 
@@ -169,9 +175,9 @@ function SessionsContent() {
    * The saved copy on this device first, so the list appears at once even offline, then the server's answer.
    * A weak connection gives up after a few seconds and keeps the saved copy on screen.
    */
-  const load = useCallback(async () => {
+  const load = useCallback(async (term?: string | null) => {
     setRefreshing(true)
-    const fresh = api.fetchSessionList().then(
+    const fresh = api.fetchSessionList(term).then(
       (data) => {
         freshArrived.current = true
         apply(data)
@@ -210,15 +216,22 @@ function SessionsContent() {
       return
     }
     setUser(cu)
-    void load()
-  }, [router, load])
+  }, [router])
+
+  // The server sends only the chosen term's classes, so it is asked once the term list is known, and again when
+  // the term changes. The saved copy shows meanwhile.
+  const serverTerm = termsReady ? (effectiveTermKey(term, currentTermKey, sectionId) ?? '') : null
+  useEffect(() => {
+    if (serverTerm === null) return
+    void load(serverTerm || null)
+  }, [load, serverTerm])
 
   // Coming back online refreshes the list by itself.
   const wasOnline = useRef(online)
   useEffect(() => {
-    if (online && !wasOnline.current) void load()
+    if (online && !wasOnline.current && serverTerm !== null) void load(serverTerm || null)
     wasOnline.current = online
-  }, [online, load])
+  }, [online, load, serverTerm])
 
   const usingSaved = !online || source === 'saved'
 
@@ -260,7 +273,7 @@ function SessionsContent() {
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const session of matching) {
-      const key = deriveSessionStatus(session)
+      const key = listStatusOf(session)
       counts[key] = (counts[key] ?? 0) + 1
     }
     return counts
@@ -275,8 +288,8 @@ function SessionsContent() {
         status === 'all'
           ? matching
           : upcomingView
-            ? matching.filter((session) => deriveSessionStatus(session) !== 'completed')
-            : matching.filter((session) => deriveSessionStatus(session) === status),
+            ? matching.filter((session) => listStatusOf(session) !== 'completed')
+            : matching.filter((session) => listStatusOf(session) === (status === 'rescheduled' ? 'scheduled' : status)),
         effectiveSort,
       ),
     [matching, status, upcomingView, effectiveSort],
@@ -308,7 +321,7 @@ function SessionsContent() {
     for (const session of matching) {
       const entry = totals.get(session.sectionId) ?? { all: 0, upcoming: 0 }
       entry.all += 1
-      if (deriveSessionStatus(session) !== 'completed') entry.upcoming += 1
+      if (listStatusOf(session) !== 'completed') entry.upcoming += 1
       totals.set(session.sectionId, entry)
     }
     return totals
@@ -524,14 +537,14 @@ function SessionsContent() {
       <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
-            title="Sessions"
-            description="Class meetings and their attendance."
+            title="Classes"
+            description="Every class meeting and its attendance."
             actions={
               user.role === 'teacher' ? (
                 <Button asChild data-tour="faculty-new-session">
                   <Link href={createSessionHref(sectionId)}>
                     <Plus className="w-4 h-4" />
-                    New Session
+                    New class
                   </Link>
                 </Button>
               ) : null
@@ -553,7 +566,7 @@ function SessionsContent() {
                 You can still open a class and start attendance; rescheduling, room swaps and downloads wait for a connection.
               </span>
               {online ? (
-                <Button size="sm" variant="outline" onClick={() => void load()} disabled={refreshing}>
+                <Button size="sm" variant="outline" onClick={() => void load(serverTerm || null)} disabled={refreshing}>
                   <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
                   Try again
                 </Button>
@@ -566,7 +579,7 @@ function SessionsContent() {
               refreshKey={swapKey}
               onChanged={() => {
                 // A swap changes the rooms of two classes: read the list again.
-                void api.getSessions().then(setSessions).catch(() => undefined)
+                void load(serverTerm || null)
               }}
             />
           ) : null}
@@ -616,7 +629,7 @@ function SessionsContent() {
           <StatusTabs
             label="Session status"
             className="mb-3"
-            value={status}
+            value={status === 'rescheduled' ? 'scheduled' : status}
             onChange={(value) => filters.setFilter('status', value)}
             tabs={[
               { value: '', label: 'Upcoming & today', count: loaded ? upcomingCount : undefined },
@@ -644,7 +657,8 @@ function SessionsContent() {
           <ResultsBar
             shown={filteredSessions.length}
             total={sessions.length}
-            noun="session"
+            noun="class"
+            plural="classes"
             busy={(!loaded && !error) || !termsReady || (refreshing && !usingSaved && loaded)}
             sort={{
               id: 'session-sort',
@@ -727,7 +741,7 @@ function SessionsContent() {
                       </thead>
                       <tbody>
                         {sectionSessions.map((session) => {
-                          const sessionStatus = deriveSessionStatus(session)
+                          const sessionStatus = listStatusOf(session)
                           const quiet = sessionStatus === 'completed'
                           const otherRoom = session.room && session.room !== section?.room ? session.room : null
                           return (
@@ -819,7 +833,7 @@ function SessionsContent() {
                 totalPages={totalPages}
                 totalItems={filteredSessions.length}
                 pageSize={pageSize}
-                itemName="sessions"
+                itemName="classes"
                 onPageChange={setPage}
                 showNumbers
                 className="flex-1 border-t-0"
@@ -853,12 +867,12 @@ function SessionsContent() {
             <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No classes today or coming up.</p>
           ) : sessions.length === 0 ? (
             <div className="text-center py-16 text-zinc-500 dark:text-zinc-400">
-              <p className="text-lg mb-2">No sessions yet</p>
-              <p className="text-sm">Sessions will appear here once subjects have scheduled meetings.</p>
+              <p className="text-lg mb-2">No classes yet</p>
+              <p className="text-sm">Classes appear here once a section has scheduled meetings.</p>
             </div>
           ) : (
             <NoMatches
-              things="sessions"
+              things="classes"
               active={chips}
               search={q}
               term={termName}

@@ -17,7 +17,7 @@ class _ExplodingSessionsApi extends SessionsApi {
   _ExplodingSessionsApi() : super(Dio());
 
   @override
-  Future<List<Session>> getSessions({String? sectionId}) async {
+  Future<List<Session>> getSessions({String? sectionId, String? term}) async {
     throw StateError('session decoder exploded');
   }
 }
@@ -134,7 +134,7 @@ class _ThrowingSessionsApi extends SessionsApi {
   final Object error;
 
   @override
-  Future<List<Session>> getSessions({String? sectionId}) async {
+  Future<List<Session>> getSessions({String? sectionId, String? term}) async {
     throw error;
   }
 }

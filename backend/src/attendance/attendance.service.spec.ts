@@ -3,7 +3,7 @@ import type { TestingModule } from '@nestjs/testing'
 import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { RedisService } from '../infrastructure/redis.service'
-import { AttendanceService } from './attendance.service'
+import { AttendanceService, onlineLiveStatus } from './attendance.service'
 import { AttendanceScopeService } from './attendance-scope.service'
 import { AttendanceReportService } from './attendance-report.service'
 import { GeofenceService } from './geofence.service'
@@ -1529,6 +1529,10 @@ describe('AttendanceService', () => {
         expect(startUpdate.checkInTime).toBeInstanceOf(Date)
         expect(startUpdate.checkInStatus).toBe('present')
         expect(startUpdate.checkInToken).toBe(VALID_TOKEN)
+        // One QR code scanned: incomplete while the class runs.
+        expect(prisma.attendanceRecord.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: { status: 'incomplete' } }),
+        )
 
         // 2. End checkpoint scan
         const endPayload = validPayload({
@@ -1561,6 +1565,10 @@ describe('AttendanceService', () => {
         })) as any
 
         expect(endResult).toBeDefined()
+        // The end scan finds the row incomplete.
+        expect(prisma.attendanceRecord.updateMany.mock.calls[1][0].where.status).toEqual({
+          in: ['pending', 'incomplete'],
+        })
         const endUpdate = prisma.attendanceRecord.updateMany.mock.calls[1][0].data
         expect(endUpdate.checkOutTime).toBeInstanceOf(Date)
         expect(endUpdate.checkOutStatus).toBe('present')
@@ -1608,6 +1616,10 @@ describe('AttendanceService', () => {
       expect(args.data.manuallySet).toBe(true)
       expect(result.status).toBe('present')
       expect(realtime.emitAttendanceUpdated).toHaveBeenCalled()
+    })
+
+    it('never sets incomplete by hand: it comes from an online class’s scans', async () => {
+      await expect(service.updateStatus(teacherUser, 'rec-1', 'incomplete')).rejects.toThrow(/online class/)
     })
 
     it('refuses a hand edit once the class is past the edit window', async () => {
@@ -2307,5 +2319,23 @@ describe('AttendanceService', () => {
         expect.objectContaining({ studentName: 'Jane Doe', studentId: 'stu-1', status: 'present' }),
       )
     })
+  })
+})
+
+describe('onlineLiveStatus', () => {
+  const row = (extra: Record<string, unknown>) => ({
+    status: 'pending',
+    checkInToken: null,
+    checkOutToken: null,
+    checkInStatus: null,
+    ...extra,
+  })
+
+  it('is incomplete after one QR code and the check-in’s present or late after both', () => {
+    expect(onlineLiveStatus(row({ checkInToken: 't1', checkInStatus: 'present' }))).toBe('incomplete')
+    expect(onlineLiveStatus(row({ checkOutToken: 't2' }))).toBe('incomplete')
+    expect(onlineLiveStatus(row({ checkInToken: 't1', checkOutToken: 't2', checkInStatus: 'present' }))).toBe('present')
+    expect(onlineLiveStatus(row({ checkInToken: 't1', checkOutToken: 't2', checkInStatus: 'late' }))).toBe('late')
+    expect(onlineLiveStatus(row({}))).toBe('pending')
   })
 })

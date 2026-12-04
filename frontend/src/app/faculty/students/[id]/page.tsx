@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
-import { UserX, RefreshCw, School, CalendarCheck } from 'lucide-react'
+import { UserX, RefreshCw, School, CalendarCheck, Lock } from 'lucide-react'
 import { api, requestUserLogout } from '@/lib/api-client'
 import type { User, Student, Session, AttendanceRecord, AttendanceStatus, EditableAttendanceStatus } from '@polycheck/shared'
 import { Card, CardContent } from '@/components/ui/card'
@@ -417,6 +417,15 @@ export default function StudentDetailPage() {
 
                       <div className="flex flex-wrap items-center gap-2">
                         <ImportedLabel importId={record?.importId} />
+                        {isTeacher && editLockOf(session, editWindow.hours, editWindow.now).recorded ? (
+                          <span
+                            className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400"
+                            title="Recorded: past the time for corrections. A dispute or an excuse can still change it."
+                            data-testid="recorded-lock"
+                          >
+                            <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Recorded
+                          </span>
+                        ) : null}
                         {record ? (
                           <button
                             onClick={() => { if (isTeacher) askToChange(session, record) }}
@@ -424,7 +433,7 @@ export default function StudentDetailPage() {
                             className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-none md:min-h-9 ${isTeacher ? 'cursor-pointer transition-opacity hover:opacity-80' : 'cursor-default'} ${config.bg} ${config.text}`}
                           >
                             {config.label}
-                            {isTeacher && <RefreshCw className="w-3 h-3" />}
+                            {isTeacher && !editLockOf(session, editWindow.hours, editWindow.now).recorded && <RefreshCw className="w-3 h-3" />}
                           </button>
                         ) : (
                           <button

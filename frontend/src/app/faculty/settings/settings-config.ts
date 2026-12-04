@@ -167,6 +167,17 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
       'After a class ends, the professor can still change marks by hand for this many hours. After that the attendance is recorded: a mark changes only when a student files a dispute or asks for an excuse, or when the professor imports a sheet for students who never checked in. 0 records it as soon as the class ends.',
   },
   {
+    key: 'request_window_days',
+    tab: 'sessions',
+    label: 'Days after class a student may dispute or ask for an excuse',
+    type: 'number',
+    defaultValue: '14',
+    min: 0,
+    max: 365,
+    caption:
+      'After this many days a class can no longer be disputed or excused by the student, so old classes are not reopened after their marks are recorded. 0 means no limit.',
+  },
+  {
     key: 'device_cooldown_hours',
     tab: 'accounts',
     label: 'Device change cooldown (hours)',

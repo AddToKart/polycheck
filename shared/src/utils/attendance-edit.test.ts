@@ -26,3 +26,13 @@ describe('attendance edit window', () => {
     expect(attendanceEditWindowHours(-3)).toBe(0)
   })
 })
+
+describe('dispute and excuse window', () => {
+  it('closes after the last day, inclusive, and 0 means no limit', async () => {
+    const { isPastRequestWindow, requestDeadline } = await import('./attendance-edit')
+    expect(requestDeadline('2026-12-01', 14)).toBe('2026-12-15')
+    expect(isPastRequestWindow('2026-12-01', 14, '2026-12-15')).toBe(false)
+    expect(isPastRequestWindow('2026-12-01', 14, '2026-12-16')).toBe(true)
+    expect(isPastRequestWindow('2026-01-01', 0, '2026-12-16')).toBe(false)
+  })
+})

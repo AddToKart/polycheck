@@ -5,6 +5,7 @@ import '../../../core/polycheck_core.dart';
 import '../data/faculty_logic.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/review_filters.dart';
+import '../../../core/api/meeting_attendance_api.dart';
 
 /// Statuses the override row may send, mirroring the backend
 /// `ResolveDisputeDto.newStatus` allowlist (`disputes.controller.ts`).
@@ -345,6 +346,9 @@ class _DisputeDetailSheet extends ConsumerStatefulWidget {
 class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
   RecordTimeline? _timeline;
   List<ScanAttemptView> _attempts = const <ScanAttemptView>[];
+
+  /// The class's latest Google Meet / Teams report, for an online class.
+  MeetingReportView? _meeting;
   bool _loading = true;
   String? _error;
   String? _resolving;
@@ -352,7 +356,46 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadTelemetry());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadTelemetry();
+      _loadMeeting();
+    });
+  }
+
+  /// Best effort: a class with no meeting report shows nothing.
+  Future<void> _loadMeeting() async {
+    try {
+      final reports = await ref
+          .read(meetingAttendanceApiProvider)
+          .reports(widget.record.sessionId);
+      if (mounted && reports.isNotEmpty) {
+        setState(() => _meeting = reports.first);
+      }
+    } on Object {
+      return;
+    }
+  }
+
+  Widget _meetingLine(BuildContext context) {
+    final report = _meeting!;
+    final person = report.participants
+        .where((item) => item.studentId == widget.record.studentId)
+        .firstOrNull;
+    final name = meetingProviderLabels[report.provider] ?? 'meeting';
+    String time(String? iso) => iso == null ? '?' : formatTimeOfDay(iso);
+    return Padding(
+      key: const ValueKey<String>('dispute-meeting-time'),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        person == null
+            ? 'Not found in the $name meeting report. They may have joined '
+                  'under another name.'
+            : 'In the $name meeting ${time(person.firstJoin)}–'
+                  '${time(person.lastLeave)} · ${person.minutes} min'
+                  '${person.joins > 1 ? ' · joined ${person.joins} times' : ''}',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    );
   }
 
   Future<void> _loadTelemetry() async {
@@ -534,6 +577,7 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
                 else if (_error != null)
                   Text(_error!, style: Theme.of(context).textTheme.bodySmall)
                 else ...[
+                  if (_meeting != null) _meetingLine(context),
                   FacultySectionTitle(title: 'Blackbox timeline'),
                   if (_timeline == null)
                     Text(

@@ -30,7 +30,7 @@ enum FacultyTab {
     activeIcon: Icons.menu_book,
   ),
   sessions(
-    label: 'Sessions',
+    label: 'Classes',
     route: '/faculty/sessions',
     icon: Icons.event_note_outlined,
     activeIcon: Icons.event_note,

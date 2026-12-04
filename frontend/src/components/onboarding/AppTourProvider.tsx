@@ -21,10 +21,11 @@ import { Button } from '@/components/ui/button'
 import {
   tourHomeFor,
   tourStepsFor,
+  whatsNewFor,
   type TourRole,
   type TourStep,
 } from './tour-content'
-import { readTourOutcome, writeTourOutcome, type TourOutcome } from './tour-storage'
+import { hasSeenWhatsNew, markWhatsNewSeen, readTourOutcome, writeTourOutcome, type TourOutcome } from './tour-storage'
 import styles from './tour-motion.module.css'
 
 interface TourContextValue {
@@ -36,9 +37,15 @@ const TourContext = createContext<TourContextValue | null>(null)
 export const useAppTour = () => useContext(TourContext)
 
 const isTourRole = (role: User['role']): role is TourRole =>
-  role === 'student' || role === 'teacher'
+  role === 'student' || role === 'teacher' || role === 'super_admin'
 
 const replayHash = '#guided-tour'
+
+const WHATS_NEW_INTRO = {
+  id: 'whats-new-intro',
+  title: 'What’s new in PolyCheck',
+  description: 'A few things changed since your tour. This takes a minute; you can skip it, and replay the full tour from your profile.',
+}
 const loadingSelector = '[data-tour-loading]'
 const maxStepWait = 2800
 
@@ -433,10 +440,14 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
   const pathname = usePathname() ?? ''
   const role = isTourRole(user.role) ? user.role : null
   const [active, setActive] = useState(false)
+  /** `whats-new`: only the steps that changed, for someone who already finished the main tour. */
+  const [mode, setMode] = useState<'tour' | 'whats-new'>('tour')
   const checkedAccountRef = useRef<string | null>(null)
+  const itCoordinator = Boolean(user.isItCoordinator)
 
   const home = role ? tourHomeFor(role) : null
-  const steps = useMemo(() => role ? tourStepsFor(role) : [], [role])
+  const steps = useMemo(() => role ? tourStepsFor(role, { itCoordinator }) : [], [role, itCoordinator])
+  const whatsNew = useMemo(() => role ? whatsNewFor(role, { itCoordinator }) : [], [role, itCoordinator])
 
   const requestStart = useCallback(() => {
     if (!role || !home) return
@@ -444,6 +455,7 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
       router.push(`${home}${replayHash}`)
       return
     }
+    setMode('tour')
     setActive(true)
   }, [home, pathname, role, router])
 
@@ -466,6 +478,10 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
       }
       try {
         if (!readTourOutcome(window.localStorage, user.id, role)) requestStart()
+        else if (whatsNew.length > 0 && !hasSeenWhatsNew(window.localStorage, user.id, role)) {
+          setMode('whats-new')
+          setActive(true)
+        }
       } catch (error) {
         console.warn('PolyCheck could not read tour progress; showing it for this session.', error)
         requestStart()
@@ -478,26 +494,35 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [active, home, pathname, requestStart, role, user.id, user.mustChangePassword])
+  }, [active, home, pathname, requestStart, role, user.id, user.mustChangePassword, whatsNew.length])
 
   const exit = useCallback((outcome: TourOutcome) => {
     if (role) {
       try {
-        writeTourOutcome(window.localStorage, user.id, role, outcome)
+        if (mode === 'tour') writeTourOutcome(window.localStorage, user.id, role, outcome)
+        // The main tour already shows everything new, so either one marks "What's new" as seen.
+        markWhatsNewSeen(window.localStorage, user.id, role)
       } catch (error) {
         console.warn('PolyCheck could not save tour progress on this browser.', error)
       }
     }
     closeMobileNavigation()
     setActive(false)
-  }, [role, user.id])
+  }, [mode, role, user.id])
 
   const value = useMemo<TourContextValue>(() => ({ replay: requestStart }), [requestStart])
 
   return (
     <TourContext.Provider value={value}>
       <div className="contents" data-tour-surface inert={active}>{children}</div>
-      {active && home ? <GuidedTour steps={steps} home={home} onExit={exit} /> : null}
+      {active && home ? (
+        <GuidedTour
+          key={mode}
+          steps={mode === 'whats-new' ? [WHATS_NEW_INTRO, ...whatsNew] : steps}
+          home={home}
+          onExit={exit}
+        />
+      ) : null}
     </TourContext.Provider>
   )
 }

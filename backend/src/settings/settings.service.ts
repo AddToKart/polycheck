@@ -49,6 +49,8 @@ const INTEGER_SETTING_RANGES = {
   offline_sync_accept_hours: { min: 0, max: 168 },
   // How long after a class ends a professor may still change marks by hand; 0 records them when it ends.
   attendance_edit_window_hours: { min: 0, max: 168 },
+  // How many days after a class a student may file a dispute or excuse request; 0 = no limit.
+  request_window_days: { min: 0, max: 365 },
   activation_link_ttl_hours: { min: 24, max: 336 },
   // Daily AI assistant messages per account of each role; 0 turns it off for that role.
   ai_daily_limit_student: { min: 0, max: AI_DAILY_LIMIT_MAX },

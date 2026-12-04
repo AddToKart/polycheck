@@ -30,7 +30,8 @@ const Map<AttendanceStatus, String> attendanceStatusLabels = {
   AttendanceStatus.present: 'Present',
   AttendanceStatus.late: 'Late',
   AttendanceStatus.absent: 'Absent',
-  AttendanceStatus.pending: 'Pending',
+  // A pending record is a student who has not scanned yet.
+  AttendanceStatus.pending: 'Not scanned',
   AttendanceStatus.disputed: 'Disputed',
   AttendanceStatus.excused: 'Excused',
   AttendanceStatus.incomplete: 'Incomplete',

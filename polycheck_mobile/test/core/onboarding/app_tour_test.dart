@@ -25,28 +25,53 @@ class MemoryTourStore implements AppTourProgressStore {
   }
 }
 
-void main() {
-  test(
-    'tour content covers both role workflows without a super-admin role',
-    () {
-      final studentCopy = studentAppTourSteps
-          .map((step) => '${step.title} ${step.description}')
-          .join(' ');
-      final facultyCopy = facultyAppTourSteps
-          .map((step) => '${step.title} ${step.description}')
-          .join(' ');
+class MemoryWhatsNewStore implements AppWhatsNewStore {
+  final Set<String> seenKeys = <String>{};
 
-      expect(appTourRoleFor(testStudent), AppTourRole.student);
-      expect(appTourRoleFor(testFaculty), AppTourRole.faculty);
-      expect(appTourRoleFor(testAdmin), isNull);
-      expect(studentCopy, contains('offline'));
-      expect(studentCopy, contains('QAC'));
-      expect(studentCopy, contains('Attendance History'));
-      expect(facultyCopy, contains('signed QR'));
-      expect(facultyCopy, contains('document exports'));
-      expect(facultyCopy, contains('at-risk students'));
-    },
-  );
+  @override
+  Future<bool> seen(String userId, AppTourRole role) async =>
+      seenKeys.contains('${role.name}:$userId');
+
+  @override
+  Future<void> markSeen(String userId, AppTourRole role) async {
+    seenKeys.add('${role.name}:$userId');
+  }
+}
+
+void main() {
+  test('tour content covers each role, IT steps and what is new', () {
+    final studentCopy = studentAppTourSteps
+        .map((step) => '${step.title} ${step.description}')
+        .join(' ');
+    final facultyCopy = facultyAppTourSteps
+        .map((step) => '${step.title} ${step.description}')
+        .join(' ');
+
+    expect(appTourRoleFor(testStudent), AppTourRole.student);
+    expect(appTourRoleFor(testFaculty), AppTourRole.faculty);
+    expect(appTourRoleFor(testAdmin), AppTourRole.admin);
+    expect(
+      appTourStepsFor(AppTourRole.admin).map((step) => step.id),
+      contains('admin-settings'),
+    );
+    expect(
+      appTourStepsFor(
+        AppTourRole.faculty,
+        itCoordinator: true,
+      ).map((step) => step.id),
+      contains('it-console'),
+    );
+    expect(
+      appWhatsNewFor(AppTourRole.student).map((step) => step.id),
+      contains('student-online-classes'),
+    );
+    expect(studentCopy, contains('offline'));
+    expect(studentCopy, contains('QAC'));
+    expect(studentCopy, contains('Attendance History'));
+    expect(facultyCopy, contains('signed QR'));
+    expect(facultyCopy, contains('document exports'));
+    expect(facultyCopy, contains('at-risk students'));
+  });
 
   testWidgets(
     'student tour waits for setup, remembers Skip and can be replayed',
@@ -137,12 +162,51 @@ void main() {
     expect(outcome, AppTourOutcome.completed);
   });
 
-  testWidgets('super admins never receive the role tour', (tester) async {
+  testWidgets('someone who finished the tour sees What’s new once', (
+    tester,
+  ) async {
+    final store = MemoryTourStore()
+      ..values['student:${testStudent.id}'] = AppTourOutcome.completed;
+    final news = MemoryWhatsNewStore();
+
+    Future<void> pump() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionProvider.overrideWith(
+              () => FakeSessionController(testStudent),
+            ),
+            appTourProgressStoreProvider.overrideWithValue(store),
+            appWhatsNewStoreProvider.overrideWithValue(news),
+          ],
+          child: const MaterialApp(
+            home: AppTourHost(child: Scaffold(body: Text('Student dashboard'))),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pump();
+    expect(find.text('What’s new in PolyCheck'), findsOneWidget);
+    await tester.tap(find.text('Skip tour'));
+    await tester.pumpAndSettle();
+    expect(news.seenKeys, contains('student:${testStudent.id}'));
+    // The main tour's outcome is kept as it was.
+    expect(store.values['student:${testStudent.id}'], AppTourOutcome.completed);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pump();
+    expect(find.text('What’s new in PolyCheck'), findsNothing);
+  });
+
+  testWidgets('super admins get their own short tour', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sessionProvider.overrideWith(() => FakeSessionController(testAdmin)),
           appTourProgressStoreProvider.overrideWithValue(MemoryTourStore()),
+          appWhatsNewStoreProvider.overrideWithValue(MemoryWhatsNewStore()),
         ],
         child: const MaterialApp(
           home: AppTourHost(child: Scaffold(body: Text('Admin dashboard'))),
@@ -151,7 +215,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Admin dashboard'), findsOneWidget);
-    expect(find.textContaining('Guided tour'), findsNothing);
+    expect(find.text('Your administrator console'), findsOneWidget);
   });
 }

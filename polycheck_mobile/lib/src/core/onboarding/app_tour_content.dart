@@ -2,11 +2,16 @@ import '../models/user.dart';
 
 const int appTourVersion = 1;
 
-enum AppTourRole { student, faculty }
+/// The short "What's new" tour shown once to people who already finished the
+/// main tour. Change it when its steps change (website: `WHATS_NEW_VERSION`).
+const String appWhatsNewVersion = '2026-12-05';
+
+enum AppTourRole { student, faculty, admin }
 
 AppTourRole? appTourRoleFor(User? user) {
   if (user?.role == UserRole.student) return AppTourRole.student;
   if (user?.role == UserRole.teacher) return AppTourRole.faculty;
+  if (user?.role == UserRole.superAdmin) return AppTourRole.admin;
   return null;
 }
 
@@ -46,6 +51,14 @@ const List<AppTourStep> studentAppTourSteps = <AppTourStep>[
     targetId: 'student-scan-action',
   ),
   AppTourStep(
+    id: 'student-online-classes',
+    title: 'Online classes take two QR codes',
+    description:
+        'An online class shows one QR code at the start and one at the end. '
+        'After the first you show as Incomplete; scan the second and you are '
+        'present (or late). If the class ends first, you are marked absent.',
+  ),
+  AppTourStep(
     id: 'student-enroll',
     title: 'Join a class once',
     description:
@@ -57,9 +70,10 @@ const List<AppTourStep> studentAppTourSteps = <AppTourStep>[
     id: 'student-offline',
     title: 'Prepare before an offline class',
     description:
-        'Use Prepare for offline class while connected. Your professor can '
-        'still be online when you scan offline. Check-ins saved on this device '
-        'are sent when you reconnect. Check the sync area to see their status.',
+        'Use Prepare for offline class while connected, ideally the day '
+        'before. It then shows when your data was saved, with Update to '
+        'refresh it. Check-ins made offline are sent when you reconnect; the '
+        'sync area shows their status.',
     targetId: 'student-offline-tools',
   ),
   AppTourStep(
@@ -98,8 +112,9 @@ const List<AppTourStep> studentAppTourSteps = <AppTourStep>[
     id: 'student-history',
     title: 'Attendance History',
     description:
-        'Review present, late, absent, excused, disputed, and incomplete '
-        'records. Open a record to report a problem or submit an excuse.',
+        'Review your records and open one to report a problem or ask for an '
+        'excuse. Do it soon: your school allows disputes and excuses only for '
+        'a set number of days after the class.',
     targetId: 'student-nav-history',
   ),
   AppTourStep(
@@ -148,12 +163,22 @@ const List<AppTourStep> facultyAppTourSteps = <AppTourStep>[
   ),
   AppTourStep(
     id: 'faculty-sessions',
-    title: 'Create and run class sessions',
+    title: 'Classes',
     description:
-        'Open a session to generate a signed QR, watch check-ins, review the '
-        'roster, or end the class. To generate a QR without internet, open '
-        'the session while connected and use Prepare phone for offline QR.',
+        'Your classes open on Upcoming & today; past ones are a tab away. Open '
+        'a class to show its signed QR, watch check-ins, or end it. To show a '
+        'QR without internet, open the class while connected first.',
     targetId: 'faculty-nav-sessions',
+  ),
+  AppTourStep(
+    id: 'faculty-corrections',
+    title: 'Corrections and online classes',
+    description:
+        'You can correct a mark for a while after a class ends (your school '
+        'sets how long); after that it is recorded and only a dispute or an '
+        'excuse changes it. In an online class a student is Incomplete until '
+        'they scan both QR codes, and Meeting attendance reads your Google '
+        'Meet or Teams attendance file.',
   ),
   AppTourStep(
     id: 'faculty-subjects',
@@ -180,7 +205,9 @@ const List<AppTourStep> facultyAppTourSteps = <AppTourStep>[
     title: 'Review disputed records',
     description:
         'Inspect attendance concerns and security flags with their evidence, '
-        'then accept, reject, or override them with an auditable decision.',
+        'then accept, reject, or override them with an auditable decision. '
+        'For an online class you also see the student’s meeting time when a '
+        'meeting report was added.',
     targetId: 'faculty-nav-disputes',
   ),
   AppTourStep(
@@ -224,8 +251,106 @@ const List<AppTourStep> facultyAppTourSteps = <AppTourStep>[
   ),
 ];
 
-List<AppTourStep> appTourStepsFor(AppTourRole role) =>
-    role == AppTourRole.student ? studentAppTourSteps : facultyAppTourSteps;
+/// Added to a professor's tour when they are an IT coordinator.
+const List<AppTourStep> itAppTourSteps = <AppTourStep>[
+  AppTourStep(
+    id: 'it-console',
+    title: 'IT console',
+    description:
+        'In the admin console (More → IT console) you help someone who is '
+        'locked out: see every device an account is signed in on, and disable '
+        'it, sign it out everywhere, or issue a temporary password. Every '
+        'change asks why and is saved in the audit log.',
+  ),
+  AppTourStep(
+    id: 'it-server-status',
+    title: 'Server status and maintenance',
+    description:
+        'Server status shows each server and its alerts. The System tab of '
+        'Institution settings schedules maintenance that ends by itself.',
+  ),
+];
 
-String appTourHomeFor(AppTourRole role) =>
-    role == AppTourRole.student ? '/student/dashboard' : '/faculty/dashboard';
+const List<AppTourStep> adminAppTourSteps = <AppTourStep>[
+  AppTourStep(
+    id: 'admin-welcome',
+    title: 'Your administrator console',
+    description:
+        'This short tour shows where the office runs PolyCheck. You can skip '
+        'it and replay it from your profile.',
+  ),
+  AppTourStep(
+    id: 'admin-users',
+    title: 'User management',
+    description:
+        'Create and import accounts, reset passwords, turn accounts off and '
+        'on, and give professors extra duties such as IT coordinator.',
+  ),
+  AppTourStep(
+    id: 'admin-settings',
+    title: 'Institution settings',
+    description:
+        'Under Sessions you decide how long professors may correct marks '
+        'after a class and how many days students have to dispute or ask for '
+        'an excuse.',
+  ),
+  AppTourStep(
+    id: 'admin-audit',
+    title: 'Audit log',
+    description:
+        'Everything people do, in plain words; tap a row for the full record. '
+        'The tamper check at the top confirms no attendance record was '
+        'changed or deleted behind the system’s back.',
+  ),
+];
+
+List<AppTourStep> appTourStepsFor(
+  AppTourRole role, {
+  bool itCoordinator = false,
+}) => switch (role) {
+  AppTourRole.student => studentAppTourSteps,
+  AppTourRole.admin => adminAppTourSteps,
+  AppTourRole.faculty => <AppTourStep>[
+    ...facultyAppTourSteps,
+    if (itCoordinator) ...itAppTourSteps,
+  ],
+};
+
+/// What changed, for people who already finished the main tour. Empty: none.
+List<AppTourStep> appWhatsNewFor(
+  AppTourRole role, {
+  bool itCoordinator = false,
+}) {
+  List<AppTourStep> pick(List<AppTourStep> steps, List<String> ids) =>
+      steps.where((step) => ids.contains(step.id)).toList();
+  return switch (role) {
+    AppTourRole.student => pick(studentAppTourSteps, <String>[
+      'student-online-classes',
+      'student-offline',
+      'student-history',
+    ]),
+    AppTourRole.admin => const <AppTourStep>[],
+    AppTourRole.faculty => <AppTourStep>[
+      ...pick(facultyAppTourSteps, <String>[
+        'faculty-sessions',
+        'faculty-corrections',
+        'faculty-disputes',
+      ]),
+      if (itCoordinator) ...itAppTourSteps,
+    ],
+  };
+}
+
+const AppTourStep appWhatsNewIntro = AppTourStep(
+  id: 'whats-new-intro',
+  title: 'What’s new in PolyCheck',
+  description:
+      'A few things changed since your tour. You can skip this, and replay '
+      'the full tour from your profile.',
+);
+
+String appTourHomeFor(AppTourRole role) => switch (role) {
+  AppTourRole.student => '/student/dashboard',
+  AppTourRole.faculty => '/faculty/dashboard',
+  AppTourRole.admin => '/admin/dashboard',
+};

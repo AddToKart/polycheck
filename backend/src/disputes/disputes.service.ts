@@ -13,6 +13,7 @@ import type { AttendanceRecord, AttendanceStatus, Prisma } from '../prisma/clien
 import { adminRecordWhere, adminSectionWhere } from '../common/admin-scope'
 import { reviewPage, type ReviewPageFilter } from '../common/review-page'
 import { NotificationsService } from '../notifications/notifications.service'
+import { assertWithinRequestWindow } from '../common/request-window'
 
 interface SubmitDisputeInput {
   recordId: string
@@ -89,6 +90,7 @@ export class DisputesService {
     if (!record) throw new NotFoundException('Attendance record not found')
     if (record.studentId !== user.id) throw new ForbiddenException('You can only dispute your own attendance')
     if (record.status === 'pending') throw new BadRequestException('Pending attendance cannot be disputed')
+    await assertWithinRequestWindow(this.prisma, record.session.date, 'dispute')
     if (record.status === 'disputed' && !record.disputeResolved) {
       throw new ConflictException('This attendance record already has an unresolved dispute')
     }

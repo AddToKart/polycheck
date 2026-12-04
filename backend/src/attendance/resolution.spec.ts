@@ -73,7 +73,11 @@ describe('resolveSessionAttendance', () => {
     )
     for (const update of updates) {
       expect(update.where).toEqual(
-        expect.objectContaining({ sessionId: 'sess-online', status: 'pending', manuallySet: false }),
+        expect.objectContaining({
+          sessionId: 'sess-online',
+          status: { in: ['pending', 'incomplete'] },
+          manuallySet: false,
+        }),
       )
     }
   })
@@ -86,7 +90,7 @@ describe('resolveSessionAttendance', () => {
     expect(result.absentStudentIds).toEqual([])
     expect(tx.attendanceRecord.updateMany).not.toHaveBeenCalled()
     expect(tx.attendanceRecord.findMany).toHaveBeenCalledWith({
-      where: { sessionId: 'sess-online', status: 'pending', manuallySet: false },
+      where: { sessionId: 'sess-online', status: { in: ['pending', 'incomplete'] }, manuallySet: false },
       select: { studentId: true, checkInToken: true, checkOutToken: true, checkInStatus: true },
     })
   })

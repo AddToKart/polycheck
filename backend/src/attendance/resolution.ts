@@ -3,16 +3,16 @@ import type { Prisma } from '../prisma/client'
 /**
  * Final resolution for hybrid (online) sessions.
  *
- * Between checkpoints the roster rows stay `pending` and the cockpit renders
- * per-leg badges. When the session closes we collapse the two legs into the
- * single `status` column used by every existing report/badge surface:
+ * While the class runs, a student who scanned one QR code is `incomplete`, and scanning the other makes them
+ * present or late at once. When the session closes, every row still pending or incomplete is collapsed into the
+ * single `status` column used by every report and badge:
  *
  *   check-in (present|late) + check-out        -> checkInStatus
  *   exactly one accepted leg                   -> absent (notes: missed_checkout | missed_checkin)
  *   neither leg                                -> absent
  *
  * Attendance in an online class takes both QR codes: a student who scanned only one is absent, and the
- * note says which one they missed. (Earlier sessions were resolved to `incomplete`; those rows keep it.)
+ * note says which one they missed. (Sessions closed before 2026-12-03 kept `incomplete`; those rows still have it.)
  *
  * `disputed` records and teacher manual overrides are never touched. In-person
  * sessions keep the original pending -> absent behavior.
@@ -57,8 +57,9 @@ export async function resolveSessionAttendance(
     return { absentStudentIds: pending.map((record) => record.studentId) }
   }
 
+  const open = { in: ['pending', 'incomplete'] as Array<'pending' | 'incomplete'> }
   const pendingRows = await tx.attendanceRecord.findMany({
-    where: { sessionId: session.id, status: 'pending', manuallySet: false },
+    where: { sessionId: session.id, status: open, manuallySet: false },
     select: { studentId: true, checkInToken: true, checkOutToken: true, checkInStatus: true },
   })
   if (pendingRows.length === 0) return { absentStudentIds: [] }
@@ -81,7 +82,7 @@ export async function resolveSessionAttendance(
     : []
   const missedCheckin = pendingRows.filter((row) => !row.checkInToken && row.checkOutToken).map((row) => row.studentId)
 
-  const baseWhere = { sessionId: session.id, status: 'pending' as const, manuallySet: false }
+  const baseWhere = { sessionId: session.id, status: open, manuallySet: false }
   const completedCheckInWhere = {
     ...baseWhere,
     checkInToken: { not: null as null | string },

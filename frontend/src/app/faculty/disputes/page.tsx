@@ -24,6 +24,7 @@ import { DISPUTE_LABELS, disputeReasonIcon, disputeReasonLabel } from '@/lib/dis
 import { capitalizeStatus, disputePreviousStatusOf } from '@/lib/dispute-resolution'
 import { SecurityDisputeBadge } from './security-dispute-badge'
 import { DisputeTimeline } from '@/components/disputes/DisputeTimeline'
+import { MeetingTimeForRecord } from '@/components/meetings/MeetingTimeForRecord'
 import { signedInAs, isStaff } from '@/lib/signed-in'
 import { PageLoading } from '@/components/layout/PageLoading'
 
@@ -434,6 +435,10 @@ function DisputesContent() {
                 </div>
               )
             })()}
+
+            {user.role === 'teacher' ? (
+              <MeetingTimeForRecord sessionId={selectedRecord.sessionId} studentId={selectedRecord.studentId} />
+            ) : null}
 
             {/* Forensic timeline (F8, WF-LD10) — advisory recommendations; the
                 Accept/Reject/Override actions below stay fully manual. */}

@@ -8,7 +8,13 @@ import {
   Optional,
 } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { decodePinHashRecord, formatCampusDate, formatDisplayDate, sessionTimeIssue } from '@polycheck/shared'
+import {
+  decodePinHashRecord,
+  formatCampusDate,
+  formatDisplayDate,
+  parseTerm,
+  sessionTimeIssue,
+} from '@polycheck/shared'
 import type { RescheduleSessionDto } from './dto/reschedule-session.dto'
 import type { CancelSessionDto } from './dto/cancel-session.dto'
 import { verifyQRTokenNative } from '@polycheck/shared/token-node'
@@ -94,13 +100,27 @@ export class SessionsService {
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
-  async findAll(user: RequestUser, sectionId?: string) {
-    const where = await this.listScope(user, sectionId)
+  async findAll(user: RequestUser, sectionId?: string, term?: string) {
+    const scope = await this.listScope(user, sectionId)
+    const where = term && term !== 'all' ? await this.inTerm(scope, term) : scope
     const sessions = await this.prisma.session.findMany({
       where,
       orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
     })
     return this.presentMany(sessions, user)
+  }
+
+  /**
+   * Narrows a class list to one term, by its section's semester (the same reading as the websites' term filter).
+   * The list used to come whole and be filtered on the device, which grew every week.
+   */
+  private async inTerm(scope: Prisma.SessionWhereInput, term: string): Promise<Prisma.SessionWhereInput> {
+    const sections = await this.prisma.section.findMany({
+      where: { sessions: { some: scope } },
+      select: { id: true, semester: true },
+    })
+    const ids = sections.filter((section) => parseTerm(section.semester)?.key === term).map((section) => section.id)
+    return { AND: [scope, { sectionId: { in: ids } }] }
   }
 
   async findPage(user: RequestUser, sectionId: string | undefined, pagination: { limit: number; offset: number }) {

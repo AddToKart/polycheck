@@ -15,6 +15,8 @@
  *   the header that matches it). The documents are still purged on sign-out and
  *   account switch (CLEAR_API_CACHE). A page never opened on this device falls
  *   back to /offline.
+ * - VERSION bumped to v6: a page load waits at most NAVIGATION_TIMEOUT_MS for the network when this page is
+ *   already saved, then opens the saved copy (weak Wi-Fi used to hang until the browser gave up).
  * - VERSION bumped to v5: signed-in documents are cached again (see above), and
  *   an offline reload also matches the page without its query string.
  * - Immutable assets (/_next/static, icons, fonts): cache-first.
@@ -34,7 +36,7 @@
  * cached authenticated body would therefore be served to whichever account
  * opens the browser next — which is why no authenticated read may be cached.
  */
-const VERSION = 'polycheck-v5'
+const VERSION = 'polycheck-v6'
 const SHELL_CACHE = `${VERSION}-shell`
 const API_CACHE = `${VERSION}-api`
 const OFFLINE_URL = '/offline'
@@ -53,6 +55,8 @@ const API_READ_PREFIXES = ['/api/health']
 const API_SAFE_CACHE_PREFIXES = ['/api/health']
 const API_NEVER_CACHE = ['/api/auth']
 const API_READ_TIMEOUT_MS = 4000
+// With a saved copy of the page, a slow network is not waited on longer than this.
+const NAVIGATION_TIMEOUT_MS = 5000
 
 // Never stored as a document: API routes and the Next data endpoints.
 const NEVER_CACHE_DOCUMENT_PREFIXES = ['/api/', '/_next/data/']
@@ -202,19 +206,31 @@ async function handleNavigation(request) {
   const url = new URL(request.url)
   const cacheable = isCacheableDocument(request, url.pathname)
   const cache = cacheable ? await caches.open(SHELL_CACHE) : null
-  try {
-    const response = await fetch(request)
+  // The exact page first, then the same page without its query string (a filter or tab in the address).
+  const saved = cache
+    ? (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }))
+    : await caches.match(request)
+
+  const network = fetch(request).then((response) => {
     // A redirect (for example to the login page) is not the page that was asked for.
     if (cache && response && response.ok && !response.redirected) {
       cache.put(request, response.clone())
     }
     return response
+  })
+  // When the saved copy wins the race, a later network failure has nobody waiting on it.
+  network.catch(() => undefined)
+
+  try {
+    if (!saved) return await network
+    // A saved copy exists: give the network a few seconds, then open the saved page. The network answer still
+    // refreshes the saved copy when it arrives.
+    return await Promise.race([
+      network,
+      new Promise((resolve) => setTimeout(() => resolve(saved), NAVIGATION_TIMEOUT_MS)),
+    ])
   } catch {
-    // The exact page first, then the same page without its query string (a filter or tab in the address).
-    const cached = cache
-      ? (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }))
-      : await caches.match(request)
-    if (cached) return cached
+    if (saved) return saved
     const offline = await caches.match(OFFLINE_URL)
     if (offline) return offline
     return new Response('Offline', {

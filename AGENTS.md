@@ -1268,6 +1268,48 @@ import { haversineDistance } from '@polycheck/shared/utils'
   counts per kind and a "Refused check-ins" list with the reason. Dot rules and states live in
   `components/radar/radar-data.ts` (`pinStateOf`). The app has no map yet (its class screen lists refused attempts).
 
+- **Incomplete is an online class's live state (2026-12-05, server, website and app):** scanning one of the two QR
+  codes makes the record `incomplete` at once; scanning the other makes it the check-in's present or late at once
+  (`onlineLiveStatus` in `attendance.service.ts`); when the class ends, rows still `incomplete` (or `pending`) go
+  through the closer and become absent with `missed_checkout` / `missed_checkin` (`resolution.ts` now reads both
+  states; an end QR never opened still keeps start-only check-ins). Nobody sets `incomplete` by hand (400 on both
+  hand-edit routes; removed from the website and app choices). Face-to-face classes hide the Incomplete box and
+  filter unless an old record still has it; online classes explain it under the counts.
+
+- **Steadier offline website (2026-12-05):**
+  - **Reload offline no longer lands on "unavailable":** `restoreSession` keeps the account saved on the device when
+    the server gives no usable answer (no connection, timeout, proxy 502/503/504 that is not maintenance), not only
+    when the browser says offline; with a saved account the check gives up after 6 s. A 401 still signs out and a
+    maintenance 503 still shows the maintenance screen.
+  - **Fast fallback:** `fetchWithTimeout` fails at once when `navigator.onLine` is false, and for 30 s after a network
+    failure reads wait at most 4 s (`connectionLooksDown()`), so cached copies appear quickly on weak Wi-Fi.
+  - **Service worker `polycheck-v6`:** a page load with a saved copy waits at most 5 s for the network, then opens the
+    saved page (the network answer still refreshes it).
+  - **"Ready for offline class":** waits until the store is bound to the account (`initializeOfflineStore` now emits
+    `SYNC_STATE_EVENT`) instead of reading an empty store after a reload; `preSyncOfflineData` records `prepared_at`
+    (meta, cleared on account switch) and returns `{ prepared }` (false when the run hit a network failure); the chip
+    shows when it was saved, offers Update, says when preparing had no connection, and asks for an update after 24 h.
+    Ready no longer needs a class today or tomorrow.
+
+- **Review fixes (2026-12-05, server, website and app):**
+  - **Dispute and excuse deadline:** `request_window_days` (super admin setting, Sessions tab, 0-365, default 14,
+    0 = no limit). `POST /disputes` and the excuse request answer `403 request_window_closed` after it
+    (`backend/src/common/request-window.ts`; rules in `shared/src/utils/attendance-edit.ts`).
+  - **Classes list by term on the server:** `GET /sessions?term=<key>` returns only that term's classes (by the
+    section's semester, `parseTerm`); without `term` it returns everything, so old apps keep working. The website asks
+    once the term list is known and again when the term changes; the app reads the current term before its classes.
+  - **One editing rule:** the app's class screen now allows hand marks before a class starts, like the website and
+    server; only the correction window closes them.
+  - **Wording:** "Classes" (menu, page, app bottom bar), "Not scanned" for a pending record in a running class,
+    Rescheduled folded into Scheduled / Upcoming (website `?status=rescheduled` still reads as Scheduled).
+  - **Online classes** hide the check-in map card on the website; the website student page marks recorded classes
+    with a lock; dispute reviews (website and app) show the student's time in the class's latest Meet/Teams report.
+  - **App offline chip** shows when the data was saved and an Update button.
+  - **Tour:** super admins get a short tour (website and app); IT coordinators get IT steps; outdated steps were
+    rewritten and new ones added (online classes, check-in map, correction window). People who already finished the
+    tour see a one-time **What's new** tour (`WHATS_NEW_VERSION` / `appWhatsNewVersion`; change it when its steps
+    change, instead of raising the main tour version).
+
 ### Blocked
 - (none)
 

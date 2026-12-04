@@ -50,7 +50,7 @@ class _FakeSessionsApi extends SessionsApi {
   final List<CreateSessionInput> created = <CreateSessionInput>[];
 
   @override
-  Future<List<Session>> getSessions({String? sectionId}) async =>
+  Future<List<Session>> getSessions({String? sectionId, String? term}) async =>
       const <Session>[];
 
   @override

@@ -44,3 +44,27 @@ describe('guided tour progress', () => {
     expect(`${studentText} ${facultyText}`).not.toMatch(/back button/i)
   })
 })
+
+describe('tour audiences and what is new', () => {
+  it('gives super admins their own tour and IT coordinators the IT steps', async () => {
+    const { tourStepsFor, whatsNewFor } = await import('./tour-content')
+    expect(tourStepsFor('super_admin').map((step) => step.target)).toEqual(
+      expect.arrayContaining(['nav-admin-users', 'nav-admin-settings', 'nav-admin-audit']),
+    )
+    expect(tourStepsFor('teacher').some((step) => step.id === 'it-console')).toBe(false)
+    expect(tourStepsFor('teacher', { itCoordinator: true }).some((step) => step.id === 'it-console')).toBe(true)
+    expect(whatsNewFor('teacher').map((step) => step.id)).toContain('faculty-check-in-map')
+    expect(whatsNewFor('student').map((step) => step.id)).toContain('student-online-classes')
+    expect(whatsNewFor('super_admin')).toEqual([])
+  })
+
+  it('remembers that What’s new was seen, per version and account', async () => {
+    const { hasSeenWhatsNew, markWhatsNewSeen } = await import('./tour-storage')
+    const memory = new Map<string, string>()
+    const storage = { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => void memory.set(key, value) }
+    expect(hasSeenWhatsNew(storage, 'u1', 'teacher')).toBe(false)
+    markWhatsNewSeen(storage, 'u1', 'teacher')
+    expect(hasSeenWhatsNew(storage, 'u1', 'teacher')).toBe(true)
+    expect(hasSeenWhatsNew(storage, 'u2', 'teacher')).toBe(false)
+  })
+})

@@ -284,7 +284,8 @@ describe('real API client', () => {
     vi.mocked(fetch).mockRejectedValue(new TypeError('Failed to fetch'))
     const { api } = await import('./api-client')
 
-    await expect(api.restoreSession()).rejects.toThrow('Failed to fetch')
+    // No answer is not a sign-out: the page keeps working with the saved account.
+    await expect(api.restoreSession()).resolves.toEqual(student)
     expect(api.getCurrentUser()).toEqual(student)
     expect(localStorage.getItem('polycheck-user')).toBe(JSON.stringify(student))
   })
@@ -300,8 +301,9 @@ describe('real API client', () => {
     const { api } = await import('./api-client')
 
     try {
-      const request = expect(api.restoreSession()).rejects.toMatchObject({ name: 'AbortError' })
-      await vi.advanceTimersByTimeAsync(15_000)
+      // With a saved account the check gives up after 6 s and the saved account is used.
+      const request = expect(api.restoreSession()).resolves.toEqual(student)
+      await vi.advanceTimersByTimeAsync(6_000)
       await request
       expect(api.getCurrentUser()).toEqual(student)
       expect(localStorage.getItem('polycheck-user')).toBe(JSON.stringify(student))
@@ -310,15 +312,26 @@ describe('real API client', () => {
     }
   })
 
-  it('restoreSession preserves the cached profile on a typed server error', async () => {
+  it('restoreSession keeps the saved account when the server is down, but reports other server errors', async () => {
     localStorage.setItem('polycheck-user', JSON.stringify(student))
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ message: 'Service unavailable' }, 503))
     const { api, ApiHttpError } = await import('./api-client')
+    await expect(api.restoreSession()).resolves.toEqual(student)
 
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ message: 'Something broke' }, 500))
     const error = await api.restoreSession().catch((caught) => caught)
     expect(error).toBeInstanceOf(ApiHttpError)
-    expect(error).toEqual(expect.objectContaining({ name: 'ApiHttpError', message: 'Service unavailable', status: 503 }))
+    expect(error).toEqual(expect.objectContaining({ name: 'ApiHttpError', message: 'Something broke', status: 500 }))
     expect(api.getCurrentUser()).toEqual(student)
+  })
+
+  it('fails at once, without a request, when the browser is offline', async () => {
+    const { api } = await import('./api-client')
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    vi.mocked(fetch).mockClear()
+    await api.getSubjects().catch(() => undefined)
+    expect(fetch).not.toHaveBeenCalled()
+    online.mockRestore()
   })
 
   it('getSubjects fetches the correct path', async () => {

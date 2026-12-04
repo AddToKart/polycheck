@@ -5,7 +5,8 @@ import type { AttendanceStatus, EditableAttendanceStatus } from '@polycheck/shar
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
-const CHOICES: readonly EditableAttendanceStatus[] = ['present', 'late', 'incomplete', 'absent']
+// Incomplete comes only from an online class's scans, never by hand.
+const CHOICES: readonly EditableAttendanceStatus[] = ['present', 'late', 'absent']
 
 const label = (status: AttendanceStatus) => status.charAt(0).toUpperCase() + status.slice(1)
 

@@ -74,7 +74,7 @@ const withQac = (items: NavItem[]) => {
 const teacherNav: NavItem[] = [
   { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Today', tourId: 'nav-faculty-dashboard' },
   { label: 'Schedule', href: '/faculty/schedule', icon: Calendar, group: 'Today', tourId: 'nav-faculty-schedule' },
-  { label: 'Class Sessions', href: '/faculty/sessions', icon: CalendarCheck, group: 'My classes', tourId: 'nav-faculty-sessions' },
+  { label: 'Classes', href: '/faculty/sessions', icon: CalendarCheck, group: 'My classes', tourId: 'nav-faculty-sessions' },
   { label: 'My Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'My classes', tourId: 'nav-faculty-subjects' },
   { label: 'Attendance Log', href: '/faculty/attendance', icon: ClipboardList, group: 'My classes', tourId: 'nav-faculty-attendance' },
   { label: 'Disputes', href: '/faculty/disputes', icon: Gavel, group: 'Requests', tourId: 'nav-faculty-disputes' },
@@ -87,8 +87,8 @@ const teacherNav: NavItem[] = [
 // teaching workspace (dual-hat model). Super admins use the
 // unchanged console list above instead.
 const itOperationsNav: NavItem[] = [
-  { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'IT Operations Suite' },
-  { label: 'IT Console', href: '/faculty/it-console', icon: LifeBuoy, group: 'IT Operations Suite' },
+  { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'IT Operations Suite', tourId: 'nav-it-server-status' },
+  { label: 'IT Console', href: '/faculty/it-console', icon: LifeBuoy, group: 'IT Operations Suite', tourId: 'nav-it-console' },
   { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'IT Operations Suite' },
   { label: 'Issue Reports', href: '/faculty/system-reports', icon: Flag, group: 'IT Operations Suite' },
   {
@@ -120,16 +120,16 @@ function buildTeacherNavigation(user: User): NavItem[] {
 // records the office keeps (including the class schedules it uploads), then the system.
 // Classroom controls stay with professors; their pages are reached through search or links.
 const superAdminNav: NavItem[] = [
-  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Monitoring' },
+  { label: 'Dashboard', href: '/faculty', icon: LayoutDashboard, group: 'Monitoring', tourId: 'nav-admin-dashboard' },
   { label: 'Attendance Reports', href: '/faculty/reports', icon: BarChart3, group: 'Monitoring' },
   { label: 'Rooms', href: '/faculty/rooms', icon: DoorOpen, group: 'Monitoring' },
   { label: 'At-Risk Students', href: '/faculty/at-risk', icon: TriangleAlert, group: 'Monitoring' },
   { label: 'Class Schedules', href: '/faculty/class-schedules', icon: CalendarCog, group: 'Setup' },
-  { label: 'User Management', href: '/faculty/users', icon: Users, group: 'Setup' },
+  { label: 'User Management', href: '/faculty/users', icon: Users, group: 'Setup', tourId: 'nav-admin-users' },
   { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Setup' },
-  { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'System' },
-  { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'System' },
-  { label: 'Institution Settings', href: '/faculty/settings', icon: Settings, group: 'System' },
+  { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'System', tourId: 'nav-admin-audit' },
+  { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'System', tourId: 'nav-admin-server' },
+  { label: 'Institution Settings', href: '/faculty/settings', icon: Settings, group: 'System', tourId: 'nav-admin-settings' },
   { label: 'Global Search', href: '/faculty/search', icon: Search, group: 'Tools' },
   { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools' },
 ]
@@ -325,7 +325,7 @@ export function SidebarView({ user, onLogout, backHref, backLabel }: SidebarProp
         <div className="flex items-center gap-2">
           <Link
             href="/profile"
-            data-tour={user.role === 'student' || user.role === 'teacher' ? 'account-profile' : undefined}
+            data-tour="account-profile"
             onClick={() => setIsOpen(false)}
             aria-label="Profile"
             title="Profile"

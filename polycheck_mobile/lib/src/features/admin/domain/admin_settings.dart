@@ -211,6 +211,19 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
         'checked in. 0 records it as soon as the class ends.',
   ),
   SettingFieldDef(
+    key: 'request_window_days',
+    tab: SettingsTab.sessions,
+    label: 'Days after class a student may dispute or ask for an excuse',
+    type: SettingFieldType.number,
+    defaultValue: '14',
+    min: 0,
+    max: 365,
+    caption:
+        'After this many days a class can no longer be disputed or excused '
+        'by the student, so old classes are not reopened after their marks '
+        'are recorded. 0 means no limit.',
+  ),
+  SettingFieldDef(
     key: 'device_cooldown_hours',
     tab: SettingsTab.accounts,
     label: 'Device change cooldown (hours)',

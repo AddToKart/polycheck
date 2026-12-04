@@ -254,7 +254,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const SizedBox(height: 12),
               ],
               if (user.role == UserRole.student ||
-                  user.role == UserRole.teacher) ...[
+                  user.role == UserRole.teacher ||
+                  user.role == UserRole.superAdmin) ...[
                 const AppTourReplayCard(),
                 const SizedBox(height: 12),
               ],

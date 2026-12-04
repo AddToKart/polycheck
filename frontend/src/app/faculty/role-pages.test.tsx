@@ -79,7 +79,7 @@ describe('Super Admin monitoring pages', () => {
   it('hydrates the sessions page without changing hook order', async () => {
     render(<SessionsPage />)
 
-    expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Classes' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /new session/i })).not.toBeInTheDocument()
     await waitFor(() => expect(apiMock.fetchSessionList).toHaveBeenCalled())
   })
@@ -126,7 +126,7 @@ describe('Super Admin monitoring pages', () => {
     render(<SessionsPage />)
 
     expect(await screen.findByText(/Showing/)).toBeInTheDocument()
-    expect(screen.getByText(/15 sessions/)).toBeInTheDocument()
+    expect(screen.getAllByText(/15 classes/).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: /previous/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /next/i })).toBeEnabled()
   })

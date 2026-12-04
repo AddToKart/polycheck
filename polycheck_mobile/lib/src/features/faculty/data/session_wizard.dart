@@ -468,7 +468,7 @@ const Map<CockpitStatusFilter, String> cockpitStatusFilterLabels = {
   CockpitStatusFilter.present: 'Present',
   CockpitStatusFilter.late: 'Late',
   CockpitStatusFilter.absent: 'Absent',
-  CockpitStatusFilter.pending: 'Pending',
+  CockpitStatusFilter.pending: 'Not scanned',
   CockpitStatusFilter.incomplete: 'Incomplete',
   CockpitStatusFilter.disputed: 'Disputed',
   CockpitStatusFilter.excused: 'Excused',

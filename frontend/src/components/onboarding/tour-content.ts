@@ -2,7 +2,13 @@ import type { User } from '@polycheck/shared'
 
 export const APP_TOUR_VERSION = 1
 
-export type TourRole = Extract<User['role'], 'student' | 'teacher'>
+export type TourRole = Extract<User['role'], 'student' | 'teacher' | 'super_admin'>
+
+/**
+ * The short "What's new" tour shown once to people who already finished the main tour. Change the date when its
+ * steps change; the main tour's version stays, so nobody has to replay the whole tour.
+ */
+export const WHATS_NEW_VERSION = '2026-12-05'
 
 export interface TourStep {
   id: string
@@ -35,6 +41,12 @@ const studentSteps: TourStep[] = [
     target: 'student-scan',
   },
   {
+    id: 'student-online-classes',
+    title: 'Online classes take two QR codes',
+    description:
+      'An online class shows one QR code at the start and one at the end. After the first you show as Incomplete; scan the second and you are present (or late). If the class ends before you scan it, you are marked absent.',
+  },
+  {
     id: 'student-enroll',
     title: 'Join a class once',
     description:
@@ -45,7 +57,7 @@ const studentSteps: TourStep[] = [
     id: 'student-offline',
     title: 'Prepare before an offline class',
     description:
-      'Use Prepare for offline class while connected. Your professor can still be online when you scan offline. Check-ins saved on this device are sent when you reconnect. Check the sync area to see their status.',
+      'Use Prepare for offline class while connected, ideally the day before. The button then says when your data was saved, with Update to refresh it. Check-ins made offline are kept on this device and sent when you reconnect; the sync area shows their status.',
     target: 'student-offline',
   },
   {
@@ -72,7 +84,7 @@ const studentSteps: TourStep[] = [
     id: 'student-history',
     title: 'Attendance History',
     description:
-      'Review your present, late, absent, excused, disputed, and incomplete records. Open a record when you need to report an attendance problem or submit an excuse.',
+      'Review your records and open one to report an attendance problem or ask for an excuse. Do it soon: your school allows disputes and excuses only for a set number of days after the class.',
     target: 'nav-student-attendance',
   },
   {
@@ -138,10 +150,16 @@ const facultySteps: TourStep[] = [
   },
   {
     id: 'faculty-sessions',
-    title: 'Class Sessions',
+    title: 'Classes',
     description:
-      'Open a class session to generate its QR, track live check-ins, review the roster, or end the session. For in-person classes, Radar shows where check-ins landed and the projector view makes the QR easier to see.',
+      'Your classes open on Upcoming & today, soonest first; past classes are one tab away. Open a class to show its QR, watch check-ins arrive, and end it. Every row says whether it is face to face or online.',
     target: 'nav-faculty-sessions',
+  },
+  {
+    id: 'faculty-check-in-map',
+    title: 'Check-in map and online classes',
+    description:
+      'A face-to-face class shows a check-in map: green and gold squares checked in, red ones were refused (with how far outside, or Fake GPS). An online class uses two QR codes, so a student is Incomplete until they scan both, and a Meeting attendance panel reads your Google Meet or Teams attendance file.',
   },
   {
     id: 'faculty-subjects',
@@ -161,14 +179,14 @@ const facultySteps: TourStep[] = [
   {
     id: 'faculty-session-review',
     title: 'Review a class after it ends',
-    description: 'Reopen a session to review check-ins, class photos, and changes to the roster. When a mark needs a correction, open the student’s entry to review its details before changing it.',
+    description: 'Reopen a class to review check-ins and photos. You can correct a mark for a while after the class ends (your school sets how long); after that the attendance is recorded and only a dispute or an excuse can change it.',
     target: 'nav-faculty-sessions',
   },
   {
     id: 'faculty-disputes',
     title: 'Disputes',
     description:
-      'Review attendance concerns and security flags with their evidence, then accept, reject, or override them with an auditable decision.',
+      'Review attendance concerns and security flags with their evidence, then accept, reject, or override them with an auditable decision. For an online class the review also shows the student’s time in the meeting, when you added a meeting report.',
     target: 'nav-faculty-disputes',
   },
   {
@@ -224,8 +242,94 @@ const facultySteps: TourStep[] = [
   },
 ]
 
-export const tourStepsFor = (role: TourRole): TourStep[] =>
-  role === 'student' ? studentSteps : facultySteps
+/** Added to a professor's tour when they are an IT coordinator. */
+const itSteps: TourStep[] = [
+  {
+    id: 'it-console',
+    title: 'IT Console',
+    description:
+      'Help someone who is locked out: find the account, see every device it is signed in on, and disable it, sign it out everywhere, or issue a temporary password. Every change asks why and is saved in the audit log.',
+    target: 'nav-it-console',
+  },
+  {
+    id: 'it-server-status',
+    title: 'Server Status and maintenance',
+    description:
+      'Server Status shows each server, alerts and their history. Maintenance Controls in Institution Settings can schedule a maintenance window that ends by itself.',
+    target: 'nav-it-server-status',
+  },
+]
+
+const adminSteps: TourStep[] = [
+  {
+    id: 'admin-welcome',
+    title: 'Your administrator console',
+    description:
+      'This short tour shows where the office runs PolyCheck. You can skip it and replay it from your profile.',
+  },
+  {
+    id: 'admin-dashboard',
+    title: 'Dashboard',
+    description: 'Classes running now, today’s attendance, rooms and requests waiting, across the campus.',
+    target: 'nav-admin-dashboard',
+  },
+  {
+    id: 'admin-users',
+    title: 'User Management',
+    description:
+      'Create and import accounts, reset passwords, turn accounts off and on, and give professors extra duties such as IT coordinator.',
+    target: 'nav-admin-users',
+  },
+  {
+    id: 'admin-settings',
+    title: 'Institution Settings',
+    description:
+      'Under Sessions you decide how long professors may correct marks after a class and how many days students have to dispute or ask for an excuse. Accounts and AI have their own tabs.',
+    target: 'nav-admin-settings',
+  },
+  {
+    id: 'admin-audit',
+    title: 'Audit Log',
+    description:
+      'Everything people do, in plain words; open a row for the full record. The tamper check at the top confirms no attendance record was changed or deleted behind the system’s back.',
+    target: 'nav-admin-audit',
+  },
+  {
+    id: 'admin-server',
+    title: 'Server Status',
+    description: 'Each server’s health and the alerts raised when something stops working.',
+    target: 'nav-admin-server',
+  },
+  {
+    id: 'admin-profile',
+    title: 'Profile and security',
+    description: 'Your password and two-step sign-in. This is also where you can replay this tour.',
+    target: 'account-profile',
+  },
+]
+
+export interface TourAudience {
+  role: TourRole
+  itCoordinator?: boolean
+}
+
+export const tourStepsFor = (role: TourRole, audience: Omit<TourAudience, 'role'> = {}): TourStep[] =>
+  role === 'student'
+    ? studentSteps
+    : role === 'super_admin'
+      ? adminSteps
+      : [...facultySteps, ...(audience.itCoordinator ? itSteps : [])]
+
+/** What changed since the main tour was last shown, for people who already finished it. Empty: nothing to show. */
+export const whatsNewFor = (role: TourRole, audience: Omit<TourAudience, 'role'> = {}): TourStep[] => {
+  const pick = (steps: TourStep[], ids: string[]) => steps.filter((step) => ids.includes(step.id))
+  if (role === 'student') return pick(studentSteps, ['student-online-classes', 'student-offline', 'student-history'])
+  if (role === 'super_admin') return []
+  return [
+    ...pick(facultySteps, ['faculty-sessions', 'faculty-session-review', 'faculty-check-in-map', 'faculty-disputes']),
+    ...(audience.itCoordinator ? itSteps : []),
+  ]
+}
 
 export const tourHomeFor = (role: TourRole) =>
   role === 'student' ? '/student/dashboard' : '/faculty'

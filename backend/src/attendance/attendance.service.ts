@@ -48,6 +48,7 @@ import { decodeImageDataUrl } from '../proofs/image-evidence'
 import { NotificationsService } from '../notifications/notifications.service'
 import { DeviceBindingService } from '../users/device-binding.service'
 import { LedgerService, acquireSessionLedgerLock } from './ledger.service'
+import { assertWithinRequestWindow } from '../common/request-window'
 import { unknownDisputeReason } from './dispute-reason'
 import {
   ATTENDANCE_EDIT_WINDOW_SETTING,
@@ -542,7 +543,8 @@ export class AttendanceService {
           ? await tx.attendanceRecord.updateMany({
               where: {
                 id: rosterRecord.id,
-                status: disputed ? { in: ['pending', 'absent'] } : 'pending',
+                // `incomplete` is the live state of a student who has scanned one of the two QR codes.
+                status: disputed ? { in: ['pending', 'incomplete', 'absent'] } : { in: ['pending', 'incomplete'] },
                 manuallySet: false,
                 ...(validation.checkpoint === 'start' ? { checkInToken: null } : { checkOutToken: null }),
               },
@@ -566,8 +568,7 @@ export class AttendanceService {
                 deviceId: evidence.deviceId,
                 isSynced: true,
                 syncedAt: receivedAt,
-                // Between checkpoints the row stays pending; the final
-                // present/late/incomplete/absent resolution runs at session end.
+                // The status after this scan is set just below, from both legs together.
                 ...(disputed
                   ? {
                       status: 'disputed' as const,
@@ -620,7 +621,16 @@ export class AttendanceService {
           })
           return { record: null, priorStatus: rosterRecord.status }
         }
-        const committed = await tx.attendanceRecord.findUniqueOrThrow({ where: { id: rosterRecord.id } })
+        let committed = await tx.attendanceRecord.findUniqueOrThrow({ where: { id: rosterRecord.id } })
+        if (online && !disputed) {
+          // Online classes take both QR codes. One scanned: incomplete while the class runs (absent if it ends
+          // that way). Both scanned: the check-in's present or late, at once.
+          const next = onlineLiveStatus(committed)
+          if (next !== committed.status) {
+            await tx.attendanceRecord.update({ where: { id: committed.id }, data: { status: next } })
+            committed = { ...committed, status: next }
+          }
+        }
         // Tamper evidence (F9/WF-LD11): the chain write lives inside the same
         // transaction as the record commit. Any ledger failure rolls back the
         // attendance commit entirely (fail closed); offline sync batches land
@@ -692,6 +702,11 @@ export class AttendanceService {
     }
     if (status === 'disputed') {
       throw new BadRequestException('A record becomes disputed when a student files a dispute, not by hand')
+    }
+    if (status === 'incomplete') {
+      throw new BadRequestException(
+        'Incomplete comes from the scans of an online class. Mark the student present, late or absent instead.',
+      )
     }
     const record = await this.prisma.attendanceRecord.findUnique({
       where: { id },
@@ -788,6 +803,11 @@ export class AttendanceService {
     if (dto.status === 'disputed') {
       throw new BadRequestException('A record becomes disputed when a student files a dispute, not by hand')
     }
+    if (dto.status === 'incomplete') {
+      throw new BadRequestException(
+        'Incomplete comes from the scans of an online class. Mark the student present, late or absent instead.',
+      )
+    }
     await this.assertHandEditOpen(session)
     const enrollment = await this.prisma.enrollment.findUnique({
       where: { studentId_sectionId: { studentId: dto.studentId, sectionId: dto.sectionId } },
@@ -870,6 +890,7 @@ export class AttendanceService {
     if (record.status !== 'absent' && record.status !== 'late' && record.status !== 'incomplete') {
       throw new BadRequestException('Only absent, late, or incomplete attendance can be excused')
     }
+    await assertWithinRequestWindow(this.prisma, record.session.date, 'excuse')
     if (record.excuseStatus === 'requested') {
       throw new ConflictException('This attendance record already has an open excuse request')
     }
@@ -1629,4 +1650,19 @@ function assertNotInReview(status: string) {
           : 'This record is excused. It changes only through the excuse queue.',
     })
   }
+}
+
+/**
+ * The status of an online-class record from its two scans: both scanned gives the check-in's present or late;
+ * only one gives `incomplete` until the class ends, when the closer turns it into absent. Pure.
+ */
+export function onlineLiveStatus(record: {
+  status: string
+  checkInToken: string | null
+  checkOutToken: string | null
+  checkInStatus: string | null
+}): AttendanceStatus {
+  if (record.checkInToken && record.checkOutToken) return record.checkInStatus === 'late' ? 'late' : 'present'
+  if (record.checkInToken || record.checkOutToken) return 'incomplete'
+  return record.status as AttendanceStatus
 }

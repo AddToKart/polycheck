@@ -207,6 +207,7 @@ import {
   replaceCachedAttendanceForStudent,
   setEnrolledSectionIds,
   setOfflineOwner,
+  setPreparedAt,
   setServerClockOffset,
   wipeOfflineStore,
 } from "./offline/store";
@@ -215,6 +216,8 @@ import { clearApiCache } from "./pwa/register-sw";
 
 const STORAGE_KEY = "polycheck-user";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Checking the sign-in on a page load, when an account is already saved on this device. */
+const RESTORE_TIMEOUT_MS = 6_000;
 /** A list screen that already shows a saved copy stops waiting sooner. */
 const SESSION_LIST_TIMEOUT_MS = 5_000;
 
@@ -464,6 +467,21 @@ async function authHeaders(): Promise<Record<string, string>> {
   return { "Content-Type": "application/json" };
 }
 
+/**
+ * When the last request failed for lack of a connection. While it is recent, reads give up after a few seconds
+ * instead of fifteen, so a weak or dead connection falls back to the saved copy quickly. Any answer from the server
+ * clears it.
+ */
+let lastNetworkFailureAt = 0;
+const SHAKY_WINDOW_MS = 30_000;
+const SHAKY_READ_TIMEOUT_MS = 4_000;
+
+/** True while the connection has just failed (or the browser says it is offline). */
+export function connectionLooksDown(): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  return Date.now() - lastNetworkFailureAt < SHAKY_WINDOW_MS;
+}
+
 async function fetchWithTimeout(
   input: RequestInfo | URL,
   init?: RequestInit,
@@ -471,8 +489,22 @@ async function fetchWithTimeout(
 ): Promise<Response> {
   // F7 outage simulator killswitch — every request path begins here.
   if (isOutageArmed()) throw createSimulatedNetworkOutage();
+  // The browser already knows there is no network: fail at once so the caller uses its saved copy or queue.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    lastNetworkFailureAt = Date.now();
+    throw new TypeError("You are offline.");
+  }
+  const isRead = !init?.method || init.method.toUpperCase() === "GET";
+  const shaky = Date.now() - lastNetworkFailureAt < SHAKY_WINDOW_MS;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(
+    () => {
+      timedOut = true;
+      controller.abort();
+    },
+    isRead && shaky ? Math.min(timeoutMs, SHAKY_READ_TIMEOUT_MS) : timeoutMs,
+  );
   const externalSignal = init?.signal;
   const forwardAbort = () => controller.abort();
   if (externalSignal) {
@@ -480,7 +512,14 @@ async function fetchWithTimeout(
     else externalSignal.addEventListener("abort", forwardAbort, { once: true });
   }
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    const response = await fetch(input, { ...init, signal: controller.signal });
+    lastNetworkFailureAt = 0;
+    return response;
+  } catch (error) {
+    // A page closing (its own abort) says nothing about the connection; a timeout or a refused connection does.
+    const externalTimeout = (externalSignal?.reason as { name?: string } | undefined)?.name === "TimeoutError";
+    if (timedOut || externalTimeout || !externalSignal?.aborted) lastNetworkFailureAt = Date.now();
+    throw error;
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener("abort", forwardAbort);
@@ -657,6 +696,15 @@ async function del<T>(path: string): Promise<T> {
     headers: await authHeaders(),
   });
   return handleResponse<T>(res);
+}
+
+/**
+ * No usable answer from the server: no connection, a timeout, or the proxy saying the server is down. A
+ * maintenance answer is a real answer (the maintenance screen shows), and so is any other server error.
+ */
+function serverUnreachable(error: unknown): boolean {
+  if (!(error instanceof ApiHttpError)) return true;
+  return [502, 503, 504].includes(error.status) && error.code !== "system_maintenance";
 }
 
 export function isNetworkFailure(error: unknown): boolean {
@@ -1076,7 +1124,12 @@ const apiBase = {
       return cached;
     }
     try {
-      const fetched = await get<User>("/auth/me");
+      // With an account already on this device, a slow check must not hold the page: it gives up sooner and the
+      // saved account is used (below).
+      const fetched = await get<User>(
+        "/auth/me",
+        cached ? AbortSignal.timeout(RESTORE_TIMEOUT_MS) : undefined,
+      );
       if (isSameProfile(currentUser, fetched)) {
         // WEB-13: keep the cached identity (no event, no users-page refetch);
         // refresh the persisted copy quietly in case a secondary field moved.
@@ -1101,6 +1154,14 @@ const apiBase = {
         saveUser(null);
         setOfflineOwner(null);
         return null;
+      }
+      // No answer from the server (offline, weak Wi-Fi, the server down) proves nothing about the sign-in: keep
+      // working with the account on this device, as when the browser says it is offline. The next successful
+      // check, or any 401, still signs it out.
+      if (cached && serverUnreachable(error)) {
+        currentUser = cached;
+        void initializeOfflineStore(cached.id).catch(() => undefined);
+        return cached;
       }
       throw error;
     }
@@ -1429,13 +1490,14 @@ const apiBase = {
    * The same lists from the server. Gives up after `timeoutMs` so a weak connection falls back to the saved copy
    * quickly, and saves the answer to the device after returning it.
    */
-  async fetchSessionList(timeoutMs = SESSION_LIST_TIMEOUT_MS): Promise<SessionListData> {
+  async fetchSessionList(term?: string | null, timeoutMs = SESSION_LIST_TIMEOUT_MS): Promise<SessionListData> {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       throw new Error("You are offline.");
     }
     const signal = AbortSignal.timeout(timeoutMs);
     const [sessions, subjects, sections] = await Promise.all([
-      get<Session[]>("/sessions", signal),
+      // Only the chosen term's classes come down; the server used to send every class ever.
+      get<Session[]>(term ? `/sessions?term=${encodeURIComponent(term)}` : "/sessions", signal),
       get<Subject[]>("/subjects", signal),
       get<Section[]>("/sections", signal),
     ]);
@@ -3151,9 +3213,14 @@ const apiBase = {
       },
     );
   },
-  async preSyncOfflineData(): Promise<void> {
+  /**
+   * Saves everything a class needs offline: the trusted clock, the classes, sections and subjects, and the
+   * student's own records. Resolves `prepared: false` when there was no connection (nothing is lost; the saved
+   * copy stays as it was).
+   */
+  async preSyncOfflineData(): Promise<{ prepared: boolean }> {
     const user = this.getCurrentUser();
-    if (!user) return;
+    if (!user) return { prepared: false };
     await initializeOfflineStore(user.id);
     try {
       const startedAt = Date.now();
@@ -3173,8 +3240,14 @@ const apiBase = {
         ...(user.role === "student" ? [this.getMyAttendance(user.id)] : []),
       ]);
       await persistOfflineStorage();
+      // The lists fall back to the saved copy on a network failure instead of throwing; a failure during the run
+      // means part of it was not refreshed, so it does not count as prepared.
+      if (lastNetworkFailureAt >= startedAt) return { prepared: false };
+      await setPreparedAt();
+      return { prepared: true };
     } catch (error) {
       if (!isNetworkFailure(error)) throw error;
+      return { prepared: false };
     }
   },
   async exportAttendanceCsv(

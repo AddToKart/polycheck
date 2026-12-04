@@ -90,6 +90,10 @@ const DEFAULT_CHECKPOINT_GRACE_MINUTES = '0'
 /** "10 min" for a timer saved in seconds. */
 const timerText = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
 
+/** Roster words: "pending" is a student who has not scanned yet, so it says that. */
+const rosterLabel = (status: string) =>
+  status === 'pending' ? 'Not scanned' : status === 'all' ? 'All' : status.charAt(0).toUpperCase() + status.slice(1)
+
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.'
 
 export default function SessionDetailPage() {
@@ -423,6 +427,9 @@ export default function SessionDetailPage() {
   const pendingCount = records.filter((r) => r.status === 'pending').length
   const disputedCount = records.filter((r) => r.status === 'disputed').length
   const incompleteCount = records.filter((r) => r.status === 'incomplete').length
+  // Incomplete is an online class's live state (one of the two QR codes scanned). A face-to-face class shows it
+  // only if an old record still carries it.
+  const showIncomplete = onlineMode || incompleteCount > 0
   const studentMap = new Map(records.map((r) => [r.studentId, r]))
 
   // WEB-07: proof deletion is a destructive mutation — confirm, dedupe
@@ -1112,14 +1119,16 @@ export default function SessionDetailPage() {
               ) : null}
 
               {/* Summary */}
-              <div className="mb-4 grid grid-cols-2 gap-px border border-zinc-200 bg-zinc-200 sm:grid-cols-4 2xl:grid-cols-7 dark:border-zinc-800 dark:bg-zinc-800">
+              <div className={`mb-4 grid grid-cols-2 gap-px border border-zinc-200 bg-zinc-200 sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-800 ${showIncomplete ? '2xl:grid-cols-7' : '2xl:grid-cols-6'}`}>
                 {[
                   { label: 'Present', value: presentCount, color: 'text-present' },
                   { label: 'Late', value: lateCount, color: 'text-maroon dark:text-red-300' },
-                  { label: 'Incomplete', value: incompleteCount, color: 'text-maroon-dark dark:text-golden' },
+                  ...(showIncomplete
+                    ? [{ label: 'Incomplete', value: incompleteCount, color: 'text-maroon-dark dark:text-golden' }]
+                    : []),
                   { label: 'Absent', value: absentCount, color: 'text-maroon-dark dark:text-red-400' },
                   { label: 'Excused', value: excusedCount, color: 'text-maroon dark:text-golden' },
-                  { label: 'Pending', value: pendingCount, color: 'text-zinc-500 dark:text-zinc-400' },
+                  { label: 'Not scanned', value: pendingCount, color: 'text-zinc-500 dark:text-zinc-400' },
                   { label: 'Disputed', value: disputedCount, color: 'text-maroon dark:text-golden' },
                 ].map((s) => (
                   <div key={s.label} className={`bg-white py-2 text-center last:max-sm:col-span-2 last:sm:max-2xl:col-span-2 dark:bg-zinc-900 ${s.value === 0 ? '[&>p:first-child]:opacity-35' : ''}`}>
@@ -1129,15 +1138,24 @@ export default function SessionDetailPage() {
                 ))}
               </div>
 
+              {onlineMode ? (
+                <p className="mb-3 text-xs text-zinc-600 dark:text-zinc-400" data-testid="incomplete-explainer">
+                  <strong>Incomplete</strong> means the student scanned one of the two QR codes. They become present (or
+                  late) as soon as they scan the other, and absent if the class ends first.
+                </p>
+              ) : null}
+
               {/* Filters */}
               <div className="flex gap-2 mb-4 flex-wrap">
-                {(['all', 'present', 'late', 'incomplete', 'absent', 'excused', 'pending', 'disputed'] as const).map((f) => (
+                {(['all', 'present', 'late', 'incomplete', 'absent', 'excused', 'pending', 'disputed'] as const)
+                  .filter((f) => f !== 'incomplete' || showIncomplete)
+                  .map((f) => (
                   <button
                     key={f}
                     className={`px-3 py-1 text-xs border ${filter === f ? 'bg-maroon dark:bg-golden border-maroon dark:border-golden text-white dark:text-maroon-dark' : 'bg-zinc-100 dark:bg-surface-dark border-zinc-300 dark:border-golden/15 text-zinc-500 dark:text-zinc-400'}`}
                     onClick={() => setFilter(f)}
                   >
-                    {f.charAt(0).toUpperCase() + f.slice(1)}
+                    {rosterLabel(f)}
                   </button>
                 ))}
               </div>
@@ -1200,7 +1218,7 @@ export default function SessionDetailPage() {
                           <ImportedLabel importId={record?.importId} />
                           {record?.manuallySet && <Edit3 className="w-3.5 h-3.5 text-maroon dark:text-golden" />}
                           <span className={`px-2 py-0.5 text-xs font-semibold ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
-                            {status.charAt(0).toUpperCase() + status.slice(1)}
+                            {rosterLabel(status)}
                           </span>
                           {isTeacher && <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600" />}
                         </div>
@@ -1268,18 +1286,20 @@ export default function SessionDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Campus Map Card */}
-          <Card className="dark:border-golden/15 dark:bg-surface-dark">
-            <CardContent className="p-6">
-              <CampusMap
-                session={session}
-                records={records}
-                isActive={session.isActive}
-                refreshLabel={refreshLabel}
-                students={enrolledStudents}
-              />
-            </CardContent>
-          </Card>
+          {/* Check-in map: face-to-face classes only (online classes collect no location). */}
+          {!onlineMode ? (
+            <Card className="dark:border-golden/15 dark:bg-surface-dark">
+              <CardContent className="p-6">
+                <CampusMap
+                  session={session}
+                  records={records}
+                  isActive={session.isActive}
+                  refreshLabel={refreshLabel}
+                  students={enrolledStudents}
+                />
+              </CardContent>
+            </Card>
+          ) : null}
 
           </div>
           </div>
@@ -1723,7 +1743,7 @@ export default function SessionDetailPage() {
                         </p>
                       </div>
                       <span className={`px-2.5 py-1 text-xs font-bold ${STATUS_STYLES[curStatus] || STATUS_STYLES.pending}`}>
-                        {curStatus.charAt(0).toUpperCase() + curStatus.slice(1)}
+                        {rosterLabel(curStatus)}
                       </span>
                     </div>
 
@@ -1744,8 +1764,8 @@ export default function SessionDetailPage() {
                         Attendance for this class is recorded, so marks can no longer be changed by hand. The student can file a dispute or ask for an excuse.
                       </p>
                     ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                      {(['present', 'late', 'incomplete', 'absent'] as const).map((statusOption) => {
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      {(['present', 'late', 'absent'] as const).map((statusOption) => {
                         const isCurrent = curStatus === statusOption
                         const isBusy = isPending(`status:${selectedStudent.id}`)
                         return (
@@ -1780,9 +1800,7 @@ export default function SessionDetailPage() {
                                   ? 'bg-golden text-maroon-dark hover:bg-golden-dark ring-2 ring-golden/50'
                                   : statusOption === 'late'
                                     ? 'bg-maroon text-white hover:bg-maroon-dark ring-2 ring-maroon/50'
-                                    : statusOption === 'incomplete'
-                                      ? 'bg-zinc-800 text-golden hover:bg-zinc-900 border border-golden ring-2 ring-golden/50'
-                                      : 'bg-maroon-dark text-white hover:bg-black ring-2 ring-maroon-dark/50'
+                                    : 'bg-maroon-dark text-white hover:bg-black ring-2 ring-maroon-dark/50'
                                 : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
                             }`}
                           >

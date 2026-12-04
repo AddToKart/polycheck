@@ -1,4 +1,4 @@
-import { APP_TOUR_VERSION, type TourRole } from './tour-content'
+import { APP_TOUR_VERSION, WHATS_NEW_VERSION, type TourRole } from './tour-content'
 
 export type TourOutcome = 'completed' | 'skipped'
 
@@ -45,3 +45,13 @@ export const writeTourOutcome = (
   const value: StoredTourProgress = { version: APP_TOUR_VERSION, outcome }
   storage.setItem(tourStorageKey(userId, role), JSON.stringify(value))
 }
+
+/** The "What's new" tour is shown once per version on each browser. */
+export const whatsNewStorageKey = (userId: string, role: TourRole) =>
+  `polycheck-whats-new:${WHATS_NEW_VERSION}:${role}:${userId}`
+
+export const hasSeenWhatsNew = (storage: TourStorage, userId: string, role: TourRole): boolean =>
+  storage.getItem(whatsNewStorageKey(userId, role)) !== null
+
+export const markWhatsNewSeen = (storage: TourStorage, userId: string, role: TourRole) =>
+  storage.setItem(whatsNewStorageKey(userId, role), new Date().toISOString())

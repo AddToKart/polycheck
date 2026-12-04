@@ -60,3 +60,31 @@ export const REVIEW_QUEUE_STATUSES = ['disputed', 'excused'] as const
 
 export const ATTENDANCE_RECORDED_MESSAGE =
   'This class’s attendance is already recorded. A student who thinks a mark is wrong can file a dispute, or ask for an excuse.'
+
+// ── How long after a class a student may dispute a mark or ask for an excuse ──
+
+export const REQUEST_WINDOW_SETTING = 'request_window_days'
+export const DEFAULT_REQUEST_WINDOW_DAYS = 14
+export const MAX_REQUEST_WINDOW_DAYS = 365
+
+/** Reads a stored window in days; 0 means no limit. Anything unreadable falls back to the default. */
+export function requestWindowDays(value: string | number | null | undefined): number {
+  const parsed = typeof value === 'number' ? value : Number.parseInt(String(value ?? '').trim(), 10)
+  if (!Number.isSafeInteger(parsed)) return DEFAULT_REQUEST_WINDOW_DAYS
+  return Math.min(MAX_REQUEST_WINDOW_DAYS, Math.max(0, parsed))
+}
+
+/** The last campus day a dispute or excuse may be filed for a class held on `classDate`, or null for no limit. */
+export function requestDeadline(classDate: string, days: number): string | null {
+  const window = requestWindowDays(days)
+  if (window === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(classDate)) return null
+  const day = new Date(`${classDate}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + window)
+  return day.toISOString().slice(0, 10)
+}
+
+/** True once the window for disputes and excuses on this class has closed (campus dates, inclusive). */
+export function isPastRequestWindow(classDate: string, days: number, today: string): boolean {
+  const deadline = requestDeadline(classDate, days)
+  return deadline !== null && today > deadline
+}

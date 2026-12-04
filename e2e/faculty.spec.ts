@@ -77,8 +77,8 @@ test.describe('Faculty (Teacher) Flows', () => {
   test('sessions list renders sessions for the teacher', async ({ page }) => {
     const errors = trackErrors(page)
     await page.goto('/faculty/sessions')
-    await expect(page.getByRole('heading', { name: 'Sessions' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /New Session/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Classes' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /New class/i })).toBeVisible()
     assertNoErrors(errors)
   })
 

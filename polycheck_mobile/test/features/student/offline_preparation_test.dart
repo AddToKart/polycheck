@@ -51,7 +51,7 @@ class _StubSessionsApi extends SessionsApi {
   final ApiRequestError? error;
 
   @override
-  Future<List<Session>> getSessions({String? sectionId}) async {
+  Future<List<Session>> getSessions({String? sectionId, String? term}) async {
     if (sectionId != null) return const <Session>[];
     final failure = error;
     if (failure != null) throw failure;

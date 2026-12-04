@@ -42,6 +42,34 @@ final appTourProgressStoreProvider = Provider<AppTourProgressStore>(
   (ref) => const SecureAppTourProgressStore(),
 );
 
+/// Whether the short "What's new" tour was seen, per version and account.
+abstract interface class AppWhatsNewStore {
+  Future<bool> seen(String userId, AppTourRole role);
+
+  Future<void> markSeen(String userId, AppTourRole role);
+}
+
+class SecureAppWhatsNewStore implements AppWhatsNewStore {
+  const SecureAppWhatsNewStore([this._storage = const FlutterSecureStorage()]);
+
+  final FlutterSecureStorage _storage;
+
+  String _key(String userId, AppTourRole role) =>
+      'polycheck-whats-new-$appWhatsNewVersion-${role.name}-$userId';
+
+  @override
+  Future<bool> seen(String userId, AppTourRole role) async =>
+      await _storage.read(key: _key(userId, role)) != null;
+
+  @override
+  Future<void> markSeen(String userId, AppTourRole role) =>
+      _storage.write(key: _key(userId, role), value: 'seen');
+}
+
+final appWhatsNewStoreProvider = Provider<AppWhatsNewStore>(
+  (ref) => const SecureAppWhatsNewStore(),
+);
+
 class AppTourReplayController extends Notifier<int> {
   @override
   int build() => 0;

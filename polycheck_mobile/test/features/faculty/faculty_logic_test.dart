@@ -34,7 +34,6 @@ void main() {
       expect(manualStatusChoices, <AttendanceStatus>[
         AttendanceStatus.present,
         AttendanceStatus.late,
-        AttendanceStatus.incomplete,
         AttendanceStatus.absent,
       ]);
       for (final status in manualStatusChoices) {

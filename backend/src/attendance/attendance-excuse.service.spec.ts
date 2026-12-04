@@ -38,6 +38,8 @@ function makeService() {
       update: jest.fn(),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    // No excuse deadline in these tests (the fixtures are older than the default window).
+    institutionSetting: { findUnique: jest.fn().mockResolvedValue({ value: '0' }) },
   }
   const redis = { consumeRateLimit: jest.fn().mockResolvedValue(true) }
   const notifications = { notify: jest.fn().mockResolvedValue(undefined) }

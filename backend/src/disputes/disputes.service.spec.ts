@@ -11,6 +11,7 @@ interface MockPrisma {
     findUnique: jest.Mock
     update: jest.Mock
   }
+  institutionSetting: { findUnique: jest.Mock }
 }
 
 describe('DisputesService', () => {
@@ -45,6 +46,8 @@ describe('DisputesService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
       },
+      // No dispute deadline in these tests (the fixtures are months old).
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue({ value: '0' }) },
     }
 
     const moduleRef = await Test.createTestingModule({
@@ -125,6 +128,19 @@ describe('DisputesService', () => {
   })
 
   describe('submit', () => {
+    it('refuses a dispute once the window after the class has closed', async () => {
+      prisma.institutionSetting.findUnique.mockResolvedValue({ value: '14' })
+      prisma.attendanceRecord.findUnique.mockResolvedValue({ ...baseRecord, status: 'absent', disputeResolved: true })
+      await expect(
+        service.submit(studentUser, {
+          recordId: 'rec-1',
+          reason: 'gps_inaccuracy',
+          description: 'I was in class all along',
+        } as never),
+      ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'request_window_closed' }) })
+      expect(prisma.attendanceRecord.update).not.toHaveBeenCalled()
+    })
+
     it('allows student to submit dispute for own attendance record', async () => {
       prisma.attendanceRecord.findUnique.mockResolvedValue({ ...baseRecord, status: 'absent', disputeResolved: true })
       const updated = { ...baseRecord, status: 'disputed', disputeReason: 'gps_inaccuracy' }

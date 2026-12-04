@@ -25,13 +25,12 @@ const Set<AttendanceStatus> editableAttendanceStatuses = <AttendanceStatus>{
   AttendanceStatus.incomplete,
 };
 
-/// The statuses a professor can set by hand, as on the website. `incomplete` is
-/// offered because half-attended online sessions resolve to it; `pending` is
-/// not, because the backend rejects it (FLF-02).
+/// The statuses a professor can set by hand, as on the website. Not
+/// `incomplete`: it is an online class's live state that comes only from the
+/// scans (the server refuses it by hand). Not `pending` either (FLF-02).
 const List<AttendanceStatus> manualStatusChoices = <AttendanceStatus>[
   AttendanceStatus.present,
   AttendanceStatus.late,
-  AttendanceStatus.incomplete,
   AttendanceStatus.absent,
 ];
 

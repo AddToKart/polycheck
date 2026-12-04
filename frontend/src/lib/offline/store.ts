@@ -58,6 +58,8 @@ export async function initializeOfflineStore(ownerId: string): Promise<void> {
     }
     await db.delete('crypto_keys', existing.value)
     forgetUserKey(existing.value)
+    // Another account's "prepared" time says nothing about this one.
+    await db.delete('meta', 'prepared_at')
   }
   await db.put('meta', { key: 'active_owner', value: ownerId, updatedAt: now() })
   setOfflineOwner(ownerId)
@@ -65,6 +67,8 @@ export async function initializeOfflineStore(ownerId: string): Promise<void> {
   // concurrent writes across cache groups share one key (non-fatal: a blocked
   // IndexedDB key row still lets the first write attempt the same path).
   await seedUserKey(ownerId).catch(() => undefined)
+  // A reload reads the saved data only once this account is bound; tell anything that checked too early.
+  emit(SYNC_STATE_EVENT)
 }
 
 export async function wipeOfflineStore(): Promise<void> {
@@ -119,6 +123,16 @@ export async function setLastSyncAt(): Promise<void> {
 
 export async function getLastSyncAt(): Promise<string | null> {
   return getMeta('last_sync_at')
+}
+
+/** When "Prepare for offline class" last finished on this device. */
+export async function setPreparedAt(): Promise<void> {
+  await setMeta('prepared_at', now())
+  emit(SYNC_STATE_EVENT)
+}
+
+export async function getPreparedAt(): Promise<string | null> {
+  return getMeta('prepared_at')
 }
 
 export async function setEnrolledSectionIds(sectionIds: string[]): Promise<void> {

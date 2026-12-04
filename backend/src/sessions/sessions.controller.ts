@@ -12,9 +12,10 @@ import { parsePagination } from '../common/utils/pagination'
 export class SessionsController {
   constructor(private readonly sessions: SessionsService) {}
 
+  /** `term` (a term key, as in `/sections/terms`) narrows to that term's classes; without it, every class. */
   @Get()
-  findAll(@Request() req: AuthenticatedRequest, @Query('sectionId') sectionId?: string) {
-    return this.sessions.findAll(req.user, sectionId)
+  findAll(@Request() req: AuthenticatedRequest, @Query('sectionId') sectionId?: string, @Query('term') term?: string) {
+    return this.sessions.findAll(req.user, sectionId, term?.slice(0, 40))
   }
 
   @Get('page')

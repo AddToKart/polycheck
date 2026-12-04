@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 // Vitest runs with the frontend package as its cwd; `import.meta.url` is a
 // jsdom http URL, so the public asset is resolved from the working directory.
@@ -23,7 +23,7 @@ interface WorkerHarness {
 }
 
 /** Loads `public/sw.js` with a fake worker global scope. */
-function bootWorker(): WorkerHarness {
+function bootWorker(network?: (request: Request) => Promise<Response>): WorkerHarness {
   const listeners = new Map<string, Listener[]>()
   const opened: string[] = []
   const deleted: string[] = []
@@ -88,6 +88,7 @@ function bootWorker(): WorkerHarness {
 
   const fetchStub = async (request: Request) => {
     fetchCalls.push(String(request.url))
+    if (network) return network(request)
     return new Response('<html>app</html>', { status: 200 })
   }
 
@@ -174,7 +175,7 @@ describe('service worker cache policy', () => {
     dispatch(worker, 'fetch', event)
     await response
 
-    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    const shell = worker.caches.get('polycheck-v6-shell') ?? []
     expect(shell.some((entry) => entry.url.includes('/faculty/dashboard'))).toBe(false)
   })
 
@@ -188,8 +189,23 @@ describe('service worker cache policy', () => {
     await response
     await settleCacheWrites()
 
-    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    const shell = worker.caches.get('polycheck-v6-shell') ?? []
     expect(shell.some((entry) => entry.url.includes('/student/dashboard'))).toBe(true)
+  })
+
+  it('opens the saved page after a few seconds when the network hangs (weak Wi-Fi)', async () => {
+    vi.useFakeTimers()
+    try {
+      const worker = bootWorker(() => new Promise<Response>(() => undefined))
+      worker.caches.set('polycheck-v6-shell', [{ url: 'https://polycheck.test/student/dashboard', body: 'saved page' }])
+      const handle = fetchEvent(documentRequest('https://polycheck.test/student/dashboard'))
+      dispatch(worker, 'fetch', handle.event)
+      const response = handle.response!
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await (await response).text()).toBe('saved page')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('never stores API responses as documents', async () => {
@@ -200,7 +216,7 @@ describe('service worker cache policy', () => {
     await response
     await settleCacheWrites()
 
-    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    const shell = worker.caches.get('polycheck-v6-shell') ?? []
     expect(shell.some((entry) => entry.url.includes('/api/users'))).toBe(false)
   })
 
@@ -212,7 +228,7 @@ describe('service worker cache policy', () => {
     await response
     await settleCacheWrites()
 
-    const shell = worker.caches.get('polycheck-v5-shell') ?? []
+    const shell = worker.caches.get('polycheck-v6-shell') ?? []
     expect(shell.some((entry) => entry.url.endsWith('/login'))).toBe(true)
 
     const iconRequest = new Request('https://polycheck.test/icons/icon-192.png')
@@ -221,7 +237,7 @@ describe('service worker cache policy', () => {
     await iconEvent.response
     await settleCacheWrites()
     expect(
-      (worker.caches.get('polycheck-v5-shell') ?? []).some((entry) =>
+      (worker.caches.get('polycheck-v6-shell') ?? []).some((entry) =>
         entry.url.endsWith('/icons/icon-192.png'),
       ),
     ).toBe(true)
@@ -231,8 +247,8 @@ describe('service worker cache policy', () => {
     const worker = bootWorker()
     // Write a legacy authenticated document into the shell cache plus the
     // precache markers that must survive.
-    const shell = worker.caches.get('polycheck-v5-shell') ?? []
-    worker.caches.set('polycheck-v5-shell', shell)
+    const shell = worker.caches.get('polycheck-v6-shell') ?? []
+    worker.caches.set('polycheck-v6-shell', shell)
     shell.push(
       { url: 'https://polycheck.test/faculty/users' },
       { url: 'https://polycheck.test/icons/icon-192.png' },
@@ -246,7 +262,7 @@ describe('service worker cache policy', () => {
     })
     await Promise.all(waits)
 
-    const remaining = worker.caches.get('polycheck-v5-shell') ?? []
+    const remaining = worker.caches.get('polycheck-v6-shell') ?? []
     expect(remaining.some((entry) => entry.url.endsWith('/faculty/users'))).toBe(false)
     expect(remaining.some((entry) => entry.url.endsWith('/icons/icon-192.png'))).toBe(true)
     expect(remaining.some((entry) => entry.url.endsWith('/offline'))).toBe(true)
@@ -254,8 +270,8 @@ describe('service worker cache policy', () => {
 
   it('keeps immutable /_next/static and font assets through the clear (static caching unchanged)', async () => {
     const worker = bootWorker()
-    const shell = worker.caches.get('polycheck-v5-shell') ?? []
-    worker.caches.set('polycheck-v5-shell', shell)
+    const shell = worker.caches.get('polycheck-v6-shell') ?? []
+    worker.caches.set('polycheck-v6-shell', shell)
     shell.push(
       { url: 'https://polycheck.test/_next/static/chunks/app.js' },
       { url: 'https://polycheck.test/fonts/dm-sans.woff2' },
@@ -270,7 +286,7 @@ describe('service worker cache policy', () => {
     })
     await Promise.all(waits)
 
-    const remaining = worker.caches.get('polycheck-v5-shell') ?? []
+    const remaining = worker.caches.get('polycheck-v6-shell') ?? []
     expect(remaining.some((entry) => entry.url.endsWith('/_next/static/chunks/app.js'))).toBe(true)
     expect(remaining.some((entry) => entry.url.endsWith('/fonts/dm-sans.woff2'))).toBe(true)
     expect(remaining.some((entry) => entry.url.endsWith('/brand-mark.png'))).toBe(true)
@@ -281,7 +297,7 @@ describe('service worker cache policy', () => {
   it('bumps the cache version so older unsafe files are purged on activate', () => {
     // The document-caching fix requires a version bump; a stale v2 shell would
     // keep serving cached authenticated HTML.
-    expect(source).toContain("const VERSION = 'polycheck-v5'")
+    expect(source).toContain("const VERSION = 'polycheck-v6'")
   })
 
   it('leaves the /api/health read behaviour unchanged', () => {

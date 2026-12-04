@@ -65,7 +65,7 @@ describe('Sidebar designation suites', () => {
   it('renders only the teaching workspace for a plain teacher', () => {
     renderSidebar(plainTeacher)
 
-    expect(screen.getByRole('link', { name: 'Class Sessions' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Classes' })).toBeInTheDocument()
     expect(screen.queryByText('IT Operations Suite')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Server Status' })).not.toBeInTheDocument()
     expect(screen.queryByText('Academic Course Oversight')).not.toBeInTheDocument()
