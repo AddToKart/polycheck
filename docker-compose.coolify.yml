@@ -132,6 +132,14 @@ services:
       LOGIN_IP_RATE_LIMIT: ${LOGIN_IP_RATE_LIMIT:-1000}
       API_RATE_LIMIT: ${API_RATE_LIMIT:-2000}
       API_RATE_WINDOW_SECONDS: ${API_RATE_WINDOW_SECONDS:-60}
+      # Meeting attendance from Google Meet and Microsoft Teams (report only). Empty = the professor can still
+      # upload the attendance file; the "connect account" buttons say "not set up". See
+      # documentation/MEETING_ATTENDANCE_SETUP.md.
+      GOOGLE_MEET_CLIENT_ID: ${GOOGLE_MEET_CLIENT_ID:-}
+      GOOGLE_MEET_CLIENT_SECRET: ${GOOGLE_MEET_CLIENT_SECRET:-}
+      MICROSOFT_TEAMS_CLIENT_ID: ${MICROSOFT_TEAMS_CLIENT_ID:-}
+      MICROSOFT_TEAMS_CLIENT_SECRET: ${MICROSOFT_TEAMS_CLIENT_SECRET:-}
+      MICROSOFT_TEAMS_TENANT: ${MICROSOFT_TEAMS_TENANT:-organizations}
     volumes:
       - backend-uploads:/app/backend/uploads
     networks:

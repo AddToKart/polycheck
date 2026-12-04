@@ -13,6 +13,11 @@ const ROUTES: Record<string, string> = {
   'POST users/:id/mfa/reset': 'Reset an account’s two-step sign-in',
   'POST it/accounts/:id/:id': 'Changed an account from the IT console',
   'POST it/sessions/:id/end': 'Ended a sign-in session',
+  'POST meeting-attendance/sessions/:id/upload': 'Added a meeting attendance file to an online class',
+  'POST meeting-attendance/sessions/:id/fetch': 'Read meeting attendance from Google Meet or Teams',
+  'DELETE meeting-attendance/reports/:id': 'Removed a meeting attendance report',
+  'POST meeting-attendance/connections/:id': 'Started connecting a meeting account',
+  'DELETE meeting-attendance/connections/:id': 'Disconnected a meeting account',
   'POST attendance/scan': 'Checked in to a class',
   'POST attendance/submit': 'Submitted attendance',
   'POST attendance/check': 'Checked a QR code',
@@ -178,6 +183,10 @@ const NAMES: Record<string, string> = {
   'it.account.signed_out': 'IT signed an account out everywhere',
   'it.account.password_reset': 'IT issued a temporary password',
   'it.session.ended': 'IT ended a sign-in session',
+  'meeting.attendance.imported': 'Added a meeting attendance file to an online class',
+  'meeting.attendance.fetched': 'Read meeting attendance from Google Meet or Teams',
+  'meeting.account.connected': 'Connected a Google or Microsoft account for meeting attendance',
+  'meeting.account.disconnected': 'Disconnected a meeting account',
   'student.device_cooldown_armed': 'Started the wait before another phone may sign in',
 }
 

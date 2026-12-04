@@ -1,7 +1,9 @@
 'use client'
 
-import { useState } from 'react'
-import { Compass, Flag, Mail, ShieldCheck, Smartphone } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { MeetingAccountsPanel } from './MeetingAccountsPanel'
+import { useMeetingConnectResult } from '@/lib/meeting-connect-result'
+import { Compass, Flag, Mail, ShieldCheck, Smartphone, Video } from 'lucide-react'
 import type { User } from '@polycheck/shared'
 import { Sidebar } from '@/components/layout/sidebar'
 import { PageHeader } from '@/components/list/ListParts'
@@ -14,7 +16,7 @@ import { MyReportsPanel } from '@/components/reports/MyReportsPanel'
 import { useStickySide } from '@/lib/hooks/use-sticky-side'
 import { useAppTour } from '@/components/onboarding/AppTourProvider'
 
-type ProfileTab = 'security' | 'contacts' | 'device' | 'reports'
+type ProfileTab = 'security' | 'contacts' | 'device' | 'reports' | 'meetings'
 
 const roleLabel = (role: User['role']) =>
   role === 'super_admin' ? 'Super Admin' : role === 'teacher' ? 'Professor' : 'Student'
@@ -28,7 +30,12 @@ export function ProfilePage({
   onUpdated: (user: User) => void
   onLogout: () => void
 }) {
+  // `?tab=meetings` is where Google and Microsoft send a professor back after connecting.
   const [tab, setTab] = useState<ProfileTab>('security')
+  useMeetingConnectResult()
+  useEffect(() => {
+    if (user.role === 'teacher' && new URLSearchParams(window.location.search).get('tab') === 'meetings') setTab('meetings')
+  }, [user.role])
   const [reportOpen, setReportOpen] = useState(false)
   const [reloadSignal, setReloadSignal] = useState(0)
   const stickyIdentity = useStickySide<HTMLElement>()
@@ -41,6 +48,7 @@ export function ProfilePage({
     { id: 'contacts', label: 'Contact information', icon: Mail },
     ...(isStudent ? [{ id: 'device' as const, label: 'Device & anti-cheat', icon: Smartphone }] : []),
     ...(canReport ? [{ id: 'reports' as const, label: 'My reports', icon: Flag }] : []),
+    ...(user.role === 'teacher' ? [{ id: 'meetings' as const, label: 'Meeting accounts', icon: Video }] : []),
   ]
 
   const initials = user.fullName
@@ -171,6 +179,7 @@ export function ProfilePage({
                     <DevicePanel user={user} onUpdated={onUpdated} onLoggedOut={onLogout} />
                   ) : null}
                   {tab === 'reports' && canReport ? <MyReportsPanel reloadSignal={reloadSignal} /> : null}
+                  {tab === 'meetings' && user.role === 'teacher' ? <MeetingAccountsPanel /> : null}
                 </div>
               </div>
             </div>

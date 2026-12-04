@@ -117,6 +117,7 @@ describe('faculty sessions list', () => {
     const row = await screen.findByRole('row', { name: /Open session on 2099-01-10/ })
     expect(row).toHaveTextContent('Sat, Jan 10, 2099')
     expect(row).toHaveTextContent('8:00 AM – 10:00 AM')
+    expect(within(row).getByTestId('session-mode')).toHaveTextContent('Face to face')
   })
 
   it('exports a completed session as CSV and PDF without navigating away', async () => {

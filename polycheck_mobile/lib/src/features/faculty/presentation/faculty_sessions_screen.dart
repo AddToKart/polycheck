@@ -616,9 +616,38 @@ class _SessionCard extends StatelessWidget {
                 Text(
                   '${formatDisplayDate(session.date)} · '
                   '${formatTime(session.startTime)} – '
-                  '${formatTime(session.endTime)}'
-                  '${room.isEmpty ? '' : ' · $room'}',
+                  '${formatTime(session.endTime)}',
                   style: text.bodySmall?.copyWith(color: tokens.muted),
+                ),
+                const SizedBox(height: 2),
+                // Every class says whether it meets in a room or online.
+                Row(
+                  key: ValueKey<String>('session-mode-${session.id}'),
+                  children: [
+                    Icon(
+                      session.mode == SessionMode.online
+                          ? Icons.videocam_outlined
+                          : Icons.place_outlined,
+                      size: 14,
+                      color: tokens.isDark ? tokens.gold : tokens.maroon,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        session.mode == SessionMode.online
+                            ? 'Online'
+                            : room.isEmpty
+                            ? 'Face to face'
+                            : 'Face to face · $room',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: tokens.isDark ? tokens.gold : tokens.maroon,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 if (wasRescheduled(session)) ...[
                   const SizedBox(height: 6),
@@ -646,14 +675,6 @@ class _SessionCard extends StatelessWidget {
               ],
             ),
           ),
-          if (session.mode == SessionMode.online)
-            const Padding(
-              padding: EdgeInsets.only(left: 6),
-              child: FacultyPill(
-                label: 'ONLINE',
-                icon: Icons.videocam_outlined,
-              ),
-            ),
           const SizedBox(width: 6),
           if (session.isActive)
             FacultyPill(

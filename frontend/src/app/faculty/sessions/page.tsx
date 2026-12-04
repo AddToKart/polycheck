@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ArrowLeft, ArrowRight, ArrowLeftRight, CalendarClock, ChevronDown, ClipboardList, CloudOff, FileDown, FileText, Layers, RefreshCw, X, CalendarX } from 'lucide-react'
+import { Plus, ArrowLeft, ArrowRight, ArrowLeftRight, CalendarClock, ChevronDown, ClipboardList, CloudOff, MapPin, Video, FileDown, FileText, Layers, RefreshCw, X, CalendarX } from 'lucide-react'
 import { api, ApiHttpError, requestUserLogout, type SessionListData } from '@/lib/api-client'
 import { formatCampusDate, formatDateTime, type User, type Session, type Subject, type Section } from '@polycheck/shared'
 import { formatDisplayDate, formatSectionHeading, formatTimeRange, listTerms } from '@polycheck/shared/utils'
@@ -84,6 +84,23 @@ function MiniDate({ date, today, quiet }: { date: string; today: boolean; quiet:
           <span className="max-sm:hidden">{year !== new Date().getFullYear() ? ` · ${year}` : ''}</span>
         </span>
       </span>
+    </span>
+  )
+}
+
+/** Says on every row whether the class meets in a room or online. */
+function ModeTag({ online, quiet }: { online: boolean; quiet: boolean }) {
+  return (
+    <span
+      data-testid="session-mode"
+      className={`ml-2.5 inline-flex items-center gap-1 px-1.5 py-0.5 align-middle text-[11px] font-bold ${
+        online
+          ? 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-900'
+          : 'bg-maroon/[0.06] text-maroon ring-1 ring-inset ring-maroon/20 dark:bg-golden/10 dark:text-golden dark:ring-golden/30'
+      } ${quiet ? 'opacity-75' : ''}`}
+    >
+      {online ? <Video className="h-3 w-3" aria-hidden="true" /> : <MapPin className="h-3 w-3" aria-hidden="true" />}
+      {online ? 'Online' : 'Face to face'}
     </span>
   )
 }
@@ -739,7 +756,7 @@ function SessionsContent() {
                               </td>
                               <td className={`whitespace-nowrap px-2 py-1.5 ${quiet ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
                                 {formatTimeRange(session.startTime, session.endTime)}
-                                {session.mode === 'online' ? <span className="ml-2 text-xs text-zinc-500">Online</span> : null}
+                                <ModeTag online={session.mode === 'online'} quiet={quiet} />
                               </td>
                               <td className="px-2 py-1.5 text-xs text-zinc-600 max-sm:hidden dark:text-zinc-400">
                                 {otherRoom ? (

@@ -28,6 +28,8 @@ export interface EvidencePurgeSummary {
   excusePhotos: number
   locations: number
   scanAttempts: number
+  /** Google Meet and Teams attendance reports (names, emails and join times of everyone in the meeting). */
+  meetingReports: number
   /** Files that could not be removed. The purge is retried until this reaches zero. */
   failedFiles: number
 }
@@ -135,13 +137,14 @@ export class SubjectLifecycleService {
         excusePhotos: 0,
         locations: 0,
         scanAttempts: 0,
+        meetingReports: 0,
         failedFiles: 0,
       }
       await this.purgeClassPhotos(sectionIds, summary)
       await this.purgeExcusePhotos(sectionIds, summary)
 
       const inSections = { sectionId: { in: sectionIds } }
-      const [, , , locations, attempts] = await this.prisma.$transaction([
+      const [, , , locations, attempts, meetingReports] = await this.prisma.$transaction([
         // Records point at the scan that was accepted, so the links come off first.
         this.prisma.attendanceRecord.updateMany({
           where: { ...inSections, acceptedScanAttemptId: { not: null } },
@@ -160,9 +163,11 @@ export class SubjectLifecycleService {
           data: { latitude: null, longitude: null },
         }),
         this.prisma.scanAttempt.deleteMany({ where: { sessionId: { in: sessionIds } } }),
+        this.prisma.meetingAttendanceReport.deleteMany({ where: { sessionId: { in: sessionIds } } }),
       ])
       summary.locations = locations.count
       summary.scanAttempts = attempts.count
+      summary.meetingReports = meetingReports.count
 
       if (summary.failedFiles === 0) {
         await this.prisma.subject.update({ where: { id: subjectId }, data: { evidencePurgedAt: new Date() } })

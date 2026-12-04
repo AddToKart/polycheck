@@ -21,6 +21,10 @@ import {
   type ItActivityPage,
   type ItActivityQuery,
   type ItOverview,
+  type MeetingAttendanceReport,
+  type MeetingConnectionStatus,
+  type MeetingProvider,
+  type MeetingUploadInput,
   type ItDiagnostics,
   type ItSessionPage,
   type ItSessionQuery,
@@ -2613,6 +2617,36 @@ const apiBase = {
 
   getItActivity(query: ItActivityQuery = {}): Promise<ItActivityPage> {
     return get(`/it/activity${itQuery(query)}`);
+  },
+
+  // ── Meeting attendance (Google Meet, Microsoft Teams): a report only ──
+
+  getMeetingReports(sessionId: string): Promise<MeetingAttendanceReport[]> {
+    return get(`/meeting-attendance/sessions/${encodeURIComponent(sessionId)}`);
+  },
+
+  uploadMeetingReport(sessionId: string, input: MeetingUploadInput): Promise<MeetingAttendanceReport> {
+    return post(`/meeting-attendance/sessions/${encodeURIComponent(sessionId)}/upload`, input);
+  },
+
+  fetchMeetingReport(sessionId: string): Promise<MeetingAttendanceReport> {
+    return post(`/meeting-attendance/sessions/${encodeURIComponent(sessionId)}/fetch`, {});
+  },
+
+  deleteMeetingReport(reportId: string): Promise<{ deleted: boolean }> {
+    return del(`/meeting-attendance/reports/${encodeURIComponent(reportId)}`);
+  },
+
+  getMeetingConnections(): Promise<MeetingConnectionStatus[]> {
+    return get("/meeting-attendance/connections");
+  },
+
+  connectMeetingAccount(provider: MeetingProvider, returnTo?: string): Promise<{ authorizeUrl: string }> {
+    return post(`/meeting-attendance/connections/${provider}`, returnTo ? { returnTo } : {});
+  },
+
+  disconnectMeetingAccount(provider: MeetingProvider): Promise<{ disconnected: boolean }> {
+    return del(`/meeting-attendance/connections/${provider}`);
   },
 
   setUserStatus(id: string, isActive: boolean): Promise<User> {

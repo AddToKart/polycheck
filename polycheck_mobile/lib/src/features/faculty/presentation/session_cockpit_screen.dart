@@ -21,6 +21,7 @@ import 'widgets/status_change_dialog.dart';
 import '../../../core/utils/attendance_edit.dart';
 import 'widgets/qr_token_panel.dart';
 import 'widgets/cockpit_proofs_section.dart';
+import 'widgets/meeting_attendance_section.dart';
 
 /// Live session cockpit (web parity): locally signed Ed25519 tokens, dual
 /// online checkpoints with meeting PINs, realtime roster, manual overrides,
@@ -1563,6 +1564,13 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                     date: session.date,
                     online: online || session.heldOnline,
                   ),
+                  if (online || session.heldOnline) ...<Widget>[
+                    const SizedBox(height: 14),
+                    MeetingAttendanceSection(
+                      sessionId: widget.sessionId,
+                      meetingLink: session.meetingLink,
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   CockpitDeniedAttemptsSection(sessionId: widget.sessionId),
                 ],

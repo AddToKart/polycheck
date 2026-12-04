@@ -41,6 +41,7 @@ function setup(current = subject()) {
     attendanceRecord: model(),
     proofOfClass: model(),
     scanAttempt: model(),
+    meetingAttendanceReport: model(),
     enrollment: model(),
     sectionRole: model(),
     sessionPermission: model(),

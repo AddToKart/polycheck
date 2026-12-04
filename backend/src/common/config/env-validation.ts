@@ -40,6 +40,13 @@ export const envSchema = z
     AI_API_KEY: z.string().optional().or(z.literal('')),
     AI_MODEL: z.string().max(200).optional().or(z.literal('')),
     AI_KEY_ENCRYPTION_SECRET: z.string().min(32).optional().or(z.literal('')),
+    // Google Meet and Microsoft Teams attendance through the professor's own account (report only).
+    GOOGLE_MEET_CLIENT_ID: z.string().max(300).optional().or(z.literal('')),
+    GOOGLE_MEET_CLIENT_SECRET: z.string().max(300).optional().or(z.literal('')),
+    MICROSOFT_TEAMS_CLIENT_ID: z.string().max(300).optional().or(z.literal('')),
+    MICROSOFT_TEAMS_CLIENT_SECRET: z.string().max(300).optional().or(z.literal('')),
+    MICROSOFT_TEAMS_TENANT: z.string().max(100).optional().or(z.literal('')),
+    MEETING_OAUTH_REDIRECT_BASE: z.string().url().optional().or(z.literal('')),
     AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(30_000),
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_192).default(1_024),
     AI_MAX_MESSAGES_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(100),

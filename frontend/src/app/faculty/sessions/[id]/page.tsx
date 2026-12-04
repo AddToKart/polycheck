@@ -28,6 +28,8 @@ import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
 import { downloadSessionAttendance } from '@/lib/download'
 import { deriveSessionStatus } from '@/lib/session-status'
 import { editLockOf, useAttendanceEditWindow } from '@/lib/attendance-edit'
+import { MeetingAttendancePanel } from '@/components/meetings/MeetingAttendancePanel'
+import { useMeetingConnectResult } from '@/lib/meeting-connect-result'
 import { describeMutationError } from '@/lib/run-mutation'
 import { reviewQueueFor } from '@/lib/manual-status'
 import { Card, CardContent } from '@/components/ui/card'
@@ -98,6 +100,7 @@ export default function SessionDetailPage() {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const editWindow = useAttendanceEditWindow()
+  useMeetingConnectResult()
   const [records, setRecords] = useState<AttendanceRecord[]>([])
   const stickySide = useStickySide()
   // A "Add proof" link lands here, once the class has loaded and the card exists.
@@ -1208,6 +1211,11 @@ export default function SessionDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Google Meet / Teams attendance: a report beside the class, never a mark. */}
+          {isTeacher && (onlineMode || session.heldOnline) ? (
+            <MeetingAttendancePanel session={session} students={enrolledStudents} />
+          ) : null}
 
           {/* What can be downloaded from this class */}
           {isTeacher && sessionStatus !== 'scheduled' && (

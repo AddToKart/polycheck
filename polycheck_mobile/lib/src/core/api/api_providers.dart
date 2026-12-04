@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../network/dio_client.dart';
 import 'ai_api.dart';
 import 'it_api.dart';
+import 'meeting_attendance_api.dart';
 import 'attendance_import_api.dart';
 import 'attendance_api.dart';
 import 'audit_api.dart';
@@ -100,6 +101,10 @@ final auditApiProvider = Provider<AuditApi>(
 
 final dashboardApiProvider = Provider<DashboardApi>(
   (ref) => DashboardApi(ref.watch(dioProvider)),
+);
+
+final meetingAttendanceApiProvider = Provider<MeetingAttendanceApi>(
+  (ref) => MeetingAttendanceApi(ref.watch(dioProvider)),
 );
 
 final proofsApiProvider = Provider<ProofsApi>(

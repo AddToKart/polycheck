@@ -1235,6 +1235,31 @@ import { haversineDistance } from '@polycheck/shared/utils'
   `All` tab (`?status=all`) and "Show N completed classes" reach the rest. Website only; the server still returns
   every class (a term filter there is a later change).
 
+- **Every class shows its mode (2026-12-05):** website sessions rows carry a "Face to face" / "Online" tag; app session
+  cards show "Face to face · room" or "Online" under the time (the ONLINE-only pill is gone).
+- **Meeting attendance from Google Meet and Microsoft Teams (2026-12-05, website, app and server; setup in
+  `documentation/MEETING_ATTENDANCE_SETUP.md`):** a report beside an online class (or one recorded as held online):
+  who was in the meeting, first joined, last left, minutes, rejoins, others (guests, professor, unmatched) and
+  enrolled students not found. **It never changes an attendance mark.**
+  - Two sources: the professor uploads the platform's attendance file (`POST /meeting-attendance/sessions/:id/upload`;
+    Teams' current and older reports, Meet's attendance sheet, most attendance CSVs; read on the server in
+    `meeting-attendance/logic/parse-file.ts`, dates like 4/12 vs 12/4 read the way that lands on the class date), or
+    a connected Google/Microsoft account reads the meeting on the class's link
+    (`POST /meeting-attendance/sessions/:id/fetch`; Meet REST API / Microsoft Graph attendance reports, read scopes
+    only, in `meeting-attendance/providers.ts`). "Try with a sample file" (website) builds a Teams file from the class
+    list.
+  - Matching reuses the attendance import's `matchRow`: school email, then an exact full name; never a partial one.
+  - Accounts: Profile → Meeting accounts (website only; the app reads with a connection made there). One-time OAuth
+    state in Redis; the callback `GET /meeting-attendance/oauth/:google|microsoft/callback` is public. Only a refresh
+    token is stored, sealed (`MEETING_TOKEN_SECRET` → `AI_KEY_ENCRYPTION_SECRET` → `BETTER_AUTH_SECRET`); an expired
+    grant deletes the connection and asks to connect again.
+  - Keys (Coolify, backend): `GOOGLE_MEET_CLIENT_ID/SECRET`, `MICROSOFT_TEAMS_CLIENT_ID/SECRET`,
+    `MICROSOFT_TEAMS_TENANT` (default `organizations`). Without them only the upload works. Microsoft has no Graph
+    meetings for personal accounts; Meet on personal Gmail is unconfirmed until tested.
+  - Tables `MeetingAttendanceReport` and `MeetingConnection`, migration `20261205120000_meeting_attendance`. Reports
+    are erased with a subject's evidence 90 days after archiving. Audit: `meeting.attendance.imported|fetched`,
+    `meeting.account.connected|disconnected`.
+
 ### Blocked
 - (none)
 

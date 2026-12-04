@@ -137,6 +137,12 @@ import type {
   ItSessionPage,
   ItSessionQuery,
 } from "./it-operations";
+import type {
+  MeetingAttendanceReport,
+  MeetingConnectionStatus,
+  MeetingProvider,
+  MeetingUploadInput,
+} from "./meeting-attendance";
 
 /**
  * Statuses `UpdateAttendanceStatusDto` and `CreateManualAttendanceDto` accept.
@@ -880,6 +886,13 @@ export interface ApiClient {
   getItOverview(): Promise<ItOverview>;
   getItAccount(id: string): Promise<ItAccountDetail>;
   getItActivity(query?: ItActivityQuery): Promise<ItActivityPage>;
+  getMeetingReports(sessionId: string): Promise<MeetingAttendanceReport[]>;
+  uploadMeetingReport(sessionId: string, input: MeetingUploadInput): Promise<MeetingAttendanceReport>;
+  fetchMeetingReport(sessionId: string): Promise<MeetingAttendanceReport>;
+  deleteMeetingReport(reportId: string): Promise<{ deleted: boolean }>;
+  getMeetingConnections(): Promise<MeetingConnectionStatus[]>;
+  connectMeetingAccount(provider: MeetingProvider): Promise<{ authorizeUrl: string }>;
+  disconnectMeetingAccount(provider: MeetingProvider): Promise<{ disconnected: boolean }>;
 
   // ── Account governance (GOV) ──
   teacherResetStudentPassword(

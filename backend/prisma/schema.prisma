@@ -138,6 +138,7 @@ model User {
   scanAttempts        ScanAttempt[]
   authAccounts        AuthAccount[]
   authSessions        AuthSession[]
+  meetingConnections  MeetingConnection[]
   importBatches       ImportBatch[]
   notifications       Notification[]
   pushSubscriptions   PushSubscription[]
@@ -448,6 +449,7 @@ model Session {
   attendanceRecords    AttendanceRecord[]
   scanAttempts         ScanAttempt[]
   proofsOfClass        ProofOfClass[]
+  meetingReports       MeetingAttendanceReport[]
   roomSwapsAsRequester RoomSwapRequest[]  @relation("RoomSwapRequesterSession")
   roomSwapsAsTarget    RoomSwapRequest[]  @relation("RoomSwapTargetSession")
 
@@ -875,4 +877,43 @@ model RoomSwapRequest {
   @@index([requesterId, status])
   @@index([requesterSessionId])
   @@index([targetSessionId])
+}
+
+// What a Google Meet or Microsoft Teams attendance file or connection said about an online class: who joined
+// and when. A report only; it never changes AttendanceRecord.
+model MeetingAttendanceReport {
+  id           String    @id @default(cuid())
+  sessionId    String
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  // google_meet | microsoft_teams | other
+  provider     String
+  // upload | connected
+  source       String
+  fileName     String?
+  meetingTitle String?
+  meetingStart DateTime?
+  meetingEnd   DateTime?
+  // One entry per person, matched to the class list where possible.
+  participants Json
+  createdById  String
+  createdAt    DateTime  @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+// A professor's own Google or Microsoft account, connected so PolyCheck can read their meeting attendance.
+// Only the refresh token is kept, sealed with the server secret.
+model MeetingConnection {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // google_meet | microsoft_teams
+  provider     String
+  accountEmail String?
+  refreshToken String
+  scope        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, provider])
 }

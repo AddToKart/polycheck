@@ -108,6 +108,14 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_KEY_ENCRYPTION_SECRET: ${AI_KEY_ENCRYPTION_SECRET:-}
+      # Meeting attendance from Google Meet and Microsoft Teams (report only). Empty = the professor can still
+      # upload the attendance file; the "connect account" buttons say "not set up". See
+      # documentation/MEETING_ATTENDANCE_SETUP.md.
+      GOOGLE_MEET_CLIENT_ID: ${GOOGLE_MEET_CLIENT_ID:-}
+      GOOGLE_MEET_CLIENT_SECRET: ${GOOGLE_MEET_CLIENT_SECRET:-}
+      MICROSOFT_TEAMS_CLIENT_ID: ${MICROSOFT_TEAMS_CLIENT_ID:-}
+      MICROSOFT_TEAMS_CLIENT_SECRET: ${MICROSOFT_TEAMS_CLIENT_SECRET:-}
+      MICROSOFT_TEAMS_TENANT: ${MICROSOFT_TEAMS_TENANT:-organizations}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-30000}
       AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-1024}
       AI_MAX_MESSAGES_PER_DAY: ${AI_MAX_MESSAGES_PER_DAY:-100}
