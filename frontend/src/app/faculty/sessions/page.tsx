@@ -1,17 +1,16 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ArrowLeft, ArrowRight, ArrowLeftRight, CalendarClock, ClipboardList, FileDown, FileText, Layers, X, CalendarX } from 'lucide-react'
-import { api, requestUserLogout } from '@/lib/api-client'
-import { formatCampusDate, type User, type Session, type Subject, type Section } from '@polycheck/shared'
+import { Plus, ArrowLeft, ArrowRight, ArrowLeftRight, CalendarClock, ChevronDown, ClipboardList, CloudOff, FileDown, FileText, Layers, RefreshCw, X, CalendarX } from 'lucide-react'
+import { api, ApiHttpError, requestUserLogout, type SessionListData } from '@/lib/api-client'
+import { formatCampusDate, formatDateTime, type User, type Session, type Subject, type Section } from '@polycheck/shared'
 import { formatDisplayDate, formatSectionHeading, formatTimeRange, listTerms } from '@polycheck/shared/utils'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Button } from '@/components/ui/button'
-import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
-import { CodeTile, DateTile } from '@/components/visual/visual'
+import { CodeTile } from '@/components/visual/visual'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
 import { PageLoading } from '@/components/layout/PageLoading'
 import { useRemembered } from '@/lib/remembered'
@@ -43,17 +42,67 @@ const FILTER_SCHEMA = {
   course: { defaultValue: '' },
   mode: { defaultValue: '', allowed: ['in_person', 'online'] },
   room: { defaultValue: '' },
-  status: { defaultValue: '', allowed: ['active', 'scheduled', 'completed', 'rescheduled'] },
+  // Empty shows today and what is coming; past classes are one tab away.
+  status: { defaultValue: '', allowed: ['active', 'scheduled', 'completed', 'rescheduled', 'all'] },
   from: { defaultValue: '' },
   to: { defaultValue: '' },
   q: { defaultValue: '' },
-  sort: { defaultValue: '', allowed: ['oldest', 'upcoming', 'subject'] },
+  sort: { defaultValue: '', allowed: ['newest', 'oldest', 'upcoming', 'subject'] },
   size: { defaultValue: '', allowed: ['25', '50'] },
 } as const
 
 const STATUS_ORDER: SessionListStatus[] = ['active', 'scheduled', 'completed', 'rescheduled']
 
 const shortDate = (date: string) => formatDisplayDate(date, { year: false })
+
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** A small date block: month over day, so a row stays one line tall. */
+function MiniDate({ date, today, quiet }: { date: string; today: boolean; quiet: boolean }) {
+  const [year, month, day] = date.split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]
+  return (
+    <span className="flex items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className={`flex w-10 shrink-0 flex-col items-center border py-0.5 leading-none ${
+          today
+            ? 'border-golden bg-golden text-maroon-dark'
+            : quiet
+              ? 'border-zinc-200 text-zinc-500 dark:border-zinc-700 dark:text-zinc-400'
+              : 'border-maroon/30 bg-maroon/[0.06] text-maroon dark:border-golden/30 dark:bg-golden/10 dark:text-golden'
+        }`}
+      >
+        <span className="text-[9px] font-bold tracking-wider">{MONTHS[month - 1]}</span>
+        <span className="font-heading text-base font-bold">{day}</span>
+      </span>
+      <span className={`text-sm ${quiet ? 'text-zinc-500 dark:text-zinc-400' : 'font-semibold text-foreground'}`}>
+        <span className="sr-only">{formatDisplayDate(date)}</span>
+        <span aria-hidden="true">
+          {today ? 'Today' : weekday}
+          <span className="max-sm:hidden">{year !== new Date().getFullYear() ? ` · ${year}` : ''}</span>
+        </span>
+      </span>
+    </span>
+  )
+}
+
+/** Tracks the browser's online state, which flips at once when the network goes away. */
+function useOnline() {
+  const [online, setOnline] = useState(true)
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false)
+    update()
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+  return online
+}
 
 function SessionsContent() {
   const router = useRouter()
@@ -75,10 +124,67 @@ function SessionsContent() {
   const [allSections, setAllSections] = useRemembered<Section[]>('sessions:sections', [])
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
+  const online = useOnline()
+  /** `saved`: the list on screen came from this device, not the server. */
+  const [source, setSource] = useState<'live' | 'saved'>('live')
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const freshArrived = useRef(false)
+  // Whether this visit started with the list already in memory (an earlier visit in this tab).
+  const [startedWithData] = useState(loaded)
 
   useEffect(() => {
     setPage(1)
   }, [term, subjectId, sectionId, course, mode, room, status, from, to, q, sort, size])
+
+  const apply = useCallback(
+    (data: SessionListData) => {
+      setAllSubjects(data.subjects)
+      setAllSections(data.sections)
+      setSessions(data.sessions)
+      setSavedAt(data.savedAt)
+    },
+    [setAllSections, setAllSubjects, setSessions],
+  )
+
+  /**
+   * The saved copy on this device first, so the list appears at once even offline, then the server's answer.
+   * A weak connection gives up after a few seconds and keeps the saved copy on screen.
+   */
+  const load = useCallback(async () => {
+    setRefreshing(true)
+    const fresh = api.fetchSessionList().then(
+      (data) => {
+        freshArrived.current = true
+        apply(data)
+        setSource('live')
+        setError('')
+      },
+      (cause: unknown) => {
+        if (cause instanceof ApiHttpError && cause.status < 500) {
+          setError(cause.message)
+          return
+        }
+        setSource('saved')
+      },
+    )
+    if (!startedWithData) {
+      const saved = await api.getSavedSessionList()
+      if (saved && !freshArrived.current) {
+        apply(saved)
+        setSource('saved')
+      }
+    }
+    await fresh
+    if (!freshArrived.current) {
+      // Nothing from the server: make sure the page stops loading even with nothing saved.
+      const saved = await api.getSavedSessionList()
+      if (saved) apply(saved)
+      else setSessions((current) => current)
+    }
+    setRefreshing(false)
+  }, [apply, setSessions, startedWithData])
 
   useEffect(() => {
     const cu = api.getCurrentUser()
@@ -87,22 +193,17 @@ function SessionsContent() {
       return
     }
     setUser(cu)
-    const fetchData = async () => {
-      try {
-        const [sessions, subjects, sections] = await Promise.all([
-          api.getSessions(),
-          api.getSubjects(),
-          api.getSections(),
-        ])
-        setAllSubjects(subjects)
-        setAllSections(sections)
-        setSessions(sessions)
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Sessions could not load.')
-      }
-    }
-    void fetchData()
-  }, [router, setAllSections, setAllSubjects, setSessions])
+    void load()
+  }, [router, load])
+
+  // Coming back online refreshes the list by itself.
+  const wasOnline = useRef(online)
+  useEffect(() => {
+    if (online && !wasOnline.current) void load()
+    wasOnline.current = online
+  }, [online, load])
+
+  const usingSaved = !online || source === 'saved'
 
   const sectionMap = useMemo(() => new Map(allSections.map((section) => [section.id, section])), [allSections])
 
@@ -148,10 +249,22 @@ function SessionsContent() {
     return counts
   }, [matching])
 
+  // The first tab is today and what is coming, soonest first; past classes are one tab away.
+  const upcomingView = status === ''
+  const effectiveSort = sort === 'newest' ? '' : sort || (upcomingView ? 'upcoming' : '')
   const filteredSessions = useMemo(
-    () => sortSessions(status ? matching.filter((session) => deriveSessionStatus(session) === status) : matching, sort),
-    [matching, status, sort],
+    () =>
+      sortSessions(
+        status === 'all'
+          ? matching
+          : upcomingView
+            ? matching.filter((session) => deriveSessionStatus(session) !== 'completed')
+            : matching.filter((session) => deriveSessionStatus(session) === status),
+        effectiveSort,
+      ),
+    [matching, status, upcomingView, effectiveSort],
   )
+  const upcomingCount = matching.length - (statusCounts.completed ?? 0)
 
   const totalPages = Math.max(1, Math.ceil(filteredSessions.length / pageSize))
   const safePage = Math.min(page, totalPages)
@@ -161,21 +274,36 @@ function SessionsContent() {
     [filteredSessions, safePage, pageSize],
   )
 
-  type GroupedSessions = Record<string, Session[]>
-  const grouped = useMemo(
-    () =>
-      pagedSessions.reduce<Record<string, { subjectId: string; sessions: GroupedSessions }>>((acc, s) => {
-        const section = sectionMap.get(s.sectionId)
-        const subject = section ? allSubjects.find((sub) => sub.id === section.subjectId) : undefined
-        const subjectName = subject?.name ?? s.subjectName
-        const subjectId = subject?.id ?? ''
-        if (!acc[subjectName]) acc[subjectName] = { subjectId, sessions: {} }
-        if (!acc[subjectName].sessions[s.sectionId]) acc[subjectName].sessions[s.sectionId] = []
-        acc[subjectName].sessions[s.sectionId].push(s)
-        return acc
-      }, {}),
-    [pagedSessions, allSubjects, sectionMap],
-  )
+  /** One group per section, in the order its first class appears. */
+  const grouped = useMemo(() => {
+    const groups = new Map<string, Session[]>()
+    for (const session of pagedSessions) {
+      const list = groups.get(session.sectionId)
+      if (list) list.push(session)
+      else groups.set(session.sectionId, [session])
+    }
+    return [...groups.entries()]
+  }, [pagedSessions])
+
+  /** Classes per section across every page, for the section header. */
+  const sectionTotals = useMemo(() => {
+    const totals = new Map<string, { all: number; upcoming: number }>()
+    for (const session of matching) {
+      const entry = totals.get(session.sectionId) ?? { all: 0, upcoming: 0 }
+      entry.all += 1
+      if (deriveSessionStatus(session) !== 'completed') entry.upcoming += 1
+      totals.set(session.sectionId, entry)
+    }
+    return totals
+  }, [matching])
+
+  const toggleSection = (id: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
   const termSections = useMemo(
     () => allSections.filter((section) => sectionInTerm(section.semester, termKey)),
@@ -311,7 +439,12 @@ function SessionsContent() {
   }
 
   /** The actions beside a row's one main button. */
-  const rowActions = (session: Session, sessionStatus: SessionListStatus): RowAction[] => {
+  const rowActions = (session: Session, sessionStatus: SessionListStatus): RowAction[] =>
+    rowActionsOnline(session, sessionStatus).map((action) =>
+      usingSaved ? { ...action, disabled: true, title: 'Needs a connection to the server' } : action,
+    )
+
+  const rowActionsOnline = (session: Session, sessionStatus: SessionListStatus): RowAction[] => {
     if (sessionStatus === 'completed') {
       return [
         {
@@ -388,7 +521,30 @@ function SessionsContent() {
             }
           />
 
-          {user.role === 'teacher' ? (
+          {usingSaved ? (
+            <div
+              role="status"
+              data-testid="sessions-offline-note"
+              className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 border border-golden bg-golden/10 px-4 py-2.5 text-sm text-zinc-800 dark:text-zinc-200"
+            >
+              <CloudOff className="h-4 w-4 shrink-0 text-maroon dark:text-golden" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <strong>{online ? 'Could not reach the server.' : 'You are offline.'}</strong>{' '}
+                {savedAt
+                  ? `Showing the classes saved on this device on ${formatDateTime(savedAt)}.`
+                  : 'Showing the classes saved on this device.'}{' '}
+                You can still open a class and start attendance; rescheduling, room swaps and downloads wait for a connection.
+              </span>
+              {online ? (
+                <Button size="sm" variant="outline" onClick={() => void load()} disabled={refreshing}>
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                  Try again
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {user.role === 'teacher' && online ? (
             <RoomSwapPanel
               refreshKey={swapKey}
               onChanged={() => {
@@ -446,12 +602,13 @@ function SessionsContent() {
             value={status}
             onChange={(value) => filters.setFilter('status', value)}
             tabs={[
-              { value: '', label: 'All', count: loaded ? matching.length : undefined },
+              { value: '', label: 'Upcoming & today', count: loaded ? upcomingCount : undefined },
               ...STATUS_ORDER.map((key) => ({
                 value: key,
                 label: SESSION_STATUS_LABELS[key],
                 count: loaded ? (statusCounts[key] ?? 0) : undefined,
               })),
+              { value: 'all', label: 'All', count: loaded ? matching.length : undefined },
             ]}
           />
 
@@ -471,12 +628,17 @@ function SessionsContent() {
             shown={filteredSessions.length}
             total={sessions.length}
             noun="session"
-            busy={(!loaded && !error) || !termsReady}
+            busy={(!loaded && !error) || !termsReady || (refreshing && !usingSaved && loaded)}
             sort={{
               id: 'session-sort',
-              value: sort,
+              value: effectiveSort,
               options: SESSION_SORT_OPTIONS,
-              onChange: (value) => filters.setFilter('sort', value),
+              // The upcoming tab sorts soonest first unless told otherwise.
+              onChange: (value) =>
+                filters.setFilter(
+                  'sort',
+                  upcomingView ? (value === 'upcoming' ? '' : value === '' ? 'newest' : value) : value,
+                ),
             }}
           />
 
@@ -486,111 +648,152 @@ function SessionsContent() {
             </div>
           ) : null}
 
-          {Object.entries(grouped)
-            .map(([subjectName, group]) => {
-              const subject = allSubjects.find((s) => s.id === group.subjectId)
+          <div className="mb-4 space-y-3">
+            {grouped.map(([targetSectionId, sectionSessions]) => {
+              const section = sectionMap.get(targetSectionId)
+              const subject = section ? allSubjects.find((item) => item.id === section.subjectId) : undefined
+              const totals = sectionTotals.get(targetSectionId)
+              const isCollapsed = collapsed.has(targetSectionId)
+              const today = formatCampusDate()
               return (
-                <Card key={subjectName} className="reveal mb-6 border-t-4 border-t-maroon dark:border-t-golden">
-                  <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 bg-[linear-gradient(90deg,rgba(123,17,19,0.07),rgba(123,17,19,0)_62%)] pb-3 dark:bg-[linear-gradient(90deg,rgba(255,223,0,0.08),rgba(255,223,0,0)_62%)]">
-                    <div className="flex min-w-0 items-center gap-3">
-                      {subject ? <CodeTile code={subject.code} /> : null}
-                      <CardTitle className="min-w-0 text-lg">{subjectName}</CardTitle>
+                <section
+                  key={targetSectionId}
+                  aria-label={`${subject?.name ?? sectionSessions[0].subjectName}, ${section ? formatSectionHeading(section) : 'section'}`}
+                  className="border border-zinc-200 border-l-[3px] border-l-maroon bg-white dark:border-zinc-800 dark:border-l-golden dark:bg-zinc-900"
+                  data-testid="session-section-group"
+                >
+                  <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(targetSectionId)}
+                      aria-expanded={!isCollapsed}
+                      aria-label={`${isCollapsed ? 'Show' : 'Hide'} classes of ${section ? formatSectionHeading(section) : 'this section'}`}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center text-zinc-500 hover:bg-zinc-100 hover:text-foreground dark:hover:bg-zinc-800"
+                    >
+                      <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${isCollapsed ? '-rotate-90' : ''}`} aria-hidden="true" />
+                    </button>
+                    {subject ? <CodeTile code={subject.code} className="h-8 w-8 text-[9px]" /> : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-foreground">
+                        {subject?.name ?? sectionSessions[0].subjectName}
+                        <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                          {' · '}
+                          {section ? formatSectionHeading(section) : 'Unknown section'}
+                        </span>
+                      </p>
+                      <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                        {section?.room ? `Usually ${section.room} · ` : ''}
+                        {totals
+                          ? `${totals.all} class${totals.all === 1 ? '' : 'es'}, ${totals.upcoming} coming up`
+                          : `${sectionSessions.length} classes`}
+                      </p>
                     </div>
-                    {subject && (
+                    {subject ? (
                       <Link
                         href={sectionContextHref(`/faculty/subjects/${subject.id}/sessions`, '', sectionId)}
-                        className="text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden hover:underline flex items-center gap-1"
+                        className="flex items-center gap-1 text-xs font-bold text-maroon hover:underline dark:text-golden"
                       >
-                        All Sessions <ArrowRight className="w-3 h-3" />
+                        All sessions <ArrowRight className="h-3 w-3" aria-hidden="true" />
                       </Link>
-                    )}
-                  </CardHeader>
-                  {Object.entries(group.sessions).map(([targetSectionId, sectionSessions]) => (
-                    <div key={targetSectionId}>
-                      <div className="px-6 py-2 bg-zinc-100/90 dark:bg-zinc-800/70 border-b border-t border-zinc-300/60 dark:border-zinc-700">
-                        <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
-                          {getSectionLabel(targetSectionId)}
-                        </span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="border-b-2 border-zinc-300/60 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50">
-                              <th className="text-left px-3 py-3 sm:px-6 font-bold text-zinc-500 dark:text-zinc-400">Date</th>
-                              <th className="text-left px-3 py-3 sm:px-6 font-bold text-zinc-500 dark:text-zinc-400">Time</th>
-                              <th className="text-left px-3 py-3 sm:px-6 font-bold text-zinc-500 dark:text-zinc-400">Room</th>
-                              <th className="text-left px-3 py-3 sm:px-6 font-bold text-zinc-500 dark:text-zinc-400">Status</th>
-                              <th className="text-right px-3 py-3 sm:px-6 font-bold text-zinc-500 dark:text-zinc-400">Actions</th>
+                    ) : null}
+                  </header>
+                  {isCollapsed ? null : (
+                    <table className="w-full text-sm">
+                      <thead className="sr-only">
+                        <tr>
+                          <th>Date</th>
+                          <th>Time</th>
+                          <th>Room</th>
+                          <th>Status</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sectionSessions.map((session) => {
+                          const sessionStatus = deriveSessionStatus(session)
+                          const quiet = sessionStatus === 'completed'
+                          const otherRoom = session.room && session.room !== section?.room ? session.room : null
+                          return (
+                            <tr
+                              key={session.id}
+                              data-testid="session-row"
+                              className="cursor-pointer border-b border-zinc-100 last:border-b-0 hover:bg-maroon/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-maroon/40 dark:border-zinc-800 dark:hover:bg-golden/[0.04] dark:focus-visible:ring-golden/40"
+                              onClick={() => router.push(`/faculty/sessions/${session.id}`)}
+                              tabIndex={0}
+                              aria-label={`Open session on ${session.date}`}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault()
+                                  router.push(`/faculty/sessions/${session.id}`)
+                                }
+                              }}
+                            >
+                              <td className="py-1.5 pl-3 pr-2">
+                                <MiniDate date={session.date} today={session.date === today} quiet={quiet} />
+                                {session.isRescheduled && session.rescheduledFromDate ? (
+                                  <span className="mt-0.5 block text-[11px] font-medium text-maroon dark:text-golden">
+                                    Moved from {shortDate(session.rescheduledFromDate)}
+                                    {session.originalScheduleTime ? `, ${session.originalScheduleTime}` : ''}
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td className={`whitespace-nowrap px-2 py-1.5 ${quiet ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
+                                {formatTimeRange(session.startTime, session.endTime)}
+                                {session.mode === 'online' ? <span className="ml-2 text-xs text-zinc-500">Online</span> : null}
+                              </td>
+                              <td className="px-2 py-1.5 text-xs text-zinc-600 max-sm:hidden dark:text-zinc-400">
+                                {otherRoom ? (
+                                  <span className="font-semibold text-maroon dark:text-golden" title="Not the section's usual room">
+                                    {otherRoom}
+                                  </span>
+                                ) : (
+                                  <span className="sr-only">{session.room || 'No room'}</span>
+                                )}
+                              </td>
+                              <td className={`px-2 py-1.5 ${quiet ? 'opacity-75' : ''}`}>
+                                <SessionStatusPill status={sessionStatus} label={SESSION_STATUS_LABELS[sessionStatus]} />
+                              </td>
+                              <td className="py-1.5 pl-2 pr-3 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    className="h-8"
+                                    variant={user.role === 'teacher' && sessionStatus !== 'completed' && !session.isActive ? 'default' : 'outline'}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handleActivate(session.id)
+                                    }}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                  >
+                                    {user.role === 'teacher' && !session.isActive && sessionStatus !== 'completed' ? 'Activate' : 'Open'}
+                                  </Button>
+                                  <RowMenu
+                                    label={`More actions for the session on ${session.date}`}
+                                    actions={rowActions(session, sessionStatus)}
+                                    className="h-8 w-8"
+                                  />
+                                </div>
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody>
-                            {sectionSessions.map((session) => {
-                              const sessionStatus = deriveSessionStatus(session)
-                              return (
-                                <tr
-                                  key={session.id}
-                                  className="border-b border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50/50 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/40 dark:focus-visible:ring-golden/40"
-                                  onClick={() => router.push(`/faculty/sessions/${session.id}`)}
-                                  tabIndex={0}
-                                  aria-label={`Open session on ${session.date}`}
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Enter' || event.key === ' ') {
-                                      event.preventDefault()
-                                      router.push(`/faculty/sessions/${session.id}`)
-                                    }
-                                  }}
-                                >
-                                  <td className="px-3 py-3 sm:px-6 text-zinc-900 dark:text-zinc-100">
-                                    <span className="flex items-center gap-3">
-                                      <DateTile date={session.date} today={session.date === formatCampusDate()} className="max-sm:hidden" />
-                                      <span className="font-semibold">{formatDisplayDate(session.date)}</span>
-                                    </span>
-                                    {session.isRescheduled && session.rescheduledFromDate ? (
-                                      <span className="mt-0.5 block text-xs font-medium text-maroon dark:text-golden">
-                                        Rescheduled from {shortDate(session.rescheduledFromDate)}
-                                        {session.originalScheduleTime ? `, ${session.originalScheduleTime}` : ''}
-                                      </span>
-                                    ) : null}
-                                  </td>
-                                  <td className="whitespace-nowrap px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400">
-                                    {formatTimeRange(session.startTime, session.endTime)}
-                                  </td>
-                                  <td className="px-3 py-3 sm:px-6 text-zinc-600 dark:text-zinc-400 text-xs">
-                                    {session.room || '\u2014'}
-                                  </td>
-                                  <td className="px-3 py-3 sm:px-6">
-                                    <SessionStatusPill status={sessionStatus} label={SESSION_STATUS_LABELS[sessionStatus]} />
-                                  </td>
-                                  <td className="px-3 py-3 sm:px-6 text-right">
-                                    <div className="flex items-center justify-end gap-2">
-                                      <Button
-                                        size="sm"
-                                        variant={user.role === 'teacher' && sessionStatus !== 'completed' && !session.isActive ? 'default' : 'outline'}
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          handleActivate(session.id)
-                                        }}
-                                        onKeyDown={(e) => e.stopPropagation()}
-                                      >
-                                        {user.role === 'teacher' && !session.isActive && sessionStatus !== 'completed' ? 'Activate' : 'Open'}
-                                      </Button>
-                                      <RowMenu
-                                        label={`More actions for the session on ${session.date}`}
-                                        actions={rowActions(session, sessionStatus)}
-                                      />
-                                    </div>
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  ))}
-                </Card>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
               )
             })}
+          </div>
+
+          {upcomingView && loaded && (statusCounts.completed ?? 0) > 0 ? (
+            <button
+              type="button"
+              onClick={() => filters.setFilter('status', 'completed')}
+              className="mb-4 flex w-full items-center justify-center gap-2 border border-dashed border-zinc-300 px-4 py-2.5 text-sm font-semibold text-zinc-600 hover:border-maroon hover:text-maroon dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-golden dark:hover:text-golden"
+            >
+              Show {statusCounts.completed} completed class{statusCounts.completed === 1 ? '' : 'es'}
+            </button>
+          ) : null}
 
           {filteredSessions.length > 0 && (
             <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -629,7 +832,9 @@ function SessionsContent() {
             </div>
           ) : null}
 
-          {!loaded || filteredSessions.length > 0 ? null : sessions.length === 0 ? (
+          {!loaded || filteredSessions.length > 0 ? null : upcomingView && matching.length > 0 ? (
+            <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No classes today or coming up.</p>
+          ) : sessions.length === 0 ? (
             <div className="text-center py-16 text-zinc-500 dark:text-zinc-400">
               <p className="text-lg mb-2">No sessions yet</p>
               <p className="text-sm">Sessions will appear here once subjects have scheduled meetings.</p>

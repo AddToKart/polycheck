@@ -191,6 +191,7 @@ import {
   getCachedSections,
   getCachedSession,
   getCachedSessions,
+  getCachedSessionsSavedAt,
   getCachedSubjects,
   getEnrolledSectionIds,
   getPendingSyncCount,
@@ -210,6 +211,16 @@ import { clearApiCache } from "./pwa/register-sw";
 
 const STORAGE_KEY = "polycheck-user";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** A list screen that already shows a saved copy stops waiting sooner. */
+const SESSION_LIST_TIMEOUT_MS = 5_000;
+
+export interface SessionListData {
+  sessions: Session[];
+  subjects: Subject[];
+  sections: Section[];
+  /** When this copy was saved (or fetched). */
+  savedAt: string | null;
+}
 const EXPORT_TIMEOUT_MS = 30_000;
 
 /**
@@ -1391,6 +1402,43 @@ const apiBase = {
       if (!isNetworkFailure(error)) throw error;
       return getCachedSessions(sectionId);
     }
+  },
+  /**
+   * The classes, subjects and sections saved on this device, for showing a list at once. Never touches the
+   * network; null when nothing is saved for this account.
+   */
+  async getSavedSessionList(): Promise<SessionListData | null> {
+    try {
+      const [sessions, subjects, sections, savedAt] = await Promise.all([
+        getCachedSessions(),
+        getCachedSubjects(),
+        getCachedSections(),
+        getCachedSessionsSavedAt(),
+      ]);
+      if (sessions.length === 0 && subjects.length === 0 && sections.length === 0) return null;
+      return { sessions, subjects, sections, savedAt };
+    } catch {
+      return null;
+    }
+  },
+  /**
+   * The same lists from the server. Gives up after `timeoutMs` so a weak connection falls back to the saved copy
+   * quickly, and saves the answer to the device after returning it.
+   */
+  async fetchSessionList(timeoutMs = SESSION_LIST_TIMEOUT_MS): Promise<SessionListData> {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new Error("You are offline.");
+    }
+    const signal = AbortSignal.timeout(timeoutMs);
+    const [sessions, subjects, sections] = await Promise.all([
+      get<Session[]>("/sessions", signal),
+      get<Subject[]>("/subjects", signal),
+      get<Section[]>("/sections", signal),
+    ]);
+    void Promise.all([cacheSessions(sessions), cacheSubjects(subjects), cacheSections(sections)]).catch(
+      () => undefined,
+    );
+    return { sessions, subjects, sections, savedAt: new Date().toISOString() };
   },
   async getSession(id: string): Promise<Session> {
     try {

@@ -1225,6 +1225,16 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - The setting is in the teacher read allowlist so the class screens can say until when marks can be corrected.
   - **Any new route that changes a mark must call the same check**, or the lock can be bypassed.
 
+- **Faster, smaller sessions list on the website (2026-12-04):** `/faculty/sessions` shows the copy saved on the
+  device at once (`api.getSavedSessionList`), then the server's answer (`api.fetchSessionList`: skips the network when
+  the browser is offline, gives up after 5 s, saves to the device after returning). When the list on screen is the
+  saved copy, a notice says so with when it was saved, and rescheduling, room swaps, cancelling and downloads are
+  disabled; opening a class and starting attendance still work. One slim header per section ("Usually AVR · 12
+  classes, 3 coming up", collapsible), one-line rows with a small date block, a room only when it differs from the
+  section's usual one, and quieter completed rows. The first tab is now **Upcoming & today** (soonest first); an
+  `All` tab (`?status=all`) and "Show N completed classes" reach the rest. Website only; the server still returns
+  every class (a term filter there is a later change).
+
 ### Blocked
 - (none)
 

@@ -7,13 +7,20 @@ const apiMock = vi.hoisted(() => ({
   getSessions: vi.fn(),
   getSubjects: vi.fn(),
   getSections: vi.fn(),
+  fetchSessionList: vi.fn(),
+  getSavedSessionList: vi.fn(),
 }))
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const searchParamsMock = vi.hoisted(() => new URLSearchParams(''))
 const downloadSessionAttendanceMock = vi.hoisted(() => vi.fn())
 const addNotificationMock = vi.hoisted(() => vi.fn())
 
-vi.mock('@/lib/api-client', () => ({ api: apiMock }))
+vi.mock('@/lib/api-client', () => ({
+  api: apiMock,
+  ApiHttpError: class ApiHttpError extends Error {
+    status = 500
+  },
+}))
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
   useSearchParams: () => searchParamsMock,
@@ -68,6 +75,14 @@ describe('faculty sessions list', () => {
     apiMock.getSessions.mockResolvedValue([completedSession, baseSession, activeSession])
     apiMock.getSubjects.mockResolvedValue([])
     apiMock.getSections.mockResolvedValue([])
+    apiMock.fetchSessionList.mockImplementation(async () => ({
+      sessions: await apiMock.getSessions(),
+      subjects: [],
+      sections: [],
+      savedAt: '2026-12-04T00:00:00.000Z',
+    }))
+    apiMock.getSavedSessionList.mockResolvedValue(null)
+    for (const key of [...searchParamsMock.keys()]) searchParamsMock.delete(key)
     downloadSessionAttendanceMock.mockReset()
     downloadSessionAttendanceMock.mockResolvedValue(undefined)
     routerMock.push.mockReset()
@@ -81,6 +96,7 @@ describe('faculty sessions list', () => {
     fireEvent.click(screen.getByRole('button', { name: `More actions for the session on ${date}` }))
 
   it('shows Activate only for sessions that can still start', async () => {
+    searchParamsMock.set('status', 'all')
     render(<SessionsPage />)
 
     const completedRow = await screen.findByRole('row', { name: /Open session on 2026-01-10/ })
@@ -104,6 +120,7 @@ describe('faculty sessions list', () => {
   })
 
   it('exports a completed session as CSV and PDF without navigating away', async () => {
+    searchParamsMock.set('status', 'completed')
     render(<SessionsPage />)
 
     await screen.findByRole('row', { name: /Open session on 2026-01-10/ })
@@ -123,14 +140,55 @@ describe('faculty sessions list', () => {
     )
   })
 
+  it('opens on today and what is coming, with past classes one click away', async () => {
+    render(<SessionsPage />)
+
+    await screen.findByRole('row', { name: /Open session on 2099-01-10/ })
+    expect(screen.queryByRole('row', { name: /Open session on 2026-01-10/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 completed class' }))
+    expect(routerMock.replace).toHaveBeenCalledWith('/faculty/sessions?status=completed', { scroll: false })
+  })
+
+  it('shows the saved copy at once and says so when the server cannot be reached', async () => {
+    apiMock.getSavedSessionList.mockResolvedValue({
+      sessions: [baseSession],
+      subjects: [],
+      sections: [],
+      savedAt: '2026-12-03T01:00:00.000Z',
+    })
+    apiMock.fetchSessionList.mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<SessionsPage />)
+
+    expect(await screen.findByRole('row', { name: /Open session on 2099-01-10/ })).toBeInTheDocument()
+    expect(await screen.findByTestId('sessions-offline-note')).toHaveTextContent(/Could not reach the server/)
+    openMenu('2099-01-10')
+    expect(screen.getByRole('button', { name: 'Reschedule' })).toBeDisabled()
+  })
+
+  it('names the usual room once and shows a room only when it differs', async () => {
+    apiMock.fetchSessionList.mockResolvedValue({
+      sessions: [baseSession, { ...baseSession, id: 'sess-2', date: '2099-01-11', room: 'Lab 2' }],
+      subjects: [],
+      sections: [{ id: 'sec-1', subjectId: 'sub-1', section: '1', room: 'AVR', schedule: [], semester: '1st Sem 2098-2099', teacherId: teacher.id }],
+      savedAt: null,
+    })
+    render(<SessionsPage />)
+
+    const group = await screen.findByTestId('session-section-group')
+    expect(group).toHaveTextContent('Usually AVR')
+    expect(within(group).getByRole('row', { name: /2099-01-11/ })).toHaveTextContent('Lab 2')
+  })
+
   it('counts each status tab and filters by the chosen one', async () => {
+    searchParamsMock.set('status', 'all')
     render(<SessionsPage />)
 
     await screen.findByRole('row', { name: /Open session on 2026-01-10/ })
     const tabs = screen.getByRole('group', { name: 'Session status' })
     expect(within(tabs).getByRole('button', { name: /^All 3$/ })).toBeInTheDocument()
+    expect(within(tabs).getByRole('button', { name: /^Upcoming & today 2$/ })).toBeInTheDocument()
     expect(within(tabs).getByRole('button', { name: /^Completed 1$/ })).toBeInTheDocument()
     fireEvent.click(within(tabs).getByRole('button', { name: /^Active 1$/ }))
-    expect(routerMock.replace).toHaveBeenCalledWith('/faculty/sessions?status=active', { scroll: false })
+    expect(routerMock.replace).toHaveBeenCalledWith(expect.stringContaining('status=active'), { scroll: false })
   })
 })

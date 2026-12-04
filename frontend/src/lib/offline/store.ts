@@ -251,6 +251,18 @@ export async function getCachedSessions(sectionId?: string): Promise<Session[]> 
   )
 }
 
+/** When this device last saved the account's classes, or null when nothing is saved. */
+export async function getCachedSessionsSavedAt(): Promise<string | null> {
+  const ownerId = activeOwnerId
+  if (!ownerId) return null
+  const db = await getOfflineDatabase()
+  let latest: string | null = null
+  for (const row of await db.getAll('sessions')) {
+    if (row.ownerId === ownerId && (!latest || row.updatedAt > latest)) latest = row.updatedAt
+  }
+  return latest
+}
+
 export async function getCachedSession(id: string): Promise<Session | null> {
   const ownerId = activeOwnerId
   if (!ownerId) return null

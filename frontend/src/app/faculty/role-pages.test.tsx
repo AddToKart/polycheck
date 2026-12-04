@@ -22,11 +22,25 @@ const apiMock = vi.hoisted(() => ({
   getReportOverview: vi.fn(),
   exportAttendanceCsv: vi.fn().mockResolvedValue(''),
   logout: vi.fn(),
+  // The sessions page reads its three lists through these.
+  getSavedSessionList: vi.fn().mockResolvedValue(null),
+  fetchSessionList: vi.fn(),
 }))
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }))
 
-vi.mock('@/lib/api-client', () => ({ api: apiMock }))
+vi.mock('@/lib/api-client', () => ({
+  api: apiMock,
+  ApiHttpError: class ApiHttpError extends Error {
+    status = 500
+  },
+}))
+apiMock.fetchSessionList.mockImplementation(async () => ({
+  sessions: await apiMock.getSessions(),
+  subjects: await apiMock.getSubjects(),
+  sections: await apiMock.getSections(),
+  savedAt: null,
+}))
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
   usePathname: () => '/faculty/attendance',
@@ -67,7 +81,7 @@ describe('Super Admin monitoring pages', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /new session/i })).not.toBeInTheDocument()
-    await waitFor(() => expect(apiMock.getSessions).toHaveBeenCalled())
+    await waitFor(() => expect(apiMock.fetchSessionList).toHaveBeenCalled())
   })
 
   it('shows section context from a sessions deep link and clears only sectionId', async () => {
@@ -102,6 +116,8 @@ describe('Super Admin monitoring pages', () => {
       isActive: false,
     }))
     apiMock.getSessions.mockResolvedValue(mockSessions)
+    // These July classes are past: they are on the All tab, not the first one.
+    searchParamsMock.current = new URLSearchParams('status=all')
     apiMock.getSections.mockResolvedValue([
       { id: 'sec-1', subjectId: 'subj-1', section: 'A', room: 'Room 101' },
     ])
