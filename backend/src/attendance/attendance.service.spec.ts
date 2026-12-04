@@ -25,6 +25,8 @@ import {
 jest.mock('@polycheck/shared', () => ({
   // The hand-edit window rules are real; only the scan math is faked.
   ...jest.requireActual('../../../shared/src/utils/attendance-edit'),
+  ...jest.requireActual('../../../shared/src/utils/refused-location'),
+  ...jest.requireActual('../../../shared/src/utils/section-label'),
   verifyMeetingPin: jest.fn(),
   haversineDistance: jest.fn(),
 }))
@@ -2048,6 +2050,103 @@ describe('AttendanceService', () => {
     })
   })
 
+  describe('scan attempts on the check-in maps', () => {
+    const attemptRow = (overrides: Record<string, unknown> = {}) => ({
+      id: 'att-1',
+      sessionId: 'sess-1',
+      studentId: 'stu-1',
+      clientAttemptId: 'client-1',
+      timestamp: new Date('2026-12-05T01:00:00Z'),
+      clientScannedAt: null,
+      receivedAt: new Date('2026-12-05T01:00:01Z'),
+      locationCapturedAt: null,
+      latitude: 14.8708,
+      longitude: 121.0003,
+      accuracyMeters: 8,
+      mocked: false,
+      inputChannel: 'camera',
+      checkpoint: null,
+      pinVerified: null,
+      deviceId: 'mobile-1234567890abcd',
+      offline: false,
+      distanceMeters: 160,
+      geofenceRadiusMeters: 50,
+      riskSignals: ['outside_geofence'],
+      outcome: 'denied',
+      reason: 'outside_geofence',
+      message: 'Outside',
+      tokenHash: 'secret-hash',
+      createdAt: new Date(),
+      student: { fullName: 'Juan Dela Cruz', studentId: '2023-0001' },
+      session: { subjectName: 'Networks', sectionId: 'sec-1', geofenceLatitude: 14.8697, geofenceLongitude: 120.9991 },
+      ...overrides,
+    })
+
+    it('sends a refused attempt as a rough position with no raw device id or token hash', async () => {
+      ;(prisma.scanAttempt as Record<string, unknown>).findMany = jest.fn().mockResolvedValue([attemptRow()])
+      const [view] = await service.findAttempts(teacherUser, 'sess-1')
+      expect(view.approximate).toBe(true)
+      expect(view.coordinates).not.toEqual({ latitude: 14.8708, longitude: 121.0003 })
+      expect(view.coordinates.latitude).toEqual(expect.any(Number))
+      expect(view.accuracyMeters).toBeNull()
+      expect(view.distanceMeters).toBe(160)
+      expect(view.deviceIdMasked).toBe('…abcd')
+      const sent = view as unknown as Record<string, unknown>
+      for (const key of ['latitude', 'longitude', 'deviceId', 'tokenHash', 'riskSignals', 'session', 'student']) {
+        expect(sent).not.toHaveProperty(key)
+      }
+    })
+
+    it('keeps an accepted check-in exactly where it was (inside the class area)', async () => {
+      ;(prisma.scanAttempt as Record<string, unknown>).findMany = jest
+        .fn()
+        .mockResolvedValue([attemptRow({ outcome: 'accepted', reason: null, distanceMeters: 12 })])
+      const [view] = await service.findAttempts(teacherUser, 'sess-1')
+      expect(view.approximate).toBeUndefined()
+      expect(view.coordinates).toEqual({ latitude: 14.8708, longitude: 121.0003 })
+    })
+
+    it('lists fake GPS attempts across the professor’s classes without any location', async () => {
+      const findMany = jest.fn().mockResolvedValue([
+        {
+          id: 'att-9',
+          sessionId: 'sess-1',
+          studentId: 'stu-1',
+          timestamp: new Date('2026-12-05T01:00:00Z'),
+          offline: true,
+          deviceId: 'mobile-1234567890abcd',
+          student: { fullName: 'Juan Dela Cruz', studentId: '2023-0001' },
+          session: {
+            sectionId: 'sec-1',
+            subjectName: 'Networks',
+            date: '2026-12-05',
+            startTime: '08:00',
+            section: { section: 'BSIT 3-1', course: 'BSIT' },
+          },
+        },
+      ])
+      ;(prisma.scanAttempt as Record<string, unknown>).findMany = findMany
+      const rows = await service.findFakeGpsAttempts(teacherUser)
+      expect(findMany.mock.calls[0][0].where).toEqual({
+        outcome: 'denied',
+        reason: 'mocked_location',
+        session: { teacherId: 'teacher-1' },
+      })
+      expect(rows).toEqual([
+        expect.objectContaining({
+          studentName: 'Juan Dela Cruz',
+          studentNumber: '2023-0001',
+          subjectName: 'Networks',
+          classDate: '2026-12-05',
+          offline: true,
+          deviceIdMasked: '…abcd',
+        }),
+      ])
+      expect(rows[0]).not.toHaveProperty('latitude')
+      expect(rows[0].sectionLabel).toContain('BSIT 3-1')
+    })
+  })
+
   describe('F2 attendance:anomaly emission (denied scans)', () => {
     const denialArgs = {
       sessionId: 'sess-1',
@@ -2125,8 +2224,10 @@ describe('AttendanceService', () => {
           studentId: 'stu-1',
           studentName: 'Juan Dela Cruz',
           studentNumber: '2023-0001',
-          latitude: 14.7,
-          longitude: 121.2,
+          // A rough position only: the true distance, in one of eight directions (never the exact spot).
+          latitude: expect.any(Number),
+          longitude: expect.any(Number),
+          approximate: true,
           distanceMeters: 120,
           geofenceRadiusMeters: 50,
           reason: 'outside_geofence',
@@ -2146,8 +2247,11 @@ describe('AttendanceService', () => {
 
       expect(realtime.emitAttendanceAnomaly).toHaveBeenCalledWith(
         { id: 'sess-1' },
-        expect.objectContaining({ reason: 'mocked_location', latitude: 14.7 }),
+        expect.objectContaining({ reason: 'mocked_location', approximate: true }),
       )
+      // The phone's (fake) reading is never sent as-is.
+      const [, event] = realtime.emitAttendanceAnomaly.mock.calls.at(-1)!
+      expect([event.latitude, event.longitude]).not.toEqual([14.7, 121.2])
     })
 
     it('never emits for PIN failures (authenticated students mistyping a secret, not geolocation anomalies)', async () => {

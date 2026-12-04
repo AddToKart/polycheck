@@ -163,6 +163,7 @@ import {
   type TeacherActivationLocation,
   type MaintenanceStatus,
   type ScanAttemptView,
+  type FakeGpsAttempt,
   type RecordTimeline,
   type LedgerLastCheck,
   type LedgerVerifyResult,
@@ -2362,6 +2363,9 @@ const apiBase = {
   async getScanAttempts(sessionId?: string): Promise<ScanAttemptView[]> {
     const qs = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : "";
     return get(`/attendance/attempts${qs}`);
+  },
+  getFakeGpsAttempts(): Promise<FakeGpsAttempt[]> {
+    return get("/attendance/fake-gps");
   },
   getRecordTimeline(recordId: string): Promise<RecordTimeline> {
     return get(`/attendance/records/${encodeURIComponent(recordId)}/timeline`);

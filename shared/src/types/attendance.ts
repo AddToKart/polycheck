@@ -117,6 +117,8 @@ export interface AttendanceAnomalyEvent {
   geofenceRadiusMeters?: number | null
   /** Validator denial reason (`outside_geofence`, `mocked_location`, …). */
   reason: string
+  /** True when latitude/longitude are a rough position (every refused scan from a current server). */
+  approximate?: boolean
   timestamp: string
 }
 
@@ -142,6 +144,27 @@ export interface ScanAttemptView {
   offline?: boolean | null;
   inputChannel?: string | null;
   checkpoint?: string | null;
+  deviceIdMasked?: string | null;
+  /** True for a refused attempt: `coordinates` is a rough position (true distance, one of eight directions). */
+  approximate?: boolean;
+}
+
+/** One refused check-in from a phone faking its location, for the professor's Fake GPS list. */
+export interface FakeGpsAttempt {
+  id: string;
+  sessionId: string;
+  sectionId: string;
+  studentId: string;
+  studentName: string;
+  studentNumber?: string | null;
+  subjectName: string;
+  sectionLabel: string;
+  /** Class date, YYYY-MM-DD. */
+  classDate: string;
+  startTime?: string | null;
+  /** When the scan was made (ISO). */
+  timestamp: string;
+  offline: boolean;
   deviceIdMasked?: string | null;
 }
 

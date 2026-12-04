@@ -35,6 +35,7 @@ import {
   TriangleAlert,
   CalendarCog,
   LifeBuoy,
+  ShieldAlert,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -79,6 +80,7 @@ const teacherNav: NavItem[] = [
   { label: 'Attendance Log', href: '/faculty/attendance', icon: ClipboardList, group: 'My classes', tourId: 'nav-faculty-attendance' },
   { label: 'Disputes', href: '/faculty/disputes', icon: Gavel, group: 'Requests', tourId: 'nav-faculty-disputes' },
   { label: 'Excuses', href: '/faculty/excuses', icon: ClipboardCheck, group: 'Requests', tourId: 'nav-faculty-excuses' },
+  { label: 'Fake GPS', href: '/faculty/fake-gps', icon: ShieldAlert, group: 'Requests', tourId: 'nav-faculty-fake-gps' },
   { label: 'Search', href: '/faculty/search', icon: Search, group: 'Tools', tourId: 'nav-faculty-search' },
   { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools', tourId: 'nav-faculty-assistant' },
 ]
@@ -124,6 +126,7 @@ const superAdminNav: NavItem[] = [
   { label: 'Attendance Reports', href: '/faculty/reports', icon: BarChart3, group: 'Monitoring' },
   { label: 'Rooms', href: '/faculty/rooms', icon: DoorOpen, group: 'Monitoring' },
   { label: 'At-Risk Students', href: '/faculty/at-risk', icon: TriangleAlert, group: 'Monitoring' },
+  { label: 'Fake GPS', href: '/faculty/fake-gps', icon: ShieldAlert, group: 'Monitoring' },
   { label: 'Class Schedules', href: '/faculty/class-schedules', icon: CalendarCog, group: 'Setup' },
   { label: 'User Management', href: '/faculty/users', icon: Users, group: 'Setup', tourId: 'nav-admin-users' },
   { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Setup' },

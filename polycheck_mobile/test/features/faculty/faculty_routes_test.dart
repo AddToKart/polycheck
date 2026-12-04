@@ -28,6 +28,7 @@ void main() {
       '/faculty/disputes',
       '/faculty/excuses',
       '/faculty/at-risk',
+      '/faculty/fake-gps',
       '/faculty/attendance',
       '/faculty/reports',
       '/faculty/schedule',
@@ -97,6 +98,7 @@ void main() {
       '/faculty/reports',
       '/faculty/schedule',
       '/faculty/at-risk',
+      '/faculty/fake-gps',
     ]) {
       expect(resolved[path], isNull, reason: '$path is a More surface');
     }

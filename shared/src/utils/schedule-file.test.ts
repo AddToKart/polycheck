@@ -94,4 +94,18 @@ describe('class schedule file', () => {
     expect(splitCourseSection('XYZ-SM 4-1')).toBeNull()
     expect(splitCourseSection('BSIT')).toBeNull()
   })
+
+  it('reads a section the way PolyCheck shows it, and full program names', () => {
+    const bsit1 = { course: 'BSIT', section: '1' }
+    expect(splitCourseSection('Section 1 · Bachelor of Science in Information Technology')).toEqual(bsit1)
+    expect(splitCourseSection('Section 1 · BSIT')).toEqual(bsit1)
+    expect(splitCourseSection('BSIT · Section 1')).toEqual(bsit1)
+    expect(splitCourseSection('BSIT | 1')).toEqual(bsit1)
+    expect(splitCourseSection('BSIT, Section 1')).toEqual(bsit1)
+    expect(splitCourseSection('BSIT Section 1')).toEqual(bsit1)
+    expect(splitCourseSection('Bachelor of Science in Information Technology 4-1')).toEqual({ course: 'BSIT', section: '4-1' })
+    expect(splitCourseSection('BSIT-SM - 4-1')).toEqual({ course: 'BSIT', section: '4-1' })
+    expect(splitCourseSection('Section 1 · Unknown Program')).toBeNull()
+    expect(splitCourseSection('')).toBeNull()
+  })
 })

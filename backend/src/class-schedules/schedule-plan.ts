@@ -225,7 +225,7 @@ export function planSchedule(
     if (!split) {
       rowProblems.push(
         input.courseSection.trim()
-          ? `“${input.courseSection.trim()}” is not a campus course and section, such as BSIT-SM 4-1.`
+          ? `“${input.courseSection.trim()}” is not a campus course and section. Write it as BSIT-SM 4-1 or Section 1 · BSIT.`
           : 'Add the course and section, such as BSIT-SM 4-1.',
       )
     } else if (split.section.length > SECTION_LABEL_MAX) {

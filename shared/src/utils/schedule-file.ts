@@ -72,17 +72,41 @@ export function parseScheduleDay(value: string): DayOfWeek | null {
   return DAY_NAMES[value.trim().toLowerCase().replace(/\.$/, '')] ?? null
 }
 
+/** A catalog course code from free text, with the campus suffix `-SM` dropped. */
+function courseCodeOf(text: string): string | undefined {
+  return normalizeCourse(text.trim().replace(/\s*-\s*SM$/i, '')).code
+}
+
+/** A section name, with a leading word "Section" dropped (`Section 1` → `1`). */
+function sectionNameOf(text: string): string {
+  return text.trim().replace(/^section\s+/i, '')
+}
+
 /**
- * `BSIT-SM 4-1` → course `BSIT`, section `4-1`. The last word is the section and the rest is
- * the course; the campus suffix `-SM` is dropped. Null when no catalog course can be read.
+ * The course and section of a class, as people write it:
+ * - `BSIT-SM 4-1` or `BSIT 4-1`, as PUPSIS writes it (the last word is the section; `-SM` is dropped);
+ * - `Section 1 · BSIT` or `Section 1 · Bachelor of Science in Information Technology`, as PolyCheck shows a
+ *   section (also with `|`, `,`, or a dash between, and in either order);
+ * - a full program name before the section, such as `Bachelor of Science in Information Technology 4-1`.
+ * Null when no catalog course can be read.
  */
 export function splitCourseSection(value: string): { course: string; section: string } | null {
   const clean = value.replace(/\s+/g, ' ').trim()
+  if (!clean) return null
+
+  const parts = clean.split(/\s*[·•|,;–—]\s*|\s+-\s+/).filter(Boolean)
+  if (parts.length === 2) {
+    for (const [first, second] of [parts, [parts[1], parts[0]]]) {
+      const course = courseCodeOf(second)
+      const section = sectionNameOf(first)
+      if (course && section && !section.includes(' ')) return { course, section }
+    }
+  }
+
   const at = clean.lastIndexOf(' ')
   if (at < 1) return null
-  const program = clean.slice(0, at).replace(/\s*-\s*SM$/i, '')
+  const course = courseCodeOf(clean.slice(0, at).replace(/\s+section$/i, ''))
   const section = clean.slice(at + 1)
-  const course = normalizeCourse(program).code
   return course && section ? { course, section } : null
 }
 

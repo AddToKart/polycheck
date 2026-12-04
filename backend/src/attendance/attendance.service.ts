@@ -55,7 +55,10 @@ import {
   ATTENDANCE_RECORDED_MESSAGE,
   attendanceEditDeadline,
   attendanceEditWindowHours,
+  approximateRefusedPosition,
+  formatSectionHeading,
   isAttendanceRecorded,
+  type FakeGpsAttempt,
   type ScanAttemptView,
 } from '@polycheck/shared'
 
@@ -233,18 +236,70 @@ export class AttendanceService {
 
   // ── Scan attempts ──
 
-  async findAttempts(user: RequestUser, sessionId?: string): Promise<(ScanAttemptView & ScanAttemptRawRow)[]> {
+  async findAttempts(user: RequestUser, sessionId?: string): Promise<ScanAttemptView[]> {
     const sessionWhere = await this.scope.sessionScope(user)
     const attempts = await this.prisma.scanAttempt.findMany({
       where: { ...(sessionId ? { sessionId } : {}), session: sessionWhere },
       include: {
         student: { select: { fullName: true, studentId: true } },
-        session: { select: { subjectName: true, sectionId: true } },
+        session: {
+          select: { subjectName: true, sectionId: true, geofenceLatitude: true, geofenceLongitude: true },
+        },
       },
       orderBy: { timestamp: 'desc' },
       take: 1_000,
     })
     return attempts.map((attempt) => this.presentAttempt(attempt))
+  }
+
+  /**
+   * Refused check-ins from phones faking their location, across every class the caller may see (a professor's own,
+   * an administrator's scope). Newest first; refused attempts are deleted after `DENIED_SCAN_RETENTION_DAYS`, so the
+   * list covers that period. Carries no location at all.
+   */
+  async findFakeGpsAttempts(user: RequestUser): Promise<FakeGpsAttempt[]> {
+    const sessionWhere = await this.scope.sessionScope(user)
+    const attempts = await this.prisma.scanAttempt.findMany({
+      where: { outcome: 'denied', reason: 'mocked_location', session: sessionWhere },
+      select: {
+        id: true,
+        sessionId: true,
+        studentId: true,
+        timestamp: true,
+        offline: true,
+        deviceId: true,
+        student: { select: { fullName: true, studentId: true } },
+        session: {
+          select: {
+            sectionId: true,
+            subjectName: true,
+            date: true,
+            startTime: true,
+            section: { select: { section: true, course: true } },
+          },
+        },
+      },
+      orderBy: { timestamp: 'desc' },
+      take: 500,
+    })
+    return attempts.map((attempt) => ({
+      id: attempt.id,
+      sessionId: attempt.sessionId,
+      sectionId: attempt.session.sectionId,
+      studentId: attempt.studentId,
+      studentName: attempt.student?.fullName ?? '',
+      studentNumber: attempt.student?.studentId ?? null,
+      subjectName: attempt.session.subjectName ?? '',
+      sectionLabel: formatSectionHeading({
+        section: attempt.session.section?.section ?? '',
+        course: attempt.session.section?.course ?? undefined,
+      }),
+      classDate: attempt.session.date,
+      startTime: attempt.session.startTime ?? null,
+      timestamp: attempt.timestamp.toISOString(),
+      offline: attempt.offline === true,
+      deviceIdMasked: maskDeviceId(attempt.deviceId),
+    }))
   }
 
   // ── Scan / check / submit / sync ──
@@ -1551,6 +1606,17 @@ export class AttendanceService {
         }
       }
       if (mode !== 'in_person') return
+      // The live map gets the same rough position as the attempt list, never the exact spot.
+      const center = await this.prisma.session.findUnique({
+        where: { id: evidence.sessionId },
+        select: { geofenceLatitude: true, geofenceLongitude: true },
+      })
+      const shown = approximateRefusedPosition(
+        { latitude: center?.geofenceLatitude ?? null, longitude: center?.geofenceLongitude ?? null },
+        { latitude: evidence.latitude, longitude: evidence.longitude },
+        distanceMeters,
+      )
+      if (shown.latitude === null || shown.longitude === null) return
       const student = await this.prisma.user.findUnique({
         where: { id: user.id },
         select: { fullName: true, studentId: true },
@@ -1562,8 +1628,9 @@ export class AttendanceService {
           studentId: user.id,
           ...(student?.fullName ? { studentName: student.fullName } : {}),
           ...(student?.studentId ? { studentNumber: student.studentId } : {}),
-          latitude: evidence.latitude,
-          longitude: evidence.longitude,
+          latitude: shown.latitude,
+          longitude: shown.longitude,
+          approximate: true,
           distanceMeters: distanceMeters ?? null,
           geofenceRadiusMeters: geofenceRadiusMeters ?? null,
           reason,
@@ -1596,19 +1663,37 @@ export class AttendanceService {
     return { ...record, coordinates: { latitude: record.latitude, longitude: record.longitude } }
   }
 
-  private presentAttempt(attempt: ScanAttemptWithJoins): ScanAttemptView & ScanAttemptRawRow {
+  /**
+   * What the check-in maps may see of a scan attempt. A refused attempt gets a rough position only (true distance,
+   * nearest of eight directions; `approximateRefusedPosition`): the exact spot is more than a refusal needs to show.
+   * Never spread the row: it holds the full device id and the token hash.
+   */
+  private presentAttempt(attempt: ScanAttemptWithJoins): ScanAttemptView {
     const { latitude, longitude, deviceId, outcome, reason } = attempt
     const viewOutcome =
       outcome === 'denied' ? ('denied' as const) : outcome === 'flagged' ? ('pending' as const) : ('accepted' as const)
+    const approximate = viewOutcome === 'denied'
+    const coordinates = approximate
+      ? approximateRefusedPosition(
+          {
+            latitude: attempt.session?.geofenceLatitude ?? null,
+            longitude: attempt.session?.geofenceLongitude ?? null,
+          },
+          { latitude, longitude },
+          attempt.distanceMeters,
+        )
+      : { latitude, longitude }
     return {
-      ...attempt,
+      id: attempt.id,
+      sessionId: attempt.sessionId,
+      studentId: attempt.studentId,
       timestamp: attempt.timestamp.toISOString(),
       clientScannedAt: attempt.clientScannedAt?.toISOString() ?? null,
       receivedAt: attempt.receivedAt.toISOString(),
       studentName: attempt.student?.fullName ?? '',
       studentNumber: attempt.student?.studentId ?? undefined,
-      coordinates: { latitude, longitude },
-      accuracyMeters: attempt.accuracyMeters,
+      coordinates,
+      accuracyMeters: approximate ? null : attempt.accuracyMeters,
       distanceMeters: attempt.distanceMeters,
       geofenceRadiusMeters: attempt.geofenceRadiusMeters,
       mocked: attempt.mocked,
@@ -1619,6 +1704,7 @@ export class AttendanceService {
       outcome: viewOutcome,
       denialReason: reason,
       deviceIdMasked: maskDeviceId(deviceId),
+      ...(approximate ? { approximate: true } : {}),
     }
   }
 }
@@ -1626,14 +1712,9 @@ export class AttendanceService {
 type ScanAttemptWithJoins = Prisma.ScanAttemptGetPayload<{
   include: {
     student: { select: { fullName: true; studentId: true } }
-    session: { select: { subjectName: true; sectionId: true } }
+    session: { select: { subjectName: true; sectionId: true; geofenceLatitude: true; geofenceLongitude: true } }
   }
 }>
-
-type ScanAttemptRawRow = Omit<
-  ScanAttemptWithJoins,
-  'outcome' | 'timestamp' | 'clientScannedAt' | 'receivedAt' | 'locationCapturedAt' | 'createdAt'
->
 
 function maskDeviceId(deviceId: string | null | undefined) {
   return deviceId ? `…${deviceId.slice(-4)}` : null

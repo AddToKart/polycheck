@@ -51,6 +51,7 @@ export const FACULTY_ROUTES: RouteCase[] = [
   { name: 'schedule', path: '/faculty/schedule' },
   { name: 'disputes', path: '/faculty/disputes' },
   { name: 'excuses', path: '/faculty/excuses' },
+  { name: 'fake-gps', path: '/faculty/fake-gps' },
   { name: 'assistant', path: '/faculty/assistant' },
 ]
 

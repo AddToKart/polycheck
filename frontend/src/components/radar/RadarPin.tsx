@@ -1,7 +1,7 @@
 'use client'
 
 import { AlertTriangle, MapPinOff, ShieldAlert } from 'lucide-react'
-import { formatTimeOfDay } from '@polycheck/shared/utils'
+import { REFUSED_LOCATION_NOTE, formatTimeOfDay } from '@polycheck/shared/utils'
 import { MapMarker, MarkerContent, MarkerPopup } from '@/components/ui/map'
 import { denialReasonText, scanMethodText } from '@/lib/map-copy'
 import { cn } from '@/lib/utils'
@@ -130,6 +130,11 @@ export function PinStory({ pin }: { pin: RadarPin }) {
       {style.refused ? (
         <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">Why: {denialReasonText(pin.reason)}</p>
       ) : null}
+      {style.refused ? (
+        <p data-testid="radar-approximate-note" className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          {REFUSED_LOCATION_NOTE}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -149,6 +154,7 @@ export function RadarLegend({ className, dark = false }: { className?: string; d
         <span aria-hidden="true" className={cn('h-0 w-4 border-t-2 border-dashed', dark ? 'border-golden' : 'border-maroon dark:border-golden')} />
         Class area
       </li>
+      <li className="basis-full font-normal opacity-80">Refused dots show the distance and a rough direction, not the exact spot.</li>
     </ul>
   )
 }

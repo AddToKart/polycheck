@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../features/faculty/presentation/attendance_import_screen.dart';
 import '../../../features/faculty/presentation/faculty_at_risk_screen.dart';
+import '../../../features/faculty/presentation/faculty_fake_gps_screen.dart';
 import '../../../features/faculty/presentation/faculty_attendance_screen.dart';
 import '../../../features/faculty/presentation/faculty_dashboard_screen.dart';
 import '../../../features/faculty/presentation/faculty_disputes_screen.dart';
@@ -113,6 +114,10 @@ final List<RouteBase> facultyRoutes = <RouteBase>[
       GoRoute(
         path: '/faculty/at-risk',
         builder: (context, state) => const FacultyAtRiskScreen(),
+      ),
+      GoRoute(
+        path: '/faculty/fake-gps',
+        builder: (context, state) => const FacultyFakeGpsScreen(),
       ),
       GoRoute(
         path: '/faculty/attendance',

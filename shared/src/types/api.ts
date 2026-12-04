@@ -60,7 +60,7 @@ import type {
   HostStartInput,
   HostStartResult,
 } from "./index";
-import type { RecordTimeline, ScanAttemptView } from "./attendance";
+import type { FakeGpsAttempt, RecordTimeline, ScanAttemptView } from "./attendance";
 import type { LedgerLastCheck, LedgerVerifyResult } from "../utils/ledger";
 import type {
   AdminOverview,
@@ -784,6 +784,8 @@ export interface ApiClient {
 
   // ── Forensics (F8/F9) ──
   getScanAttempts(sessionId?: string): Promise<ScanAttemptView[]>;
+  /** Refused check-ins from phones faking their location, across the professor's classes (newest first). */
+  getFakeGpsAttempts(): Promise<FakeGpsAttempt[]>;
   getRecordTimeline(recordId: string): Promise<RecordTimeline>;
   verifyLedger(): Promise<LedgerVerifyResult>;
   /** The latest tamper check, or null when none has run. */

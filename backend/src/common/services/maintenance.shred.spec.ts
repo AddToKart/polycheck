@@ -195,7 +195,7 @@ describe('MaintenanceService ephemeral telemetry shredding (F6)', () => {
       },
       scanAttempt: {
         findMany: jest
-          .fn(async () => attemptsFirst)
+          .fn(async (): Promise<{ id: string }[]> => [])
           .mockResolvedValueOnce(attemptsFirst)
           .mockResolvedValueOnce([]),
         updateMany: jest.fn(async () => ({ count: 1_000 })),
@@ -219,7 +219,8 @@ describe('MaintenanceService ephemeral telemetry shredding (F6)', () => {
 
     expect(prisma.attendanceRecord.findMany).toHaveBeenCalledTimes(2)
     expect(firstCallArguments(prisma.attendanceRecord.findMany as FindManyMock).take).toBe(1_000)
-    expect(prisma.scanAttempt.findMany).toHaveBeenCalledTimes(2)
+    // Refused check-ins first (7-day pass: one full batch, then empty), then the general pass (empty).
+    expect(prisma.scanAttempt.findMany).toHaveBeenCalledTimes(3)
     expect(prisma.attendanceRecord.deleteMany).not.toHaveBeenCalled()
     expect(settings.recordPrivacyShredRun).toHaveBeenCalledWith({
       lastRunAt: expect.any(String),
@@ -261,5 +262,24 @@ describe('MaintenanceService ephemeral telemetry shredding (F6)', () => {
     failingSummary.settings.recordPrivacyShredRun.mockRejectedValue(new Error('redis snapshot down'))
     failingSummary.prisma.attendanceRecord.findMany.mockResolvedValue([]).mockResolvedValueOnce([{ id: 'rec-1' }])
     await expect(failingSummary.service.shredEphemeralTelemetry()).resolves.toBeUndefined()
+  })
+
+  it('erases the exact position of a refused check-in after 7 days, sooner than the general window', async () => {
+    const { prisma, service } = buildFixtures({ retentionDays: 30 })
+    prisma.attendanceRecord.findMany.mockResolvedValue([])
+    prisma.scanAttempt.findMany.mockResolvedValue([])
+
+    await service.shredEphemeralTelemetry()
+
+    const queries = prisma.scanAttempt.findMany.mock.calls.map((call) => call[0] as { where: Record<string, unknown> })
+    const refused = queries.find((query) => query.where.outcome === 'denied')
+    expect(refused).toBeDefined()
+    const refusedCutoff = (refused!.where.timestamp as { lt: Date }).lt
+    expect(Date.now() - refusedCutoff.getTime()).toBeGreaterThanOrEqual(6.9 * MS_PER_DAY)
+    expect(Date.now() - refusedCutoff.getTime()).toBeLessThanOrEqual(7.1 * MS_PER_DAY)
+    // Everything else still follows the 30-day setting.
+    const general = queries.find((query) => query.where.outcome === undefined)
+    const generalCutoff = (general!.where.timestamp as { lt: Date }).lt
+    expect(Date.now() - generalCutoff.getTime()).toBeGreaterThanOrEqual(29 * MS_PER_DAY)
   })
 })

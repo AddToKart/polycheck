@@ -87,6 +87,12 @@ export class AttendanceController {
     return this.attendance.findAttempts(req.user, sessionId)
   }
 
+  @Get('fake-gps')
+  @Roles('teacher', 'super_admin')
+  fakeGpsAttempts(@Request() req: AuthenticatedRequest) {
+    return this.attendance.findFakeGpsAttempts(req.user)
+  }
+
   @Get('records/:id/timeline')
   @Roles('teacher', 'super_admin')
   recordTimeline(@Request() req: AuthenticatedRequest, @Param('id') id: string) {

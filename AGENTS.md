@@ -1310,6 +1310,27 @@ import { haversineDistance } from '@polycheck/shared/utils'
     tour see a one-time **What's new** tour (`WHATS_NEW_VERSION` / `appWhatsNewVersion`; change it when its steps
     change, instead of raising the main tour version).
 
+- **Refused check-ins show a rough position; Fake GPS list (2026-12-05, server, website and app):**
+  - **A refused scan never leaves the server with its exact spot.** `GET /attendance/attempts` and the live
+    `attendance:anomaly` event send a refused attempt at its true distance from the class area along the nearest of
+    eight compass directions (`approximateRefusedPosition`, `shared/src/utils/refused-location.ts`), with
+    `approximate: true`; accepted check-ins (inside the area) stay exact. The attempt list now returns only the
+    `ScanAttemptView` fields: it used to spread the raw row (full device id, token hash, risk signals). **Never spread
+    a ScanAttempt row into a response.**
+  - The nightly shredder erases a refused attempt's coordinates after `REFUSED_LOCATION_EXACT_DAYS` (7), before the
+    general 7-90 day setting; the row itself is still deleted at 90 days (`DENIED_SCAN_RETENTION_DAYS`).
+  - **Fake GPS list:** `GET /attendance/fake-gps` (professor's own classes, administrator's scope; denied attempts with
+    reason `mocked_location`, newest first, no location). Website `/faculty/fake-gps` (Requests group for professors,
+    Monitoring for super admins), app `/faculty/fake-gps` from the More sheet; grouped by student
+    (`lib/fake-gps.ts`, Dart `core/models/fake_gps.dart`).
+  - Privacy Policy v1.6 (landing repo) states all of this, plus meeting attendance reports, two-step codes and the IT
+    console's view of signed-in devices. The in-app consent version is the server's `PRIVACY_NOTICE_VERSION` setting.
+
+- **Class schedule upload reads more ways of writing the section (2026-12-05):** `splitCourseSection` accepts the
+  PUPSIS form (`BSIT-SM 4-1`), PolyCheck's own display (`Section 1 · BSIT`, `Section 1 · Bachelor of Science in
+  Information Technology`, either order, with `·`, `|`, `,` or a dash), and a full program name before the section.
+  An uploaded file with the website's wording was refused before.
+
 ### Blocked
 - (none)
 

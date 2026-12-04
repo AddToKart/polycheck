@@ -1,5 +1,6 @@
 import '../models/at_risk.dart';
 import '../models/attendance.dart';
+import '../models/fake_gps.dart';
 import '../models/list_filters.dart';
 import '../models/report_insights.dart';
 import '../models/standing.dart';
@@ -243,6 +244,15 @@ class AttendanceApi extends ApiBase {
       },
     );
     return SubmitAttendanceResult.fromJson(asMap(data));
+  }
+
+  /// Refused check-ins from phones faking their location, across the professor's classes.
+  Future<List<FakeGpsAttempt>> getFakeGpsAttempts() async {
+    final data = await getJson('/attendance/fake-gps');
+    return asList(data)
+        .whereType<Map>()
+        .map((item) => FakeGpsAttempt.fromJson(asMap(item)))
+        .toList(growable: false);
   }
 
   Future<List<ScanAttemptView>> getScanAttempts({String? sessionId}) async {

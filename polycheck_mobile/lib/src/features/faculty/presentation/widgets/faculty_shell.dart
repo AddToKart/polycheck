@@ -694,6 +694,12 @@ Future<void> showFacultyMoreSheet(BuildContext context, WidgetRef ref) async {
           value: '/faculty/at-risk',
         ),
         const _FacultyMoreItem(
+          key: ValueKey<String>('faculty-more-fake-gps'),
+          icon: Icons.gpp_maybe_outlined,
+          label: 'Fake GPS',
+          value: '/faculty/fake-gps',
+        ),
+        const _FacultyMoreItem(
           key: ValueKey<String>('faculty-more-report-issue'),
           icon: Icons.report_problem_outlined,
           label: 'Report an issue',

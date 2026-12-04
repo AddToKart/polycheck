@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { clampRetentionDays } from '@polycheck/shared'
+import { REFUSED_LOCATION_EXACT_DAYS, clampRetentionDays } from '@polycheck/shared'
 import { RedisService } from '../../infrastructure/redis.service'
 import { Prisma } from '../../prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -230,7 +230,9 @@ export class MaintenanceService {
    * remains fully decidable in dispute review.
    *
    * Denied-attempt *rows* keep rotating on the existing prune job; this job
-   * only blanks their location columns, never deletes them.
+   * only blanks their location columns, never deletes them. A denied attempt's
+   * location goes after REFUSED_LOCATION_EXACT_DAYS (7) even when the general
+   * window is longer: a refusal needs only its distance and reason.
    */
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { waitForCompletion: true })
   async shredEphemeralTelemetry() {
@@ -241,7 +243,11 @@ export class MaintenanceService {
         const retentionDays = await this.shredRetentionDays()
         const cutoff = new Date(Date.now() - retentionDays * MS_PER_DAY)
         const recordsShredded = await this.shredAttendanceRecordCoordinates(cutoff)
-        const attemptsShredded = await this.shredScanAttemptCoordinates(cutoff)
+        // A refused check-in needs only its distance and reason, so its exact position goes sooner.
+        const refusedCutoff = new Date(Date.now() - Math.min(retentionDays, REFUSED_LOCATION_EXACT_DAYS) * MS_PER_DAY)
+        const attemptsShredded =
+          (await this.shredScanAttemptCoordinates(refusedCutoff, { outcome: 'denied' })) +
+          (await this.shredScanAttemptCoordinates(cutoff))
         const summary: PrivacyShredRecord = {
           lastRunAt: new Date().toISOString(),
           recordsShredded,
@@ -304,11 +310,12 @@ export class MaintenanceService {
    * evidence are deliberately kept — they are the decisional metadata dispute
    * reviews rely on. Attempts are only ever blanked here, never deleted.
    */
-  private async shredScanAttemptCoordinates(cutoff: Date): Promise<number> {
+  private async shredScanAttemptCoordinates(cutoff: Date, only: Prisma.ScanAttemptWhereInput = {}): Promise<number> {
     let shredded = 0
     while (true) {
       const rows = await this.prisma.scanAttempt.findMany({
         where: {
+          ...only,
           timestamp: { lt: cutoff },
           OR: [
             { latitude: { not: null } },
