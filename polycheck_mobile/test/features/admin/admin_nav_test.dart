@@ -175,10 +175,10 @@ void main() {
         'subjects',
         'rooms',
         'reports',
-        'itConsole',
       ]);
       expect(menu.toSet().intersection(bar), isEmpty);
-      expect(menu.length + bar.length, AdminSection.values.length);
+      // Every section but the IT console, which is for IT coordinators only.
+      expect(menu.length + bar.length, AdminSection.values.length - 1);
 
       expect(_ids(adminMenuSectionsFor(_itCoordinator)), <String>['itConsole']);
     });
@@ -216,7 +216,9 @@ void main() {
       }
 
       final bar = adminBarSectionsFor(_superAdmin);
-      for (final section in AdminSection.values) {
+      for (final section in AdminSection.values.where(
+        (section) => section != AdminSection.itConsole,
+      )) {
         router.go(section.route);
         await tester.pumpAndSettle();
 
@@ -294,10 +296,10 @@ void main() {
         'Subjects',
         'Rooms',
         'Attendance reports',
-        'IT console',
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
+      expect(find.text('IT console'), findsNothing);
       // Bar labels are Dashboard / Users / Settings / Audit; full console
       // names for bar-embedded sections must not appear in the popup.
       for (final label in <String>[
@@ -307,7 +309,7 @@ void main() {
       ]) {
         expect(find.text(label), findsNothing, reason: label);
       }
-      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(7));
+      expect(find.byType(PopupMenuItem<AdminSection>), findsNWidgets(6));
     });
 
     testWidgets(

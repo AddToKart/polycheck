@@ -52,7 +52,14 @@ void main() {
   group('designation visibility matrix', () {
     test('super admin implicitly holds every console and tab', () {
       final access = adminAccessFor(superAdmin);
-      expect(access.sections, containsAll(AdminSection.values));
+      expect(
+        access.sections,
+        containsAll(
+          AdminSection.values.where((s) => s != AdminSection.itConsole),
+        ),
+      );
+      // Super admins manage accounts from User management instead.
+      expect(access.canOpen(AdminSection.itConsole), isFalse);
       expect(access.settingsTabs, containsAll(SettingsTab.values));
       expect(access.canManageDesignations, isTrue);
       expect(access.canEditInstitutionSettings, isTrue);

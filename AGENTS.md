@@ -1149,7 +1149,8 @@ import { haversineDistance } from '@polycheck/shared/utils'
     (`features/admin/presentation/widgets/audit_entry_sheet.dart`). No new endpoint: the list payload already
     carries it.
   - **IT coordinators** (designation `it_operations`; super admins pass too) now **read the audit log and run the
-    ledger check** (both read-only) and have an **IT Console** (`/faculty/it-console`, app `/admin/it-console`):
+    ledger check** (both read-only) and have an **IT Console** (`/faculty/it-console`, app `/admin/it-console`;
+    IT coordinators only on screen since the later rebuild):
     - **Accounts:** disable / turn on, sign out everywhere, temporary password. Each needs a 5–300 character
       reason and writes `it.account.*` (review level). **Coordinators act on students and plain professors only;
       super admins, other IT coordinators and oneself are left to a super admin** (`it_account_protected`).
@@ -1171,6 +1172,44 @@ import { haversineDistance } from '@polycheck/shared/utils'
     past the end time; with no end time, after 4 hours.
   - **Retention is read-only for IT** on the website System tab too (it was editable there and then refused with a
     403); IT saves only maintenance keys. The app already behaved this way.
+
+- **Tamper check replaces "Verify Ledger Integrity" (2026-12-04, website, app and server):** the same read-only
+  re-scan, explained for an administrator. Wording lives in `shared/src/constants/tamper-check.ts` (mirrored in
+  `polycheck_mobile/lib/src/core/utils/tamper_check.dart`, parity test): **never say hash, chain, anchor or ledger on
+  screen.** Web `components/audit/TamperCheckPanel.tsx`, app `widgets/tamper_check_card.dart`, both at the top of
+  the Audit Log.
+  - `GET /audit-logs/ledger/last` returns the latest `ledger.verified` row as "Last checked [when] by [who]"; over
+    24 h it says to run it again. A stored failure stays on screen until someone checks again.
+  - A failure names the subject, section, class date and student (`brokenAt.details`, looked up after the scan by
+    `audit-logs/tamper-check.ts`), says what to do, and offers a plain-text report (download on web, share in the
+    app; `tamperCheckReport`). Super admins also get "Open the class". Results carry `checkedAt` and `durationMs`.
+  - Nothing to check (no attendance) and records saved before protection began are two separate, neutral messages.
+  - `ledger.verified` metadata now keeps `status`, counts, `brokenAt` and duration; the critical highlight keys on
+    `status: 'broken'`, so "nothing to check" is no longer flagged as tampering. Older rows are read back with
+    `resultFromMetadata`.
+  - No date-range option on purpose: deleting the last records of a day is caught only by comparing each day's
+    nightly count over the whole table, so a partial "intact" would claim more than it checked.
+
+- **IT console for IT coordinators only, rebuilt (2026-12-04, website, app and server):** super admins no longer see
+  it (web menu, `canUseConsole` redirect, app `adminAccessFor` and `canOpenAdminPath`); they manage accounts from
+  User Management. The server routes still let a super admin through.
+  - New read routes (`backend/src/it-operations/it-insights.service.ts`): `GET /it/overview` (figures: signed in now
+    by device, disabled, waiting on a password, staff without two-step, two-step lockouts in 24 h, IT changes in 7
+    days), `GET /it/accounts/:id` (account, every unexpired session, last 20 history entries: changes to the
+    account and the person's own security steps) and `GET /it/activity` (every `it.*` change, filters `kind`,
+    `mine`, campus-date `from`/`to`).
+  - More filters: accounts `signedIn`, `twoStep`, `setup` (must_change | invited), `program`, `sort` (name, newest,
+    sessions); sessions `device`, `since` (hour, day, week), `activity` (recent | quiet), `userId`, `sort`. The
+    conditions are `accountWhere`/`sessionWhere` (tested). Session rows carry `deviceLabel` ("Chrome on Windows",
+    "PolyCheck app on Android") from `device-label.ts`; it is read from the user agent, so a hint.
+  - Website: masthead, figure strip (each figure opens its filtered list), tabs Accounts / Signed-in devices / IT
+    activity / System checks, shared `FilterToolbar`, rows with monogram and labels, a right-side account panel
+    (`components/it/ItAccountDrawer.tsx`) and a reason dialog with common reasons (`ItReasonDialog.tsx`). System
+    checks open with a plain list of what needs attention. Wording lives in `frontend/src/lib/it-console.ts`,
+    mirrored in `polycheck_mobile/lib/src/features/admin/domain/it_console_copy.dart`.
+  - App: same tabs with `SummaryTiles`, `StatusTabs`, `ListControls` (new `showSearch: false` for filter-only lists),
+    account sheet (`widgets/it_account_sheet.dart`) and cards in `widgets/it_console_parts.dart`.
+  - No database migration.
 
 ### Blocked
 - (none)

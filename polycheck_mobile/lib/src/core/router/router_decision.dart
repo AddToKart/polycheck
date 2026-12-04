@@ -40,6 +40,9 @@ const Set<String> itCoordinatorAdminPaths = <String>{
   '/admin/settings',
 };
 
+/// The one console screen a super admin does not get.
+const String superAdminHiddenAdminPath = '/admin/it-console';
+
 bool isAdminPath(String path) =>
     path == AppRoutes.adminPrefix ||
     path.startsWith('${AppRoutes.adminPrefix}/');
@@ -60,6 +63,9 @@ String? adminLandingPath(User? user) {
 bool canOpenAdminPath(User? user, String path) {
   if (user == null) return false;
   if (user.role == UserRole.superAdmin) {
+    // Super admins manage accounts from User management; the IT console is
+    // for IT coordinators only.
+    if (path == superAdminHiddenAdminPath) return false;
     return AppRoutes.adminPaths.contains(path) ||
         AppRoutes.adminPathPrefixes.any(path.startsWith);
   }

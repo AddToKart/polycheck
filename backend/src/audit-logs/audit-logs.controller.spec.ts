@@ -9,7 +9,8 @@ describe('AuditLogsController ledger verification (F9)', () => {
   function makeController(options: { createError?: Error } = {}) {
     const ledger = { verifyLedger: jest.fn().mockResolvedValue(verifyResult) }
     const prisma = {
-      auditRecord: undefined,
+      session: { findUnique: jest.fn().mockResolvedValue(null) },
+      attendanceRecord: { findUnique: jest.fn().mockResolvedValue(null) },
       auditLog: {
         create: options.createError
           ? jest.fn().mockRejectedValue(options.createError)
@@ -29,7 +30,14 @@ describe('AuditLogsController ledger verification (F9)', () => {
 
     const result = await controller.verifyLedger({ user } as never)
 
-    expect(result).toEqual(verifyResult)
+    expect(result).toEqual(
+      expect.objectContaining({
+        ...verifyResult,
+        status: 'verified',
+        checkedAt: expect.any(String),
+        durationMs: expect.any(Number),
+      }),
+    )
     expect(ledger.verifyLedger).toHaveBeenCalledWith(prisma)
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -37,7 +45,13 @@ describe('AuditLogsController ledger verification (F9)', () => {
         actorRole: 'super_admin',
         action: 'ledger.verified',
         entityType: 'audit',
-        metadata: { verified: true, recordsChecked: 7, sessionsChecked: 3 },
+        metadata: expect.objectContaining({
+          status: 'verified',
+          verified: true,
+          recordsChecked: 7,
+          sessionsChecked: 3,
+          lastAnchorDate: '2026-11-01',
+        }),
       }),
     })
   })
@@ -50,7 +64,22 @@ describe('AuditLogsController ledger verification (F9)', () => {
       brokenAt: { sessionId: 'sess-1', recordId: 'rec-2', reason: 'hash_mismatch' },
     }
     const ledger = { verifyLedger: jest.fn().mockResolvedValue(failed) }
-    const prisma = { auditLog: { create: jest.fn().mockResolvedValue({}) } }
+    const prisma = {
+      session: {
+        findUnique: jest.fn().mockResolvedValue({
+          subjectName: 'Programming',
+          date: '2026-12-02',
+          startTime: '08:00',
+          section: { section: '3-1', course: 'BSIT', subject: { code: 'IT 101', name: 'Programming' } },
+        }),
+      },
+      attendanceRecord: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ student: { fullName: 'Juan Dela Cruz', studentId: '2024-00001-MN-0' } }),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+    }
     const controller = new AuditLogsController(
       {} as never,
       ledger as unknown as LedgerService,
@@ -60,9 +89,21 @@ describe('AuditLogsController ledger verification (F9)', () => {
     const result = await controller.verifyLedger({ user } as never)
 
     expect(result.verified).toBe(false)
+    expect(result.status).toBe('broken')
+    expect(result.brokenAt?.details).toEqual(
+      expect.objectContaining({ subjectCode: 'IT 101', studentName: 'Juan Dela Cruz', sessionDate: '2026-12-02' }),
+    )
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        metadata: { verified: false, recordsChecked: 2, sessionsChecked: 1 },
+        metadata: expect.objectContaining({
+          status: 'broken',
+          verified: false,
+          recordsChecked: 2,
+          brokenAt: expect.objectContaining({
+            recordId: 'rec-2',
+            details: expect.objectContaining({ studentName: 'Juan Dela Cruz' }),
+          }),
+        }),
       }),
     })
   })
@@ -70,6 +111,6 @@ describe('AuditLogsController ledger verification (F9)', () => {
   it('keeps the verify run fail-open when the audit row cannot be written', async () => {
     const { controller } = makeController({ createError: new Error('audit table offline') })
 
-    await expect(controller.verifyLedger({ user } as never)).resolves.toEqual(verifyResult)
+    await expect(controller.verifyLedger({ user } as never)).resolves.toEqual(expect.objectContaining(verifyResult))
   })
 })

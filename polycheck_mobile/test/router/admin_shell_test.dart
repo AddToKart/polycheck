@@ -124,7 +124,10 @@ void main() {
       initialLocation: '/admin/dashboard',
     );
 
-    for (final section in AdminSection.values) {
+    // Every section a super admin has; the IT console is for IT coordinators.
+    for (final section in AdminSection.values.where(
+      (section) => section != AdminSection.itConsole,
+    )) {
       router.go(section.route);
       await tester.pumpAndSettle();
 

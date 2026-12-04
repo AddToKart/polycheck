@@ -262,8 +262,21 @@ body {
   }
 }
 
+@keyframes tamper-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   @layer components {
+    /* The tamper check's busy bar; it only runs while the check does. */
+    .tamper-sweep {
+      animation: tamper-sweep 1.4s ease-in-out infinite;
+    }
     /* A page assembles from the top down. The banner stays put. */
     :where(.page-shell:not(.page-shell-still)) > :not(.masthead) {
       animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;

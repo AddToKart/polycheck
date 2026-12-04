@@ -105,7 +105,11 @@ class ListControls extends StatefulWidget {
     this.sortOptions = const <ListOption>[],
     this.onSortChanged,
     this.onClear,
+    this.showSearch = true,
   });
+
+  /// False for lists that only filter; [searchHint] then names the filters.
+  final bool showSearch;
 
   final String query;
   final ValueChanged<String> onQueryChanged;
@@ -224,26 +228,36 @@ class _ListControlsState extends State<ListControls> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey<String>('list-search'),
-                controller: _search,
-                onChanged: widget.onQueryChanged,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: widget.searchHint,
-                  isDense: true,
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: widget.query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear search',
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => widget.onQueryChanged(''),
-                        ),
+            if (!widget.showSearch)
+              Expanded(
+                child: Text(
+                  widget.searchHint,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+                ),
+              )
+            else
+              Expanded(
+                child: TextField(
+                  key: const ValueKey<String>('list-search'),
+                  controller: _search,
+                  onChanged: widget.onQueryChanged,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: widget.searchHint,
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: widget.query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => widget.onQueryChanged(''),
+                          ),
+                  ),
                 ),
               ),
-            ),
             if (_hasSheet) ...[
               const SizedBox(width: 8),
               Tooltip(

@@ -254,6 +254,25 @@ function detailOf({ action, metadata }: DescribedEntry, changes: Record<string, 
     if (text(metadata.room)) parts.push(`Room ${String(metadata.room)}`)
     const clashes = number(metadata.clashes)
     if (clashes) parts.push(`${plural(clashes, 'class meeting')} shared`)
+  } else if (action === 'ledger.verified') {
+    const checked = number(metadata.recordsChecked) ?? 0
+    const broken =
+      metadata.status === 'broken' || (metadata.status === undefined && metadata.verified === false && checked > 0)
+    if (broken) {
+      const at = (metadata.brokenAt ?? {}) as Record<string, unknown>
+      const details = (at.details ?? {}) as Record<string, unknown>
+      parts.push('Found a changed or deleted attendance record')
+      const where = [details.subjectCode ?? details.subjectName, details.sectionName, details.sessionDate]
+        .filter(text)
+        .map(String)
+        .join(' · ')
+      if (where) parts.push(where)
+      if (text(details.studentName)) parts.push(String(details.studentName))
+    } else if (metadata.status === 'insufficient_data' || (metadata.verified === false && checked === 0)) {
+      parts.push('Nothing could be checked yet')
+    } else {
+      parts.push(`${plural(checked, 'record')} intact`)
+    }
   } else if (action.startsWith('it.account.') || action === 'it.session.ended') {
     if (text(metadata.targetName)) parts.push(String(metadata.targetName))
     if (text(metadata.reason)) parts.push(`reason: ${String(metadata.reason)}`)

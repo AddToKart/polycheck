@@ -129,7 +129,6 @@ const superAdminNav: NavItem[] = [
   { label: 'Subjects', href: '/faculty/subjects', icon: BookOpen, group: 'Setup' },
   { label: 'Audit Log', href: '/faculty/audit-logs', icon: FileClock, group: 'System' },
   { label: 'Server Status', href: '/faculty/server-status', icon: Server, group: 'System' },
-  { label: 'IT Console', href: '/faculty/it-console', icon: LifeBuoy, group: 'System' },
   { label: 'Institution Settings', href: '/faculty/settings', icon: Settings, group: 'System' },
   { label: 'Global Search', href: '/faculty/search', icon: Search, group: 'Tools' },
   { label: 'Assistant', href: '/faculty/assistant', icon: Sparkles, group: 'Tools' },

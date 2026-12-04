@@ -860,19 +860,66 @@ class LedgerBreak {
     required this.sessionId,
     required this.recordId,
     required this.reason,
+    this.details,
   });
 
   factory LedgerBreak.fromJson(Map<String, dynamic> json) {
+    final details = json['details'];
     return LedgerBreak(
       sessionId: json['sessionId'] as String? ?? '',
       recordId: json['recordId'] as String? ?? '',
       reason: json['reason'] as String? ?? '',
+      details: details is Map
+          ? LedgerBreakDetails.fromJson(_map(details))
+          : null,
     );
   }
 
   final String sessionId;
   final String recordId;
   final String reason;
+
+  /// Which class and student the record belongs to, when it still exists.
+  final LedgerBreakDetails? details;
+}
+
+/// Plain facts about a record that failed the tamper check.
+@immutable
+class LedgerBreakDetails {
+  const LedgerBreakDetails({
+    this.subjectCode,
+    this.subjectName,
+    this.sectionName,
+    this.sessionDate,
+    this.startTime,
+    this.studentName,
+    this.studentNumber,
+  });
+
+  factory LedgerBreakDetails.fromJson(Map<String, dynamic> json) {
+    String? read(String key) {
+      final value = json[key];
+      return value is String && value.isNotEmpty ? value : null;
+    }
+
+    return LedgerBreakDetails(
+      subjectCode: read('subjectCode'),
+      subjectName: read('subjectName'),
+      sectionName: read('sectionName'),
+      sessionDate: read('sessionDate'),
+      startTime: read('startTime'),
+      studentName: read('studentName'),
+      studentNumber: read('studentNumber'),
+    );
+  }
+
+  final String? subjectCode;
+  final String? subjectName;
+  final String? sectionName;
+  final String? sessionDate;
+  final String? startTime;
+  final String? studentName;
+  final String? studentNumber;
 }
 
 @immutable
@@ -885,6 +932,8 @@ class LedgerVerifyResult {
     this.unhashedRecords = 0,
     this.lastAnchorDate,
     this.brokenAt,
+    this.checkedAt,
+    this.durationMs,
   });
 
   factory LedgerVerifyResult.fromJson(Map<String, dynamic> json) {
@@ -897,6 +946,8 @@ class LedgerVerifyResult {
       unhashedRecords: (json['unhashedRecords'] as num?)?.toInt() ?? 0,
       lastAnchorDate: json['lastAnchorDate'] as String?,
       brokenAt: broken is Map ? LedgerBreak.fromJson(_map(broken)) : null,
+      checkedAt: json['checkedAt'] as String?,
+      durationMs: (json['durationMs'] as num?)?.toInt(),
     );
   }
 
@@ -904,17 +955,46 @@ class LedgerVerifyResult {
 
   /// Server-declared outcome: `verified`, `broken` or `insufficient_data`.
   ///
-  /// Null when talking to an older backend; [ledgerOutcomeOf] then derives the
-  /// outcome from [verified] so existing responses keep decoding.
+  /// Null when talking to an older backend; the outcome is then derived from
+  /// [verified].
   final String? status;
   final int recordsChecked;
   final int sessionsChecked;
 
-  /// Attendance rows with no chain entry. Non-zero means the ledger is not
-  /// fully anchored even when the chained rows themselves verify.
+  /// Records saved before tamper protection began; they cannot be checked.
   final int unhashedRecords;
   final String? lastAnchorDate;
   final LedgerBreak? brokenAt;
+
+  /// When the check finished (ISO); sent by servers from 2026-12-04.
+  final String? checkedAt;
+  final int? durationMs;
+}
+
+/// The latest tamper check, read back from the audit log.
+@immutable
+class LedgerLastCheck {
+  const LedgerLastCheck({
+    required this.checkedAt,
+    required this.result,
+    this.checkedByName,
+  });
+
+  factory LedgerLastCheck.fromJson(Map<String, dynamic> json) {
+    final by = json['checkedBy'];
+    final result = json['result'];
+    return LedgerLastCheck(
+      checkedAt: json['checkedAt'] as String? ?? '',
+      checkedByName: by is Map ? by['name'] as String? : null,
+      result: LedgerVerifyResult.fromJson(
+        result is Map ? _map(result) : <String, dynamic>{},
+      ),
+    );
+  }
+
+  final String checkedAt;
+  final String? checkedByName;
+  final LedgerVerifyResult result;
 }
 
 @immutable

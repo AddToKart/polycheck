@@ -46,7 +46,7 @@ interface AtRiskReferralRow {
 }
 
 test.describe('Wow-factor suite (F1–F9)', () => {
-  test('F9: super admin verifies the attendance hash-chain ledger', async ({ page }) => {
+  test('F9: super admin runs the attendance tamper check', async ({ page }) => {
     const errors = trackErrors(page)
     await loginFaculty(page, ADMIN_EMAIL)
     await page.goto('/faculty/audit-logs')
@@ -58,9 +58,9 @@ test.describe('Wow-factor suite (F1–F9)', () => {
 
     const banner = page.getByTestId('ledger-verify-result')
     await expect(banner).toBeVisible({ timeout: 30_000 })
-    await expect(banner).toContainText('Ledger intact')
+    await expect(banner).toContainText('All attendance records are intact')
     const bannerText = (await banner.textContent()) ?? ''
-    const counts = bannerText.match(/([\d,]+) records across ([\d,]+) sessions verified/)
+    const counts = bannerText.match(/([\d,]+) records in ([\d,]+) classes were checked/)
     expect(counts, `banner should carry both counts: ${bannerText}`).toBeTruthy()
     expect(Number.parseInt(counts![1].replaceAll(',', ''), 10)).toBeGreaterThan(0)
     expect(Number.parseInt(counts![2].replaceAll(',', ''), 10)).toBeGreaterThan(0)

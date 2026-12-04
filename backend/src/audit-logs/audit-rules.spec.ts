@@ -44,8 +44,32 @@ describe('audit rules', () => {
   })
 
   it('highlights a failed integrity check but not a passing one', () => {
-    expect(ruleFor(entry('ledger.verified', 'succeeded', { verified: false }))?.level).toBe('critical')
-    expect(ruleFor(entry('ledger.verified', 'succeeded', { verified: true }))).toBeUndefined()
+    expect(ruleFor(entry('ledger.verified', 'succeeded', { status: 'broken', verified: false }))?.level).toBe(
+      'critical',
+    )
+    expect(ruleFor(entry('ledger.verified', 'succeeded', { status: 'verified', verified: true }))).toBeUndefined()
+    // Nothing to check is not tampering.
+    expect(
+      ruleFor(entry('ledger.verified', 'succeeded', { status: 'insufficient_data', verified: false })),
+    ).toBeUndefined()
+    const describe = (metadata: Record<string, unknown>) =>
+      describeEntry(
+        { action: 'ledger.verified', entityType: 'audit', entityId: null, metadata } as never,
+        targetsOf({ action: 'ledger.verified', entityType: 'audit', entityId: null, metadata: {} } as never),
+        noNames(),
+      ).detail
+    expect(describe({ status: 'verified', verified: true, recordsChecked: 12 })).toContain('12 records intact')
+    expect(describe({ status: 'insufficient_data', verified: false, recordsChecked: 0 })).toContain(
+      'Nothing could be checked yet',
+    )
+    const broken = describe({
+      status: 'broken',
+      verified: false,
+      recordsChecked: 3,
+      brokenAt: { details: { subjectCode: 'IT 101', sessionDate: '2026-12-02', studentName: 'Juan Dela Cruz' } },
+    })
+    expect(broken).toContain('Found a changed or deleted attendance record')
+    expect(broken).toContain('Juan Dela Cruz')
   })
 
   it('highlights a start refused for being off campus, and no other refusal', () => {

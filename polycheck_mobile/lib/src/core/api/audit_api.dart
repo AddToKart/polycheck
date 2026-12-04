@@ -16,4 +16,11 @@ class AuditApi extends ApiBase {
     final data = await postJson('/audit-logs/ledger/verify');
     return LedgerVerifyResult.fromJson(asMap(data));
   }
+
+  /// When the records were last checked, or null before the first check.
+  Future<LedgerLastCheck?> getLastLedgerCheck() async {
+    final data = asMap(await getJson('/audit-logs/ledger/last'));
+    final last = data['lastCheck'];
+    return last is Map ? LedgerLastCheck.fromJson(asMap(last)) : null;
+  }
 }

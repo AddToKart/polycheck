@@ -84,5 +84,30 @@ export interface LedgerVerifyResult {
     sessionId: string;
     recordId: string;
     reason: LedgerBreakReason;
+    /** Who and which class the record belongs to, when it can still be found. */
+    details?: LedgerBreakDetails;
   };
+  /** When the check finished (ISO). Sent by servers from 2026-12-04. */
+  checkedAt?: string;
+  /** How long the check took. */
+  durationMs?: number;
+}
+
+/** Plain facts about the record that failed, so a reader need not look up ids. */
+export interface LedgerBreakDetails {
+  subjectCode?: string;
+  subjectName?: string;
+  sectionName?: string;
+  /** Class date, `YYYY-MM-DD`. */
+  sessionDate?: string;
+  startTime?: string;
+  studentName?: string;
+  studentNumber?: string;
+}
+
+/** The most recent tamper check, read back from the audit log. */
+export interface LedgerLastCheck {
+  checkedAt: string;
+  checkedBy: { id: string; name: string; role: string } | null;
+  result: LedgerVerifyResult;
 }

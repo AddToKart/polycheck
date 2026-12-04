@@ -73,7 +73,7 @@ void main() {
       );
       expect(
         describeAuditAction('ledger.verified'),
-        'Checked the attendance ledger',
+        'Ran the attendance tamper check',
       );
       expect(
         describeAuditAction('ai.tool.find_users'),

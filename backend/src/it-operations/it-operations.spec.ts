@@ -1,5 +1,7 @@
 import type { RequestUser } from '../auth/authenticated-principal'
-import { ItAccountsService, deviceKind } from './it-accounts.service'
+import { ItAccountsService, accountWhere, deviceKind, sessionWhere } from './it-accounts.service'
+import { describeDevice } from './device-label'
+import { ItInsightsService } from './it-insights.service'
 import { SystemHealthService } from './system-health.service'
 
 type Row = Record<string, any>
@@ -98,7 +100,8 @@ function accountsHarness() {
   const audits: Row[] = []
   const prisma: any = {
     user: {
-      findUnique: async ({ where }: Row) => (users.has(where.id) ? { ...users.get(where.id) } : null),
+      findUnique: async ({ where }: Row) =>
+        users.has(where.id) ? { createdAt: new Date(0), activationPending: false, ...users.get(where.id) } : null,
       update: async ({ where, data }: Row) => {
         const row = users.get(where.id)!
         for (const [k, v] of Object.entries(data))
@@ -119,6 +122,8 @@ function accountsHarness() {
         const s = sessions.find((row) => row.id === where.id)
         return s ? { ...s, user: { ...users.get(s.userId) } } : null
       },
+      findMany: async ({ where }: Row) =>
+        sessions.filter((s) => (where.userId?.in ? where.userId.in.includes(s.userId) : s.userId === where.userId)),
       groupBy: async ({ where }: Row) =>
         where.userId.in
           .map((id: string) => {
@@ -223,6 +228,126 @@ describe('ItAccountsService', () => {
     expect(deviceKind('mobile-1')).toBe('mobile')
     expect(deviceKind('web-1')).toBe('web')
     expect(deviceKind(null)).toBe('unknown')
+  })
+
+  it('reports devices by kind on the account row after an action', async () => {
+    const h = accountsHarness()
+    const result = await h.service.act(it_, 'prof-1', 'disable', 'Suspicious sign-ins reported')
+    expect(result.account.devices).toEqual({ mobile: 0, web: 0, unknown: 0 })
+    expect(result.account.createdAt).toBe(new Date(0).toISOString())
+  })
+})
+
+describe('IT console filters', () => {
+  const now = new Date('2026-12-04T10:00:00Z')
+
+  it('combines account filters into one condition', () => {
+    expect(accountWhere({})).toEqual({})
+    const where = accountWhere(
+      { role: 'student', signedIn: 'no', twoStep: 'off', setup: 'invited', program: 'bsit' },
+      now,
+    )
+    expect(where.AND).toEqual(
+      expect.arrayContaining([
+        { role: 'student' },
+        { NOT: { authSessions: { some: { expiresAt: { gt: now } } } } },
+        { mfaEnabled: false },
+        { activationPending: true },
+        { program: { equals: 'bsit', mode: 'insensitive' } },
+      ]),
+    )
+  })
+
+  it('keeps only unexpired sessions and applies device and time filters', () => {
+    expect(sessionWhere({}, now)).toEqual({ expiresAt: { gt: now } })
+    const where = sessionWhere({ device: 'mobile', since: 'day', activity: 'quiet' }, now)
+    expect(where.AND).toEqual(
+      expect.arrayContaining([
+        { expiresAt: { gt: now } },
+        { deviceId: { startsWith: 'mobile-' } },
+        { createdAt: { gte: new Date('2026-12-03T10:00:00Z') } },
+        { updatedAt: { lt: new Date('2026-11-27T10:00:00Z') } },
+      ]),
+    )
+  })
+
+  it('describes the device in plain words', () => {
+    const chrome =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+    expect(describeDevice(chrome, 'web')).toBe('Chrome on Windows')
+    expect(describeDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_1) Version/17.1 Safari/605.1.15', 'web')).toBe(
+      'Safari on Mac',
+    )
+    expect(describeDevice('Dart/3.12 (dart:io)', 'mobile')).toBe('PolyCheck app')
+    expect(describeDevice('Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile', 'mobile')).toBe(
+      'PolyCheck app on Android',
+    )
+    expect(describeDevice(null, 'unknown')).toBe('Unknown device')
+  })
+})
+
+describe('ItInsightsService', () => {
+  const audit = (over: Row) => ({
+    id: over.id ?? 'a1',
+    actorId: 'it-1',
+    action: 'it.account.disabled',
+    entityId: 'stu-1',
+    metadata: { targetName: 'Ana Student', targetRole: 'student', reason: 'Phone stolen', sessionsEnded: 2 },
+    createdAt: new Date('2026-12-04T02:00:00Z'),
+    ...over,
+  })
+
+  function insightsHarness(rows: Row[]) {
+    const calls: Row[] = []
+    const prisma: any = {
+      user: {
+        groupBy: async () => [
+          { role: 'student', _count: { _all: 40 } },
+          { role: 'teacher', _count: { _all: 5 } },
+          { role: 'super_admin', _count: { _all: 1 } },
+        ],
+        count: async () => 2,
+        findMany: async () => [{ id: 'it-1', fullName: 'Ivy IT' }],
+      },
+      authSession: {
+        findMany: async () => [{ deviceId: 'mobile-1' }, { deviceId: 'web-1' }, { deviceId: null }],
+        groupBy: async () => [{ userId: 'a' }, { userId: 'b' }],
+        count: async () => 1,
+      },
+      auditLog: {
+        count: async () => rows.length,
+        findMany: async (args: Row) => {
+          calls.push(args)
+          return rows
+        },
+      },
+    }
+    return { service: new ItInsightsService(prisma, {} as any), calls }
+  }
+
+  it('counts accounts and signed-in devices for the overview', async () => {
+    const { service } = insightsHarness([])
+    const overview = await service.overview(new Date('2026-12-04T10:00:00Z'))
+    expect(overview.accounts).toMatchObject({ total: 46, students: 40, professors: 5, administrators: 1, disabled: 2 })
+    expect(overview.sessions).toMatchObject({ total: 3, people: 2, mobile: 1, web: 1, unknown: 1, startedLast24h: 1 })
+  })
+
+  it('lists console changes with who, whom and why, filtered by kind and campus dates', async () => {
+    const { service, calls } = insightsHarness([audit({})])
+    const page = await service.activity(it_, { kind: 'disabled', mine: true, from: '2026-12-04', to: '2026-12-04' })
+    expect(page.items[0]).toMatchObject({
+      kind: 'disabled',
+      actorName: 'Ivy IT',
+      targetName: 'Ana Student',
+      reason: 'Phone stolen',
+      sessionsEnded: 2,
+    })
+    expect(calls[0].where).toMatchObject({
+      action: 'it.account.disabled',
+      actorId: 'it-1',
+      createdAt: { gte: new Date('2026-12-03T16:00:00Z'), lt: new Date('2026-12-04T16:00:00Z') },
+    })
+    await expect(service.activity(it_, { from: '2026-12-05', to: '2026-12-04' })).rejects.toThrow(/end date/)
   })
 })
 

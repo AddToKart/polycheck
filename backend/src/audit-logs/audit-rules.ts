@@ -122,9 +122,9 @@ export const AUDIT_RULES: AuditRule[] = [
   { level: 'review', flag: 'Shared a room another class had', actions: ['session.room_overlap_acknowledged'] },
   {
     level: 'critical',
-    flag: 'Attendance records failed the integrity check',
+    flag: 'Tamper check found a changed or deleted attendance record',
     actions: ['ledger.verified'],
-    when: { key: 'verified', equals: false },
+    when: { key: 'status', equals: 'broken' },
   },
   { level: 'critical', flag: 'An account without permission tried to import', actions: ['admin.user.import_refused'] },
   {

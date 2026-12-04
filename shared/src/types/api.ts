@@ -61,7 +61,7 @@ import type {
   HostStartResult,
 } from "./index";
 import type { RecordTimeline, ScanAttemptView } from "./attendance";
-import type { LedgerVerifyResult } from "../utils/ledger";
+import type { LedgerLastCheck, LedgerVerifyResult } from "../utils/ledger";
 import type {
   AdminOverview,
   AdminUserFilters,
@@ -127,6 +127,10 @@ import type { MfaBackupCodes, MfaEmailCodeResult, MfaSetupStart, MfaStatus } fro
 import type {
   ItAccountAction,
   ItAccountActionResult,
+  ItAccountDetail,
+  ItActivityPage,
+  ItActivityQuery,
+  ItOverview,
   ItAccountPage,
   ItAccountQuery,
   ItDiagnostics,
@@ -776,6 +780,8 @@ export interface ApiClient {
   getScanAttempts(sessionId?: string): Promise<ScanAttemptView[]>;
   getRecordTimeline(recordId: string): Promise<RecordTimeline>;
   verifyLedger(): Promise<LedgerVerifyResult>;
+  /** The latest tamper check, or null when none has run. */
+  getLastLedgerCheck(): Promise<LedgerLastCheck | null>;
 
   // ── Excuses (Wave 4) ──
   requestExcuse(
@@ -871,6 +877,9 @@ export interface ApiClient {
   getItSessions(query?: ItSessionQuery): Promise<ItSessionPage>;
   endItSession(id: string, reason: string): Promise<{ ended: boolean }>;
   getItDiagnostics(): Promise<ItDiagnostics>;
+  getItOverview(): Promise<ItOverview>;
+  getItAccount(id: string): Promise<ItAccountDetail>;
+  getItActivity(query?: ItActivityQuery): Promise<ItActivityPage>;
 
   // ── Account governance (GOV) ──
   teacherResetStudentPassword(

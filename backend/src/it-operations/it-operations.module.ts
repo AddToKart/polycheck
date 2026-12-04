@@ -6,6 +6,7 @@ import { RealtimeModule } from '../realtime/realtime.module'
 import { SettingsModule } from '../settings/settings.module'
 import { ItAccountsService } from './it-accounts.service'
 import { ItDiagnosticsService } from './it-diagnostics.service'
+import { ItInsightsService } from './it-insights.service'
 import { ItOperationsController } from './it-operations.controller'
 import { SystemHealthService } from './system-health.service'
 
@@ -13,7 +14,7 @@ import { SystemHealthService } from './system-health.service'
 @Module({
   imports: [InfrastructureModule, NotificationsModule, ProofsModule, RealtimeModule, SettingsModule],
   controllers: [ItOperationsController],
-  providers: [ItAccountsService, ItDiagnosticsService, SystemHealthService],
+  providers: [ItAccountsService, ItDiagnosticsService, ItInsightsService, SystemHealthService],
   exports: [SystemHealthService],
 })
 export class ItOperationsModule {}

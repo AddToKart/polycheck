@@ -1,6 +1,7 @@
 /**
  * IT coordinator operations: incident response on accounts, sign-in session visibility, diagnostics, server
- * instances and health alerts. Every route is gated by the `it_operations` designation; super admins pass too.
+ * instances and health alerts. Every route is gated by the `it_operations` designation. Super admins pass the
+ * server check but have no IT console on screen: they manage accounts from User Management.
  *
  * IT coordinators can act on students and plain professors only. Super admins and other IT coordinators are
  * left to a super admin, so two coordinators can never lock each other out.
@@ -23,6 +24,15 @@ export interface ItAccountRow {
   /** Sign-in sessions that have not expired. */
   activeSessions: number
   lastActiveAt?: string | null
+  /** Unexpired sessions by device kind. */
+  devices?: { mobile: number; web: number; unknown: number }
+  createdAt?: string
+  /** Invited by email and has not set a password yet. */
+  activationPending?: boolean
+  /** A student account tied to one phone. */
+  deviceBound?: boolean
+  /** Until when only the phone that signed out may sign in (students). */
+  deviceCooldownUntil?: string | null
   /** True when IT may not change this account (super admins, other IT coordinators, yourself). */
   protected: boolean
 }
@@ -34,10 +44,20 @@ export interface ItAccountPage {
   pageSize: number
 }
 
+export type ItAccountSort = 'name' | 'newest' | 'sessions'
+
 export interface ItAccountQuery {
   q?: string
   role?: ItAccountRole
   status?: 'active' | 'disabled'
+  /** `yes`: has at least one unexpired session. */
+  signedIn?: 'yes' | 'no'
+  twoStep?: 'on' | 'off'
+  /** `must_change`: must choose a new password at next sign-in; `invited`: has not activated yet. */
+  setup?: 'must_change' | 'invited'
+  /** Program code, students only. */
+  program?: string
+  sort?: ItAccountSort
   page?: number
   pageSize?: number
 }
@@ -61,6 +81,8 @@ export interface ItSessionRow {
   userRole: string
   studentId?: string | null
   deviceKind: ItSessionDeviceKind
+  /** Plain description of the device, such as "Chrome on Windows" or "PolyCheck app on Android". */
+  deviceLabel?: string
   ipAddress?: string | null
   userAgent?: string | null
   createdAt: string
@@ -80,11 +102,119 @@ export interface ItSessionPage {
   pageSize: number
 }
 
+export type ItSessionSort = 'recent' | 'newest' | 'oldest' | 'expiring'
+
 export interface ItSessionQuery {
   q?: string
   role?: ItAccountRole | 'super_admin'
+  device?: ItSessionDeviceKind
+  /** Signed in within the last hour, day or week. */
+  since?: 'hour' | 'day' | 'week'
+  /** `recent`: used in the last 24 hours; `quiet`: not used for 7 days or more. */
+  activity?: 'recent' | 'quiet'
+  userId?: string
+  sort?: ItSessionSort
   page?: number
   pageSize?: number
+}
+
+/** The figures at the top of the IT console. */
+export interface ItOverview {
+  generatedAt: string
+  accounts: {
+    total: number
+    students: number
+    professors: number
+    administrators: number
+    disabled: number
+    mustChangePassword: number
+    invited: number
+    /** Professors and administrators with two-step sign-in off. */
+    staffWithoutTwoStep: number
+  }
+  sessions: {
+    total: number
+    /** Distinct people signed in. */
+    people: number
+    mobile: number
+    web: number
+    unknown: number
+    startedLast24h: number
+  }
+  /** Accounts locked for entering wrong two-step codes, last 24 hours. */
+  twoStepLockouts24h: number
+  /** IT console actions, last 7 days. */
+  actionsLast7Days: number
+}
+
+/** One line of an account's history. */
+export interface ItHistoryEntry {
+  id: string
+  action: string
+  /** The action in plain words. */
+  label: string
+  at: string
+  actorName: string | null
+  /** The person did it themselves. */
+  bySelf: boolean
+  reason?: string | null
+}
+
+export interface ItAccountDetail {
+  account: ItAccountRow
+  sessions: ItSessionRow[]
+  history: ItHistoryEntry[]
+}
+
+export type ItActivityKind = 'disabled' | 'enabled' | 'signed_out' | 'password_reset' | 'session_ended'
+
+export const IT_ACTIVITY_ACTIONS: Record<ItActivityKind, string> = {
+  disabled: 'it.account.disabled',
+  enabled: 'it.account.enabled',
+  signed_out: 'it.account.signed_out',
+  password_reset: 'it.account.password_reset',
+  session_ended: 'it.session.ended',
+}
+
+export const IT_ACTIVITY_LABELS: Record<ItActivityKind, string> = {
+  disabled: 'Disabled an account',
+  enabled: 'Turned an account back on',
+  signed_out: 'Signed an account out everywhere',
+  password_reset: 'Issued a temporary password',
+  session_ended: 'Ended one sign-in session',
+}
+
+/** One change made from the IT console. */
+export interface ItActivityEntry {
+  id: string
+  kind: ItActivityKind
+  at: string
+  actorId: string
+  actorName: string | null
+  targetId: string | null
+  targetName: string | null
+  targetRole: string | null
+  reason: string | null
+  sessionsEnded?: number | null
+  deviceKind?: ItSessionDeviceKind | null
+}
+
+export interface ItActivityQuery {
+  kind?: ItActivityKind
+  /** Only changes made by the person asking. */
+  mine?: boolean
+  /** Campus dates, `YYYY-MM-DD`. */
+  from?: string
+  to?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface ItActivityPage {
+  items: ItActivityEntry[]
+  total: number
+  page: number
+  pageSize: number
 }
 
 export interface ItQueueFailure {

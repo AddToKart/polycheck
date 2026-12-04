@@ -97,7 +97,11 @@ AdminAccess adminAccessFor(PolyUser? user) {
     final institution = _isInstitutionSuperAdmin(user);
     final departmentPin = institution ? null : _trimmedDepartment(user);
     return AdminAccess(
-      sections: AdminSection.values.toSet(),
+      // The IT console is for IT coordinators; super admins manage accounts
+      // from User management, which does more.
+      sections: AdminSection.values
+          .where((section) => section != AdminSection.itConsole)
+          .toSet(),
       settingsTabs: SettingsTab.values.toSet(),
       canManageDesignations: true,
       canEditInstitutionSettings: institution,

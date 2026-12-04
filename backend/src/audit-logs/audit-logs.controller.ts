@@ -8,6 +8,7 @@ import { RequireDesignation } from '../common/decorators/require-designation.dec
 import { LedgerService } from '../attendance/ledger.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { AuditLogsService } from './audit-logs.service'
+import { checkMetadata, finishCheck, lastCheck } from './tamper-check'
 
 export class AuditLogQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page = 1
@@ -47,15 +48,16 @@ export class AuditLogsController {
   }
 
   /**
-   * Read-only, idempotent chain verification (F9/WF-LD11). The outcome is
-   * audited fail-open per repo convention; the verify run itself never
+   * The attendance tamper check: a read-only, idempotent re-scan of the record seals (F9/WF-LD11). The outcome is
+   * audited fail-open per repo convention, with enough detail to show the last run again; the run itself never
    * mutates attendance rows.
    */
   @Post('ledger/verify')
   @Roles('teacher', 'super_admin')
   @RequireDesignation('it_operations')
   async verifyLedger(@Request() req: AuthenticatedRequest) {
-    const result = await this.ledger.verifyLedger(this.prisma)
+    const startedAt = Date.now()
+    const result = await finishCheck(this.prisma, await this.ledger.verifyLedger(this.prisma), startedAt)
     try {
       await this.prisma.auditLog.create({
         data: {
@@ -63,11 +65,7 @@ export class AuditLogsController {
           actorRole: req.user.role,
           action: 'ledger.verified',
           entityType: 'audit',
-          metadata: {
-            verified: result.verified,
-            recordsChecked: result.recordsChecked,
-            sessionsChecked: result.sessionsChecked,
-          },
+          metadata: checkMetadata(result),
         },
       })
     } catch (error) {
@@ -78,5 +76,13 @@ export class AuditLogsController {
       )
     }
     return result
+  }
+
+  /** When the records were last checked, by whom, and what was found. `lastCheck` is null before the first run. */
+  @Get('ledger/last')
+  @Roles('teacher', 'super_admin')
+  @RequireDesignation('it_operations')
+  async lastLedgerCheck() {
+    return { lastCheck: await lastCheck(this.prisma) }
   }
 }

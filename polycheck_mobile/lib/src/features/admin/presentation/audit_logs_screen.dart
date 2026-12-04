@@ -16,9 +16,9 @@ import '../../../core/widgets/list_controls.dart';
 import '../../../core/widgets/paged_list.dart';
 import '../../../core/widgets/campus_empty_state.dart';
 import '../domain/admin_access.dart';
-import '../domain/ledger_banner.dart';
 import 'widgets/admin_common.dart';
 import 'widgets/audit_entry_sheet.dart';
+import 'widgets/tamper_check_card.dart';
 
 class AuditLogsScreen extends ConsumerStatefulWidget {
   const AuditLogsScreen({super.key});
@@ -42,7 +42,6 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
   int _pageNumber = 1;
   bool _loading = true;
   String? _error;
-  LedgerVerifyState _ledger = const LedgerVerifyState.idle();
   int _requestId = 0;
 
   @override
@@ -164,36 +163,14 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
     ),
   ];
 
-  Future<void> _verifyLedger() async {
-    setState(() => _ledger = const LedgerVerifyState.busy());
-    try {
-      final result = await ref.read(auditApiProvider).verifyLedger();
-      if (!mounted) return;
-      setState(() => _ledger = LedgerVerifyState.done(result));
-    } catch (error) {
-      if (!mounted) return;
-      setState(
-        () => _ledger = LedgerVerifyState.failed(
-          error is ApiRequestError ? error.message : '$error',
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final banner = ledgerBannerFor(_ledger);
     final page = _page;
     return AdminScaffold(
       title: 'Audit log',
       subtitle: 'What people are doing',
       section: AdminSection.auditLogs,
       actions: <Widget>[
-        IconButton(
-          tooltip: 'Verify ledger integrity',
-          onPressed: _ledger.isBusy ? null : _verifyLedger,
-          icon: const Icon(Icons.verified_user_outlined),
-        ),
         IconButton(
           tooltip: 'Refresh audit log',
           onPressed: _loading ? null : _load,
@@ -203,10 +180,8 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
-          if (banner != null) ...<Widget>[
-            _LedgerBannerView(banner: banner),
-            const SizedBox(height: 12),
-          ],
+          TamperCheckCard(onChecked: _load),
+          const SizedBox(height: 12),
           StatusTabs(
             value: _highlight,
             onChanged: (value) => _change(() => _highlight = value),
@@ -328,81 +303,6 @@ const Map<String, String> _roleLabels = {
   'system': 'System',
 };
 
-class _LedgerBannerView extends StatelessWidget {
-  const _LedgerBannerView({required this.banner});
-
-  final LedgerBanner banner;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = BrandTheme.of(context);
-    final (background, border, foreground, icon) = switch (banner.tone) {
-      LedgerBannerTone.busy => (
-        tokens.campus,
-        tokens.borderSubtle,
-        tokens.onSurface,
-        Icons.hourglass_top,
-      ),
-      LedgerBannerTone.verified => (
-        tokens.gold.withValues(alpha: 0.18),
-        tokens.gold,
-        tokens.deepMaroon,
-        Icons.verified_outlined,
-      ),
-      LedgerBannerTone.insufficient => (
-        tokens.surface,
-        tokens.gold,
-        tokens.deepMaroon,
-        Icons.warning_amber_rounded,
-      ),
-      LedgerBannerTone.broken || LedgerBannerTone.error => (
-        tokens.deepMaroon,
-        tokens.deepMaroon,
-        Colors.white,
-        Icons.link_off,
-      ),
-    };
-    return Container(
-      decoration: BoxDecoration(
-        color: background,
-        border: Border.all(color: border),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 20, color: foreground),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  banner.title,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (banner.detail != null)
-                  Text(
-                    banner.detail!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: foreground,
-                      height: 1.4,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One entry: who, when, what happened and to what. Broken rules and changes made by hand
-/// carry a colored edge and say why.
 class _AuditRow extends StatelessWidget {
   const _AuditRow({required this.entry});
 

@@ -17,6 +17,10 @@ import {
   type ItAccountActionResult,
   type ItAccountPage,
   type ItAccountQuery,
+  type ItAccountDetail,
+  type ItActivityPage,
+  type ItActivityQuery,
+  type ItOverview,
   type ItDiagnostics,
   type ItSessionPage,
   type ItSessionQuery,
@@ -156,6 +160,7 @@ import {
   type MaintenanceStatus,
   type ScanAttemptView,
   type RecordTimeline,
+  type LedgerLastCheck,
   type LedgerVerifyResult,
   type PrivacyCenterSnapshot,
   type ClassDetailsInput,
@@ -2250,6 +2255,10 @@ const apiBase = {
   async verifyLedger(): Promise<LedgerVerifyResult> {
     return post("/audit-logs/ledger/verify");
   },
+  async getLastLedgerCheck(): Promise<LedgerLastCheck | null> {
+    const reply = await get<{ lastCheck: LedgerLastCheck | null }>("/audit-logs/ledger/last");
+    return reply?.lastCheck ?? null;
+  },
 
   // ── Excuses (Wave 4) ──
   requestExcuse(
@@ -2544,6 +2553,18 @@ const apiBase = {
 
   getItDiagnostics(): Promise<ItDiagnostics> {
     return get("/it/diagnostics");
+  },
+
+  getItOverview(): Promise<ItOverview> {
+    return get("/it/overview");
+  },
+
+  getItAccount(id: string): Promise<ItAccountDetail> {
+    return get(`/it/accounts/${encodeURIComponent(id)}`);
+  },
+
+  getItActivity(query: ItActivityQuery = {}): Promise<ItActivityPage> {
+    return get(`/it/activity${itQuery(query)}`);
   },
 
   setUserStatus(id: string, isActive: boolean): Promise<User> {

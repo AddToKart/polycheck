@@ -6,6 +6,7 @@ const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getAuditLogs: vi.fn(),
   verifyLedger: vi.fn(),
+  getLastLedgerCheck: vi.fn().mockResolvedValue(null),
 }))
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 

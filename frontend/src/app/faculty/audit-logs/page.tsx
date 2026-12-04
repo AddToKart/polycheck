@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, createElement, useCallback, useEffect, useState } from 'react'
+import { Suspense, createElement, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -12,17 +12,15 @@ import {
   FileText,
   History,
   KeyRound,
-  Loader2,
   RefreshCw,
   Settings,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   UserCog,
   type LucideIcon,
 } from 'lucide-react'
 import { canAccessItOperations, formatCampusDate } from '@polycheck/shared'
-import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, AuditSeverity, LedgerVerifyResult, User } from '@polycheck/shared'
+import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditOutcome, AuditSeverity, User } from '@polycheck/shared'
 import { AUDIT_CATEGORIES, describeAuditAction, formatDateTime, formatDisplayDate } from '@polycheck/shared/utils'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
@@ -37,6 +35,7 @@ import { activeFilters, type FilterDefinition } from '@/lib/list-filters'
 import { LoadingSpinner } from '@/lib/hooks'
 import { signedInAs } from '@/lib/signed-in'
 import { AuditEntryDrawer } from '@/components/audit/AuditEntryDrawer'
+import { TamperCheckPanel } from '@/components/audit/TamperCheckPanel'
 import { PageLoading } from '@/components/layout/PageLoading'
 
 const PAGE_SIZE = 25
@@ -56,16 +55,6 @@ const FILTER_SCHEMA = {
 
 const ROLE_LABELS: Record<string, string> = { student: 'Student', teacher: 'Professor', super_admin: 'Administrator', system: 'System' }
 const OUTCOME_LABELS: Record<AuditOutcome, string> = { succeeded: 'Succeeded', failed: 'Failed or refused', initiated: 'Unfinished' }
-
-// Copy for hash-chain break reasons (shared `LedgerBreakReason` wording).
-const LEDGER_BREAK_REASONS: Record<
-  NonNullable<LedgerVerifyResult['brokenAt']>['reason'],
-  string
-> = {
-  hash_mismatch: 'stored hash no longer recomputes (row altered or removed)',
-  link_mismatch: 'chain linkage broken (a predecessor hash is missing)',
-  anchor_mismatch: 'published daily anchor no longer matches the chain',
-}
 
 const SEVERITY_BAR: Record<AuditSeverity, string> = {
   critical: 'border-l-red-700 bg-red-50/70 dark:border-l-red-500 dark:bg-red-950/25',
@@ -199,11 +188,6 @@ function AuditLogsContent() {
   const pageNumber = Math.max(1, Number(filters.values.page) || 1)
   const search = useSettled(q)
 
-  // Ledger integrity verify (F9, WF-LD11) — read-only re-scan of the chains.
-  const [verifying, setVerifying] = useState(false)
-  const [ledgerResult, setLedgerResult] = useState<LedgerVerifyResult | null>(null)
-  const [verifyError, setVerifyError] = useState('')
-
   useEffect(() => {
     const current = api.getCurrentUser()
     if (!current || !canReadAuditLog(current)) {
@@ -267,27 +251,7 @@ function AuditLogsContent() {
   ]
   const chips = activeFilters(definitions)
 
-  const runLedgerVerify = useCallback(async () => {
-    setVerifying(true)
-    setLedgerResult(null)
-    setVerifyError('')
-    try {
-      setLedgerResult(await api.verifyLedger())
-    } catch (cause) {
-      setVerifyError(cause instanceof Error ? cause.message : 'Unable to verify the attendance ledger')
-    } finally {
-      setVerifying(false)
-    }
-  }, [])
-
   if (!user) return <PageLoading />
-
-  // Older payloads (or the read-only Android client's fixtures) may omit the
-  // status; derive it from `verified` the same way those clients do.
-  const ledgerStatus: NonNullable<LedgerVerifyResult['status']> | null = ledgerResult
-    ? (ledgerResult.status ?? (ledgerResult.verified ? 'verified' : 'broken'))
-    : null
-  const unhashedRecords = ledgerResult?.unhashedRecords ?? 0
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
@@ -303,20 +267,6 @@ function AuditLogsContent() {
             }
             actions={
               <>
-                <Button
-                  variant="outline"
-                  onClick={() => void runLedgerVerify()}
-                  disabled={verifying}
-                  data-testid="verify-ledger-button"
-                  className="border-maroon/50 text-maroon hover:bg-maroon/10 dark:border-golden/50 dark:text-golden dark:hover:bg-golden/10"
-                >
-                  {verifying ? (
-                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <ShieldCheck className="h-4 w-4" />
-                  )}
-                  {verifying ? 'Scanning…' : 'Verify Ledger Integrity'}
-                </Button>
                 <Button variant="outline" onClick={list.reload} disabled={list.busy}>
                   <RefreshCw className={`h-4 w-4 ${list.busy ? 'animate-spin' : ''}`} /> Refresh
                 </Button>
@@ -324,41 +274,7 @@ function AuditLogsContent() {
             }
           />
 
-          {ledgerResult ? (
-            ledgerStatus === 'verified' ? (
-              <div data-testid="ledger-verify-result" role="status" className="mb-5 rounded-none border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
-                <p>✓ Ledger intact — <span className="font-semibold tabular-nums">{ledgerResult.recordsChecked.toLocaleString()}</span> records across <span className="font-semibold tabular-nums">{ledgerResult.sessionsChecked.toLocaleString()}</span> sessions verified</p>
-                {ledgerResult.lastAnchorDate ? (
-                  <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">Daily chain heads are published to the audit trail. Last anchor: {ledgerResult.lastAnchorDate}</p>
-                ) : null}
-              </div>
-            ) : ledgerStatus === 'insufficient_data' ? (
-              <div data-testid="ledger-verify-result" role="status" className="mb-5 rounded-none border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-                <p>
-                  ⚠ Ledger not anchored —{' '}
-                  <span className="font-semibold tabular-nums">{unhashedRecords.toLocaleString()}</span>{' '}
-                  {unhashedRecords === 1 ? 'record has' : 'records have'} no chain entry
-                </p>
-                <p className="mt-1 text-xs text-amber-800 dark:text-amber-400">
-                  Nothing could be verified, so integrity is unproven. Run the ledger backfill (or re-run the seed) to chain the
-                  historical attendance rows.
-                </p>
-              </div>
-            ) : (
-              <div data-testid="ledger-verify-result" role="status" className="mb-5 rounded-none border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-                <p>✗ Chain broken at <span className="break-all font-semibold">{ledgerResult.brokenAt?.recordId ?? 'unknown record'}</span> — investigate session <span className="break-all font-semibold">{ledgerResult.brokenAt?.sessionId ?? 'unknown'}</span></p>
-                {ledgerResult.brokenAt ? (
-                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">Reason: {LEDGER_BREAK_REASONS[ledgerResult.brokenAt.reason]}</p>
-                ) : null}
-              </div>
-            )
-          ) : null}
-          {verifyError ? (
-            <div role="alert" className="mb-5 rounded-none border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-              <p>{verifyError}</p>
-              <Button variant="outline" size="sm" className="mt-2 border-red-300 text-red-700 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/50" onClick={() => void runLedgerVerify()}>Retry verification</Button>
-            </div>
-          ) : null}
+          <TamperCheckPanel user={user} onChecked={list.reload} />
 
           <StatusTabs
             label="Highlights"

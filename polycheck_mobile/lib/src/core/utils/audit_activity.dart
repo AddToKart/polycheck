@@ -107,13 +107,13 @@ const Map<String, String> _routes = {
   'POST ai/chat': 'Asked the assistant',
   'POST ai/terms/accept': 'Accepted the assistant terms',
   'DELETE ai/threads/:id': 'Deleted an assistant chat',
-  'POST audit-logs/ledger/verify': 'Checked the attendance ledger',
+  'POST audit-logs/ledger/verify': 'Ran the attendance tamper check',
 };
 
 const Map<String, String> _names = {
-  'ledger.anchored': 'Saved the daily ledger checkpoint',
-  'ledger.verified': 'Checked the attendance ledger',
-  'ledger.records_removed': 'Recorded removed attendance rows',
+  'ledger.anchored': 'Saved the nightly attendance count',
+  'ledger.verified': 'Ran the attendance tamper check',
+  'ledger.records_removed': 'Recorded attendance rows removed on purpose',
   'session.activation_override':
       'Started a class from outside the classroom area',
   'session.room_overlap_acknowledged': 'Used a room another class already had',

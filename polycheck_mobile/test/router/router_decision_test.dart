@@ -566,8 +566,10 @@ void main() {
       );
     }
 
-    test('super admins can open every console route', () {
-      for (final path in AppRoutes.adminPaths) {
+    test('super admins can open every console route but the IT console', () {
+      for (final path in AppRoutes.adminPaths.where(
+        (path) => path != '/admin/it-console',
+      )) {
         expect(decide(testAdmin, path).allowed, isTrue, reason: path);
       }
       expect(
@@ -576,6 +578,11 @@ void main() {
       );
       expect(
         decide(testAdmin, '/admin/not-a-real-screen').redirect,
+        AppRoutes.adminHome,
+      );
+      // The IT console belongs to IT coordinators.
+      expect(
+        decide(testAdmin, '/admin/it-console').redirect,
         AppRoutes.adminHome,
       );
     });

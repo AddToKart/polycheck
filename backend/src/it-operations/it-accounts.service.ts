@@ -27,6 +27,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import type { Prisma } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { generateTemporaryPassword } from '../users/password-generator'
+import { describeDevice } from './device-label'
 
 const ACCOUNT_SELECT = {
   id: true,
@@ -39,9 +40,92 @@ const ACCOUNT_SELECT = {
   mustChangePassword: true,
   mfaEnabled: true,
   isItCoordinator: true,
+  createdAt: true,
+  activationPending: true,
+  boundDeviceId: true,
+  deviceCooldownUntil: true,
 } as const satisfies Prisma.UserSelect
 
 type AccountRecord = Prisma.UserGetPayload<{ select: typeof ACCOUNT_SELECT }>
+
+const SESSION_SELECT = {
+  id: true,
+  userId: true,
+  deviceId: true,
+  ipAddress: true,
+  userAgent: true,
+  createdAt: true,
+  updatedAt: true,
+  expiresAt: true,
+  user: { select: { fullName: true, role: true, studentId: true, isItCoordinator: true } },
+} as const satisfies Prisma.AuthSessionSelect
+
+type SessionRecord = Prisma.AuthSessionGetPayload<{ select: typeof SESSION_SELECT }>
+
+interface SessionActivity {
+  count: number
+  lastActiveAt: Date | null
+  devices: { mobile: number; web: number; unknown: number }
+}
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+function searchWhere(q: string | undefined): Prisma.UserWhereInput {
+  const term = q?.trim()
+  if (!term) return {}
+  return {
+    OR: [
+      { fullName: { contains: term, mode: 'insensitive' } },
+      { studentId: { contains: term, mode: 'insensitive' } },
+      { email: { contains: term, mode: 'insensitive' } },
+    ],
+  }
+}
+
+/** The account filters, as one database condition. Exported for tests. */
+export function accountWhere(query: ItAccountQuery, now = new Date()): Prisma.UserWhereInput {
+  const live: Prisma.AuthSessionListRelationFilter = { some: { expiresAt: { gt: now } } }
+  const and: Prisma.UserWhereInput[] = [searchWhere(query.q)]
+  if (query.role) and.push({ role: query.role })
+  if (query.status) and.push({ isActive: query.status === 'active' })
+  if (query.signedIn === 'yes') and.push({ authSessions: live })
+  if (query.signedIn === 'no') and.push({ NOT: { authSessions: live } })
+  if (query.twoStep) and.push({ mfaEnabled: query.twoStep === 'on' })
+  if (query.setup === 'must_change') and.push({ mustChangePassword: true })
+  if (query.setup === 'invited') and.push({ activationPending: true })
+  if (query.program?.trim()) and.push({ program: { equals: query.program.trim(), mode: 'insensitive' } })
+  const used = and.filter((part) => Object.keys(part).length > 0)
+  return used.length === 0 ? {} : { AND: used }
+}
+
+/** The session filters, as one database condition. Always only unexpired sessions. Exported for tests. */
+export function sessionWhere(query: ItSessionQuery, now = new Date()): Prisma.AuthSessionWhereInput {
+  const userWhere: Prisma.UserWhereInput = {
+    ...searchWhere(query.q),
+    ...(query.role ? { role: query.role } : {}),
+  }
+  const and: Prisma.AuthSessionWhereInput[] = [{ expiresAt: { gt: now } }]
+  if (Object.keys(userWhere).length > 0) and.push({ user: userWhere })
+  if (query.userId) and.push({ userId: query.userId })
+  if (query.device === 'mobile') and.push({ deviceId: { startsWith: 'mobile-' } })
+  if (query.device === 'web') and.push({ deviceId: { startsWith: 'web-' } })
+  if (query.device === 'unknown') {
+    and.push({
+      OR: [
+        { deviceId: null },
+        { AND: [{ NOT: { deviceId: { startsWith: 'mobile-' } } }, { NOT: { deviceId: { startsWith: 'web-' } } }] },
+      ],
+    })
+  }
+  if (query.since) {
+    const span = query.since === 'hour' ? HOUR : query.since === 'day' ? DAY : 7 * DAY
+    and.push({ createdAt: { gte: new Date(now.getTime() - span) } })
+  }
+  if (query.activity === 'recent') and.push({ updatedAt: { gte: new Date(now.getTime() - DAY) } })
+  if (query.activity === 'quiet') and.push({ updatedAt: { lt: new Date(now.getTime() - 7 * DAY) } })
+  return and.length === 1 ? and[0] : { AND: and }
+}
 
 const MAX_PAGE_SIZE = 50
 
@@ -73,25 +157,18 @@ export class ItAccountsService {
   async listAccounts(actor: RequestUser, query: ItAccountQuery): Promise<ItAccountPage> {
     const page = Math.max(1, Math.floor(query.page ?? 1))
     const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(query.pageSize ?? 25)))
-    const q = query.q?.trim()
-    const where: Prisma.UserWhereInput = {
-      ...(query.role ? { role: query.role } : {}),
-      ...(query.status ? { isActive: query.status === 'active' } : {}),
-      ...(q
-        ? {
-            OR: [
-              { fullName: { contains: q, mode: 'insensitive' } },
-              { studentId: { contains: q, mode: 'insensitive' } },
-              { email: { contains: q, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    }
+    const where = accountWhere(query)
+    const orderBy: Prisma.UserOrderByWithRelationInput[] =
+      query.sort === 'newest'
+        ? [{ createdAt: 'desc' }, { id: 'asc' }]
+        : query.sort === 'sessions'
+          ? [{ authSessions: { _count: 'desc' } }, { fullName: 'asc' }, { id: 'asc' }]
+          : [{ fullName: 'asc' }, { id: 'asc' }]
     const [records, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: ACCOUNT_SELECT,
-        orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+        orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -197,66 +274,72 @@ export class ItAccountsService {
   async listSessions(actor: RequestUser, query: ItSessionQuery): Promise<ItSessionPage> {
     const page = Math.max(1, Math.floor(query.page ?? 1))
     const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(query.pageSize ?? 25)))
-    const q = query.q?.trim()
-    const userWhere: Prisma.UserWhereInput = {
-      ...(query.role ? { role: query.role } : {}),
-      ...(q
-        ? {
-            OR: [
-              { fullName: { contains: q, mode: 'insensitive' } },
-              { studentId: { contains: q, mode: 'insensitive' } },
-              { email: { contains: q, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    }
-    const where: Prisma.AuthSessionWhereInput = {
-      expiresAt: { gt: new Date() },
-      ...(Object.keys(userWhere).length > 0 ? { user: userWhere } : {}),
-    }
+    const where = sessionWhere(query)
+    const orderBy: Prisma.AuthSessionOrderByWithRelationInput[] =
+      query.sort === 'newest'
+        ? [{ createdAt: 'desc' }, { id: 'desc' }]
+        : query.sort === 'oldest'
+          ? [{ createdAt: 'asc' }, { id: 'asc' }]
+          : query.sort === 'expiring'
+            ? [{ expiresAt: 'asc' }, { id: 'asc' }]
+            : [{ updatedAt: 'desc' }, { id: 'desc' }]
     const [rows, total] = await Promise.all([
       this.prisma.authSession.findMany({
         where,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: {
-          id: true,
-          userId: true,
-          deviceId: true,
-          ipAddress: true,
-          userAgent: true,
-          createdAt: true,
-          updatedAt: true,
-          expiresAt: true,
-          user: { select: { fullName: true, role: true, studentId: true, isItCoordinator: true } },
-        },
+        select: SESSION_SELECT,
       }),
       this.prisma.authSession.count({ where }),
     ])
     return {
-      items: rows.map((row): ItSessionRow => ({
-        id: row.id,
-        userId: row.userId,
-        userName: row.user.fullName,
-        userRole: row.user.role,
-        studentId: row.user.studentId,
-        deviceKind: deviceKind(row.deviceId),
-        ipAddress: row.ipAddress,
-        userAgent: row.userAgent,
-        createdAt: row.createdAt.toISOString(),
-        lastActiveAt: row.updatedAt.toISOString(),
-        expiresAt: row.expiresAt.toISOString(),
-        current: row.id === actor.authSessionId,
-        protected: this.isProtected(
-          actor,
-          { id: row.userId, role: row.user.role, isItCoordinator: row.user.isItCoordinator },
-          true,
-        ),
-      })),
+      items: rows.map((row) => this.presentSession(actor, row)),
       total,
       page,
       pageSize,
+    }
+  }
+
+  /** One person's unexpired sessions, most recently used first. */
+  async sessionsOf(actor: RequestUser, userId: string): Promise<ItSessionRow[]> {
+    const rows = await this.prisma.authSession.findMany({
+      where: { userId, expiresAt: { gt: new Date() } },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+      select: SESSION_SELECT,
+    })
+    return rows.map((row) => this.presentSession(actor, row))
+  }
+
+  async findAccount(actor: RequestUser, id: string): Promise<ItAccountRow | null> {
+    const record = await this.prisma.user.findUnique({ where: { id }, select: ACCOUNT_SELECT })
+    if (!record) return null
+    const activity = await this.sessionActivity([id])
+    return this.present(actor, record, activity.get(id))
+  }
+
+  private presentSession(actor: RequestUser, row: SessionRecord): ItSessionRow {
+    const kind = deviceKind(row.deviceId)
+    return {
+      id: row.id,
+      userId: row.userId,
+      userName: row.user.fullName,
+      userRole: row.user.role,
+      studentId: row.user.studentId,
+      deviceKind: kind,
+      deviceLabel: describeDevice(row.userAgent, kind),
+      ipAddress: row.ipAddress,
+      userAgent: row.userAgent,
+      createdAt: row.createdAt.toISOString(),
+      lastActiveAt: row.updatedAt.toISOString(),
+      expiresAt: row.expiresAt.toISOString(),
+      current: row.id === actor.authSessionId,
+      protected: this.isProtected(
+        actor,
+        { id: row.userId, role: row.user.role, isItCoordinator: row.user.isItCoordinator },
+        true,
+      ),
     }
   }
 
@@ -296,11 +379,7 @@ export class ItAccountsService {
     return { ended: removed.count > 0 }
   }
 
-  private present(
-    actor: RequestUser,
-    record: AccountRecord,
-    activity?: { count: number; lastActiveAt: Date | null },
-  ): ItAccountRow {
+  private present(actor: RequestUser, record: AccountRecord, activity?: SessionActivity): ItAccountRow {
     return {
       id: record.id,
       fullName: record.fullName,
@@ -314,6 +393,14 @@ export class ItAccountsService {
       isItCoordinator: record.isItCoordinator,
       activeSessions: activity?.count ?? 0,
       lastActiveAt: activity?.lastActiveAt?.toISOString() ?? null,
+      devices: activity?.devices ?? { mobile: 0, web: 0, unknown: 0 },
+      createdAt: record.createdAt.toISOString(),
+      activationPending: record.activationPending,
+      deviceBound: Boolean(record.boundDeviceId),
+      deviceCooldownUntil:
+        record.deviceCooldownUntil && record.deviceCooldownUntil > new Date()
+          ? record.deviceCooldownUntil.toISOString()
+          : null,
       protected: this.isProtected(actor, record),
     }
   }
@@ -350,16 +437,22 @@ export class ItAccountsService {
   }
 
   private async sessionActivity(userIds: string[]) {
-    const result = new Map<string, { count: number; lastActiveAt: Date | null }>()
+    const result = new Map<string, SessionActivity>()
     if (userIds.length === 0) return result
-    const groups = await this.prisma.authSession.groupBy({
-      by: ['userId'],
+    const rows = await this.prisma.authSession.findMany({
       where: { userId: { in: userIds }, expiresAt: { gt: new Date() } },
-      _count: { _all: true },
-      _max: { updatedAt: true },
+      select: { userId: true, deviceId: true, updatedAt: true },
     })
-    for (const group of groups) {
-      result.set(group.userId, { count: group._count._all, lastActiveAt: group._max.updatedAt ?? null })
+    for (const row of rows) {
+      const entry = result.get(row.userId) ?? {
+        count: 0,
+        lastActiveAt: null,
+        devices: { mobile: 0, web: 0, unknown: 0 },
+      }
+      entry.count += 1
+      entry.devices[deviceKind(row.deviceId)] += 1
+      if (!entry.lastActiveAt || row.updatedAt > entry.lastActiveAt) entry.lastActiveAt = row.updatedAt
+      result.set(row.userId, entry)
     }
     return result
   }

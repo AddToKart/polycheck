@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LedgerVerifyResult, User } from '@polycheck/shared'
+import type { LedgerLastCheck, LedgerVerifyResult, User } from '@polycheck/shared'
 
 const apiMock = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getAuditLogs: vi.fn(),
   verifyLedger: vi.fn(),
+  getLastLedgerCheck: vi.fn(),
 }))
 const routerMock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 
@@ -46,7 +47,13 @@ const brokenResult: LedgerVerifyResult = {
   recordsChecked: 300,
   sessionsChecked: 9,
   unhashedRecords: 0,
-  brokenAt: { sessionId: 'sess-9', recordId: 'rec-77', reason: 'hash_mismatch' },
+  checkedAt: '2026-12-04T02:00:00.000Z',
+  brokenAt: {
+    sessionId: 'sess-9',
+    recordId: 'rec-77',
+    reason: 'hash_mismatch',
+    details: { subjectCode: 'IT 101', subjectName: 'Programming', sectionName: 'Section 3-1 · BSIT', sessionDate: '2026-12-02', startTime: '08:00', studentName: 'Juan Dela Cruz', studentNumber: '2024-00001-MN-0' },
+  },
 }
 
 const unanchoredResult: LedgerVerifyResult = {
@@ -57,105 +64,52 @@ const unanchoredResult: LedgerVerifyResult = {
   unhashedRecords: 16,
 }
 
-describe('Ledger integrity verify (audit logs)', () => {
+describe('Attendance tamper check (audit logs)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiMock.getCurrentUser.mockReturnValue(admin)
     apiMock.getAuditLogs.mockResolvedValue(emptyPage)
+    apiMock.getLastLedgerCheck.mockResolvedValue(null)
   })
 
   afterEach(cleanup)
 
-  it('renders the Verify Ledger Integrity button next to Refresh without touching the audit table', async () => {
+  it('explains the check in plain words and says it has never run', async () => {
     render(<AuditLogsPage />)
 
     await screen.findByText('Nothing to show yet.')
-    expect(screen.getByRole('button', { name: /verify ledger integrity/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^refresh/i })).toBeInTheDocument()
-    expect(screen.queryByTestId('ledger-verify-result')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /check attendance records/i })).toBeInTheDocument()
+    expect(screen.getByText(/changed or deleted after it was saved/i)).toBeInTheDocument()
+    expect(await screen.findByTestId('tamper-last-check')).toHaveTextContent(/never been checked/i)
+    expect(screen.queryByText(/ledger|hash/i)).not.toBeInTheDocument()
     expect(apiMock.verifyLedger).not.toHaveBeenCalled()
-    expect(apiMock.getAuditLogs).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, pageSize: 25 }),
-    )
   })
 
-  it('shows a scanning state while verifying, then an emerald verified banner with counts and last anchor', async () => {
-    let resolveVerify!: (result: LedgerVerifyResult) => void
-    apiMock.verifyLedger.mockImplementation(
-      () => new Promise<LedgerVerifyResult>((resolve) => { resolveVerify = resolve }),
-    )
+  it('shows when and by whom the records were last checked, and warns when that is over a day ago', async () => {
+    const last: LedgerLastCheck = {
+      checkedAt: '2026-11-01T02:00:00.000Z',
+      checkedBy: { id: 'admin-2', name: 'Ana Cruz', role: 'super_admin' },
+      result: verifiedResult,
+    }
+    apiMock.getLastLedgerCheck.mockResolvedValue(last)
     render(<AuditLogsPage />)
 
-    await screen.findByText('Nothing to show yet.')
-    fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
-
-    const scanning = await screen.findByRole('button', { name: /scanning/i })
-    expect(scanning).toBeDisabled()
-
-    resolveVerify(verifiedResult)
-    const banner = await screen.findByTestId('ledger-verify-result')
-    expect(banner).toHaveAttribute('role', 'status')
-    expect(banner).toHaveTextContent('✓ Ledger intact — 1,204 records across 42 sessions verified')
-    expect(banner).toHaveTextContent('Last anchor: 2026-11-01')
-    expect(banner.className).toContain('emerald')
-
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /verify ledger integrity/i })).toBeEnabled(),
-    )
-  })
-
-  it('reports a broken chain with the record, session, and shared reason copy', async () => {
-    apiMock.verifyLedger.mockResolvedValue(brokenResult)
-    render(<AuditLogsPage />)
-
-    await screen.findByText('Nothing to show yet.')
-    fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
-
-    const banner = await screen.findByTestId('ledger-verify-result')
-    expect(banner).toHaveAttribute('role', 'status')
-    expect(banner).toHaveTextContent('✗ Chain broken at rec-77 — investigate session sess-9')
-    expect(banner).toHaveTextContent('stored hash no longer recomputes (row altered or removed)')
-    expect(banner.className).toContain('red')
-    expect(banner.className).not.toContain('emerald')
-  })
-
-  it('warns instead of claiming integrity when every row is off-chain', async () => {
-    apiMock.verifyLedger.mockResolvedValue(unanchoredResult)
-    render(<AuditLogsPage />)
-
-    await screen.findByText('Nothing to show yet.')
-    fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
-
-    const banner = await screen.findByTestId('ledger-verify-result')
-    expect(banner).toHaveAttribute('role', 'status')
-    expect(banner).toHaveTextContent('⚠ Ledger not anchored — 16 records have no chain entry')
-    expect(banner).toHaveTextContent(/run the ledger backfill/i)
-    expect(banner).not.toHaveTextContent('✓ Ledger intact')
-    expect(banner.className).toContain('amber')
-    expect(banner.className).not.toContain('emerald')
-    expect(banner.className).not.toContain('red')
-  })
-
-  it('shows a retryable alert when verification fails', async () => {
-    apiMock.verifyLedger.mockRejectedValueOnce(new Error('ledger verify timed out'))
-    render(<AuditLogsPage />)
-
-    await screen.findByText('Nothing to show yet.')
-    fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
-
-    const alertBox = await screen.findByRole('alert')
-    expect(alertBox).toHaveTextContent('ledger verify timed out')
+    const line = await screen.findByText(/Ana Cruz/)
+    expect(line.closest('[data-testid="tamper-last-check"]')).toHaveTextContent('1,204 records intact')
+    expect(screen.getByText(/more than a day ago/i)).toBeInTheDocument()
+    // A passing run from before is summarised in one line, not repeated as a banner.
     expect(screen.queryByTestId('ledger-verify-result')).not.toBeInTheDocument()
-
-    apiMock.verifyLedger.mockResolvedValueOnce(verifiedResult)
-    fireEvent.click(screen.getByRole('button', { name: /retry verification/i }))
-
-    const banner = await screen.findByTestId('ledger-verify-result')
-    expect(banner).toHaveTextContent('✓ Ledger intact')
-    expect(apiMock.verifyLedger).toHaveBeenCalledTimes(2)
   })
 
-  it('does not refetch the audit log while verifying — the table stays untouched', async () => {
+  it('keeps a stored failure on screen as evidence', async () => {
+    apiMock.getLastLedgerCheck.mockResolvedValue({ checkedAt: brokenResult.checkedAt!, checkedBy: null, result: brokenResult })
+    render(<AuditLogsPage />)
+
+    const banner = await screen.findByTestId('ledger-verify-result')
+    expect(banner).toHaveTextContent('A changed or deleted attendance record was found')
+  })
+
+  it('shows a busy state, then an intact result with counts, and refreshes the log', async () => {
     let resolveVerify!: (result: LedgerVerifyResult) => void
     apiMock.verifyLedger.mockImplementation(
       () => new Promise<LedgerVerifyResult>((resolve) => { resolveVerify = resolve }),
@@ -164,12 +118,69 @@ describe('Ledger integrity verify (audit logs)', () => {
 
     await screen.findByText('Nothing to show yet.')
     const logCallsBefore = apiMock.getAuditLogs.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: /check attendance records/i }))
 
-    fireEvent.click(screen.getByRole('button', { name: /verify ledger integrity/i }))
+    expect(await screen.findByRole('button', { name: /checking/i })).toBeDisabled()
+
     resolveVerify(verifiedResult)
-    await screen.findByTestId('ledger-verify-result')
+    const banner = await screen.findByTestId('ledger-verify-result')
+    expect(banner).toHaveTextContent('All attendance records are intact')
+    expect(banner).toHaveTextContent('1,204 records in 42 classes were checked')
+    expect(banner.className).toContain('emerald')
+    await waitFor(() => expect(apiMock.getAuditLogs.mock.calls.length).toBeGreaterThan(logCallsBefore))
+    expect(screen.getByTestId('tamper-last-check')).toHaveTextContent('Super Admin')
+  })
 
-    expect(apiMock.getAuditLogs).toHaveBeenCalledTimes(logCallsBefore)
-    expect(screen.getByText('Nothing to show yet.')).toBeInTheDocument()
+  it('names the class and student of a failed record, says what to do, and offers the report and the class', async () => {
+    apiMock.verifyLedger.mockResolvedValue(brokenResult)
+    render(<AuditLogsPage />)
+
+    await screen.findByText('Nothing to show yet.')
+    fireEvent.click(screen.getByRole('button', { name: /check attendance records/i }))
+
+    const banner = await screen.findByTestId('ledger-verify-result')
+    expect(banner).toHaveAttribute('role', 'alert')
+    expect(banner).toHaveTextContent('This attendance record was changed after it was saved.')
+    expect(banner).toHaveTextContent('IT 101 Programming')
+    expect(banner).toHaveTextContent('Juan Dela Cruz (2024-00001-MN-0)')
+    expect(banner).toHaveTextContent(/do not edit or delete/i)
+    expect(screen.getByTestId('tamper-download-report')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /open the class/i })).toHaveAttribute('href', '/faculty/sessions/sess-9')
+  })
+
+  it('tells a fresh install apart from records saved before protection, without looking like an error', async () => {
+    apiMock.verifyLedger.mockResolvedValueOnce(unanchoredResult)
+    render(<AuditLogsPage />)
+
+    await screen.findByText('Nothing to show yet.')
+    fireEvent.click(screen.getByRole('button', { name: /check attendance records/i }))
+    const banner = await screen.findByTestId('ledger-verify-result')
+    expect(banner).toHaveTextContent('No records are protected yet')
+    expect(banner).toHaveTextContent('16 records')
+    expect(banner.className).not.toContain('red')
+    expect(banner.className).not.toContain('amber')
+
+    cleanup()
+    apiMock.verifyLedger.mockResolvedValueOnce({ ...unanchoredResult, unhashedRecords: 0 })
+    render(<AuditLogsPage />)
+    await screen.findByText('Nothing to show yet.')
+    fireEvent.click(screen.getByRole('button', { name: /check attendance records/i }))
+    expect(await screen.findByTestId('ledger-verify-result')).toHaveTextContent('Nothing to check yet')
+  })
+
+  it('shows a retryable alert when the check cannot finish', async () => {
+    apiMock.verifyLedger.mockRejectedValueOnce(new Error('timed out'))
+    render(<AuditLogsPage />)
+
+    await screen.findByText('Nothing to show yet.')
+    fireEvent.click(screen.getByRole('button', { name: /check attendance records/i }))
+
+    const alertBox = await screen.findByRole('alert')
+    expect(alertBox).toHaveTextContent('The check could not finish: timed out')
+
+    apiMock.verifyLedger.mockResolvedValueOnce(verifiedResult)
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }))
+    expect(await screen.findByTestId('ledger-verify-result')).toHaveTextContent('All attendance records are intact')
+    expect(apiMock.verifyLedger).toHaveBeenCalledTimes(2)
   })
 })

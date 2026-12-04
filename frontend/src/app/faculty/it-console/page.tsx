@@ -1,29 +1,38 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { KeyRound, LifeBuoy, LogOut, Monitor, Power, Smartphone, Unplug } from 'lucide-react'
+import { Activity, KeyRound, MonitorSmartphone, RefreshCw, ShieldOff, UserX, Users } from 'lucide-react'
 import {
+  CAMPUS_COURSES,
+  IT_ACTIVITY_LABELS,
   canAccessItOperations,
-  formatDateTime,
   type ItAccountAction,
   type ItAccountPage,
   type ItAccountRow,
+  type ItActivityKind,
+  type ItActivityPage,
+  type ItOverview,
   type ItSessionPage,
   type ItSessionRow,
   type User,
 } from '@polycheck/shared'
 import { api, requestUserLogout } from '@/lib/api-client'
 import { Sidebar } from '@/components/layout/sidebar'
-import { PageHeader, StatusTabs } from '@/components/list/ListParts'
+import { NoMatches, PageHeader, ResultsBar, StatusTabs, SummaryStrip, type SummaryFigure } from '@/components/list/ListParts'
+import { FilterToolbar } from '@/components/list/FilterToolbar'
 import { PageLoading } from '@/components/layout/PageLoading'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { CredentialResultDialog, type CredentialSummary } from '@/components/admin/credential-result-dialog'
-import { OpsHealthPanel, useItDiagnostics } from '@/components/it/OpsHealthPanel'
+import { useItDiagnostics } from '@/components/it/OpsHealthPanel'
+import { ItDiagnosticsView } from '@/components/it/ItDiagnosticsView'
+import { ItAccountDrawer } from '@/components/it/ItAccountDrawer'
+import { ItReasonDialog, type ReasonRequest } from '@/components/it/ItReasonDialog'
+import { AccountRow, ActivityRow, SessionRow } from '@/components/it/ItConsoleParts'
+import { EmptyState, FiguresSkeleton, RowsSkeleton } from '@/components/visual/visual'
+import { activeFilters, type FilterDefinition } from '@/lib/list-filters'
+import { IT_ACTION_COPY, IT_ROLE_LABELS, useMinuteClock } from '@/lib/it-console'
 import { useUrlFilters } from '@/lib/hooks/use-url-filters'
 import { usePagedList, useSettled } from '@/lib/hooks/use-paged-list'
 import { signedInAs } from '@/lib/signed-in'
@@ -31,53 +40,78 @@ import { useNotifications } from '@/lib/notifications'
 
 const PAGE_SIZE = 25
 const FILTER_SCHEMA = {
-  tab: { defaultValue: 'accounts', allowed: ['accounts', 'sessions', 'diagnostics'] },
+  tab: { defaultValue: 'accounts', allowed: ['accounts', 'sessions', 'activity', 'diagnostics'] },
   q: { defaultValue: '' },
   role: { defaultValue: '', allowed: ['student', 'teacher', 'super_admin'] },
   status: { defaultValue: '', allowed: ['active', 'disabled'] },
+  signedIn: { defaultValue: '', allowed: ['yes', 'no'] },
+  twoStep: { defaultValue: '', allowed: ['on', 'off'] },
+  setup: { defaultValue: '', allowed: ['must_change', 'invited'] },
+  program: { defaultValue: '' },
+  device: { defaultValue: '', allowed: ['mobile', 'web', 'unknown'] },
+  since: { defaultValue: '', allowed: ['hour', 'day', 'week'] },
+  activity: { defaultValue: '', allowed: ['recent', 'quiet'] },
+  kind: { defaultValue: '', allowed: ['disabled', 'enabled', 'signed_out', 'password_reset', 'session_ended'] },
+  mine: { defaultValue: '', allowed: ['true'] },
+  from: { defaultValue: '' },
+  to: { defaultValue: '' },
+  sort: { defaultValue: '' },
   page: { defaultValue: '' },
+  account: { defaultValue: '' },
 } as const
 
-const ROLE_LABELS: Record<string, string> = { student: 'Student', teacher: 'Professor', super_admin: 'Administrator' }
+type FilterKey = keyof typeof FILTER_SCHEMA
+const LIST_KEYS: FilterKey[] = ['q', 'role', 'status', 'signedIn', 'twoStep', 'setup', 'program', 'device', 'since', 'activity', 'kind', 'mine', 'from', 'to', 'sort', 'page']
+const cleared = Object.fromEntries(LIST_KEYS.map((key) => [key, ''])) as Partial<Record<FilterKey, string>>
 
-const ACTION_COPY: Record<ItAccountAction, { title: string; verb: string; explain: string }> = {
-  disable: {
-    title: 'Disable account',
-    verb: 'Disable',
-    explain: 'The person is signed out everywhere and cannot sign in until the account is turned back on.',
-  },
-  enable: { title: 'Turn account back on', verb: 'Turn on', explain: 'The person can sign in again with their password.' },
-  sign_out: {
-    title: 'Sign out everywhere',
-    verb: 'Sign out',
-    explain: 'Every phone and browser signed in to this account is signed out. The password stays the same.',
-  },
-  reset_password: {
-    title: 'Issue a temporary password',
-    verb: 'Issue password',
-    explain:
-      'A new temporary password is shown once. The person is signed out everywhere and must choose a new password at sign-in.',
-  },
+const ACCOUNT_SORTS = [
+  { value: '', label: 'Name (A–Z)' },
+  { value: 'newest', label: 'Newest accounts' },
+  { value: 'sessions', label: 'Most devices signed in' },
+]
+const SESSION_SORTS = [
+  { value: '', label: 'Most recently used' },
+  { value: 'newest', label: 'Newest sign-ins' },
+  { value: 'oldest', label: 'Oldest sign-ins' },
+  { value: 'expiring', label: 'Ending soonest' },
+]
+
+/** IT coordinators only. Super admins manage accounts from User Management and have no IT console. */
+const canUseConsole = (user: User) => user.role === 'teacher' && canAccessItOperations(user)
+
+function useOverview(enabled: boolean) {
+  const [data, setData] = useState<ItOverview | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    try {
+      setData(await api.getItOverview())
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The figures could not load.')
+    }
+  }, [])
+  useEffect(() => {
+    if (enabled) void load()
+  }, [enabled, load])
+  return { data, error, reload: load }
 }
-
-const canUseConsole = (user: User) => canAccessItOperations(user)
 
 function ItConsoleContent() {
   const router = useRouter()
   const { addNotification } = useNotifications()
   const [user, setUser] = useState<User | null>(signedInAs<User>(canUseConsole))
   const filters = useUrlFilters(FILTER_SCHEMA)
-  const { tab, q, role, status } = filters.values
-  const page = Math.max(1, Number(filters.values.page) || 1)
-  const search = useSettled(q)
+  const v = filters.values
+  const tab = v.tab
+  const page = Math.max(1, Number(v.page) || 1)
+  const search = useSettled(v.q)
+  const now = useMinuteClock()
   const diagnostics = useItDiagnostics()
+  const overview = useOverview(user !== null)
 
-  const [pending, setPending] = useState<{ account: ItAccountRow; action: ItAccountAction } | null>(null)
-  const [ending, setEnding] = useState<ItSessionRow | null>(null)
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [request, setRequest] = useState<ReasonRequest | null>(null)
   const [credentials, setCredentials] = useState<CredentialSummary | null>(null)
+  const [drawerVersion, setDrawerVersion] = useState(0)
 
   useEffect(() => {
     const current = api.getCurrentUser()
@@ -88,98 +122,329 @@ function ItConsoleContent() {
     setUser(current)
   }, [router])
 
+  const set = (patch: Partial<Record<FilterKey, string>>) => filters.setFilters({ ...patch, page: patch.page ?? '' })
+
   const accountQuery =
     user && tab === 'accounts'
       ? {
           q: search.trim() || undefined,
-          role: (role === 'student' || role === 'teacher' ? role : undefined) as 'student' | 'teacher' | undefined,
-          status: (status || undefined) as 'active' | 'disabled' | undefined,
+          role: (v.role === 'student' || v.role === 'teacher' ? v.role : undefined) as 'student' | 'teacher' | undefined,
+          status: (v.status || undefined) as 'active' | 'disabled' | undefined,
+          signedIn: (v.signedIn || undefined) as 'yes' | 'no' | undefined,
+          twoStep: (v.twoStep || undefined) as 'on' | 'off' | undefined,
+          setup: (v.setup || undefined) as 'must_change' | 'invited' | undefined,
+          program: v.program || undefined,
+          sort: (v.sort || undefined) as 'newest' | 'sessions' | undefined,
           page,
           pageSize: PAGE_SIZE,
         }
       : null
-  const accounts = usePagedList<NonNullable<typeof accountQuery>, ItAccountPage>(
-    accountQuery,
-    (next) => api.getItAccounts(next),
-    'Unable to load accounts',
-    'it-accounts',
-  )
+  const accounts = usePagedList<NonNullable<typeof accountQuery>, ItAccountPage>(accountQuery, (next) => api.getItAccounts(next), 'Unable to load accounts', 'it-accounts')
+
   const sessionQuery =
     user && tab === 'sessions'
       ? {
           q: search.trim() || undefined,
-          role: (role || undefined) as 'student' | 'teacher' | 'super_admin' | undefined,
+          role: (v.role || undefined) as 'student' | 'teacher' | 'super_admin' | undefined,
+          device: (v.device || undefined) as 'mobile' | 'web' | 'unknown' | undefined,
+          since: (v.since || undefined) as 'hour' | 'day' | 'week' | undefined,
+          activity: (v.activity || undefined) as 'recent' | 'quiet' | undefined,
+          sort: (v.sort || undefined) as 'newest' | 'oldest' | 'expiring' | undefined,
           page,
           pageSize: PAGE_SIZE,
         }
       : null
-  const sessions = usePagedList<NonNullable<typeof sessionQuery>, ItSessionPage>(
-    sessionQuery,
-    (next) => api.getItSessions(next),
-    'Unable to load sessions',
-    'it-sessions',
-  )
+  const sessions = usePagedList<NonNullable<typeof sessionQuery>, ItSessionPage>(sessionQuery, (next) => api.getItSessions(next), 'Unable to load sessions', 'it-sessions')
 
-  const choose = (patch: Partial<Record<keyof typeof FILTER_SCHEMA, string>>) =>
-    filters.setFilters({ ...patch, page: patch.page ?? '' })
+  const activityQuery =
+    user && tab === 'activity'
+      ? {
+          kind: (v.kind || undefined) as ItActivityKind | undefined,
+          mine: v.mine === 'true' ? true : undefined,
+          from: v.from || undefined,
+          to: v.to || undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        }
+      : null
+  const activity = usePagedList<NonNullable<typeof activityQuery>, ItActivityPage>(activityQuery, (next) => api.getItActivity(next), 'Unable to load IT activity', 'it-activity')
 
-  const openAction = (account: ItAccountRow, action: ItAccountAction) => {
-    setReason('')
-    setError('')
-    setPending({ account, action })
+  const afterChange = () => {
+    accounts.reload()
+    sessions.reload()
+    activity.reload()
+    void overview.reload()
+    setDrawerVersion((value) => value + 1)
   }
 
-  const confirmAction = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!pending) return
-    if (reason.trim().length < 5) {
-      setError('Say why, in at least 5 characters. It is saved in the audit log.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      const result = await api.runItAccountAction(pending.account.id, pending.action, reason.trim())
-      addNotification('success', ACTION_COPY[pending.action].title, `${pending.account.fullName}: done${result.sessionsEnded ? `, ${result.sessionsEnded} session(s) ended` : ''}.`)
-      if (result.temporaryPassword) {
-        setCredentials({
-          role: pending.account.role === 'teacher' ? 'teacher' : 'student',
-          name: pending.account.fullName,
-          identifier: pending.account.studentId ?? pending.account.email ?? pending.account.id,
-          password: result.temporaryPassword,
-        })
-      }
-      setPending(null)
-      accounts.reload()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'That did not work')
-    } finally {
-      setBusy(false)
-    }
+  const askAction = (account: ItAccountRow, action: ItAccountAction) => {
+    const copy = IT_ACTION_COPY[action]
+    setRequest({
+      title: copy.title,
+      verb: copy.verb,
+      explain: copy.explain,
+      when: copy.when,
+      destructive: action === 'disable',
+      person: {
+        name: account.fullName,
+        detail: [IT_ROLE_LABELS[account.role] ?? account.role, account.studentId ?? account.email].filter(Boolean).join(' · '),
+      },
+      run: async (reason) => {
+        const result = await api.runItAccountAction(account.id, action, reason)
+        const ended = result.sessionsEnded ? ` ${result.sessionsEnded} device${result.sessionsEnded === 1 ? '' : 's'} signed out.` : ''
+        addNotification('success', copy.title, `${account.fullName}: done.${ended}`)
+        if (result.temporaryPassword) {
+          setCredentials({
+            role: account.role === 'teacher' ? 'teacher' : 'student',
+            name: account.fullName,
+            identifier: account.studentId ?? account.email ?? account.id,
+            password: result.temporaryPassword,
+          })
+        }
+        afterChange()
+      },
+    })
   }
 
-  const confirmEnd = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!ending) return
-    if (reason.trim().length < 5) {
-      setError('Say why, in at least 5 characters. It is saved in the audit log.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      await api.endItSession(ending.id, reason.trim())
-      addNotification('success', 'Session ended', `${ending.userName} was signed out on that device.`)
-      setEnding(null)
-      sessions.reload()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'That did not work')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const askEnd = (session: ItSessionRow) =>
+    setRequest({
+      title: 'End this sign-in session',
+      verb: 'End session',
+      explain: `${session.userName} is signed out on this one device (${session.deviceLabel ?? 'unknown device'}). Their other devices stay signed in and the password does not change.`,
+      when: 'Use it for one device you do not trust, such as a phone the person lost. To sign out every device, use Sign out everywhere on the account.',
+      person: { name: session.userName, detail: [IT_ROLE_LABELS[session.userRole] ?? session.userRole, session.studentId].filter(Boolean).join(' · ') },
+      run: async (reason) => {
+        await api.endItSession(session.id, reason)
+        addNotification('success', 'Session ended', `${session.userName} was signed out on that device.`)
+        afterChange()
+      },
+    })
 
   if (!user) return <PageLoading />
+
+  const o = overview.data
+  const figures: SummaryFigure[] = o
+    ? [
+        {
+          label: 'Signed in now',
+          value: String(o.sessions.people),
+          caption: `${o.sessions.total} sessions: ${o.sessions.mobile} on phones, ${o.sessions.web} in browsers`,
+          icon: <MonitorSmartphone />,
+          hero: true,
+          meter: false,
+          onSelect: () => set({ ...cleared, tab: 'sessions' }),
+        },
+        {
+          label: 'Disabled accounts',
+          value: String(o.accounts.disabled),
+          caption: 'Cannot sign in until turned back on',
+          icon: <UserX />,
+          tone: o.accounts.disabled > 0 ? 'text-red-700 dark:text-red-300' : undefined,
+          meter: false,
+          onSelect: () => set({ ...cleared, tab: 'accounts', status: 'disabled' }),
+        },
+        {
+          label: 'Waiting on a password',
+          value: String(o.accounts.mustChangePassword + o.accounts.invited),
+          caption: `${o.accounts.mustChangePassword} must change a temporary one · ${o.accounts.invited} not activated`,
+          icon: <KeyRound />,
+          meter: false,
+          onSelect: () => set({ ...cleared, tab: 'accounts', setup: 'must_change' }),
+        },
+        {
+          label: 'Staff without two-step',
+          value: String(o.accounts.staffWithoutTwoStep),
+          caption: 'Professors and administrators protected by a password only',
+          icon: <ShieldOff />,
+          meter: false,
+          onSelect: () => set({ ...cleared, tab: 'accounts', role: 'teacher', twoStep: 'off' }),
+        },
+        {
+          label: 'Two-step lockouts',
+          value: String(o.twoStepLockouts24h),
+          caption: 'Wrong sign-in codes, last 24 hours',
+          icon: <ShieldOff />,
+          tone: o.twoStepLockouts24h > 0 ? 'text-red-700 dark:text-red-300' : undefined,
+          meter: false,
+        },
+        {
+          label: 'IT changes this week',
+          value: String(o.actionsLast7Days),
+          caption: 'Every one has a reason in the audit log',
+          icon: <Activity />,
+          meter: false,
+          onSelect: () => set({ ...cleared, tab: 'activity' }),
+        },
+      ]
+    : []
+
+  const accountFilters: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'it-role',
+      label: 'Role',
+      value: v.role === 'super_admin' ? '' : v.role,
+      allLabel: 'Everyone',
+      options: [
+        { value: 'student', label: 'Students' },
+        { value: 'teacher', label: 'Professors' },
+      ],
+      onChange: (value) => set({ role: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-status',
+      label: 'Status',
+      value: v.status,
+      allLabel: 'Any status',
+      options: [
+        { value: 'active', label: 'Active' },
+        { value: 'disabled', label: 'Disabled' },
+      ],
+      onChange: (value) => set({ status: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-signed-in',
+      label: 'Signed in',
+      value: v.signedIn,
+      allLabel: 'Either',
+      options: [
+        { value: 'yes', label: 'Signed in somewhere' },
+        { value: 'no', label: 'Not signed in' },
+      ],
+      onChange: (value) => set({ signedIn: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-two-step',
+      label: 'Two-step sign-in',
+      value: v.twoStep,
+      allLabel: 'Either',
+      options: [
+        { value: 'on', label: 'On' },
+        { value: 'off', label: 'Off' },
+      ],
+      onChange: (value) => set({ twoStep: value }),
+    },
+    {
+      kind: 'select',
+      id: 'it-setup',
+      label: 'Password',
+      value: v.setup,
+      allLabel: 'Any',
+      options: [
+        { value: 'must_change', label: 'Must change a temporary password' },
+        { value: 'invited', label: 'Invited, not activated yet' },
+      ],
+      onChange: (value) => set({ setup: value }),
+    },
+    {
+      kind: 'select',
+      id: 'it-program',
+      label: 'Program',
+      value: v.program,
+      allLabel: 'All programs',
+      options: CAMPUS_COURSES.map((course) => ({ value: course.code, label: `${course.code} · ${course.name}` })),
+      onChange: (value) => set({ program: value }),
+    },
+  ]
+
+  const sessionFilters: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'it-session-role',
+      label: 'Role',
+      value: v.role,
+      allLabel: 'Everyone',
+      options: [
+        { value: 'student', label: 'Students' },
+        { value: 'teacher', label: 'Professors' },
+        { value: 'super_admin', label: 'Administrators' },
+      ],
+      onChange: (value) => set({ role: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-device',
+      label: 'Device',
+      value: v.device,
+      allLabel: 'Any device',
+      options: [
+        { value: 'mobile', label: 'Phone app' },
+        { value: 'web', label: 'Web browser' },
+        { value: 'unknown', label: 'Unknown device' },
+      ],
+      onChange: (value) => set({ device: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-activity-level',
+      label: 'Last used',
+      value: v.activity,
+      allLabel: 'Any time',
+      options: [
+        { value: 'recent', label: 'In the last 24 hours' },
+        { value: 'quiet', label: 'Not for 7 days or more' },
+      ],
+      onChange: (value) => set({ activity: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-since',
+      label: 'Signed in',
+      value: v.since,
+      allLabel: 'Any time',
+      options: [
+        { value: 'hour', label: 'In the last hour' },
+        { value: 'day', label: 'In the last 24 hours' },
+        { value: 'week', label: 'In the last 7 days' },
+      ],
+      onChange: (value) => set({ since: value }),
+    },
+  ]
+
+  const activityFilters: FilterDefinition[] = [
+    {
+      kind: 'select',
+      id: 'it-kind',
+      label: 'Change',
+      value: v.kind,
+      allLabel: 'Every change',
+      options: (Object.keys(IT_ACTIVITY_LABELS) as ItActivityKind[]).map((key) => ({ value: key, label: IT_ACTIVITY_LABELS[key] })),
+      onChange: (value) => set({ kind: value }),
+      main: true,
+    },
+    {
+      kind: 'select',
+      id: 'it-mine',
+      label: 'Made by',
+      value: v.mine,
+      allLabel: 'Any IT coordinator',
+      options: [{ value: 'true', label: 'Me' }],
+      onChange: (value) => set({ mine: value }),
+      main: true,
+    },
+    {
+      kind: 'date',
+      id: 'it-date',
+      label: 'Date',
+      from: v.from,
+      to: v.to,
+      onChange: (range) => set({ from: range.from, to: range.to }),
+      main: true,
+    },
+  ]
+
+  const currentFilters = tab === 'accounts' ? accountFilters : tab === 'sessions' ? sessionFilters : activityFilters
+  const clearList = () => set({ ...cleared })
+  const openAccount = (id: string | null) => filters.setFilters({ account: id ?? '' })
 
   return (
     <div className="flex min-h-screen flex-col bg-zinc-50 md:flex-row dark:bg-brand-black">
@@ -187,357 +452,211 @@ function ItConsoleContent() {
       <main className="min-w-0 flex-1">
         <div className="page-shell">
           <PageHeader
+            eyebrow="IT Operations Suite"
             title="IT Console"
-            description="Lock down an account, see who is signed in, and check background jobs, email and storage. Every change needs a reason and is saved in the audit log."
+            description="Help someone who is locked out, shut a door that should be closed, and check that email, storage and background jobs work. Every change asks why and is saved in the audit log."
+            facts={
+              o
+                ? [
+                    { label: 'Accounts', value: `${o.accounts.total.toLocaleString()} (${o.accounts.students.toLocaleString()} students · ${o.accounts.professors} professors)` },
+                    { label: 'New sign-ins, 24 h', value: o.sessions.startedLast24h.toLocaleString() },
+                    { label: 'You can change', value: 'Students and professors' },
+                  ]
+                : undefined
+            }
+            actions={
+              <Button
+                variant="outline"
+                className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                onClick={() => {
+                  void overview.reload()
+                  afterChange()
+                  if (tab === 'diagnostics') void diagnostics.reload()
+                }}
+              >
+                <RefreshCw aria-hidden="true" /> Refresh
+              </Button>
+            }
           />
+
+          <div className="mb-5">
+            {o ? <SummaryStrip label="IT figures" figures={figures} /> : overview.error ? (
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">{overview.error}</p>
+            ) : (
+              <FiguresSkeleton figures={6} />
+            )}
+          </div>
+
           <StatusTabs
             label="IT console sections"
             className="mb-4"
             value={tab}
-            onChange={(value) => filters.setFilters({ tab: value, page: '', q: '', role: '', status: '' })}
+            onChange={(value) => filters.setFilters({ ...cleared, tab: value })}
             tabs={[
-              { value: 'accounts', label: 'Accounts' },
-              { value: 'sessions', label: 'Sign-in sessions' },
-              { value: 'diagnostics', label: 'Diagnostics' },
+              { value: 'accounts', label: 'Accounts', count: o?.accounts.total },
+              { value: 'sessions', label: 'Signed-in devices', count: o?.sessions.total },
+              { value: 'activity', label: 'IT activity', count: o?.actionsLast7Days },
+              { value: 'diagnostics', label: 'System checks' },
             ]}
           />
 
           {tab !== 'diagnostics' ? (
-            <div className="mb-4 flex flex-wrap items-end gap-3">
-              <div className="min-w-[14rem] flex-1">
-                <Label htmlFor="it-search">Search</Label>
-                <Input
-                  id="it-search"
-                  value={q}
-                  onChange={(event) => choose({ q: event.target.value })}
-                  placeholder="Name, student number or email"
-                />
-              </div>
-              <div>
-                <Label htmlFor="it-role">Role</Label>
-                <select
-                  id="it-role"
-                  value={role}
-                  onChange={(event) => choose({ role: event.target.value })}
-                  className="h-10 border border-zinc-300 bg-white px-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-                >
-                  <option value="">Everyone</option>
-                  <option value="student">Students</option>
-                  <option value="teacher">Professors</option>
-                  {tab === 'sessions' ? <option value="super_admin">Administrators</option> : null}
-                </select>
-              </div>
-              {tab === 'accounts' ? (
-                <div>
-                  <Label htmlFor="it-status">Status</Label>
-                  <select
-                    id="it-status"
-                    value={status}
-                    onChange={(event) => choose({ status: event.target.value })}
-                    className="h-10 border border-zinc-300 bg-white px-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-                  >
-                    <option value="">Any</option>
-                    <option value="active">Active</option>
-                    <option value="disabled">Disabled</option>
-                  </select>
-                </div>
-              ) : null}
-            </div>
+            <>
+              <TabIntro tab={tab} />
+              <FilterToolbar
+                label={`${tab} filters`}
+                search={
+                  tab === 'activity'
+                    ? undefined
+                    : { id: 'it-search', value: v.q, onChange: (value) => set({ q: value }), placeholder: 'Name, student number or email' }
+                }
+                filters={currentFilters}
+                onClearAll={clearList}
+              />
+            </>
           ) : null}
 
           {tab === 'accounts' ? (
-            <section className="border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" aria-label="Accounts">
-              {accounts.error ? <p role="alert" className="p-4 text-sm text-red-700 dark:text-red-300">{accounts.error}</p> : null}
-              {accounts.loading && !accounts.data ? <p className="p-6 text-sm text-zinc-500" role="status">Loading…</p> : null}
-              <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {(accounts.data?.items ?? []).map((account) => (
-                  <li key={account.id} className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center" data-testid="it-account-row">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-foreground">
-                        {account.fullName}{' '}
-                        {!account.isActive ? (
-                          <span className="ml-1 bg-red-700 px-1.5 py-0.5 text-xs font-bold text-white">Disabled</span>
-                        ) : null}
-                      </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {ROLE_LABELS[account.role] ?? account.role}
-                        {account.isItCoordinator ? ' · IT coordinator' : ''}
-                        {account.studentId ? ` · ${account.studentId}` : ''}
-                        {account.email ? ` · ${account.email}` : ''}
-                      </p>
-                      <p className="text-xs text-zinc-500">
-                        {account.activeSessions} active session{account.activeSessions === 1 ? '' : 's'}
-                        {account.lastActiveAt ? ` · last active ${formatDateTime(account.lastActiveAt)}` : ''}
-                        {account.mfaEnabled ? ' · two-step sign-in on' : ''}
-                      </p>
-                    </div>
-                    {account.protected ? (
-                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Managed by a super admin</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {account.isActive ? (
-                          <Button variant="outline" size="sm" onClick={() => openAction(account, 'disable')}>
-                            <Power aria-hidden="true" /> Disable
-                          </Button>
-                        ) : (
-                          <Button variant="outline" size="sm" onClick={() => openAction(account, 'enable')}>
-                            <Power aria-hidden="true" /> Turn on
-                          </Button>
-                        )}
-                        <Button variant="outline" size="sm" onClick={() => openAction(account, 'sign_out')} disabled={account.activeSessions === 0}>
-                          <LogOut aria-hidden="true" /> Sign out everywhere
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => openAction(account, 'reset_password')}>
-                          <KeyRound aria-hidden="true" /> Temporary password
-                        </Button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {accounts.data && accounts.data.items.length === 0 ? (
-                <p className="p-6 text-sm text-zinc-500">No accounts match.</p>
-              ) : null}
-              <PaginationBar
-                page={page}
-                totalPages={Math.ceil((accounts.data?.total ?? 0) / PAGE_SIZE)}
-                totalItems={accounts.data?.total ?? 0}
-                pageSize={PAGE_SIZE}
-                itemName="accounts"
-                onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
-              />
-            </section>
+            <ListBlock
+              busy={accounts.busy}
+              loading={accounts.loading}
+              error={accounts.error}
+              onRetry={accounts.reload}
+              shown={accounts.data?.items.length ?? 0}
+              total={accounts.data?.total}
+              noun="account"
+              sort={{ id: 'it-account-sort', value: v.sort, options: ACCOUNT_SORTS, onChange: (value) => set({ sort: value }) }}
+              empty={<NoMatches things="accounts" active={activeFilters(accountFilters)} search={v.q} onClearAll={clearList} />}
+              page={page}
+              onPage={(next) => set({ page: next === 1 ? '' : String(next) })}
+            >
+              {(accounts.data?.items ?? []).map((account) => (
+                <AccountRow key={account.id} account={account} now={now} onOpen={() => openAccount(account.id)} onAction={(action) => askAction(account, action)} />
+              ))}
+            </ListBlock>
           ) : null}
 
           {tab === 'sessions' ? (
-            <section className="border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" aria-label="Sign-in sessions">
-              {sessions.error ? <p role="alert" className="p-4 text-sm text-red-700 dark:text-red-300">{sessions.error}</p> : null}
-              <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {(sessions.data?.items ?? []).map((session) => (
-                  <li key={session.id} className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center" data-testid="it-session-row">
-                    <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center bg-maroon/[0.07] text-maroon dark:bg-golden/10 dark:text-golden">
-                      {session.deviceKind === 'mobile' ? <Smartphone className="h-4 w-4" /> : <Monitor className="h-4 w-4" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-foreground">
-                        {session.userName}
-                        {session.current ? <span className="ml-2 bg-golden px-1.5 py-0.5 text-xs font-bold text-maroon-dark">This session</span> : null}
-                      </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {ROLE_LABELS[session.userRole] ?? session.userRole}
-                        {session.studentId ? ` · ${session.studentId}` : ''} ·{' '}
-                        {session.deviceKind === 'mobile' ? 'Phone app' : session.deviceKind === 'web' ? 'Web browser' : 'Unknown device'}
-                        {session.ipAddress ? ` · ${session.ipAddress}` : ''}
-                      </p>
-                      <p className="text-xs text-zinc-500">
-                        Signed in {formatDateTime(session.createdAt)} · last refreshed {formatDateTime(session.lastActiveAt)} · ends{' '}
-                        {formatDateTime(session.expiresAt)}
-                      </p>
-                      {session.userAgent ? <p className="truncate text-xs text-zinc-400" title={session.userAgent}>{session.userAgent}</p> : null}
-                    </div>
-                    {session.current ? null : session.protected ? (
-                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Managed by a super admin</span>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setReason('')
-                          setError('')
-                          setEnding(session)
-                        }}
-                      >
-                        <Unplug aria-hidden="true" /> End session
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {sessions.data && sessions.data.items.length === 0 ? <p className="p-6 text-sm text-zinc-500">No sessions match.</p> : null}
-              <PaginationBar
-                page={page}
-                totalPages={Math.ceil((sessions.data?.total ?? 0) / PAGE_SIZE)}
-                totalItems={sessions.data?.total ?? 0}
-                pageSize={PAGE_SIZE}
-                itemName="sessions"
-                onPageChange={(next) => choose({ page: next === 1 ? '' : String(next) })}
-              />
-            </section>
+            <ListBlock
+              busy={sessions.busy}
+              loading={sessions.loading}
+              error={sessions.error}
+              onRetry={sessions.reload}
+              shown={sessions.data?.items.length ?? 0}
+              total={sessions.data?.total}
+              noun="signed-in device"
+              sort={{ id: 'it-session-sort', value: v.sort, options: SESSION_SORTS, onChange: (value) => set({ sort: value }) }}
+              empty={<NoMatches things="signed-in devices" active={activeFilters(sessionFilters)} search={v.q} onClearAll={clearList} />}
+              page={page}
+              onPage={(next) => set({ page: next === 1 ? '' : String(next) })}
+            >
+              {(sessions.data?.items ?? []).map((session) => (
+                <SessionRow key={session.id} session={session} now={now} onEnd={() => askEnd(session)} onOpenPerson={() => openAccount(session.userId)} />
+              ))}
+            </ListBlock>
           ) : null}
 
-          {tab === 'diagnostics' ? <DiagnosticsView diagnostics={diagnostics} /> : null}
+          {tab === 'activity' ? (
+            <ListBlock
+              busy={activity.busy}
+              loading={activity.loading}
+              error={activity.error}
+              onRetry={activity.reload}
+              shown={activity.data?.items.length ?? 0}
+              total={activity.data?.total}
+              noun="change"
+              empty={
+                activeFilters(activityFilters).length > 0 ? (
+                  <NoMatches things="changes" active={activeFilters(activityFilters)} onClearAll={clearList} />
+                ) : (
+                  <EmptyState icon={<Users />} title="No IT changes yet" message="When anyone disables an account, signs someone out or issues a temporary password, it is listed here with the reason they gave." />
+                )
+              }
+              page={page}
+              onPage={(next) => set({ page: next === 1 ? '' : String(next) })}
+            >
+              {(activity.data?.items ?? []).map((entry) => (
+                <ActivityRow key={entry.id} entry={entry} now={now} onOpenPerson={entry.targetId ? () => openAccount(entry.targetId) : undefined} />
+              ))}
+            </ListBlock>
+          ) : null}
+
+          {tab === 'diagnostics' ? <ItDiagnosticsView diagnostics={diagnostics} /> : null}
         </div>
       </main>
 
-      <Dialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{pending ? ACTION_COPY[pending.action].title : ''}</DialogTitle>
-            <DialogDescription>
-              {pending ? `${pending.account.fullName}. ${ACTION_COPY[pending.action].explain}` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <ReasonForm
-            reason={reason}
-            setReason={setReason}
-            error={error}
-            busy={busy}
-            verb={pending ? ACTION_COPY[pending.action].verb : 'Confirm'}
-            onSubmit={confirmAction}
-            onCancel={() => setPending(null)}
-          />
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={ending !== null} onOpenChange={(open) => { if (!open) setEnding(null) }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>End this session</DialogTitle>
-            <DialogDescription>
-              {ending ? `${ending.userName} is signed out on this one device. Their other devices stay signed in.` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <ReasonForm
-            reason={reason}
-            setReason={setReason}
-            error={error}
-            busy={busy}
-            verb="End session"
-            onSubmit={confirmEnd}
-            onCancel={() => setEnding(null)}
-          />
-        </DialogContent>
-      </Dialog>
-
+      <ItAccountDrawer
+        accountId={v.account || null}
+        now={now}
+        version={drawerVersion}
+        onOpenChange={(open) => {
+          if (!open) openAccount(null)
+        }}
+        onAction={(detail, action) => askAction(detail.account, action)}
+        onEndSession={askEnd}
+      />
+      <ItReasonDialog request={request} onClose={() => setRequest(null)} />
       <CredentialResultDialog credentials={credentials} onOpenChange={(open) => { if (!open) setCredentials(null) }} />
     </div>
   )
 }
 
-function ReasonForm(props: {
-  reason: string
-  setReason: (value: string) => void
-  error: string
-  busy: boolean
-  verb: string
-  onSubmit: (event: React.FormEvent) => void
-  onCancel: () => void
-}) {
-  return (
-    <form className="mt-4 space-y-3" onSubmit={props.onSubmit}>
-      <Label htmlFor="it-reason">Reason (saved in the audit log)</Label>
-      <Input
-        id="it-reason"
-        value={props.reason}
-        maxLength={300}
-        onChange={(event) => props.setReason(event.target.value)}
-        placeholder="For example: phone stolen, reported by the student in person"
-      />
-      {props.error ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{props.error}</p> : null}
-      <div className="flex justify-end gap-3 pt-2">
-        <Button type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
-        <Button type="submit" disabled={props.busy}>{props.busy ? 'Working…' : props.verb}</Button>
-      </div>
-    </form>
-  )
+const INTROS: Record<string, string> = {
+  accounts:
+    'Every account, with its state and where it is signed in. Open one for its devices and history. Administrator and IT coordinator accounts can be read here but are changed by a super admin.',
+  sessions:
+    'Every phone and browser signed in right now. End one device you do not trust; the person’s other devices stay signed in.',
+  activity: 'Every change made from this console, by any IT coordinator, with the reason they gave.',
 }
 
-function DiagnosticsView({ diagnostics }: { diagnostics: ReturnType<typeof useItDiagnostics> }) {
-  const data = diagnostics.data
-  return (
-    <div className="space-y-5">
-      <OpsHealthPanel diagnostics={diagnostics} />
-      <section className="border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="it-queues-title">
-        <h2 id="it-queues-title" className="mb-3 font-heading text-base font-bold">Background jobs</h2>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {(data?.queues ?? []).map((queue) => (
-            <div key={queue.name} className="border border-zinc-200 p-3 dark:border-zinc-800" data-testid="it-queue">
-              <p className="font-semibold">{queue.label}</p>
-              <p className="font-mono text-xs text-zinc-500">{queue.name}</p>
-              {queue.available ? (
-                <>
-                  <p className="mt-2 text-sm tabular-nums">
-                    Waiting {queue.counts.waiting} · running {queue.counts.active} · delayed {queue.counts.delayed} ·{' '}
-                    <span className={queue.counts.failed > 0 ? 'font-bold text-red-700 dark:text-red-300' : ''}>failed {queue.counts.failed}</span>
-                  </p>
-                  {queue.recentFailures.length > 0 ? (
-                    <ul className="mt-2 space-y-1.5 text-xs">
-                      {queue.recentFailures.map((failure) => (
-                        <li key={failure.id} className="border-l-2 border-red-400 pl-2">
-                          <span className="font-semibold">{failure.jobName}</span> · {failure.attempts} tries
-                          {failure.failedAt ? ` · ${formatDateTime(failure.failedAt)}` : ''}
-                          <span className="block break-words text-zinc-600 dark:text-zinc-400">{failure.reason}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </>
-              ) : (
-                <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">Not reachable (Redis is not configured or not answering).</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
+function TabIntro({ tab }: { tab: string }) {
+  return INTROS[tab] ? <p className="mb-3 max-w-3xl text-sm text-zinc-600 dark:text-zinc-400">{INTROS[tab]}</p> : null
+}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className="border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="it-mail-title">
-          <h2 id="it-mail-title" className="mb-3 font-heading text-base font-bold">Email</h2>
-          {data ? (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-zinc-500">Sending</dt>
-              <dd className={data.mail.configured ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-amber-700 dark:text-amber-400'}>
-                {data.mail.configured ? `On (${data.mail.driver})` : 'Off: no provider set up'}
-              </dd>
-              <dt className="text-zinc-500">Sent today</dt>
-              <dd className="tabular-nums">{data.mail.sentToday} of {data.mail.dailyCap}</dd>
-              <dt className="text-zinc-500">Waiting / sending</dt>
-              <dd className="tabular-nums">{data.mail.queued} / {data.mail.sending}</dd>
-              <dt className="text-zinc-500">Failed, last 7 days</dt>
-              <dd className="tabular-nums">{data.mail.failedLast7Days}</dd>
-              <dt className="text-zinc-500">Last sent</dt>
-              <dd>{data.mail.lastSentAt ? formatDateTime(data.mail.lastSentAt) : 'Never'}</dd>
-              <dt className="text-zinc-500">Delivery receipts</dt>
-              <dd>{data.mail.webhookConfigured ? 'On' : 'Off'}</dd>
-            </dl>
-          ) : null}
-          {data && data.mail.recentFailures.length > 0 ? (
-            <ul className="mt-3 space-y-1 text-xs">
-              {data.mail.recentFailures.map((failure, index) => (
-                <li key={`${failure.at}-${index}`} className="border-l-2 border-red-400 pl-2">
-                  {failure.kind} · {failure.errorCode ?? 'unknown error'} · {formatDateTime(failure.at)}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-        <section className="border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="it-storage-title">
-          <h2 id="it-storage-title" className="mb-3 font-heading text-base font-bold">File storage</h2>
-          {data ? (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-zinc-500">Where</dt>
-              <dd>{data.storage.driver === 's3' ? 'S3 bucket' : 'Server disk'}</dd>
-              <dt className="text-zinc-500">Test write</dt>
-              <dd className={data.storage.writable ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-red-700 dark:text-red-300'}>
-                {data.storage.writable ? `Worked (${data.storage.latencyMs ?? 0} ms)` : 'Failed'}
-              </dd>
-              {data.storage.error ? (
-                <>
-                  <dt className="text-zinc-500">Error</dt>
-                  <dd className="break-words">{data.storage.error}</dd>
-                </>
-              ) : null}
-              <dt className="text-zinc-500">Checked</dt>
-              <dd>{formatDateTime(data.storage.checkedAt)}</dd>
-            </dl>
-          ) : null}
-        </section>
-      </div>
-      <p className="flex items-center gap-2 text-xs text-zinc-500">
-        <LifeBuoy className="h-4 w-4" aria-hidden="true" />
-        Job data and email contents are never shown here, only counts and error reasons.
-      </p>
-    </div>
+function ListBlock(props: {
+  busy: boolean
+  loading: boolean
+  error: string
+  onRetry: () => void
+  shown: number
+  total?: number
+  noun: string
+  sort?: { id: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }
+  empty: React.ReactNode
+  page: number
+  onPage: (page: number) => void
+  children: React.ReactNode
+}) {
+  const total = props.total ?? 0
+  return (
+    <section aria-label={`${props.noun} list`}>
+      <ResultsBar shown={props.shown} total={props.total} noun={props.noun} busy={props.busy} sort={props.sort} />
+      {props.error ? (
+        <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+          {props.error}
+          <Button size="sm" variant="outline" onClick={props.onRetry}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
+      {props.loading ? (
+        <RowsSkeleton rows={6} />
+      ) : props.shown === 0 && !props.error ? (
+        props.empty
+      ) : (
+        <div className="border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(74,10,11,0.05)] dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">{props.children}</ul>
+          <PaginationBar
+            page={props.page}
+            totalPages={Math.ceil(total / PAGE_SIZE)}
+            totalItems={total}
+            pageSize={PAGE_SIZE}
+            itemName={`${props.noun}s`}
+            onPageChange={props.onPage}
+          />
+        </div>
+      )}
+    </section>
   )
 }
 
