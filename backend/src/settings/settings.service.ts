@@ -47,6 +47,8 @@ const INTEGER_SETTING_RANGES = {
   geolocation_retention_days: { min: 7, max: 90 },
   // How long after a class ends an offline check-in is still counted automatically; 0 sends every late one to review.
   offline_sync_accept_hours: { min: 0, max: 168 },
+  // How long after a class ends a professor may still change marks by hand; 0 records them when it ends.
+  attendance_edit_window_hours: { min: 0, max: 168 },
   activation_link_ttl_hours: { min: 24, max: 336 },
   // Daily AI assistant messages per account of each role; 0 turns it off for that role.
   ai_daily_limit_student: { min: 0, max: AI_DAILY_LIMIT_MAX },
@@ -112,6 +114,8 @@ export const TEACHER_VISIBLE_SETTING_KEYS = [
   'default_qr_validity_minutes',
   'default_grace_period_minutes',
   'allow_code_entry',
+  // The class screens say until when marks can still be changed.
+  'attendance_edit_window_hours',
 ] as const
 
 export const INSTITUTION_SETTING_KEYS = [

@@ -156,6 +156,17 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
       'A student who scanned in class with no internet is counted automatically if the check-in reaches the server within this many hours after the class ended. Later ones go to the professor for review. 0 sends every late one to the professor.',
   },
   {
+    key: 'attendance_edit_window_hours',
+    tab: 'sessions',
+    label: 'Hours after class a professor may still correct marks',
+    type: 'number',
+    defaultValue: '24',
+    min: 0,
+    max: 168,
+    caption:
+      'After a class ends, the professor can still change marks by hand for this many hours. After that the attendance is recorded: a mark changes only when a student files a dispute or asks for an excuse, or when the professor imports a sheet for students who never checked in. 0 records it as soon as the class ends.',
+  },
+  {
     key: 'device_cooldown_hours',
     tab: 'accounts',
     label: 'Device change cooldown (hours)',

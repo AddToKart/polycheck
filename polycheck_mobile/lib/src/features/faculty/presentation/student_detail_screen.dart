@@ -8,6 +8,7 @@ import '../data/faculty_logic.dart';
 import 'widgets/faculty_id_card.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/status_change_dialog.dart';
+import '../../../core/utils/attendance_edit.dart';
 
 const int _sessionPageSize = 5;
 
@@ -39,10 +40,32 @@ class _FacultyStudentDetailScreenState
   int _page = 1;
   String? _busy;
 
+  /// The super admin's window for hand corrections after a class.
+  int _editWindowHours = defaultAttendanceEditWindowHours;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _loadEditWindow();
+    });
+  }
+
+  Future<void> _loadEditWindow() async {
+    try {
+      final rows = await ref.read(settingsApiProvider).getSettings();
+      if (!mounted) return;
+      for (final row in rows) {
+        if (row.key == attendanceEditWindowSetting) {
+          setState(
+            () => _editWindowHours = attendanceEditWindowHours(row.value),
+          );
+        }
+      }
+    } on Object {
+      // Keep the default; the server enforces the real window.
+    }
   }
 
   Future<void> _load() async {
@@ -127,6 +150,21 @@ class _FacultyStudentDetailScreenState
     final section = _section;
     if (student == null || section == null || _busy != null) return;
     final record = _recordFor(session.id);
+    if (isAttendanceRecorded(
+      date: session.date,
+      endTime: session.endTime,
+      isActive: session.isActive,
+      endedAt: session.endedAt,
+      windowHours: _editWindowHours,
+      now: DateTime.now(),
+    )) {
+      CampusToast.showIn(
+        context,
+        attendanceRecordedMessage,
+        tone: CampusToastTone.warning,
+      );
+      return;
+    }
     // FLF-08: disputed/excused rows belong to their queues; a tap here used to
     // rewrite them without the student ever seeing the decision.
     if (record != null && !isManualCycleStatus(record.status)) {

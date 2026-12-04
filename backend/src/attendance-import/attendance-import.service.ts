@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import {
+  ATTENDANCE_EDIT_WINDOW_SETTING,
+  attendanceEditWindowHours,
   formatCampusDate,
   type AttendanceImportAnalysis,
   type AttendanceImportAnalyzeInput,
@@ -52,7 +54,9 @@ const WRITES = new Set<AttendanceImportCellResult['action']>(['create', 'fill', 
 function publicPreview(work: PreviewWork): AttendanceImportPreview {
   return {
     ...work,
-    meetings: work.meetings.map(({ neverStarted: _neverStarted, ...meeting }: PreviewMeeting) => meeting),
+    meetings: work.meetings.map(
+      ({ neverStarted: _neverStarted, recorded: _recorded, ...meeting }: PreviewMeeting) => meeting,
+    ),
   }
 }
 
@@ -527,7 +531,7 @@ export class AttendanceImportService {
   }
 
   private async loadContext(db: Db, sectionId: string): Promise<PreviewContext> {
-    const [enrollments, sessions, records] = await Promise.all([
+    const [enrollments, sessions, records, editWindow] = await Promise.all([
       db.enrollment.findMany({
         where: { sectionId },
         select: { student: { select: { id: true, fullName: true, studentId: true, email: true } } },
@@ -566,11 +570,14 @@ export class AttendanceImportService {
           acceptedScanAttemptId: true,
         },
       }),
+      db.institutionSetting.findUnique({ where: { key: ATTENDANCE_EDIT_WINDOW_SETTING }, select: { value: true } }),
     ])
     const now = new Date()
     return {
       today: formatCampusDate(now),
       nowTime: campusClock.format(now),
+      now,
+      editWindowHours: attendanceEditWindowHours(editWindow?.value),
       roster: enrollments.map(({ student }) => ({
         studentId: student.id,
         fullName: student.fullName,

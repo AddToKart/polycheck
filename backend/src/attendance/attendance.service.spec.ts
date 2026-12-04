@@ -23,6 +23,8 @@ import {
 } from '../../test/test-fixtures'
 
 jest.mock('@polycheck/shared', () => ({
+  // The hand-edit window rules are real; only the scan math is faked.
+  ...jest.requireActual('../../../shared/src/utils/attendance-edit'),
   verifyMeetingPin: jest.fn(),
   haversineDistance: jest.fn(),
 }))
@@ -63,6 +65,8 @@ describe('AttendanceService', () => {
 
   beforeEach(async () => {
     prisma = {
+      // No edit window saved: the default (24 hours after class) applies.
+      institutionSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       attendanceRecord: {
         findMany: jest.fn(),
         count: jest.fn(),
@@ -1606,6 +1610,47 @@ describe('AttendanceService', () => {
       expect(realtime.emitAttendanceUpdated).toHaveBeenCalled()
     })
 
+    it('refuses a hand edit once the class is past the edit window', async () => {
+      prisma.institutionSetting.findUnique.mockResolvedValue({ value: '2' })
+      prisma.attendanceRecord.findUnique.mockResolvedValue({
+        ...makeRosterRecord({ status: 'absent' }),
+        session: {
+          teacherId: 'teacher-1',
+          date: '2026-07-14',
+          endTime: '11:00',
+          isActive: false,
+          endedAt: new Date('2026-07-14T03:00:00.000Z'),
+        },
+      })
+      await expect(service.updateStatus(teacherUser, 'rec-1', 'present')).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'attendance_recorded' }),
+      })
+      expect(prisma.attendanceRecord.update).not.toHaveBeenCalled()
+    })
+
+    it('allows a hand edit inside the window', async () => {
+      prisma.institutionSetting.findUnique.mockResolvedValue({ value: '2' })
+      prisma.attendanceRecord.findUnique.mockResolvedValue({
+        ...makeRosterRecord({ status: 'absent' }),
+        session: { teacherId: 'teacher-1', date: '2026-07-14', endTime: '11:00', isActive: false, endedAt: new Date() },
+      })
+      prisma.attendanceRecord.update.mockResolvedValue(makeRosterRecord({ status: 'present', manuallySet: true }))
+      await expect(service.updateStatus(teacherUser, 'rec-1', 'present')).resolves.toMatchObject({ status: 'present' })
+    })
+
+    it('leaves disputed and excused records to their queues, and never sets disputed by hand', async () => {
+      for (const status of ['disputed', 'excused']) {
+        prisma.attendanceRecord.findUnique.mockResolvedValue({
+          ...makeRosterRecord({ status }),
+          session: { teacherId: 'teacher-1' },
+        })
+        await expect(service.updateStatus(teacherUser, 'rec-1', 'present')).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'attendance_in_review' }),
+        })
+      }
+      await expect(service.updateStatus(teacherUser, 'rec-1', 'disputed')).rejects.toThrow(/student files a dispute/)
+    })
+
     it('throws ForbiddenException when teacher does not own the session', async () => {
       prisma.attendanceRecord.findUnique.mockResolvedValue({
         ...makeRosterRecord(),
@@ -1670,6 +1715,22 @@ describe('AttendanceService', () => {
       prisma.session.findUnique.mockResolvedValue(makeSession({ sectionId: 'sec-1', teacherId: 'teacher-1' }))
       prisma.enrollment.findUnique.mockResolvedValue(null)
       await expect(service.createManual(teacherUser, dto)).rejects.toThrow(NotFoundException)
+    })
+
+    it('refuses a new hand mark once the class is past the edit window', async () => {
+      prisma.institutionSetting.findUnique.mockResolvedValue({ value: '0' })
+      prisma.session.findUnique.mockResolvedValue(
+        makeSession({
+          sectionId: 'sec-1',
+          teacherId: 'teacher-1',
+          isActive: false,
+          endedAt: new Date('2026-07-14T03:00:00Z'),
+        }),
+      )
+      await expect(service.createManual(teacherUser, dto)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'attendance_recorded' }),
+      })
+      expect(prisma.attendanceRecord.upsert).not.toHaveBeenCalled()
     })
 
     it('upserts an attendance record and emits update', async () => {

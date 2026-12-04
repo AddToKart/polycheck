@@ -18,6 +18,7 @@ import 'widgets/session_room_card.dart';
 import 'widgets/cockpit_dialogs.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/status_change_dialog.dart';
+import '../../../core/utils/attendance_edit.dart';
 import 'widgets/qr_token_panel.dart';
 import 'widgets/cockpit_proofs_section.dart';
 
@@ -51,6 +52,9 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   /// False once we know the school switched typed and uploaded codes off. Read in the background, never awaited, so
   /// starting a class (also offline) is never held up by the network.
   bool _codeEntryAvailable = true;
+
+  /// The super admin's window for hand corrections after a class.
+  int _editWindowHours = defaultAttendanceEditWindowHours;
   String? _activationSyncError;
 
   CheckpointType _checkpointTab = CheckpointType.start;
@@ -308,6 +312,11 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         _codeEntryAvailable = !rows.any(
           (row) => row.key == 'allow_code_entry' && row.value == 'false',
         );
+        for (final row in rows) {
+          if (row.key == attendanceEditWindowSetting) {
+            _editWindowHours = attendanceEditWindowHours(row.value);
+          }
+        }
       });
     } on Object {
       // Keep the default.
@@ -701,18 +710,52 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
     }
   }
 
+  /// Why marks cannot be changed by hand right now, or null when they can:
+  /// while the class runs and for the super admin's window after it.
+  String? _handEditClosedReason(Session session) {
+    if (session.isActive) return null;
+    final end = attendanceClassEnd(
+      date: session.date,
+      endTime: session.endTime,
+      endedAt: session.endedAt,
+    );
+    if (end == null || end.isAfter(DateTime.now())) {
+      return 'This class has not started yet.';
+    }
+    final recorded = isAttendanceRecorded(
+      date: session.date,
+      endTime: session.endTime,
+      endedAt: session.endedAt,
+      windowHours: _editWindowHours,
+      now: DateTime.now(),
+    );
+    return recorded ? attendanceRecordedMessage : null;
+  }
+
+  String _completedEditNote(Session session) {
+    final deadline = attendanceEditDeadline(
+      date: session.date,
+      endTime: session.endTime,
+      endedAt: session.endedAt,
+      windowHours: _editWindowHours,
+    );
+    if (deadline == null) return 'Attendance is final.';
+    if (DateTime.now().isAfter(deadline)) {
+      return 'Attendance is recorded: a mark changes only through a dispute '
+          'or an excuse.';
+    }
+    return 'You can still correct marks (tap a student) until '
+        '${formatDateTime(deadline.toUtc().toIso8601String())}.';
+  }
+
   Future<void> _changeStatus(CockpitRosterRow tapped) async {
     if (_pendingActivation) return;
     var row = tapped;
     var session = _session;
-    if (session == null || _busyAction != null || !session.isActive) {
-      if (session != null && !session.isActive) {
-        CampusToast.showIn(
-          context,
-          'This session has ended. Overrides are closed.',
-          tone: CampusToastTone.warning,
-        );
-      }
+    if (session == null || _busyAction != null) return;
+    final closed = _handEditClosedReason(session);
+    if (closed != null) {
+      CampusToast.showIn(context, closed, tone: CampusToastTone.warning);
       return;
     }
     // FLF-08: `disputed`/`excused` rows are owned by their queues. Cycling them
@@ -738,7 +781,9 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
     if (next == null || !mounted) return;
     // A scan or the class ending may have arrived while the question was open.
     session = _session;
-    if (session == null || !session.isActive || _busyAction != null) {
+    if (session == null ||
+        _handEditClosedReason(session) != null ||
+        _busyAction != null) {
       CampusToast.showIn(
         context,
         'The session changed. Nothing was saved.',
@@ -1130,10 +1175,13 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Attendance is final and no QR can be armed. '
-                            'Export the full record — every student with '
-                            'their status and check-in timestamp — as CSV '
+                            '${_completedEditNote(session)} No QR can be '
+                            'armed. Export the full record — every student '
+                            'with their status and check-in time — as CSV '
                             'or PDF.',
+                            key: const ValueKey<String>(
+                              'cockpit-attendance-edit-state',
+                            ),
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: tokens.muted),
                           ),

@@ -85,6 +85,7 @@ describe('SettingsService', () => {
               'default_qr_validity_minutes',
               'default_grace_period_minutes',
               'allow_code_entry',
+              'attendance_edit_window_hours',
             ],
           },
         },
@@ -105,6 +106,7 @@ describe('SettingsService', () => {
             'default_qr_validity_minutes',
             'default_grace_period_minutes',
             'allow_code_entry',
+            'attendance_edit_window_hours',
           ],
         },
       })

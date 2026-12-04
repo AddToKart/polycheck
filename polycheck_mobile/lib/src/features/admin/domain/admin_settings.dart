@@ -196,6 +196,21 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
         'review. 0 sends every late one to the professor.',
   ),
   SettingFieldDef(
+    key: 'attendance_edit_window_hours',
+    tab: SettingsTab.sessions,
+    label: 'Hours after class a professor may still correct marks',
+    type: SettingFieldType.number,
+    defaultValue: '24',
+    min: 0,
+    max: 168,
+    caption:
+        'After a class ends, the professor can still change marks by hand '
+        'for this many hours. After that the attendance is recorded: a mark '
+        'changes only when a student files a dispute or asks for an excuse, '
+        'or when the professor imports a sheet for students who never '
+        'checked in. 0 records it as soon as the class ends.',
+  ),
+  SettingFieldDef(
     key: 'device_cooldown_hours',
     tab: SettingsTab.accounts,
     label: 'Device change cooldown (hours)',

@@ -457,6 +457,24 @@ describe('faculty session cockpit', () => {
     )
   })
 
+  it('says attendance is recorded once the correction window has passed', async () => {
+    apiMock.getSession.mockResolvedValue({ ...session, date: '2026-08-06', isActive: false, endedAt: '2026-08-06T10:00:00.000Z' })
+    apiMock.getSettings.mockResolvedValue([{ key: 'attendance_edit_window_hours', value: '2', updatedAt: '' }])
+
+    render(<SessionDetailPage />)
+
+    expect(await screen.findByTestId('attendance-edit-state')).toHaveTextContent(/Attendance is recorded/)
+  })
+
+  it('says until when marks can be corrected while the window is open', async () => {
+    apiMock.getSession.mockResolvedValue({ ...session, isActive: false, endedAt: new Date().toISOString() })
+    apiMock.getSettings.mockResolvedValue([{ key: 'attendance_edit_window_hours', value: '24', updatedAt: '' }])
+
+    render(<SessionDetailPage />)
+
+    expect(await screen.findByTestId('attendance-edit-state')).toHaveTextContent(/still correct marks until/)
+  })
+
   it('keeps the export surface from double-firing while a download is pending', async () => {
     apiMock.getSession.mockResolvedValue({
       ...session,

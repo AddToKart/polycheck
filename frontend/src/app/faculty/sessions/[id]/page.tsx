@@ -9,6 +9,7 @@ import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, Re
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import {
   ONLINE_CHECKPOINT_DEFAULT_MINUTES,
+  formatDateTime,
   ONLINE_CHECKPOINT_MINUTE_CHOICES,
   ONLINE_START_GRACE_MINUTE_CHOICES,
   QR_GRACE_MINUTE_CHOICES,
@@ -26,6 +27,7 @@ import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
 import { downloadSessionAttendance } from '@/lib/download'
 import { deriveSessionStatus } from '@/lib/session-status'
+import { editLockOf, useAttendanceEditWindow } from '@/lib/attendance-edit'
 import { describeMutationError } from '@/lib/run-mutation'
 import { reviewQueueFor } from '@/lib/manual-status'
 import { Card, CardContent } from '@/components/ui/card'
@@ -95,6 +97,7 @@ export default function SessionDetailPage() {
   const { addNotification } = useNotifications()
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
+  const editWindow = useAttendanceEditWindow()
   const [records, setRecords] = useState<AttendanceRecord[]>([])
   const stickySide = useStickySide()
   // A "Add proof" link lands here, once the class has loaded and the card exists.
@@ -402,6 +405,7 @@ export default function SessionDetailPage() {
   if (!user || !session) return null
   const isTeacher = user.role === 'teacher'
   const sessionStatus = deriveSessionStatus(session)
+  const editLock = editLockOf(session, editWindow.hours, editWindow.now)
 
   // The super admin gets the descriptive read-only inspector, never the live
   // cockpit: QR, PIN and overrides are professor tools.
@@ -789,7 +793,14 @@ export default function SessionDetailPage() {
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-maroon dark:text-golden" aria-hidden="true" />
               <div className="min-w-0">
                 <h2 className="font-heading text-base font-bold">Session completed</h2>
-                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Attendance is final. Download it under Downloads for this class.</p>
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400" data-testid="attendance-edit-state">
+                  {editLock.recorded
+                    ? 'Attendance is recorded. A mark changes now only when a student files a dispute or asks for an excuse.'
+                    : editLock.deadline
+                      ? `You can still correct marks until ${formatDateTime(editLock.deadline)}. After that attendance is recorded and only a dispute or an excuse can change it.`
+                      : 'Attendance is final.'}{' '}
+                  Download it under Downloads for this class.
+                </p>
               </div>
             </div>
           )}
@@ -1719,6 +1730,11 @@ export default function SessionDetailPage() {
                       </div>
                     ) : null}
 
+                    {editLock.recorded ? (
+                      <p data-testid="attendance-recorded-note" className="border-l-[3px] border-maroon bg-maroon/[0.05] px-3 py-2 text-xs text-zinc-700 dark:border-golden dark:bg-golden/10 dark:text-zinc-300">
+                        Attendance for this class is recorded, so marks can no longer be changed by hand. The student can file a dispute or ask for an excuse.
+                      </p>
+                    ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                       {(['present', 'late', 'incomplete', 'absent'] as const).map((statusOption) => {
                         const isCurrent = curStatus === statusOption
@@ -1766,6 +1782,7 @@ export default function SessionDetailPage() {
                         )
                       })}
                     </div>
+                    )}
                   </div>
                 )
               })()}

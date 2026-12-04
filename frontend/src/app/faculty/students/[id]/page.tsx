@@ -19,6 +19,7 @@ import { StudentGovernanceActions } from '@/components/faculty/StudentGovernance
 import { HologramOverlay } from '@/components/student/HologramOverlay'
 import { InstitutionHeaderLines } from '@/components/branding/InstitutionHeaderLines'
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
+import { editLockOf, useAttendanceEditWindow } from '@/lib/attendance-edit'
 import { useNotifications } from '@/lib/notifications'
 import { reviewQueueFor } from '@/lib/manual-status'
 import { formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
@@ -63,6 +64,7 @@ export default function StudentDetailPage() {
   const { run, isPending } = useRunMutation()
   const { addNotification } = useNotifications()
   // The meeting whose status is being changed; nothing is saved until it is confirmed.
+  const editWindow = useAttendanceEditWindow()
   const [editing, setEditing] = useState<{ session: Session; record?: AttendanceRecord } | null>(null)
 
   useEffect(() => {
@@ -190,6 +192,14 @@ export default function StudentDetailPage() {
   }
 
   const askToChange = (session: Session, record: AttendanceRecord | undefined) => {
+    if (editLockOf(session, editWindow.hours, editWindow.now).recorded) {
+      addNotification(
+        'info',
+        'Attendance is recorded',
+        `The class on ${session.date} is past the time for corrections. The student can file a dispute or ask for an excuse.`,
+      )
+      return
+    }
     const queue = record ? reviewQueueFor(record.status) : null
     if (queue) {
       addNotification(

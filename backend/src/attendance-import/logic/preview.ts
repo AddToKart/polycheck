@@ -4,6 +4,7 @@ import {
   ATTENDANCE_IMPORT_UNCLEAR,
   attendanceImportRowKey,
   attendanceImportSymbol,
+  isAttendanceRecorded,
   sessionTimeIssue,
   type AttendanceImportCellResult,
   type AttendanceImportMark,
@@ -57,11 +58,19 @@ export interface PreviewContext {
   roster: RosterEntry[]
   sessions: PreviewSession[]
   records: PreviewRecord[]
+  /**
+   * The super admin's window for hand edits after a class (`attendance_edit_window_hours`). Past it a class is
+   * recorded: the import may still fill students who never checked in, but changes no other mark.
+   */
+  editWindowHours?: number
+  now?: Date
 }
 
 /** The save step needs more than the screens do. */
 export interface PreviewMeeting extends AttendanceImportMeetingResult {
   neverStarted?: boolean
+  /** Past the hand-edit window: only students who never checked in may be filled. */
+  recorded?: boolean
 }
 
 export interface PreviewWork extends AttendanceImportPreview {
@@ -163,7 +172,12 @@ function resolveMeeting(
   if (neverStarted(session) && date === context.today && session.startTime > context.nowTime) {
     return { meeting: { ...base, action: 'blocked', reason: 'This class has not happened yet.' } }
   }
-  return { meeting: { ...base, action: 'existing', neverStarted: neverStarted(session) } }
+  const recorded =
+    context.editWindowHours !== undefined &&
+    isAttendanceRecorded(session, context.editWindowHours, context.now ?? new Date())
+  return {
+    meeting: { ...base, action: 'existing', neverStarted: neverStarted(session), ...(recorded ? { recorded } : {}) },
+  }
 }
 
 function identityOf(table: AttendanceImportPlanTable, row: string[]): RowIdentity {
@@ -201,6 +215,7 @@ type CountedMark = Exclude<AttendanceImportMark, 'skip'>
 function actionFor(
   mark: CountedMark,
   record: PreviewRecord | undefined,
+  recorded = false,
 ): Pick<AttendanceImportCellResult, 'action' | 'currentStatus' | 'noCheckIn' | 'reason'> {
   if (!record) return { action: 'create' }
   const currentStatus = record.status
@@ -215,7 +230,15 @@ function actionFor(
     return { action: 'locked', currentStatus, reason }
   }
   if (currentStatus === 'pending') return { action: 'fill', currentStatus }
-  return { action: 'conflict', currentStatus, noCheckIn: isNoCheckIn(record) }
+  const noCheckIn = isNoCheckIn(record)
+  if (recorded && !noCheckIn) {
+    return {
+      action: 'locked',
+      currentStatus,
+      reason: 'Attendance for this class is already recorded. The student can file a dispute.',
+    }
+  }
+  return { action: 'conflict', currentStatus, noCheckIn }
 }
 
 export function buildPreview(plan: AttendanceImportPlan, context: PreviewContext): PreviewWork {
@@ -513,6 +536,7 @@ export function buildPreview(plan: AttendanceImportPlan, context: PreviewContext
       outcome = actionFor(
         entry.mark,
         meeting.sessionId ? records.get(`${entry.studentId}|${meeting.sessionId}`) : undefined,
+        meeting.recorded === true,
       )
     }
     if (outcome.action === 'conflict') {

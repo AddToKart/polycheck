@@ -1211,6 +1211,20 @@ import { haversineDistance } from '@polycheck/shared/utils'
     account sheet (`widgets/it_account_sheet.dart`) and cards in `widgets/it_console_parts.dart`.
   - No database migration.
 
+- **Attendance is recorded after a correction window (2026-12-04, website, app and server):** a professor may change
+  marks by hand while the class runs and for `attendance_edit_window_hours` after it ends (super admin setting,
+  Sessions tab, 0-168, default 24; 0 records at the end). The window starts at `endedAt`, else the scheduled end in
+  campus time. Rules: `shared/src/utils/attendance-edit.ts`, mirrored in
+  `polycheck_mobile/lib/src/core/utils/attendance_edit.dart` (tests on both sides).
+  - After it, `PATCH /attendance/:id/status` and `POST /attendance` answer `403 attendance_recorded`. A mark changes
+    only through a dispute, an excuse approval, or an attendance import. On a recorded class the import fills only
+    students who never checked in (pending, or the system's absent); a check-in, a hand mark or an earlier import
+    shows as `locked`.
+  - Hand edits never touch disputed or excused records (`409 attendance_in_review`), and nobody sets `disputed` by
+    hand. Adding a mark for a student with no record is now audited too (`attendance.status.changed`).
+  - The setting is in the teacher read allowlist so the class screens can say until when marks can be corrected.
+  - **Any new route that changes a mark must call the same check**, or the lock can be bypassed.
+
 ### Blocked
 - (none)
 

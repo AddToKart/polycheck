@@ -49,7 +49,14 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { DeviceBindingService } from '../users/device-binding.service'
 import { LedgerService, acquireSessionLedgerLock } from './ledger.service'
 import { unknownDisputeReason } from './dispute-reason'
-import type { ScanAttemptView } from '@polycheck/shared'
+import {
+  ATTENDANCE_EDIT_WINDOW_SETTING,
+  ATTENDANCE_RECORDED_MESSAGE,
+  attendanceEditDeadline,
+  attendanceEditWindowHours,
+  isAttendanceRecorded,
+  type ScanAttemptView,
+} from '@polycheck/shared'
 
 const OFFLINE_ACTIVATION_LOCK_TTL_SECONDS = 10
 const OFFLINE_ACTIVATION_WAIT_ATTEMPTS = 5
@@ -683,25 +690,68 @@ export class AttendanceService {
     if (status === 'pending') {
       throw new BadRequestException('Pending is a system state and cannot be set manually')
     }
+    if (status === 'disputed') {
+      throw new BadRequestException('A record becomes disputed when a student files a dispute, not by hand')
+    }
     const record = await this.prisma.attendanceRecord.findUnique({
       where: { id },
       include: {
-        session: { select: { teacherId: true, section: { select: { teacher: { select: { department: true } } } } } },
+        session: {
+          select: {
+            teacherId: true,
+            date: true,
+            endTime: true,
+            isActive: true,
+            endedAt: true,
+            section: { select: { teacher: { select: { department: true } } } },
+          },
+        },
       },
     })
     if (!record) throw new NotFoundException('Attendance record not found')
     if (user.role === 'teacher' && record.session.teacherId !== user.id)
       throw new ForbiddenException('You can only update records in your sessions')
+    assertNotInReview(record.status)
+    await this.assertHandEditOpen(record.session)
     const updated = await this.prisma.attendanceRecord.update({ where: { id }, data: { status, manuallySet: true } })
     this.realtime.emitAttendanceUpdated(updated)
     if (record.status !== status) await this.recordStatusAudit(user, record, status)
     return this.present(updated)
   }
 
+  /** The super admin's window after a class, in hours (`attendance_edit_window_hours`). */
+  private async attendanceEditWindow(): Promise<number> {
+    const row = await this.prisma.institutionSetting.findUnique({
+      where: { key: ATTENDANCE_EDIT_WINDOW_SETTING },
+      select: { value: true },
+    })
+    return attendanceEditWindowHours(row?.value)
+  }
+
+  /**
+   * Hand edits are open while the class runs and for the super admin's window after it. After that the marks are
+   * recorded: only a dispute, an excuse approval or an attendance import (filling students who never checked in)
+   * may change them.
+   */
+  private async assertHandEditOpen(session: {
+    date: string
+    endTime: string
+    isActive: boolean
+    endedAt: Date | null
+  }) {
+    const hours = await this.attendanceEditWindow()
+    if (!isAttendanceRecorded(session, hours)) return
+    throw new ForbiddenException({
+      code: 'attendance_recorded',
+      message: ATTENDANCE_RECORDED_MESSAGE,
+      recordedAt: attendanceEditDeadline(session, hours)?.toISOString(),
+    })
+  }
+
   /** Fails open: the mark is already saved, and the log must not undo it. */
   private async recordStatusAudit(
     user: RequestUser,
-    record: { id: string; status: string; sessionId: string; sectionId: string; studentId: string },
+    record: { id: string; status: string | null; sessionId: string; sectionId: string; studentId: string },
     status: string,
   ) {
     try {
@@ -735,15 +785,26 @@ export class AttendanceService {
     if (session.sectionId !== dto.sectionId) throw new ForbiddenException('Session does not belong to this section')
     if (user.role === 'teacher' && session.teacherId !== user.id)
       throw new ForbiddenException('You can only manage records in your sessions')
+    if (dto.status === 'disputed') {
+      throw new BadRequestException('A record becomes disputed when a student files a dispute, not by hand')
+    }
+    await this.assertHandEditOpen(session)
     const enrollment = await this.prisma.enrollment.findUnique({
       where: { studentId_sectionId: { studentId: dto.studentId, sectionId: dto.sectionId } },
       include: { student: { select: { fullName: true, program: true } } },
     })
     if (!enrollment) throw new NotFoundException('Student is not enrolled in this section')
     const now = new Date()
+    let previous: string | null = null
     const record = await this.prisma.$transaction(async (tx) => {
       // Advisory-first, same rule as the scan commit and the drainer.
       await acquireSessionLedgerLock(tx, dto.sessionId)
+      const existing = await tx.attendanceRecord.findUnique({
+        where: { sessionId_studentId: { sessionId: dto.sessionId, studentId: dto.studentId } },
+        select: { status: true },
+      })
+      if (existing) assertNotInReview(existing.status)
+      previous = existing?.status ?? null
       const row = await tx.attendanceRecord.upsert({
         where: { sessionId_studentId: { sessionId: dto.sessionId, studentId: dto.studentId } },
         create: {
@@ -777,6 +838,8 @@ export class AttendanceService {
       return row
     })
     this.realtime.emitAttendanceUpdated(record)
+    // Every hand mark is in the activity log, including one for a student who had no record yet.
+    if (previous !== record.status) await this.recordStatusAudit(user, { ...record, status: previous }, record.status)
     return this.present(record)
   }
 
@@ -1553,4 +1616,17 @@ type ScanAttemptRawRow = Omit<
 
 function maskDeviceId(deviceId: string | null | undefined) {
   return deviceId ? `…${deviceId.slice(-4)}` : null
+}
+
+/** Disputed and excused records belong to their queues; a hand edit would overwrite what a student is waiting on. */
+function assertNotInReview(status: string) {
+  if (status === 'disputed' || status === 'excused') {
+    throw new ConflictException({
+      code: 'attendance_in_review',
+      message:
+        status === 'disputed'
+          ? 'This record is under dispute. Settle it in Disputes.'
+          : 'This record is excused. It changes only through the excuse queue.',
+    })
+  }
 }

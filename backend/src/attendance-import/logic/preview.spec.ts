@@ -207,6 +207,38 @@ describe('buildPreview', () => {
     expect(overridden.cells[0].action).toBe('conflict')
   })
 
+  it('on a recorded class, only fills students who never checked in', () => {
+    const sessions = [session('s1', '2026-08-03')]
+    const rows = [
+      ['2024-00001-MN-0', 'Reyes, Ana', 'P'],
+      ['2024-00002-MN-0', 'Santos, Ben', 'P'],
+      ['2024-00003-MN-0', 'Cruz, Carla', 'P'],
+    ]
+    const records = [
+      record('s1', 'ana'),
+      record('s1', 'ben', { manuallySet: true }),
+      record('s1', 'carla', { status: 'late', checkInTime: new Date(), tokenSnapshot: 'token' }),
+    ]
+    const choices = { 'ana|s1': 'use_file', 'ben|s1': 'use_file', 'carla|s1': 'use_file' } as const
+    const recorded = buildPreview(
+      plan(rows, { dates: ['2026-08-03'], conflictChoices: choices }),
+      context({ sessions, records, editWindowHours: 24, now: new Date('2026-11-28T04:00:00Z') }),
+    )
+    expect(recorded.cells.map((cell) => [cell.studentId, cell.action])).toEqual([
+      ['ana', 'update'],
+      ['ben', 'locked'],
+      ['carla', 'locked'],
+    ])
+    expect(recorded.cells[1].reason).toMatch(/already recorded/)
+
+    // Inside the window every choice is still open.
+    const open = buildPreview(
+      plan(rows, { dates: ['2026-08-03'], conflictChoices: choices }),
+      context({ sessions, records, editWindowHours: 24, now: new Date('2026-08-03T05:00:00Z') }),
+    )
+    expect(open.cells.map((cell) => cell.action)).toEqual(['update', 'update', 'update'])
+  })
+
   it('never changes disputed, excused or excuse-pending records, even when told to', () => {
     const sessions = [session('s1', '2026-08-03')]
     const rows = ROSTER.map((student) => [student.studentNumber, '', 'P'])
