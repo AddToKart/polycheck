@@ -1,208 +1,109 @@
 'use client'
 
-import { useEffect, useId } from 'react'
-import { Map, useMap, MapMarker, MarkerContent, MarkerPopup } from '@/components/ui/map'
-import GeofenceCircle from '@/components/GeofenceCircle'
-import { defaultCampus, type CampusConfig } from '@polycheck/shared/map'
-import { hasCheckedIn, haversineDistance, type Session, type AttendanceRecord, type AttendanceStatus } from '@polycheck/shared'
-import { MapPin } from 'lucide-react'
-import { brandColors } from '@/lib/colors'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { MapPin, ShieldAlert } from 'lucide-react'
+import { hasCheckedIn, type AttendanceRecord, type ScanAttemptView, type Session, type Student } from '@polycheck/shared'
 import { formatTimeOfDay } from '@polycheck/shared/utils'
-import { distanceText, scanMethodText, statusText } from '@/lib/map-copy'
-
-const STATUS_MARKER_COLORS: Record<string, string> = {
-  present: brandColors.present,
-  late: brandColors.golden,
-  absent: brandColors.absent,
-  excused: brandColors.goldenDark,
-  pending: brandColors.pending,
-  disputed: brandColors.disputed,
-}
-
-const STATUS_TEXT_CLASSES: Record<string, string> = {
-  present: 'text-green-600 dark:text-green-400',
-  late: 'text-yellow-600 dark:text-yellow-300',
-  absent: 'text-red-600 dark:text-red-400',
-  excused: 'text-maroon dark:text-golden',
-  pending: 'text-zinc-500 dark:text-zinc-400',
-  disputed: 'text-amber-500 dark:text-amber-300',
-}
-
-function CampusBuildingsLayer({ campus }: { campus: CampusConfig }) {
-  const { map, isLoaded } = useMap()
-  const id = useId()
-  const polygonSourceId = `campus-polygons-${id}`
-  const labelSourceId = `campus-labels-${id}`
-  const fillLayerId = `campus-fill-${id}`
-  const outlineLayerId = `campus-outline-${id}`
-  const labelLayerId = `campus-labels-layer-${id}`
-
-  const polygonGeoJSON: GeoJSON.FeatureCollection<GeoJSON.Polygon> = {
-    type: 'FeatureCollection',
-    features: campus.buildings.map((b) => ({
-      type: 'Feature',
-      properties: { name: b.name, abbr: b.abbreviation },
-      geometry: { type: 'Polygon', coordinates: [b.polygon] },
-    })),
-  }
-
-  const labelGeoJSON: GeoJSON.FeatureCollection<GeoJSON.Point> = {
-    type: 'FeatureCollection',
-    features: campus.buildings.map((b) => ({
-      type: 'Feature',
-      properties: { name: b.name, abbr: b.abbreviation },
-      geometry: { type: 'Point', coordinates: b.center },
-    })),
-  }
-
-  useEffect(() => {
-    if (!isLoaded || !map) return
-
-    map.addSource(polygonSourceId, { type: 'geojson', data: polygonGeoJSON })
-    map.addSource(labelSourceId, { type: 'geojson', data: labelGeoJSON })
-
-    map.addLayer({
-      id: fillLayerId,
-      type: 'fill',
-      source: polygonSourceId,
-      paint: {
-        'fill-color': brandColors.maroon,
-        'fill-opacity': 0.08,
-      },
-    })
-
-    map.addLayer({
-      id: outlineLayerId,
-      type: 'line',
-      source: polygonSourceId,
-      layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: {
-        'line-color': brandColors.maroon,
-        'line-width': 1.5,
-        'line-opacity': 0.4,
-      },
-    })
-
-    map.addLayer({
-      id: labelLayerId,
-      type: 'symbol',
-      source: labelSourceId,
-      layout: {
-        'text-field': ['get', 'abbr'],
-        'text-font': ['Open Sans Semibold', 'Open Sans Bold', 'Arial Unicode MS Bold'],
-        'text-size': 11,
-        'text-offset': [0, -1.2],
-        'text-anchor': 'bottom',
-        'text-allow-overlap': false,
-      },
-      paint: {
-        'text-color': brandColors.maroon,
-        'text-halo-color': brandColors.white,
-        'text-halo-width': 2,
-        'text-opacity': 0.85,
-      },
-    })
-
-    return () => {
-      try {
-        if (map.getLayer(labelLayerId)) map.removeLayer(labelLayerId)
-        if (map.getLayer(outlineLayerId)) map.removeLayer(outlineLayerId)
-        if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId)
-        if (map.getSource(labelSourceId)) map.removeSource(labelSourceId)
-        if (map.getSource(polygonSourceId)) map.removeSource(polygonSourceId)
-      } catch {
-        /* ignore */
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, map])
-
-  return null
-}
-
-interface StudentPopoverCardProps {
-  studentName: string
-  studentId: string
-  studentProgram?: string
-  status: AttendanceStatus
-  timestamp: string
-  distanceMeters: number | null
-  radiusMeters: number | null
-  channel?: string | null
-}
-
-/** What a professor sees when they tap a dot: who, how it went, when, and how far from the class area. */
-function StudentPopoverCard({
-  studentName,
-  studentId,
-  studentProgram,
-  status,
-  timestamp,
-  distanceMeters,
-  radiusMeters,
-  channel,
-}: StudentPopoverCardProps) {
-  const method = scanMethodText(channel)
-  return (
-    <div className="min-w-[210px] max-w-[260px]">
-      <p className="text-sm font-bold text-maroon-dark dark:text-white">{studentName}</p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        {studentId}
-        {studentProgram ? ` · ${studentProgram}` : ''}
-      </p>
-      <p className={`mt-2 text-sm font-bold ${STATUS_TEXT_CLASSES[status] || ''}`}>{statusText(status)}</p>
-      <dl className="mt-1 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-300">
-        <div className="flex gap-1.5">
-          <dt className="font-semibold">Checked in at</dt>
-          <dd>{formatTimeOfDay(timestamp)}</dd>
-        </div>
-        <div>{distanceText(distanceMeters, radiusMeters)}</div>
-        {method ? <div>{method}</div> : null}
-      </dl>
-    </div>
-  )
-}
-
-function getMarkerColor(status: AttendanceStatus): string {
-  return STATUS_MARKER_COLORS[status] || STATUS_MARKER_COLORS.pending
-}
+import { Map } from '@/components/ui/map'
+import GeofenceCircle from '@/components/GeofenceCircle'
+import { api } from '@/lib/api-client'
+import { denialReasonText } from '@/lib/map-copy'
+import { shapeRadarData } from '@/components/radar/radar-data'
+import { PIN_STYLES, RadarLegend, RadarPinMarker } from '@/components/radar/RadarPin'
+import { cn } from '@/lib/utils'
 
 interface CampusMapProps {
   session: Session
   records: AttendanceRecord[]
   isActive: boolean
   refreshLabel: string
+  /** The class list, for student numbers in the popups. */
+  students?: Student[]
 }
 
-export default function CampusMap({ session, records, isActive, refreshLabel }: CampusMapProps) {
-  // Only students who actually checked in are shown. Starting a class gives every student a placeholder row with
-  // the class area's center as its position; plotting those piled "ghost" students in the middle of the map.
+const ATTEMPT_REFRESH_MS = 30_000
+
+/**
+ * The class area and every student who tried to check in: accepted check-ins in green (on time) or gold (late),
+ * refused ones in red with why, and phones faking their location called out. Only the class area is drawn, not the
+ * campus buildings, so the dots are what you see.
+ */
+export default function CampusMap({ session, records, isActive, refreshLabel, students = [] }: CampusMapProps) {
   const online = session.mode === 'online'
-  const recordsWithCoords = records
-    .filter((r) => hasCheckedIn(r, online))
-    .filter((r) => r.coordinates.latitude !== null && r.coordinates.longitude !== null)
-    .filter((r) => r.coordinates.latitude !== 0 || r.coordinates.longitude !== 0)
-  const waiting = records.filter((r) => !hasCheckedIn(r, online)).length
+  const [attempts, setAttempts] = useState<ScanAttemptView[]>([])
+  const [attemptsFailed, setAttemptsFailed] = useState(false)
+
+  const loadAttempts = useCallback(async () => {
+    try {
+      setAttempts(await api.getScanAttempts(session.id))
+      setAttemptsFailed(false)
+    } catch {
+      // Offline or refused: the accepted check-ins in `records` are still shown.
+      setAttemptsFailed(true)
+    }
+  }, [session.id])
+
+  // Read the attempts again whenever another student checks in, and every 30 s while the class runs.
+  const checkedIn = records.filter((record) => hasCheckedIn(record, online)).length
+  useEffect(() => {
+    if (online || !session.geofence) return
+    void loadAttempts()
+  }, [loadAttempts, checkedIn, online, session.geofence])
+  useEffect(() => {
+    if (online || !isActive) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadAttempts()
+    }, ATTEMPT_REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [loadAttempts, isActive, online])
+
+  // Only real check-ins and attempts: the placeholder row each student gets when a class starts carries the class
+  // area's center and would pile "ghost" dots in the middle.
+  const shown = useMemo(() => records.filter((record) => hasCheckedIn(record, online)), [records, online])
+  const data = useMemo(() => shapeRadarData(session.geofence, attempts, shown, students), [session.geofence, attempts, shown, students])
+  const waiting = records.length - checkedIn
+
+  const counts = useMemo(() => {
+    const count = (state: string) => data.pins.filter((pin) => pin.state === state).length
+    return {
+      onTime: count('on_time') + count('checked_in'),
+      late: count('late'),
+      outside: count('outside'),
+      fakeGps: count('fake_gps'),
+      refused: count('refused') + data.noGps.filter((entry) => entry.denied).length,
+    }
+  }, [data])
+  const refusedList = useMemo(
+    () => [
+      ...data.pins
+        .filter((pin) => PIN_STYLES[pin.state].refused)
+        .map((pin) => ({ key: pin.key, name: pin.studentName, state: pin.state, reason: pin.reason, at: pin.timestamp, outside: pin.outsideMeters })),
+      ...data.noGps
+        .filter((entry) => entry.denied)
+        .map((entry) => ({ key: entry.key, name: entry.studentName, state: 'refused' as const, reason: entry.reason, at: null, outside: null })),
+    ],
+    [data],
+  )
+
+  const heading = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <MapPin className="h-5 w-5 text-maroon dark:text-golden" />
+        <h2 className="text-base font-bold dark:text-white">Check-in map</h2>
+      </div>
+      {isActive ? <span className="text-xs font-medium text-green-600 dark:text-green-400">{refreshLabel}</span> : null}
+    </div>
+  )
 
   if (!session.geofence) {
     return (
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MapPin className="w-5 h-5 text-maroon dark:text-golden" />
-            <h2 className="text-base font-bold dark:text-white">Campus Map</h2>
-          </div>
-          {isActive && (
-            <span className="text-xs text-green-600 dark:text-green-400 font-medium">{refreshLabel}</span>
-          )}
-        </div>
+        {heading}
         <div className="flex flex-col items-start gap-2 border border-dashed border-maroon/40 bg-zinc-50 p-6 dark:border-golden/30 dark:bg-zinc-900">
-          <p className="text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden">
-            Online session · No geofence
-          </p>
+          <p className="text-xs font-bold uppercase tracking-widest text-maroon dark:text-golden">Online session · No class area</p>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Location is not collected for online sessions (RA 10173 data minimization). Attendance is
-            verified through start/end QR checkpoints{ session.pinRequired ? ' and the announced meeting PIN' : '' }.
+            Location is not collected for online sessions (RA 10173 data minimization). Attendance is verified through
+            start/end QR checkpoints{session.pinRequired ? ' and the announced meeting PIN' : ''}.
           </p>
         </div>
       </div>
@@ -210,93 +111,74 @@ export default function CampusMap({ session, records, isActive, refreshLabel }: 
   }
 
   const geofence = session.geofence
+  const figures = [
+    { label: 'On time', value: counts.onTime, tone: 'border-t-emerald-600' },
+    { label: 'Late', value: counts.late, tone: 'border-t-golden' },
+    { label: 'Outside the area', value: counts.outside, tone: 'border-t-red-600', alert: counts.outside > 0 },
+    { label: 'Fake GPS', value: counts.fakeGps, tone: 'border-t-red-800', alert: counts.fakeGps > 0 },
+    { label: 'Other refusals', value: counts.refused, tone: 'border-t-zinc-500', alert: counts.refused > 0 },
+  ]
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <MapPin className="w-5 h-5 text-maroon dark:text-golden" />
-          <h2 className="text-base font-bold dark:text-white">Campus Map</h2>
-        </div>
-        {isActive && (
-          <span className="text-xs text-green-600 dark:text-green-400 font-medium">{refreshLabel}</span>
-        )}
-      </div>
+      {heading}
 
-      <div className="h-[420px] overflow-hidden border border-gray-200 dark:border-golden/15">
-        <Map
-          center={[geofence.longitude, geofence.latitude]}
-          zoom={17}
-          className="w-full h-full"
-        >
-          <CampusBuildingsLayer campus={defaultCampus} />
-          <GeofenceCircle
-            latitude={geofence.latitude}
-            longitude={geofence.longitude}
-            radiusMeters={geofence.radiusMeters}
-          />
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Check-in counts" data-testid="map-counts">
+        {figures.map((figure) => (
+          <div key={figure.label} className={cn('border border-t-[3px] border-zinc-200 px-2.5 py-1.5 dark:border-zinc-800', figure.tone)}>
+            <dt className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{figure.label}</dt>
+            <dd className={cn('font-heading text-xl font-bold tabular-nums', figure.alert ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>
+              {figure.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
 
-          {recordsWithCoords.map((record) => {
-            const color = getMarkerColor(record.status)
-            const latitude = record.coordinates.latitude as number
-            const longitude = record.coordinates.longitude as number
-            return (
-              <MapMarker
-                key={record.id}
-                latitude={latitude}
-                longitude={longitude}
-              >
-                <MarkerContent>
-                  <div
-                    className="w-4 h-4 rounded-full border-2 border-white shadow-lg cursor-pointer"
-                    style={{ backgroundColor: color }}
-                  />
-                </MarkerContent>
-                <MarkerPopup closeButton>
-                  <StudentPopoverCard
-                    studentName={record.studentName}
-                    studentId={record.studentId}
-                    studentProgram={record.studentProgram}
-                    status={record.status}
-                    timestamp={record.checkInTime ?? record.timestamp}
-                    distanceMeters={Math.round(haversineDistance(latitude, longitude, geofence.latitude, geofence.longitude))}
-                    radiusMeters={geofence.radiusMeters}
-                    channel={record.deviceId === 'manual' ? 'manual' : null}
-                  />
-                </MarkerPopup>
-              </MapMarker>
-            )
-          })}
+      <div className="relative h-[420px] overflow-hidden border border-gray-200 dark:border-golden/15">
+        <Map center={[geofence.longitude, geofence.latitude]} zoom={18} className="h-full w-full">
+          <GeofenceCircle latitude={geofence.latitude} longitude={geofence.longitude} radiusMeters={geofence.radiusMeters} />
+          {/* Refused dots last, so they sit on top. */}
+          {[...data.pins]
+            .sort((a, b) => Number(PIN_STYLES[a.state].refused) - Number(PIN_STYLES[b.state].refused))
+            .map((pin) => (
+              <RadarPinMarker key={pin.key} pin={pin} />
+            ))}
         </Map>
+        {data.pins.length === 0 ? (
+          <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 border border-zinc-300 bg-white/90 px-2 py-1 text-xs font-semibold text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-300">
+            Nobody has tried to check in yet
+          </span>
+        ) : null}
       </div>
 
+      <RadarLegend />
       <p className="text-xs text-zinc-600 dark:text-zinc-300">
-        Each dot is a student who checked in, shown where their phone was. Tap a dot to see who it is and how far
-        from the class area they were.
-        {waiting > 0 ? ` ${waiting} student${waiting === 1 ? ' has' : 's have'} not checked in yet, so ${waiting === 1 ? 'is' : 'are'} not on the map.` : ''}
+        Each square is a student, shown where their phone was, with their initials. Red ones were refused; tap any of
+        them for the reason and the distance.
+        {waiting > 0 ? ` ${waiting} student${waiting === 1 ? ' has' : 's have'} not checked in yet.` : ''}
+        {attemptsFailed ? ' Refused attempts could not be loaded right now; accepted check-ins are still shown.' : ''}
       </p>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.present }} />
-          On time
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.late }} />
-          Late
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.disputed }} />
-          Under review
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_MARKER_COLORS.excused }} />
-          Excused
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-4 h-0 border-t-2 border-dashed border-maroon" aria-hidden="true" />
-          Class area
-        </span>
-      </div>
+
+      {refusedList.length > 0 ? (
+        <section aria-label="Refused check-ins" data-testid="map-refused-list" className="border border-red-200 bg-red-50/60 p-3 dark:border-red-900 dark:bg-red-950/20">
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-red-700 dark:text-red-300">
+            <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> Refused check-ins ({refusedList.length})
+          </h3>
+          <ul className="space-y-1">
+            {refusedList.map((item) => (
+              <li key={item.key} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                <span className="font-semibold text-foreground">{item.name}</span>
+                <span className={cn('text-xs font-bold uppercase', PIN_STYLES[item.state].text)}>{PIN_STYLES[item.state].label}</span>
+                <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                  {denialReasonText(item.reason)}
+                  {item.outside !== null ? ` (${Math.round(item.outside)} m outside)` : ''}
+                  {item.at ? ` · ${formatTimeOfDay(item.at)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   )
 }

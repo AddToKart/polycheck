@@ -1276,6 +1276,7 @@ export default function SessionDetailPage() {
                 records={records}
                 isActive={session.isActive}
                 refreshLabel={refreshLabel}
+                students={enrolledStudents}
               />
             </CardContent>
           </Card>

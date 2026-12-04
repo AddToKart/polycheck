@@ -1260,6 +1260,14 @@ import { haversineDistance } from '@polycheck/shared/utils'
     are erased with a subject's evidence 90 days after archiving. Audit: `meeting.attendance.imported|fetched`,
     `meeting.account.connected|disconnected`.
 
+- **Check-in maps redrawn (2026-12-05, website):** the class page's map (`components/CampusMap.tsx`, now "Check-in
+  map") and the live check-in map draw only the class area, no campus buildings. Both use one dot design
+  (`components/radar/RadarPin.tsx`): a square with the student's initials, green on time, gold late, red outside the
+  class area (labelled "N m out"), dark red Fake GPS (labelled), red with "!" for other refusals; refused dots pulse.
+  The class page map now also reads the scan attempts (every 30 s while running and on each new check-in), shows
+  counts per kind and a "Refused check-ins" list with the reason. Dot rules and states live in
+  `components/radar/radar-data.ts` (`pinStateOf`). The app has no map yet (its class screen lists refused attempts).
+
 ### Blocked
 - (none)
 
