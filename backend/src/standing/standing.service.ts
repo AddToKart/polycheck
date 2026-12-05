@@ -5,7 +5,11 @@ import type { Prisma } from '../prisma/client'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
 import { PrismaService } from '../prisma/prisma.service'
 import { NotificationsService } from '../notifications/notifications.service'
-import { attendanceStandingFromRate, computeAttendanceRate } from '../common/utils/attendance-rate'
+import {
+  attendanceStandingFromRate,
+  computeAttendanceRate,
+  upcomingSessionWhere,
+} from '../common/utils/attendance-rate'
 
 const ATTENDANCE_THRESHOLD_KEY = 'attendance_min_rate_percent'
 const DEFAULT_THRESHOLD_PERCENT = 75
@@ -17,6 +21,7 @@ interface StandingSection {
   section: string
   subject: { name: string; code: string }
   teacher: { fullName: string }
+  _count?: { sessions: number }
   attendanceRecords: Array<{
     status: string
     timestamp: Date
@@ -102,6 +107,7 @@ export class StandingService {
       section: true,
       subject: { select: { name: true, code: true } },
       teacher: { select: { fullName: true } },
+      _count: { select: { sessions: { where: upcomingSessionWhere() } } },
       attendanceRecords: {
         where: { studentId },
         select: {
@@ -158,6 +164,7 @@ export class StandingService {
     const { absencesBeforeBelowThreshold, status } = attendanceStandingFromRate(
       { countedSessions, attendedSessions: counts.present + counts.late, attendanceRate },
       thresholdPercent,
+      section._count?.sessions ?? 0,
     )
 
     const caveats: string[] = []

@@ -7,7 +7,11 @@ import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
 import { PrismaService } from '../prisma/prisma.service'
 import { StandingService } from '../standing/standing.service'
 import { adminSectionWhere } from '../common/admin-scope'
-import { attendanceStandingFromRate, computeAttendanceRate } from '../common/utils/attendance-rate'
+import {
+  attendanceStandingFromRate,
+  computeAttendanceRate,
+  upcomingSessionWhere,
+} from '../common/utils/attendance-rate'
 import type { AtRiskPageQueryDto, AtRiskQueryDto } from './dto/attendance.dto'
 import {
   buildFacets,
@@ -48,7 +52,11 @@ export interface AtRiskClassification {
   status: AttendanceStandingStatus
 }
 
-export function classifyAtRiskRow(counts: Record<string, number>, thresholdPercent: number): AtRiskClassification {
+export function classifyAtRiskRow(
+  counts: Record<string, number>,
+  thresholdPercent: number,
+  upcomingSessions = 0,
+): AtRiskClassification {
   const present = counts.present ?? 0
   const late = counts.late ?? 0
   const absent = counts.absent ?? 0
@@ -57,7 +65,7 @@ export function classifyAtRiskRow(counts: Record<string, number>, thresholdPerce
   // excused rows are excluded and a half-attended session counts as not
   // attended. One incomplete can no longer flip a student between surfaces.
   const rate = computeAttendanceRate({ present, late, absent, incomplete })
-  const standing = attendanceStandingFromRate(rate, thresholdPercent)
+  const standing = attendanceStandingFromRate(rate, thresholdPercent, upcomingSessions)
   return {
     thresholdPercent,
     present,
@@ -193,7 +201,7 @@ export class AttendanceAtRiskService {
   ): Promise<StudentSectionRow[]> {
     if (sections.length === 0) return []
     const sectionIds = sections.map((section) => section.id)
-    const [thresholdPercent, enrollments, grouped] = await Promise.all([
+    const [thresholdPercent, enrollments, grouped, upcomingGroups] = await Promise.all([
       this.standing.thresholdPercent(),
       this.prisma.enrollment.findMany({
         where: { sectionId: { in: sectionIds } },
@@ -208,7 +216,15 @@ export class AttendanceAtRiskService {
         _count: { _all: true },
         _max: { timestamp: true },
       }),
+      this.prisma.session.groupBy({
+        by: ['sectionId'],
+        where: { sectionId: { in: sectionIds }, ...upcomingSessionWhere() },
+        _count: { _all: true },
+      }),
     ])
+    const upcoming = new Map<string, number>(
+      (upcomingGroups ?? []).map((group) => [group.sectionId, group._count._all]),
+    )
 
     const counts = new Map<string, Record<string, number>>()
     const lastAbsence = new Map<string, Date>()
@@ -240,7 +256,7 @@ export class AttendanceAtRiskService {
       if (!section) continue
       const key = this.key(enrollment.sectionId, enrollment.student.id)
       const statusCounts = counts.get(key) ?? {}
-      const classification = classifyAtRiskRow(statusCounts, thresholdPercent)
+      const classification = classifyAtRiskRow(statusCounts, thresholdPercent, upcoming.get(enrollment.sectionId) ?? 0)
       const lastAbsenceDate = lastAbsence.get(key)
       rows.push({
         studentId: enrollment.student.id,
@@ -275,18 +291,19 @@ export class AttendanceAtRiskService {
    * (the referral gate treats unknown data as ineligible).
    */
   async classifyStudent(sectionId: string, studentId: string): Promise<AtRiskClassification | null> {
-    const [thresholdPercent, grouped] = await Promise.all([
+    const [thresholdPercent, grouped, upcoming] = await Promise.all([
       this.standing.thresholdPercent(),
       this.prisma.attendanceRecord.groupBy({
         by: ['status'],
         where: { sectionId, studentId },
         _count: { _all: true },
       }),
+      this.prisma.session.count({ where: { sectionId, ...upcomingSessionWhere() } }),
     ])
     if (grouped.length === 0) return null
     const counts: Record<string, number> = {}
     for (const group of grouped) counts[group.status] = group._count._all
-    return classifyAtRiskRow(counts, thresholdPercent)
+    return classifyAtRiskRow(counts, thresholdPercent, upcoming ?? 0)
   }
 
   private key(sectionId: string, studentId: string) {

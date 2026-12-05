@@ -17,6 +17,7 @@ export 'maintenance.dart';
 export 'mfa.dart';
 export 'monitoring_form.dart';
 export 'notification.dart';
+export 'enroll_candidate.dart';
 export 'fake_gps.dart';
 export 'photo_session.dart';
 export 'privacy.dart';

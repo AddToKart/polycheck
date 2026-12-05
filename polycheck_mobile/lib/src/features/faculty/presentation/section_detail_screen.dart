@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -194,26 +196,23 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
   }
 
   Future<void> _openEnrollStudent() async {
-    final enrolledIds = _students.map((row) => row.student.id).toSet();
-    final candidates = await _loadCandidates();
-    if (!mounted) return;
-    if (candidates == null) return;
-    final selected = await showModalBottomSheet<User>(
+    final sections = ref.read(sectionsApiProvider);
+    final selected = await showModalBottomSheet<EnrollCandidate>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: BrandTheme.of(context).surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      builder: (sheetContext) => _EnrollStudentSheet(
-        candidates: candidates
-            .where((student) => !enrolledIds.contains(student.id))
-            .toList(growable: false),
+      builder: (sheetContext) => EnrollStudentSheet(
+        search: (query) =>
+            sections.getEnrollCandidates(widget.sectionId, query),
       ),
     );
-    if (selected == null) return;
+    if (selected == null || !mounted) return;
+    // The server looks the student up by account id, not by student number.
     final input = EnrollStudentInput(
       sectionId: widget.sectionId,
-      studentId: selected.studentId ?? selected.id,
+      studentId: selected.id,
       studentName: selected.fullName,
     );
     try {
@@ -243,17 +242,6 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
     } on ApiRequestError catch (error) {
       if (!mounted) return;
       CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
-    }
-  }
-
-  Future<List<User>?> _loadCandidates() async {
-    try {
-      return await ref.read(usersApiProvider).getStudents();
-    } on ApiRequestError catch (error) {
-      if (mounted) {
-        CampusToast.showIn(context, error.message, tone: CampusToastTone.error);
-      }
-      return null;
     }
   }
 
@@ -1060,37 +1048,84 @@ class _EnrollmentCodeRow extends StatelessWidget {
   }
 }
 
-class _EnrollStudentSheet extends StatefulWidget {
-  const _EnrollStudentSheet({required this.candidates});
+/// Finds a student to add, searching the server as the professor types: nothing below two characters, one
+/// request once typing pauses, and an older answer never replaces a newer one.
+@visibleForTesting
+class EnrollStudentSheet extends StatefulWidget {
+  const EnrollStudentSheet({super.key, required this.search});
 
-  final List<User> candidates;
+  final Future<EnrollCandidatePage> Function(String query) search;
 
   @override
-  State<_EnrollStudentSheet> createState() => _EnrollStudentSheetState();
+  State<EnrollStudentSheet> createState() => _EnrollStudentSheetState();
 }
 
-class _EnrollStudentSheetState extends State<_EnrollStudentSheet> {
+class _EnrollStudentSheetState extends State<EnrollStudentSheet> {
   final TextEditingController _search = TextEditingController();
+  Timer? _typing;
+  int _asked = 0;
+  bool _searching = false;
+  String? _error;
+  EnrollCandidatePage? _page;
 
   @override
   void dispose() {
+    _typing?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  void _onChanged(String text) {
+    _typing?.cancel();
+    final query = text.trim();
+    final ticket = ++_asked;
+    if (query.length < enrollSearchMinLength) {
+      setState(() {
+        _searching = false;
+        _error = null;
+        _page = null;
+      });
+      return;
+    }
+    setState(() => _searching = true);
+    _typing = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final page = await widget.search(query);
+        if (!mounted || ticket != _asked) return;
+        setState(() {
+          _page = page;
+          _error = null;
+          _searching = false;
+        });
+      } on Object catch (error) {
+        if (!mounted || ticket != _asked) return;
+        setState(() {
+          _error = error is ApiRequestError
+              ? error.message
+              : 'Students could not be searched.';
+          _searching = false;
+        });
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
-    final query = _search.text.trim().toLowerCase();
-    final rows = query.isEmpty
-        ? widget.candidates
-        : widget.candidates
-              .where(
-                (student) =>
-                    student.fullName.toLowerCase().contains(query) ||
-                    (student.studentId ?? '').toLowerCase().contains(query),
-              )
-              .toList(growable: false);
+    final muted = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: tokens.muted);
+    final query = _search.text.trim();
+    final rows = _page?.students ?? const <EnrollCandidate>[];
+    final String? message =
+        _error ??
+        (query.length < enrollSearchMinLength
+            ? 'Type at least 2 letters of a name, a student number or a school email.'
+            : rows.isEmpty
+            ? (_searching || _page == null
+                  ? 'Searching…'
+                  : 'No matching students. Students already in this section are not listed.')
+            : null);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
@@ -1111,35 +1146,63 @@ class _EnrollStudentSheetState extends State<_EnrollStudentSheet> {
                   ),
                   const SizedBox(height: 8),
                   CampusTextField(
+                    key: const ValueKey<String>('enroll-search'),
                     controller: _search,
-                    hint: 'Search all students by name or student number',
+                    hint: 'Name, student number or school email',
                     prefixIcon: Icons.search,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: _onChanged,
                   ),
+                  if (_searching && rows.isNotEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
                 ],
               ),
             ),
             Expanded(
-              child: rows.isEmpty
+              child: message != null
                   ? Center(
-                      child: Text(
-                        widget.candidates.isEmpty
-                            ? 'Every student is already enrolled.'
-                            : 'No students match the search.',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: tokens.muted),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: _error != null
+                              ? muted?.copyWith(
+                                  color: Theme.of(context).colorScheme.error,
+                                )
+                              : muted,
+                        ),
                       ),
                     )
                   : ListView.separated(
-                      itemCount: rows.length,
+                      itemCount: rows.length + (_page?.more == true ? 1 : 0),
                       separatorBuilder: (context, index) =>
                           Divider(height: 1, color: tokens.borderSubtle),
                       itemBuilder: (context, index) {
+                        if (index >= rows.length) {
+                          return Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              'More students match. Type more of the name or the number.',
+                              textAlign: TextAlign.center,
+                              style: muted,
+                            ),
+                          );
+                        }
                         final student = rows[index];
+                        final details = <String>[
+                          student.studentId,
+                          if (student.program != null &&
+                              student.program!.isNotEmpty)
+                            student.program!,
+                          if (student.yearLevel != null)
+                            'Year ${student.yearLevel}',
+                        ].where((part) => part.isNotEmpty).join(' · ');
                         return ListTile(
                           title: Text(student.fullName),
-                          subtitle: Text(student.studentId ?? ''),
+                          subtitle: Text(details),
                           trailing: const Icon(Icons.add, size: 18),
                           onTap: () => Navigator.of(context).pop(student),
                         );

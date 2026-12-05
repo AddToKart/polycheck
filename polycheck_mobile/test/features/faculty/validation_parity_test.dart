@@ -127,6 +127,13 @@ void main() {
         find.byKey(const ValueKey('section-custom-course')),
         'B' * 31,
       );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('section-name-switch')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('section-name-switch')),
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(_fieldWithLabel('Section'), '4-1');
       await pickDefaultRoom(tester);
       await tester.pump();
@@ -162,6 +169,13 @@ void main() {
         find.byKey(const ValueKey('section-custom-course')),
         course,
       );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('section-name-switch')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('section-name-switch')),
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(_fieldWithLabel('Section'), '4-1');
       await pickDefaultRoom(tester);
       await tester.pump();

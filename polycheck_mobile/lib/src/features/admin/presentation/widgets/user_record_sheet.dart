@@ -22,6 +22,7 @@ import '../../domain/admin_users.dart';
 import 'admin_common.dart';
 import 'credential_result_dialog.dart';
 import '../../../../core/widgets/program_dropdown.dart';
+import '../../../../core/widgets/section_name_field.dart';
 
 Future<void> showUserRecordSheet(
   BuildContext context, {
@@ -471,10 +472,8 @@ class _UserRecordSheetState extends ConsumerState<UserRecordSheet> {
           ],
           if (fields.contains(EditableUserField.yearLevel)) ...<Widget>[
             const SizedBox(height: 12),
-            CampusTextField(
-              controller: _controllers[EditableUserField.yearLevel],
-              label: 'Year level',
-              keyboardType: TextInputType.number,
+            YearLevelDropdown(
+              controller: _controllers[EditableUserField.yearLevel]!,
               enabled: !_busy,
             ),
           ],

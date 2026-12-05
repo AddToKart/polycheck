@@ -16,6 +16,7 @@ import '../../application/admin_users_api.dart';
 import '../../domain/admin_users.dart';
 import 'credential_result_dialog.dart';
 import '../../../../core/widgets/program_dropdown.dart';
+import '../../../../core/widgets/section_name_field.dart';
 
 Future<void> showCreateAccountSheet(
   BuildContext context, {
@@ -178,12 +179,7 @@ class _CreateAccountSheetState extends ConsumerState<CreateAccountSheet> {
           const SizedBox(height: 12),
           ProgramDropdown(controller: _program, enabled: !_busy),
           const SizedBox(height: 12),
-          CampusTextField(
-            controller: _yearLevel,
-            label: 'Year level',
-            keyboardType: TextInputType.number,
-            enabled: !_busy,
-          ),
+          YearLevelDropdown(controller: _yearLevel, enabled: !_busy),
         ],
         const SizedBox(height: 10),
         Text(

@@ -47,6 +47,7 @@ function makeService() {
     },
     enrollment: { findMany: jest.fn().mockResolvedValue([]) },
     attendanceRecord: { groupBy: jest.fn().mockResolvedValue([]) },
+    session: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
   }
   const standing = { thresholdPercent: jest.fn().mockResolvedValue(75) }
   const service = new AttendanceAtRiskService(prisma as never, standing as never)

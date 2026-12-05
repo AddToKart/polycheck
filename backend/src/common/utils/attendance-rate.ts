@@ -35,21 +35,49 @@ export function computeAttendanceRate(counts: AttendanceRateCounts): AttendanceR
   return { countedSessions, attendedSessions, attendanceRate }
 }
 
+/**
+ * How many more classes a student can miss, and whether that makes them at risk.
+ *
+ * With `upcomingSessions` (classes of the section still to come this term) the projection is the term's: the
+ * student attends every other remaining class and still ends at or above the threshold. Without it, the old
+ * projection is used (every further class missed). A student who has not missed a counted class is never at
+ * risk: with one class held and attended, "one more absence drops you to 50%" said nothing useful, and the
+ * list flagged 100% students as an impending drop.
+ */
 export function attendanceStandingFromRate(
   rate: Pick<AttendanceRate, 'countedSessions' | 'attendedSessions' | 'attendanceRate'>,
   thresholdPercent: number,
+  upcomingSessions = 0,
 ): AttendanceStanding {
-  const absencesBeforeBelowThreshold =
-    rate.countedSessions === 0 || thresholdPercent <= 0
-      ? null
-      : Math.max(0, Math.floor((rate.attendedSessions * 100) / thresholdPercent) - rate.countedSessions)
+  const missed = rate.countedSessions - rate.attendedSessions
+  const upcoming = Math.max(0, Math.floor(upcomingSessions))
+  let absencesBeforeBelowThreshold: number | null
+  if (rate.countedSessions === 0 || thresholdPercent <= 0) {
+    absencesBeforeBelowThreshold = null
+  } else if (upcoming > 0) {
+    const termSessions = rate.countedSessions + upcoming
+    absencesBeforeBelowThreshold = Math.max(
+      0,
+      Math.floor((100 * (rate.attendedSessions + upcoming) - thresholdPercent * termSessions) / 100 + 1e-9),
+    )
+  } else {
+    const projected = Math.max(0, Math.floor((rate.attendedSessions * 100) / thresholdPercent) - rate.countedSessions)
+    // No misses and no classes left on the calendar: there is nothing to project from.
+    absencesBeforeBelowThreshold = missed === 0 && projected === 0 ? null : projected
+  }
   const status: AttendanceStandingStatus =
     rate.countedSessions === 0
       ? 'insufficient_data'
       : rate.attendanceRate! < thresholdPercent
         ? 'below_threshold'
-        : absencesBeforeBelowThreshold === 0
+        : missed > 0 && absencesBeforeBelowThreshold === 0
           ? 'at_risk'
           : 'on_track'
   return { absencesBeforeBelowThreshold, status }
+}
+
+/** Classes of a section still to come: not ended, dated today or later (campus time, UTC+8). */
+export function upcomingSessionWhere(now: Date = new Date()): { endedAt: null; date: { gte: string } } {
+  const today = new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  return { endedAt: null, date: { gte: today } }
 }

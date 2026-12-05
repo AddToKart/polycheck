@@ -44,6 +44,7 @@ import type {
   Teacher,
   Subject,
   Section,
+  EnrollCandidatePage,
   Session,
   SessionMode,
   AttendanceRecord,
@@ -998,6 +999,8 @@ export interface ApiClient {
   deleteProofOfClass(proofId: string): Promise<boolean>;
 
   enrollStudent(data: EnrollStudentInput): Promise<boolean>;
+  /** Students not yet in the section whose name, number or email matches (at least 2 characters). */
+  getEnrollCandidates(sectionId: string, query: string, options?: { signal?: AbortSignal }): Promise<EnrollCandidatePage>;
   getCalendarEvents(
     userId: string,
     startDate: string,

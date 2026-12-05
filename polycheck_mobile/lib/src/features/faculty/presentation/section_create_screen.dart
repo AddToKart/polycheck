@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/polycheck_core.dart';
+import '../../../core/widgets/section_name_field.dart';
 import '../data/schedule_mode.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/room_picker.dart';
@@ -440,10 +441,8 @@ class _SectionCreateScreenState extends ConsumerState<SectionCreateScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        CampusTextField(
+                        SectionNameField(
                           controller: _section,
-                          label: 'Section',
-                          hint: 'e.g. A',
                           errorText: _sectionError,
                           maxLength: sectionLabelMaxLength,
                         ),

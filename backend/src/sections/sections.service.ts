@@ -6,7 +6,13 @@ import {
   ConflictException,
 } from '@nestjs/common'
 import { IN_ACTIVE_SUBJECT } from '../common/active-subject'
-import { listTerms, pickCurrentTerm, sessionTimeIssue, type TermList } from '@polycheck/shared'
+import {
+  listTerms,
+  pickCurrentTerm,
+  sessionTimeIssue,
+  type EnrollCandidatePage,
+  type TermList,
+} from '@polycheck/shared'
 import { readChosenTerm } from '../common/section-filters'
 import { oversightSectionWhere } from '../common/course-scope'
 import { PrismaService } from '../prisma/prisma.service'
@@ -27,6 +33,9 @@ import { lockSection, lockStudentSection } from '../common/student-section-lock'
 import { RoomsService } from '../rooms/rooms.service'
 import { SettingsService } from '../settings/settings.service'
 import { assertEligibleForSection, programMismatch, retakeStudentIds } from './enrollment-eligibility'
+
+/** Matches shown when adding a student by hand; more means the professor should type more. */
+const ENROLL_CANDIDATE_LIMIT = 10
 
 const sectionInclude = {
   subject: { select: { id: true, name: true, code: true, archivedAt: true } },
@@ -422,6 +431,45 @@ export class SectionsService {
     }
     await this.assertNotTombstoned(section.id, studentId)
     return this.createEnrollment(studentId, section.id)
+  }
+
+  /**
+   * Students a professor can add to their own section by hand: active students not already in it whose name,
+   * student number or school email contains the search, ten at most. Searching on the server keeps the screen
+   * from downloading every student, and finds students who are not yet in any of the professor's classes.
+   */
+  async findEnrollCandidates(sectionId: string, teacherId: string, q: string): Promise<EnrollCandidatePage> {
+    const section = await this.prisma.section.findUnique({ where: { id: sectionId }, select: { teacherId: true } })
+    if (!section) throw new NotFoundException('Section not found')
+    if (section.teacherId !== teacherId) {
+      throw new ForbiddenException('You can only enroll students in your own sections')
+    }
+    const query = q.trim()
+    const rows = await this.prisma.user.findMany({
+      where: {
+        role: 'student',
+        isActive: true,
+        enrollments: { none: { sectionId } },
+        OR: [
+          { fullName: { contains: query, mode: 'insensitive' } },
+          { studentId: { contains: query, mode: 'insensitive' } },
+          { email: { contains: query, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, studentId: true, fullName: true, program: true, yearLevel: true },
+      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+      take: ENROLL_CANDIDATE_LIMIT + 1,
+    })
+    return {
+      students: rows.slice(0, ENROLL_CANDIDATE_LIMIT).map((row) => ({
+        id: row.id,
+        studentId: row.studentId ?? '',
+        fullName: row.fullName,
+        program: row.program,
+        yearLevel: row.yearLevel,
+      })),
+      more: rows.length > ENROLL_CANDIDATE_LIMIT,
+    }
   }
 
   async enrollStudent(

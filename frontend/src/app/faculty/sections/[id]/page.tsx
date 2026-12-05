@@ -28,6 +28,7 @@ import { SessionStatusPill } from '@/components/sessions/SessionStatusPill'
 import { DateTile, EmptyState, Monogram, RateMeter } from '@/components/visual/visual'
 import { signedInAs, isStaff } from '@/lib/signed-in'
 import { useRemembered } from '@/lib/remembered'
+import { ENROLL_SEARCH_MIN, useEnrollCandidates } from '@/lib/hooks/use-enroll-candidates'
 import { PageLoading } from '@/components/layout/PageLoading'
 
 const PAGE_SIZE = 15
@@ -93,7 +94,7 @@ export default function SectionDetailPage() {
   const [sessionCount, setSessionCount] = useState('1')
   const [permissionError, setPermissionError] = useState('')
   const [qacSelectOpen, setQacSelectOpen] = useState(false)
-  const [allStudents, setAllStudents] = useState<Student[]>([])
+  const [enrollRefresh, setEnrollRefresh] = useState(0)
   const [subjectName, setSubjectName] = useRemembered(`section:${id}:subject-name`, '')
   const [subjectCode, setSubjectCode] = useRemembered(`section:${id}:subject-code`, '')
 
@@ -109,12 +110,7 @@ export default function SectionDetailPage() {
       return
     }
     setUser(cu)
-    if (cu.role === 'teacher') {
-      void api.getStudents().then(setAllStudents).catch((error: unknown) => {
-        addNotification('error', 'Could not load students', describeMutationError(error))
-      })
-    }
-  }, [router, addNotification])
+  }, [router])
 
   useEffect(() => {
     let active = true
@@ -292,13 +288,9 @@ export default function SectionDetailPage() {
   )
 
   const enrolledIds = useMemo(() => new Set(students.map((s) => s.id)), [students])
-  const enrollCandidates = useMemo(() => {
-    if (!enrollSearch.trim()) return []
-    const q = enrollSearch.toLowerCase()
-    return allStudents.filter(
-      (s) => !enrolledIds.has(s.id) && (s.fullName.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q))
-    )
-  }, [allStudents, enrollSearch, enrolledIds])
+  // Searched on the server as the professor types: never the whole school's student list.
+  const enrollMatches = useEnrollCandidates(user?.role === 'teacher' ? id : undefined, enrollSearch, enrollRefresh)
+  const enrollCandidates = enrollMatches.students
 
   const handleEnrollStudent = async (targetStudentId: string, targetStudentName: string) => {
     await run(
@@ -329,6 +321,7 @@ export default function SectionDetailPage() {
         if (!enrolled) throw new Error(`${targetStudentName} could not be enrolled.`)
         setEnrollSuccess(targetStudentName)
         setStudents(await api.getSectionStudents(id!))
+        setEnrollRefresh((count) => count + 1)
         const sec = await api.getSection(id!)
         if (sec) setSection({ ...sec })
         setTimeout(() => setEnrollSuccess(''), 3000)
@@ -776,15 +769,22 @@ export default function SectionDetailPage() {
                     placeholder="Search students by name or ID..."
                   />
                 </div>
-                {enrollCandidates.length === 0 ? (
-                  enrollSearch.trim() ? (
-                    <p className="text-sm text-zinc-400 text-center py-4">No matching students found.</p>
-                  ) : (
-                    <p className="text-sm text-zinc-400 text-center py-4">Type a name or ID to search for students.</p>
-                  )
+                {enrollMatches.error ? (
+                  <p role="alert" className="py-4 text-center text-sm text-red-600 dark:text-red-400">{enrollMatches.error}</p>
+                ) : enrollCandidates.length === 0 ? (
+                  <p className="text-sm text-zinc-400 text-center py-4" role="status" aria-live="polite">
+                    {enrollSearch.trim().length < ENROLL_SEARCH_MIN
+                      ? 'Type at least 2 letters of a name, a student number or a school email.'
+                      : enrollMatches.answered
+                        ? 'No matching students found. Students already in this section are not listed.'
+                        : 'Searching…'}
+                  </p>
                 ) : (
                   <div className="space-y-1 max-h-[300px] overflow-y-auto">
-                    {enrollCandidates.slice(0, 10).map((s) => {
+                    {enrollMatches.searching ? (
+                      <p className="text-xs text-zinc-400" role="status" aria-live="polite">Searching…</p>
+                    ) : null}
+                    {enrollCandidates.map((s) => {
                       const isAlreadyEnrolled = enrolledIds.has(s.id)
                       return (
                         <div key={s.id} className="flex flex-col gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
@@ -796,7 +796,11 @@ export default function SectionDetailPage() {
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 truncate">{s.fullName}</p>
-                              <p className="text-xs text-zinc-500">{s.studentId} &middot; {s.program}</p>
+                              <p className="text-xs text-zinc-500">
+                                {s.studentId}
+                                {s.program ? <> &middot; {s.program}</> : null}
+                                {s.yearLevel ? <> &middot; Year {s.yearLevel}</> : null}
+                              </p>
                             </div>
                           </div>
                           <Button
@@ -811,9 +815,9 @@ export default function SectionDetailPage() {
                         </div>
                       )
                     })}
-                    {enrollCandidates.length > 10 && (
+                    {enrollMatches.more && (
                       <p className="text-xs text-zinc-400 text-center py-2">
-                        {enrollCandidates.length - 10} more student{enrollCandidates.length - 10 !== 1 ? 's' : ''} found. Refine your search.
+                        More students match. Type more of the name or the student number.
                       </p>
                     )}
                   </div>

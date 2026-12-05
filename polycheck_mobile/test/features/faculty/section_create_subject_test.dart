@@ -119,6 +119,11 @@ void main() {
     final sectionsApi = _RecordingSectionsApi();
     await _pumpCreate(tester, sectionsApi: sectionsApi);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('section-name-switch')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('section-name-switch')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(CampusTextField, 'Section'),
       'A',
@@ -156,6 +161,11 @@ void main() {
     expect(find.text('Software Engineering · COMP 20043'), findsOneWidget);
     expect(find.byKey(const ValueKey('section-subject-picker')), findsNothing);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('section-name-switch')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('section-name-switch')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(CampusTextField, 'Section'),
       'A',

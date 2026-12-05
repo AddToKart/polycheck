@@ -437,7 +437,7 @@ function AtRiskContent() {
                               >
                                 {STATUS_LABELS[row.status]}
                               </span>
-                              {row.absencesBeforeBelowThreshold === 0 ? (
+                              {row.absencesBeforeBelowThreshold === 0 && row.status !== 'on_track' ? (
                                 <span
                                   data-testid="impending-drop"
                                   className="inline-block bg-golden px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon-dark"
@@ -539,7 +539,7 @@ function AtRiskContent() {
                                 >
                                   {STATUS_LABELS[row.status]}
                                 </span>
-                                {row.absencesBeforeBelowThreshold === 0 ? (
+                                {row.absencesBeforeBelowThreshold === 0 && row.status !== 'on_track' ? (
                                   <span
                                     data-testid="impending-drop"
                                     className="mt-1 block w-fit bg-golden px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-maroon-dark"

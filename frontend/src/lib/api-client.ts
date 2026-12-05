@@ -164,6 +164,7 @@ import {
   type MaintenanceStatus,
   type ScanAttemptView,
   type FakeGpsAttempt,
+  type EnrollCandidatePage,
   type RecordTimeline,
   type LedgerLastCheck,
   type LedgerVerifyResult,
@@ -2951,6 +2952,16 @@ const apiBase = {
   },
 
   // ── Miscellaneous ──
+  getEnrollCandidates(
+    sectionId: string,
+    query: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<EnrollCandidatePage> {
+    return get(
+      `/sections/${encodeURIComponent(sectionId)}/enroll-candidates?q=${encodeURIComponent(query.trim())}`,
+      options.signal,
+    );
+  },
   enrollStudent(data: EnrollStudentInput): Promise<boolean> {
     const { sectionId, ...body } = data;
     return post(`/sections/${sectionId}/enroll-student`, body);

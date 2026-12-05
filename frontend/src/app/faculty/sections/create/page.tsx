@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RoomSelect, type RoomValue } from '@/components/rooms/RoomSelect'
+import { SectionNameField } from '@/components/sections/SectionNameField'
 import { nextOccurrenceDate } from '@/lib/session-slots'
 import { signedInAs, isTeacher } from '@/lib/signed-in'
 import { PageLoading } from '@/components/layout/PageLoading'
@@ -392,16 +393,7 @@ function CreateSectionForm() {
                   </CardHeader>
                   <CardContent className="space-y-5">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="section">Section</Label>
-                        <Input
-                          id="section"
-                          value={section}
-                          onChange={(e) => setSection(e.target.value)}
-                          placeholder="e.g. A"
-                          required
-                        />
-                      </div>
+                      <SectionNameField value={section} onChange={setSection} />
                       <RoomSelect
                         id="room"
                         label="Room"

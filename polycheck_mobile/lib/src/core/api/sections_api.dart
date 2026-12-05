@@ -1,5 +1,6 @@
 import '../models/api.dart';
 import '../models/bulk_import.dart';
+import '../models/enroll_candidate.dart';
 import '../models/list_filters.dart';
 import '../models/section_role.dart';
 import '../models/subject.dart';
@@ -119,6 +120,18 @@ class SectionsApi extends ApiBase {
 
   /// [allowDifferentProgram] is the professor's confirmation to add a student
   /// whose program is not the section's course.
+  /// Students not yet in the section whose name, number or email matches [query] (2+ characters).
+  Future<EnrollCandidatePage> getEnrollCandidates(
+    String sectionId,
+    String query,
+  ) async {
+    final data = await getJson(
+      '/sections/${Uri.encodeComponent(sectionId)}/enroll-candidates',
+      query: <String, dynamic>{'q': query.trim()},
+    );
+    return EnrollCandidatePage.fromJson(asMap(data));
+  }
+
   Future<bool> enrollStudent(
     EnrollStudentInput input, {
     bool allowDifferentProgram = false,

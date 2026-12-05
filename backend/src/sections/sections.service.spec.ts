@@ -720,3 +720,54 @@ describe('SectionsService', () => {
     })
   })
 })
+
+describe('SectionsService.findEnrollCandidates', () => {
+  const build = (rows: unknown[], section: unknown = { teacherId: 'teacher-1' }) => {
+    const prisma = {
+      section: { findUnique: jest.fn().mockResolvedValue(section) },
+      user: { findMany: jest.fn().mockResolvedValue(rows) },
+    }
+    return { prisma, service: new SectionsService(prisma as never, settings as never, roomsService as never) }
+  }
+  const student = (index: number) => ({
+    id: `stu-${index}`,
+    studentId: `2023-000${index}`,
+    fullName: `Student ${index}`,
+    program: 'BSIT',
+    yearLevel: 3,
+  })
+
+  it('asks the database for ten active students not in the section, by name, number or email', async () => {
+    const { prisma, service } = build([student(1)])
+    const page = await service.findEnrollCandidates('section-1', 'teacher-1', '  ana ')
+    const query = prisma.user.findMany.mock.calls[0][0]
+    expect(query.where).toEqual({
+      role: 'student',
+      isActive: true,
+      enrollments: { none: { sectionId: 'section-1' } },
+      OR: [
+        { fullName: { contains: 'ana', mode: 'insensitive' } },
+        { studentId: { contains: 'ana', mode: 'insensitive' } },
+        { email: { contains: 'ana', mode: 'insensitive' } },
+      ],
+    })
+    expect(query.take).toBe(11)
+    expect(page).toEqual({ students: [student(1)], more: false })
+  })
+
+  it('returns ten and says there are more', async () => {
+    const { service } = build(Array.from({ length: 11 }, (_, index) => student(index)))
+    const page = await service.findEnrollCandidates('section-1', 'teacher-1', 'student')
+    expect(page.students).toHaveLength(10)
+    expect(page.more).toBe(true)
+  })
+
+  it('refuses another professor’s section and a missing one', async () => {
+    await expect(build([]).service.findEnrollCandidates('section-1', 'teacher-2', 'ana')).rejects.toThrow(
+      'You can only enroll students in your own sections',
+    )
+    await expect(build([], null).service.findEnrollCandidates('section-1', 'teacher-1', 'ana')).rejects.toThrow(
+      'Section not found',
+    )
+  })
+})

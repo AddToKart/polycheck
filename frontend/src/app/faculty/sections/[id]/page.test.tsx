@@ -12,6 +12,7 @@ const apiMock = vi.hoisted(() => ({
   getPhotoSessions: vi.fn(),
   getActiveSessionPermissions: vi.fn(),
   getStudents: vi.fn(),
+  getEnrollCandidates: vi.fn(),
   getSubject: vi.fn(),
   downloadAssistantFile: vi.fn(),
   logout: vi.fn(),
@@ -121,6 +122,7 @@ beforeEach(() => {
   apiMock.getSectionRoles.mockResolvedValue([])
   apiMock.getActiveSessionPermissions.mockResolvedValue([])
   apiMock.getStudents.mockResolvedValue([rosterStudent])
+  apiMock.getEnrollCandidates.mockResolvedValue({ students: [], more: false })
   apiMock.getSubject.mockResolvedValue(subject)
 })
 
@@ -153,12 +155,28 @@ describe('Section roster and enrolling', () => {
     fireEvent.change(search, { target: { value: name } })
   }
 
+  it('searches the server once typing pauses, never downloading every student', async () => {
+    apiMock.getEnrollCandidates.mockResolvedValue({ students: [candidate], more: true })
+    await searchFor('Be')
+    expect(await screen.findByText('Ben Cruz')).toBeInTheDocument()
+    expect(apiMock.getEnrollCandidates).toHaveBeenCalledWith('sec-1', 'Be', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(apiMock.getStudents).not.toHaveBeenCalled()
+    expect(screen.getByText(/More students match/)).toBeInTheDocument()
+  })
+
+  it('does not ask the server for a single letter', async () => {
+    await searchFor('B')
+    expect(await screen.findByText(/Type at least 2 letters/)).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(apiMock.getEnrollCandidates).not.toHaveBeenCalled()
+  })
+
   const candidate = { ...rosterStudent, id: 's-002', studentId: '2026-05678', fullName: 'Ben Cruz', program: 'BSED-EN' }
   const programMismatch = () =>
     new ApiHttpError('This student is in BSEDEN, but this section is for BSIT students.', 409, 'student_program_mismatch')
 
   it('adds a student of another program only after the professor confirms', async () => {
-    apiMock.getStudents.mockResolvedValue([candidate])
+    apiMock.getEnrollCandidates.mockResolvedValue({ students: [candidate], more: false })
     apiMock.enrollStudent.mockRejectedValueOnce(programMismatch()).mockResolvedValueOnce(true)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
@@ -172,7 +190,7 @@ describe('Section roster and enrolling', () => {
   })
 
   it('leaves the student out when the professor says no', async () => {
-    apiMock.getStudents.mockResolvedValue([candidate])
+    apiMock.getEnrollCandidates.mockResolvedValue({ students: [candidate], more: false })
     apiMock.enrollStudent.mockRejectedValue(programMismatch())
     vi.spyOn(window, 'confirm').mockReturnValue(false)
 
@@ -183,7 +201,7 @@ describe('Section roster and enrolling', () => {
   })
 
   it('never offers to add a student already in the subject this term', async () => {
-    apiMock.getStudents.mockResolvedValue([candidate])
+    apiMock.getEnrollCandidates.mockResolvedValue({ students: [candidate], more: false })
     apiMock.enrollStudent.mockRejectedValue(
       new ApiHttpError('This student is already in Section B of this subject this term.', 409, 'student_already_in_subject'),
     )

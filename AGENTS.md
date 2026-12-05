@@ -1331,6 +1331,31 @@ import { haversineDistance } from '@polycheck/shared/utils'
   Information Technology`, either order, with `·`, `|`, `,` or a dash), and a full program name before the section.
   An uploaded file with the website's wording was refused before.
 
+- **Faster search and manual enroll (2026-12-05, website, app and server):**
+  - **Filters never call `router.replace`.** `useUrlFilters` (and the global search page) change the address with
+    `replaceAddress` → `window.history.replaceState`, which Next keeps in step with `useSearchParams`; `router.replace`
+    fetched the route from the server on every change, one round trip per keystroke. Use `replaceAddress` for any new
+    query-string-only change. Page tests: `src/test/navigation.ts` follows `history.replaceState` too.
+  - **The shared search box (`FilterToolbar` `SearchField`) shows each letter at once and searches after a 300 ms
+    pause** (`SEARCH_PAUSE_MS`); clearing or Enter searches at once; an outside change (Clear all) replaces the text.
+  - **Manual enroll searches the server:** `GET /sections/:id/enroll-candidates?q=` (section's own professor, 2-80
+    characters) returns ten active students not in the section by name, number or email, plus `more`. The website
+    (`useEnrollCandidates`) and app (`EnrollStudentSheet`) no longer download every student (`/users/students` only
+    returned students already in one of the professor's classes, so a new student could not be found).
+  - **App enroll sent the student number as `studentId`;** the server looks up the account id, so it answered
+    "Invalid student". It now sends the account id.
+
+- **At-risk counts the term's remaining classes; section names are picked (2026-12-05, server, website and app):**
+  - `attendanceStandingFromRate(rate, threshold, upcomingSessions)`: with classes still to come in the section
+    (`upcomingSessionWhere`: not ended, dated today or later in campus time) "absences left" is how many of the
+    remaining classes may be missed while the term still ends at or above the threshold. A student who has missed
+    no counted class is **never at risk** (one class held and attended used to read "At risk · Impending drop" at
+    100%). At-risk list, `/me/standing`, the referral gate and the CHED notice all pass the count. The website shows
+    "Impending drop" only for at-risk or below-threshold rows.
+  - Section create (website `components/sections/SectionNameField.tsx`, app `core/widgets/section_name_field.dart`)
+    picks Year 1-5 and Section 1-7 and saves "4-1"; "Type another name" keeps free text. Year level on the user
+    forms is a 1-5 list (`YearLevelSelect` / `YearLevelDropdown`; an older value outside it stays a choice).
+
 ### Blocked
 - (none)
 

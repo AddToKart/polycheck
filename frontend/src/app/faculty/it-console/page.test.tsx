@@ -94,7 +94,8 @@ describe('IT console', () => {
 
     const figures = screen.getByLabelText('IT figures')
     fireEvent.click(within(figures).getByText('Disabled accounts'))
-    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expect.stringContaining('status=disabled'), { scroll: false }))
+    // The filter goes into the address without a server round trip.
+    await waitFor(() => expect(window.location.search).toContain('status=disabled'))
   })
 
   it('needs a reason, then shows the temporary password once', async () => {

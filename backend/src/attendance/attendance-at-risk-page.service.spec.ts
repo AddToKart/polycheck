@@ -57,6 +57,7 @@ function makeService(chosenTerm: string | null = null) {
         })),
       ),
     },
+    session: { groupBy: jest.fn().mockResolvedValue([]) },
   }
   const standing = { thresholdPercent: jest.fn().mockResolvedValue(75) }
   return { service: new AttendanceAtRiskService(prisma as never, standing as never), prisma }

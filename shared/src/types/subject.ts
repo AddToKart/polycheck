@@ -64,3 +64,18 @@ export interface Enrollment {
   sectionId: string
   enrolledAt: string
 }
+
+/** A student a professor can add to a section by hand (`GET /sections/:id/enroll-candidates?q=`). */
+export interface EnrollCandidate {
+  id: string
+  studentId: string
+  fullName: string
+  program?: string | null
+  yearLevel?: number | null
+}
+
+/** At most ten matches; `more` says there were others, so the professor types more of the name. */
+export interface EnrollCandidatePage {
+  students: EnrollCandidate[]
+  more: boolean
+}

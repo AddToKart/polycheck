@@ -118,6 +118,7 @@ function createPrisma(
       findFirst: jest.fn().mockResolvedValue(null),
     },
     session: {
+      count: jest.fn().mockResolvedValue(0),
       findUnique: jest.fn().mockResolvedValue(sessionFixture),
       findMany: jest
         .fn()
@@ -1144,6 +1145,7 @@ describe('DocsService', () => {
     function createNoticePrisma() {
       return {
         atRiskReferral: { findUnique: jest.fn().mockResolvedValue(noticeReferral) },
+        session: { count: jest.fn().mockResolvedValue(0) },
         section: {
           findUnique: jest.fn(),
           findFirst: jest.fn(

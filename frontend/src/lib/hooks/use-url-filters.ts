@@ -12,6 +12,20 @@ import {
 } from '@/lib/url-filters'
 
 /**
+ * Changes the address without asking the server for the page again. A filter or search only changes the query
+ * string of a page that renders in the browser, and `router.replace` would fetch the route from the server on every
+ * change (one round trip per keystroke in a search box). Next keeps `useSearchParams` in step with the browser's own
+ * `history.replaceState`. Falls back to the router where there is no browser history.
+ */
+export function replaceAddress(router: { replace: (url: string, options?: { scroll?: boolean }) => void }, url: string) {
+  if (typeof window !== 'undefined' && typeof window.history?.replaceState === 'function') {
+    window.history.replaceState(window.history.state, '', url)
+    return
+  }
+  router.replace(url, { scroll: false })
+}
+
+/**
  * URL-synced filter state. The hook owns only the keys declared in `schema`;
  * unrelated query parameters are preserved so links such as
  * `/student/dashboard?tab=attendance&subjectId=...` round-trip cleanly.
@@ -24,7 +38,7 @@ export function useUrlFilters<S extends UrlFilterSchema>(schema: S) {
   const values = readUrlFilters(schema, new URLSearchParams(currentQuery))
 
   const replace = (params: URLSearchParams) => {
-    router.replace(`${pathname ?? ''}${filterSearchString(params)}`, { scroll: false })
+    replaceAddress(router, `${pathname ?? ''}${filterSearchString(params)}`)
   }
 
   const setFilters = (patch: Partial<UrlFilterValues<S>>) => {

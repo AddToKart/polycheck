@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -107,10 +107,80 @@ function Field({ filter, className }: { filter: FilterDefinition; className?: st
   )
 }
 
+/** How long typing must pause before a search is sent. */
+export const SEARCH_PAUSE_MS = 300
+
+type SearchProps = { id: string; label?: string; value: string; onChange: (value: string) => void; placeholder: string }
+
+/**
+ * The search box. What you type shows at once; the search itself (which changes the address and reloads the list)
+ * waits until typing pauses, so a word costs one request instead of one per letter. Clearing the box, or pressing
+ * Enter, searches straight away.
+ */
+function SearchField({ search }: { search: SearchProps }) {
+  const [draft, setDraft] = useState(search.value)
+  const sent = useRef(search.value)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The page's handler changes every render; the delayed search must call the latest one.
+  const onChange = useRef(search.onChange)
+  useEffect(() => {
+    onChange.current = search.onChange
+  })
+
+  // A change from outside (Clear all, a removed chip, going back) replaces what is in the box.
+  useEffect(() => {
+    if (search.value === sent.current) return
+    sent.current = search.value
+    clearTimeout(timer.current)
+    setDraft(search.value)
+  }, [search.value])
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const send = (value: string) => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+    if (value === sent.current) return
+    sent.current = value
+    onChange.current(value)
+  }
+
+  return (
+    <div className="min-w-[13rem] flex-[2] max-sm:basis-full">
+      <label htmlFor={search.id} className={fieldLabel}>
+        {search.label ?? 'Search'}
+      </label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden="true" />
+        <input
+          id={search.id}
+          type="search"
+          value={draft}
+          onChange={(event) => {
+            const value = event.target.value
+            setDraft(value)
+            clearTimeout(timer.current)
+            if (!value.trim()) {
+              send(value)
+              return
+            }
+            timer.current = setTimeout(() => send(value), SEARCH_PAUSE_MS)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') send(event.currentTarget.value)
+          }}
+          placeholder={search.placeholder}
+          className={cn(controlClass, 'pl-8')}
+        />
+      </div>
+    </div>
+  )
+}
+
 interface FilterToolbarProps {
   /** What is being filtered, for screen readers, such as "Session filters". */
   label: string
-  search?: { id: string; label?: string; value: string; onChange: (value: string) => void; placeholder: string }
+  search?: SearchProps
   filters?: FilterDefinition[]
   /** Resets every filter and the search. */
   onClearAll: () => void
@@ -142,24 +212,7 @@ export function FilterToolbar({ label, search, filters = [], onClearAll, childre
             : 'flex flex-wrap items-end gap-2',
         )}
       >
-        {search ? (
-          <div className="min-w-[13rem] flex-[2] max-sm:basis-full">
-            <label htmlFor={search.id} className={fieldLabel}>
-              {search.label ?? 'Search'}
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden="true" />
-              <input
-                id={search.id}
-                type="search"
-                value={search.value}
-                onChange={(event) => search.onChange(event.target.value)}
-                placeholder={search.placeholder}
-                className={cn(controlClass, 'pl-8')}
-              />
-            </div>
-          </div>
-        ) : null}
+        {search ? <SearchField search={search} /> : null}
         {main.map((filter) => (
           <Field key={filter.id} filter={filter} className="flex-1 basis-40 max-sm:basis-full" />
         ))}

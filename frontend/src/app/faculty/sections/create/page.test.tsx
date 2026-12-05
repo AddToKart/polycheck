@@ -75,7 +75,8 @@ async function fillRoomManually(value = 'CS Lab 1') {
 }
 
 async function fillRequiredFields() {
-  fireEvent.change(await screen.findByLabelText('Section'), { target: { value: 'A' } })
+  fireEvent.change(await screen.findByLabelText('Year level'), { target: { value: '4' } })
+  fireEvent.change(screen.getByLabelText('Section number'), { target: { value: '1' } })
   await fillRoomManually()
   fireEvent.click(screen.getByRole('button', { name: 'Add' }))
   await waitFor(() => expect(screen.getByText('9:00 AM – 10:30 AM')).toBeInTheDocument())
@@ -92,7 +93,7 @@ beforeEach(() => {
   apiMock.createSection.mockResolvedValue({
     id: 'sec-1',
     subjectId: 'subj-1',
-    section: 'A',
+    section: '4-1',
     course: 'BSIT',
     room: 'CS Lab 1',
     schedule: [{ day: 'Mon', startTime: '09:00', endTime: '10:30' }],
@@ -134,7 +135,7 @@ describe('Create Section page course selector', () => {
     await waitFor(() => expect(apiMock.createSection).toHaveBeenCalledTimes(1))
     expect(apiMock.createSection.mock.calls[0][0]).toMatchObject({
       subjectId: 'subj-1',
-      section: 'A',
+      section: '4-1',
       course: 'BSIT',
       room: 'CS Lab 1',
     })
@@ -189,10 +190,10 @@ describe('Create Section subject picker', () => {
 
     expect(await screen.findByText('Pick a subject')).toBeInTheDocument()
     expect(screen.getByText('Data Structures')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Section')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Year level')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Use this subject/ }))
-    expect(await screen.findByLabelText('Section')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Year level')).toBeInTheDocument()
     expect(screen.getByText('Data Structures')).toBeInTheDocument()
   })
 
@@ -222,7 +223,8 @@ describe('Create Section subject picker', () => {
 describe('Create Section room picker', () => {
   it('lists catalog rooms and submits the picked room id with the room string', async () => {
     renderPage()
-    fireEvent.change(await screen.findByLabelText('Section'), { target: { value: 'A' } })
+    fireEvent.change(await screen.findByLabelText('Year level'), { target: { value: '4' } })
+  fireEvent.change(screen.getByLabelText('Section number'), { target: { value: '1' } })
 
     const roomSelect = screen.getByLabelText('Room')
     expect(
@@ -258,7 +260,7 @@ describe('Create Section room picker', () => {
 
   it('checks availability for the per-meeting room on that meeting’s next occurrence', async () => {
     renderPage()
-    await screen.findByLabelText('Section')
+    await screen.findByLabelText('Year level')
 
     const scheduleRoomSelect = await screen.findByLabelText(
       `Room on Mon (${nextOccurrenceDate('Mon')})`,

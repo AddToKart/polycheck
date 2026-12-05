@@ -5,6 +5,7 @@ import { CreateSectionDto } from './dto/create-section.dto'
 import { UpdateSectionDto } from './dto/update-section.dto'
 import { EnrollViaCodeDto } from './dto/enroll-via-code.dto'
 import { EnrollStudentDto } from './dto/enroll-student.dto'
+import { EnrollCandidatesQueryDto } from './dto/enroll-candidates.dto'
 import { EnrollImportRequestDto } from './dto/import-enrollments.dto'
 import { EnrollmentImportService } from './enrollment-import.service'
 import type { AuthenticatedRequest } from '../common/types/authenticated-request'
@@ -71,6 +72,17 @@ export class SectionsController {
   @Roles('student')
   enrollViaCode(@Param('id') id: string, @Body() dto: EnrollViaCodeDto, @Request() req: AuthenticatedRequest) {
     return this.sections.enrollViaCode(id, req.user.id, dto.enrollmentCode)
+  }
+
+  /** Students the professor can add by hand: ten matches at most, searched by the server. */
+  @Get(':id/enroll-candidates')
+  @Roles('teacher')
+  enrollCandidates(
+    @Param('id') id: string,
+    @Query() query: EnrollCandidatesQueryDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.sections.findEnrollCandidates(id, req.user.id, query.q)
   }
 
   @Post(':id/enroll-student')

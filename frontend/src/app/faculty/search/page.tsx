@@ -16,6 +16,7 @@ import { Search, Users, BookOpen, CalendarCheck, GraduationCap, X } from 'lucide
 import { signedInAs, isStaff } from '@/lib/signed-in'
 import { PageLoading } from '@/components/layout/PageLoading'
 import { useRemembered } from '@/lib/remembered'
+import { replaceAddress } from '@/lib/hooks/use-url-filters'
 
 type SearchResult = {
   students: Student[]
@@ -89,7 +90,7 @@ function SearchPageInner() {
     setSearched(true)
     setSearchError(null)
     committedQueryRef.current = term
-    router.replace(`/faculty/search?q=${encodeURIComponent(term)}`, { scroll: false })
+    replaceAddress(router, `/faculty/search?q=${encodeURIComponent(term)}`)
   }, [router])
 
   // URL-driven searches (deep links, back/forward) run immediately; the
@@ -117,6 +118,8 @@ function SearchPageInner() {
       setSearchError(null)
       return
     }
+    // The server needs two characters; one would only come back as an error.
+    if (value.trim().length < 2) return
     debounceRef.current = window.setTimeout(() => {
       debounceRef.current = undefined
       void runSearch(value)

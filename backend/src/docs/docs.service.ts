@@ -40,7 +40,7 @@ import { adminSectionInScope } from '../common/admin-scope'
 import { sectionInOversightScope } from '../common/course-scope'
 import { GEOLOCATION_RETENTION_DAYS_KEY } from '../common/constants/privacy'
 import { classifyAtRiskRow, type AtRiskClassification } from '../attendance/attendance-at-risk.service'
-import { computeAttendanceRate } from '../common/utils/attendance-rate'
+import { computeAttendanceRate, upcomingSessionWhere } from '../common/utils/attendance-rate'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   DEFAULT_ATTENDANCE_EXPORT,
@@ -859,7 +859,7 @@ export class DocsService {
       course: referral.section.course,
     })
 
-    const [thresholdPercent, grouped, ledgerRaw] = await Promise.all([
+    const [thresholdPercent, grouped, ledgerRaw, upcomingSessions] = await Promise.all([
       this.attendanceMinRatePercent(),
       this.prisma.attendanceRecord.groupBy({
         by: ['status'],
@@ -874,10 +874,11 @@ export class DocsService {
           session: { select: { date: true, startTime: true } },
         },
       }),
+      this.prisma.session.count({ where: { sectionId: referral.sectionId, ...upcomingSessionWhere() } }),
     ])
     const counts: Record<string, number> = {}
     for (const group of grouped) counts[group.status] = group._count._all
-    const classification = classifyAtRiskRow(counts, thresholdPercent)
+    const classification = classifyAtRiskRow(counts, thresholdPercent, upcomingSessions ?? 0)
     const ledger = buildNoticeLedgerRows(ledgerRaw)
     const meta: AtRiskNoticeMeta = {
       ...(await this.brandingMeta()),

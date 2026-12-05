@@ -147,7 +147,9 @@ describe('faculty sessions list', () => {
     await screen.findByRole('row', { name: /Open session on 2099-01-10/ })
     expect(screen.queryByRole('row', { name: /Open session on 2026-01-10/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 completed class' }))
-    expect(routerMock.replace).toHaveBeenCalledWith('/faculty/sessions?status=completed', { scroll: false })
+    // Filters change the address in the browser without asking the server for the page again.
+    expect(window.location.pathname + window.location.search).toBe('/faculty/sessions?status=completed')
+    expect(routerMock.replace).not.toHaveBeenCalled()
   })
 
   it('shows the saved copy at once and says so when the server cannot be reached', async () => {
@@ -190,6 +192,6 @@ describe('faculty sessions list', () => {
     expect(within(tabs).getByRole('button', { name: /^Upcoming & today 2$/ })).toBeInTheDocument()
     expect(within(tabs).getByRole('button', { name: /^Completed 1$/ })).toBeInTheDocument()
     fireEvent.click(within(tabs).getByRole('button', { name: /^Active 1$/ }))
-    expect(routerMock.replace).toHaveBeenCalledWith(expect.stringContaining('status=active'), { scroll: false })
+    expect(window.location.search).toContain('status=active')
   })
 })

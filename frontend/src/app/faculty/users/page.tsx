@@ -64,6 +64,7 @@ import {
 import { recall, remember, useRemembered } from '@/lib/remembered'
 import { PageLoading } from '@/components/layout/PageLoading'
 import { signedInAs } from '@/lib/signed-in'
+import { YearLevelSelect } from '@/components/sections/SectionNameField'
 
 const FILTER_SCHEMA = {
   tab: { defaultValue: 'teacher', allowed: ['teacher', 'student', 'super_admin'] },
@@ -991,7 +992,7 @@ function UsersContent() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="student-year">Year level</Label>
-              <Input id="student-year" type="number" min={1} max={8} value={studentForm.yearLevel} onChange={(e) => setStudentForm((form) => ({ ...form, yearLevel: e.target.value }))} required />
+              <YearLevelSelect id="student-year" value={studentForm.yearLevel} onChange={(yearLevel) => setStudentForm((form) => ({ ...form, yearLevel }))} required />
             </div>
             <p className="border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 sm:col-span-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
               Share the generated temporary password in person. The student must change it on first sign-in.

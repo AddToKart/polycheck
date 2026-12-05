@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { CourseScopeEditor, type CourseScopeValue } from '@/components/admin/course-scope-editor'
 import { Label } from '@/components/ui/label'
 import { ProgramSelect } from '@/components/admin/ProgramSelect'
+import { YearLevelSelect } from '@/components/sections/SectionNameField'
 import { Check, Ban, ShieldCheck, Wrench, GraduationCap } from 'lucide-react'
 
 type PermissionChoice = 'inherit' | 'allow' | 'deny'
@@ -244,15 +245,11 @@ export function UserProfileDialog({
             {fields.has('yearLevel') ? (
               <div className="space-y-2">
                 <Label htmlFor="edit-user-year" className="text-xs uppercase tracking-wider text-zinc-500 font-bold">Year level</Label>
-                <Input
+                <YearLevelSelect
                   id="edit-user-year"
-                  type="number"
-                  min={1}
-                  max={8}
                   value={values.yearLevel}
-                  onChange={(event) => setValues((current) => ({ ...current, yearLevel: event.target.value }))}
+                  onChange={(yearLevel) => setValues((current) => ({ ...current, yearLevel }))}
                   required
-                  className="rounded-none border-zinc-300 dark:border-zinc-700"
                 />
               </div>
             ) : null}
