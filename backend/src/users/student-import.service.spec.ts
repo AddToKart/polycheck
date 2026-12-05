@@ -231,7 +231,7 @@ describe('StudentImportService', () => {
     expect(result.credentials![0].tempPassword).toMatch(/[a-z]/)
     expect(result.credentials![0].tempPassword).toMatch(/[A-Z]/)
     expect(result.credentials![0].tempPassword).toMatch(/[0-9]/)
-    expect(result.credentials![0].tempPassword).toMatch(/[^A-Za-z0-9]/)
+    expect(result.credentials![0].tempPassword).toHaveLength(8)
 
     expect(batches).toHaveLength(1)
     expect(batches[0]).toMatchObject({

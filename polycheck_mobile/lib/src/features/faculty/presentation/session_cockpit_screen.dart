@@ -16,6 +16,7 @@ import '../data/teacher_signing_key.dart';
 import 'widgets/class_monitoring_form.dart';
 import 'widgets/session_room_card.dart';
 import 'widgets/cockpit_dialogs.dart';
+import 'widgets/qr_share.dart';
 import 'widgets/faculty_shell.dart';
 import 'widgets/status_change_dialog.dart';
 import '../../../core/utils/attendance_edit.dart';
@@ -53,6 +54,9 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
   /// False once we know the school switched typed and uploaded codes off. Read in the background, never awaited, so
   /// starting a class (also offline) is never held up by the network.
   bool _codeEntryAvailable = true;
+
+  /// The school's QR timing (student handbook values).
+  SchoolQrTiming _schoolTiming = const SchoolQrTiming();
 
   /// The super admin's window for hand corrections after a class.
   int _editWindowHours = defaultAttendanceEditWindowHours;
@@ -313,6 +317,9 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
         _codeEntryAvailable = !rows.any(
           (row) => row.key == 'allow_code_entry' && row.value == 'false',
         );
+        _schoolTiming = SchoolQrTiming.fromValues({
+          for (final row in rows) row.key: row.value,
+        });
         for (final row in rows) {
           if (row.key == attendanceEditWindowSetting) {
             _editWindowHours = attendanceEditWindowHours(row.value);
@@ -334,6 +341,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
       initialGrace: session.gracePeriodMinutes.clamp(0, 60),
       regenerating: false,
       codeEntryAvailable: _codeEntryAvailable,
+      school: _schoolTiming,
     );
     if (settings == null || !mounted) return;
     setState(() => _busyAction = 'activation');
@@ -559,9 +567,11 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
           (checkpoint == CheckpointType.start
               ? session.startQrValiditySeconds
               : session.endQrValiditySeconds) ??
-          onlineCheckpointDefaultMinutes * 60,
-      initialGraceMinutes: session.startGraceMinutes ?? 0,
+          _schoolTiming.onlineMinutes * 60,
+      initialGraceMinutes:
+          session.startGraceMinutes ?? _schoolTiming.onlineGraceMinutes,
       rememberedPin: remembered,
+      school: _schoolTiming,
     );
     if (settings == null || !mounted) return;
     setState(() => _busyAction = '${checkpoint.wire}-qr');
@@ -1260,10 +1270,12 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                               activeToken ?? '',
                               label: 'Class code copied.',
                             ),
-                            onShare: () => sharePlainText(
+                            onShare: () => shareQrPicture(
                               context,
-                              activeToken ?? '',
-                              subject: '${session.subjectName} class code',
+                              token: activeToken ?? '',
+                              subjectName: session.subjectName,
+                              online: online,
+                              pin: activePin,
                             ),
                             onFullscreen: () => showTokenFullscreen(
                               context,
@@ -1279,10 +1291,12 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                 activeToken ?? '',
                                 label: 'Class code copied.',
                               ),
-                              onShare: () => sharePlainText(
+                              onShare: () => shareQrPicture(
                                 context,
-                                activeToken ?? '',
-                                subject: '${session.subjectName} class code',
+                                token: activeToken ?? '',
+                                subjectName: session.subjectName,
+                                online: online,
+                                pin: activePin,
                               ),
                             ),
                             note: online

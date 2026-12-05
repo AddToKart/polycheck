@@ -26,7 +26,7 @@ import { PASSWORD_HASH_COST } from '../auth/password-policy'
 import { NotificationsService } from '../notifications/notifications.service'
 import type { Prisma } from '../prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
-import { generateTemporaryPassword } from '../users/password-generator'
+import { issueTemporaryPassword } from '../common/temporary-password'
 import { describeDevice } from './device-label'
 
 const ACCOUNT_SELECT = {
@@ -196,6 +196,7 @@ export class ItAccountsService {
     this.assertMayChange(actor, target)
 
     let temporaryPassword: string | undefined
+    let temporaryPasswordExpiresAt: string | null = null
     let sessionsEnded = 0
     if (action === 'disable') {
       if (!target.isActive) throw new ConflictException('This account is already disabled')
@@ -219,7 +220,9 @@ export class ItAccountsService {
         'IT support signed your account out on every device. Sign in again to continue.',
       )
     } else if (action === 'reset_password') {
-      temporaryPassword = generateTemporaryPassword()
+      const issued = await issueTemporaryPassword(this.prisma)
+      temporaryPassword = issued.password
+      temporaryPasswordExpiresAt = issued.expiresAt
       const passwordHash = await hash(temporaryPassword, { cost: PASSWORD_HASH_COST })
       const now = new Date()
       sessionsEnded = await this.prisma.$transaction(async (tx) => {
@@ -267,7 +270,7 @@ export class ItAccountsService {
     return {
       account: this.present(actor, fresh ?? target, activity.get(target.id)),
       sessionsEnded,
-      ...(temporaryPassword ? { temporaryPassword } : {}),
+      ...(temporaryPassword ? { temporaryPassword, temporaryPasswordExpiresAt } : {}),
     }
   }
 

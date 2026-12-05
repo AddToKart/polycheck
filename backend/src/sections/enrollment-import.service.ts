@@ -6,6 +6,7 @@ import type { RequestUser } from '../auth/authenticated-principal'
 import { ErrorCode } from '../common/constants/error-codes'
 import { lockSection } from '../common/student-section-lock'
 import { generateTemporaryPassword, hashPasswords } from '../common/utils/password'
+import { readTemporaryPasswordPolicy } from '../common/temporary-password'
 import { MetricsService } from '../observability/metrics.service'
 import { PrismaService } from '../prisma/prisma.service'
 import type { Prisma } from '../prisma/client'
@@ -544,7 +545,8 @@ export class EnrollmentImportService {
   ): Promise<Map<string, PreparedProvision>> {
     if (!provisioningEnabled) return new Map()
     const creating = rows.filter((row) => row.action === 'provision')
-    const passwords = creating.map(() => generateTemporaryPassword())
+    const { length } = await readTemporaryPasswordPolicy(this.prisma)
+    const passwords = creating.map(() => generateTemporaryPassword(length))
     const hashes = await hashPasswords(passwords)
     const prepared = new Map<string, PreparedProvision>()
     creating.forEach((row, index) => {

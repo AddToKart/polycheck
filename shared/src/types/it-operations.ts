@@ -69,6 +69,7 @@ export interface ItAccountActionResult {
   account: ItAccountRow
   /** Shown once after `reset_password`. */
   temporaryPassword?: string
+  temporaryPasswordExpiresAt?: string | null
   sessionsEnded: number
 }
 

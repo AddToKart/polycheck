@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Copy, Download, Check, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileSpreadsheet, FileText, CheckCircle2 } from 'lucide-react'
+import { ClipboardList, ArrowLeft, QrCode, Timer, Play, StopCircle, Maximize, RefreshCw, Users, ChevronRight, Edit3, Copy, Download, Check, Send, School, Video, ShieldCheck, KeyRound, Radio, MonitorPlay, FileDown, FileSpreadsheet, FileText, CheckCircle2 } from 'lucide-react'
 import { api, isNetworkFailure, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import {
   ONLINE_CHECKPOINT_DEFAULT_MINUTES,
@@ -13,6 +13,10 @@ import {
   ONLINE_CHECKPOINT_MINUTE_CHOICES,
   ONLINE_START_GRACE_MINUTE_CHOICES,
   QR_GRACE_MINUTE_CHOICES,
+  SCHOOL_QR_TIMING_DEFAULTS,
+  schoolQrTimingFromSettings,
+  withMinuteChoice,
+  type SchoolQrTiming,
   QR_VALIDITY_MINUTE_CHOICES,
   nearestMinuteChoice,
   randomMeetingPin,
@@ -26,6 +30,8 @@ import { MinuteChoices } from '@/components/sessions/MinuteChoices'
 import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
 import { downloadSessionAttendance } from '@/lib/download'
+import { shareQr } from '@/lib/share-qr'
+import { decodeTokenPayload } from '@polycheck/shared'
 import { deriveSessionStatus } from '@/lib/session-status'
 import { editLockOf, useAttendanceEditWindow } from '@/lib/attendance-edit'
 import { MeetingAttendancePanel } from '@/components/meetings/MeetingAttendancePanel'
@@ -96,6 +102,15 @@ const rosterLabel = (status: string) =>
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.'
 
+/** Shown in the QR prompts when the school has locked the QR timing to the handbook values. */
+function SchoolTimingNote() {
+  return (
+    <p className="border border-golden/50 bg-golden/10 px-3 py-2 text-left text-xs text-zinc-700 dark:text-zinc-200">
+      Your school sets these times (student handbook). They count from the moment you start the QR.
+    </p>
+  )
+}
+
 export default function SessionDetailPage() {
   const params = useParams()
   const router = useRouter()
@@ -146,6 +161,8 @@ export default function SessionDetailPage() {
   const [allowCodeEntry, setAllowCodeEntry] = useState(false)
   // The school can switch the option off for everyone; until we know, assume it is available.
   const [codeEntryAvailable, setCodeEntryAvailable] = useState(true)
+  // The school's QR timing (student handbook values). When locked, professors use exactly these.
+  const [schoolTiming, setSchoolTiming] = useState<SchoolQrTiming>(SCHOOL_QR_TIMING_DEFAULTS)
   const [countdown, setCountdown] = useState('')
   const [lastUpdatedAt, setLastUpdatedAt] = useState(() => Date.now())
   const [refreshLabel, setRefreshLabel] = useState('Updated just now')
@@ -327,13 +344,21 @@ export default function SessionDetailPage() {
     api
       .getSettings()
       .then((rows) => {
-        if (active) setCodeEntryAvailable(rows.find((row) => row.key === 'allow_code_entry')?.value !== 'false')
+        if (!active) return
+        setCodeEntryAvailable(rows.find((row) => row.key === 'allow_code_entry')?.value !== 'false')
+        setSchoolTiming(schoolQrTimingFromSettings(rows))
       })
       .catch(() => undefined)
     return () => {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!showValidityPrompt || !schoolTiming.locked) return
+    setValidityMinutes(String(schoolTiming.validityMinutes))
+    setGraceMinutes(String(schoolTiming.graceMinutes))
+  }, [showValidityPrompt, schoolTiming])
 
   useEffect(() => {
     if (!session?.isActive || realtimeConnected) return
@@ -466,6 +491,29 @@ export default function SessionDetailPage() {
     }
   }
 
+  // Shares the QR picture with the PIN and (when students may type it) the class code, e.g. to a Messenger group.
+  const handleShareQr = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation()
+    if (!qrDataUrl || !session) return
+    const online = session.mode === 'online'
+    const pin = online ? (checkpointTab === 'start' ? startPinPlain : endPinPlain) : null
+    try {
+      const outcome = await shareQr(qrDataUrl, {
+        subjectName: session.subjectName,
+        online,
+        pin,
+        code: qrToken && (online || decodeTokenPayload(qrToken)?.allowCodeEntry) ? qrToken : null,
+      })
+      if (outcome === 'copied') {
+        addNotification('success', 'Ready to paste in Messenger', 'The QR picture and its text are copied. Paste them in the Messenger chat that just opened.')
+      } else if (outcome === 'saved') {
+        addNotification('success', 'QR picture saved', 'Attach the saved picture in the Messenger chat that just opened. The text is copied.')
+      }
+    } catch {
+      addNotification('error', 'Share failed', 'Save the image instead and send it in Messenger.')
+    }
+  }
+
   const handleDownloadQr = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
     if (!qrDataUrl) return
@@ -484,18 +532,21 @@ export default function SessionDetailPage() {
     setCheckpointTab(checkpoint)
     const savedSeconds =
       (checkpoint === 'start' ? session.startQrValiditySeconds : session.endQrValiditySeconds) ??
-      Number(DEFAULT_CHECKPOINT_VALIDITY_SECONDS)
+      schoolTiming.onlineMinutes * 60
+    const timerChoices = withMinuteChoice(ONLINE_CHECKPOINT_MINUTE_CHOICES, schoolTiming.onlineMinutes)
+    const graceChoices = withMinuteChoice(ONLINE_START_GRACE_MINUTE_CHOICES, schoolTiming.onlineGraceMinutes)
     setCheckpointValiditySeconds(
-      String(nearestMinuteChoice(Math.round(savedSeconds / 60), ONLINE_CHECKPOINT_MINUTE_CHOICES) * 60),
+      String(
+        (schoolTiming.locked ? schoolTiming.onlineMinutes : nearestMinuteChoice(Math.round(savedSeconds / 60), timerChoices)) * 60,
+      ),
     )
     setCheckpointGraceMinutes(
       String(
-        checkpoint === 'start'
-          ? nearestMinuteChoice(
-              session.startGraceMinutes ?? Number(DEFAULT_CHECKPOINT_GRACE_MINUTES),
-              ONLINE_START_GRACE_MINUTE_CHOICES,
-            )
-          : 0,
+        checkpoint !== 'start'
+          ? 0
+          : schoolTiming.locked
+            ? schoolTiming.onlineGraceMinutes
+            : nearestMinuteChoice(session.startGraceMinutes ?? schoolTiming.onlineGraceMinutes, graceChoices),
       ),
     )
     setCheckpointPinRequired(false)
@@ -865,6 +916,15 @@ export default function SessionDetailPage() {
                       >
                         <Download className="w-3.5 h-3.5 text-maroon dark:text-golden" /> Save Image
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        title="Send the QR picture and code to Messenger or another app"
+                        className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider border-zinc-300 dark:border-zinc-700"
+                        onClick={(event) => void handleShareQr(event)}
+                      >
+                        <Send className="w-3.5 h-3.5 text-maroon dark:text-golden" /> Share
+                      </Button>
                     </div>
                   </>
                 ) : session.isActive ? (
@@ -970,6 +1030,15 @@ export default function SessionDetailPage() {
                             onClick={handleDownloadQr}
                           >
                             <Download className="w-3.5 h-3.5 text-maroon dark:text-golden" /> Save PNG
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            title="Send the QR picture, PIN and code to Messenger or another app"
+                            className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider border-zinc-300 dark:border-zinc-700"
+                            onClick={(event) => void handleShareQr(event)}
+                          >
+                            <Send className="w-3.5 h-3.5 text-maroon dark:text-golden" /> Share
                           </Button>
                           <Button
                             variant="outline"
@@ -1329,18 +1398,21 @@ export default function SessionDetailPage() {
             </DialogDescription>
           </DialogHeader>
             <div className="space-y-4 mb-6">
+              {schoolTiming.locked ? <SchoolTimingNote /> : null}
               <MinuteChoices
                 label="QR Validity"
-                hint="Students who scan within this time are present."
-                choices={QR_VALIDITY_MINUTE_CHOICES}
+                hint="Counted from when you start the QR. Students who scan within this time are present."
+                choices={schoolTiming.locked ? [schoolTiming.validityMinutes] : withMinuteChoice(QR_VALIDITY_MINUTE_CHOICES, schoolTiming.validityMinutes)}
                 value={Number(validityMinutes)}
+                disabled={schoolTiming.locked}
                 onChange={(minutes) => setValidityMinutes(String(minutes))}
               />
               <MinuteChoices
                 label="Grace Period"
                 hint="After the QR time, scans still count as late for this long. None closes check-in right away."
-                choices={QR_GRACE_MINUTE_CHOICES}
+                choices={schoolTiming.locked ? [schoolTiming.graceMinutes] : withMinuteChoice(QR_GRACE_MINUTE_CHOICES, schoolTiming.graceMinutes)}
                 value={Number(graceMinutes)}
+                disabled={schoolTiming.locked}
                 onChange={(minutes) => setGraceMinutes(String(minutes))}
               />
               {session.mode !== 'online' && codeEntryAvailable ? (
@@ -1474,6 +1546,13 @@ export default function SessionDetailPage() {
                 <Download className="w-4 h-4 mr-2 text-maroon dark:text-golden" /> Save Image
               </Button>
             </div>
+            <Button
+              variant="outline"
+              onClick={(event) => void handleShareQr(event)}
+              className="w-full rounded-none border-zinc-300 dark:border-zinc-700 text-xs font-bold uppercase tracking-widest"
+            >
+              <Send className="w-4 h-4 mr-2 text-maroon dark:text-golden" /> Share to Messenger
+            </Button>
             </>
           )}
         </DialogContent>
@@ -1493,19 +1572,22 @@ export default function SessionDetailPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 mb-6">
+            {schoolTiming.locked ? <SchoolTimingNote /> : null}
             <MinuteChoices
               label="QR timer"
               hint="The QR code stays open this long, counting down on screen."
-              choices={ONLINE_CHECKPOINT_MINUTE_CHOICES}
+              choices={schoolTiming.locked ? [schoolTiming.onlineMinutes] : withMinuteChoice(ONLINE_CHECKPOINT_MINUTE_CHOICES, schoolTiming.onlineMinutes)}
               value={Math.round(Number(checkpointValiditySeconds) / 60)}
+              disabled={schoolTiming.locked}
               onChange={(minutes) => setCheckpointValiditySeconds(String(minutes * 60))}
             />
             {checkpointTab === 'start' ? (
               <MinuteChoices
                 label="Grace period"
                 hint="Optional. Scans after the timer and within this window count as late."
-                choices={ONLINE_START_GRACE_MINUTE_CHOICES}
+                choices={schoolTiming.locked ? [schoolTiming.onlineGraceMinutes] : withMinuteChoice(ONLINE_START_GRACE_MINUTE_CHOICES, schoolTiming.onlineGraceMinutes)}
                 value={Number(checkpointGraceMinutes)}
+                disabled={schoolTiming.locked}
                 onChange={(minutes) => setCheckpointGraceMinutes(String(minutes))}
               />
             ) : null}

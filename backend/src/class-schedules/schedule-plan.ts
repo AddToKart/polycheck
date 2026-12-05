@@ -127,6 +127,16 @@ export function readTerm(request: Pick<SchedulePreviewRequest, 'term'>): Term | 
   return term && !term.key.startsWith('other:') ? term : null
 }
 
+const MEETING_NAMES = [
+  'First meeting',
+  'Second meeting',
+  'Third meeting',
+  'Fourth meeting',
+  'Fifth meeting',
+  'Sixth meeting',
+  'Seventh meeting',
+]
+
 function readMeetings(input: ScheduleRowInput, rooms: Map<string, RoomRef>) {
   const problems: string[] = []
   const meetings: ScheduleMeeting[] = []
@@ -136,7 +146,7 @@ function readMeetings(input: ScheduleRowInput, rooms: Map<string, RoomRef>) {
     problems.push(`A class can list at most ${CLASS_SCHEDULE_MAX_MEETINGS} weekly meetings.`)
   }
   input.meetings.slice(0, CLASS_SCHEDULE_MAX_MEETINGS).forEach((meeting, index) => {
-    const which = index === 0 ? 'First meeting' : 'Second meeting'
+    const which = MEETING_NAMES[index] ?? `Meeting ${index + 1}`
     const day = parseScheduleDay(meeting.day)
     if (!meeting.day || !meeting.startTime || !meeting.endTime) {
       problems.push(`${which}: fill in the day, start time and end time.`)
@@ -153,8 +163,15 @@ function readMeetings(input: ScheduleRowInput, rooms: Map<string, RoomRef>) {
     meetings.push({ day, startTime: meeting.startTime, endTime: meeting.endTime, room: listed?.code ?? typedRoom })
     roomIds.push(listed?.id ?? null)
   })
-  if (meetings.length === 2 && overlaps(meetings[0], meetings[1])) {
-    problems.push('The two meetings overlap each other.')
+  for (let first = 0; first < meetings.length; first += 1) {
+    for (let second = first + 1; second < meetings.length; second += 1) {
+      if (!overlaps(meetings[first], meetings[second])) continue
+      problems.push(
+        meetings.length === 2
+          ? 'The two meetings overlap each other.'
+          : `${MEETING_NAMES[first]} and ${MEETING_NAMES[second].toLowerCase()} overlap each other.`,
+      )
+    }
   }
   return { problems, meetings, roomIds }
 }

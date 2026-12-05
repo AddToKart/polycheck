@@ -26,14 +26,18 @@ Future<InPersonQrSettings?> showInPersonQrDialog(
 
   /// False when the school switched typed and uploaded codes off for everyone.
   bool codeEntryAvailable = true,
+
+  /// The school's handbook timing; when locked, only its values are offered.
+  SchoolQrTiming school = const SchoolQrTiming(),
 }) {
   return showDialog<InPersonQrSettings>(
     context: context,
     builder: (dialogContext) => _InPersonQrDialog(
-      initialValidity: initialValidity,
-      initialGrace: initialGrace,
+      initialValidity: school.locked ? school.validityMinutes : initialValidity,
+      initialGrace: school.locked ? school.graceMinutes : initialGrace,
       regenerating: regenerating,
       codeEntryAvailable: codeEntryAvailable,
+      school: school,
     ),
   );
 }
@@ -44,26 +48,34 @@ class _InPersonQrDialog extends StatefulWidget {
     required this.initialGrace,
     required this.regenerating,
     required this.codeEntryAvailable,
+    required this.school,
   });
 
   final int initialValidity;
   final int initialGrace;
   final bool regenerating;
   final bool codeEntryAvailable;
+  final SchoolQrTiming school;
 
   @override
   State<_InPersonQrDialog> createState() => _InPersonQrDialogState();
 }
 
 class _InPersonQrDialogState extends State<_InPersonQrDialog> {
+  late final List<int> _validityChoices = widget.school.locked
+      ? [widget.school.validityMinutes]
+      : withMinuteChoice(
+          qrValidityMinuteChoices,
+          widget.school.validityMinutes,
+        );
+  late final List<int> _graceChoices = widget.school.locked
+      ? [widget.school.graceMinutes]
+      : withMinuteChoice(qrGraceMinuteChoices, widget.school.graceMinutes);
   late int _validity = nearestMinuteChoice(
     widget.initialValidity,
-    qrValidityMinuteChoices,
+    _validityChoices,
   );
-  late int _grace = nearestMinuteChoice(
-    widget.initialGrace,
-    qrGraceMinuteChoices,
-  );
+  late int _grace = nearestMinuteChoice(widget.initialGrace, _graceChoices);
   bool _allowCodeEntry = false;
 
   void _submit() {
@@ -94,11 +106,17 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.school.locked) ...[
+            const Text(schoolTimingNote),
+            const SizedBox(height: 10),
+          ],
           MinuteChoices(
             label: 'QR validity',
             keyPrefix: 'qr-validity',
-            hint: 'Students who scan within this time are present.',
-            choices: qrValidityMinuteChoices,
+            hint:
+                'Counted from when you start the QR. Students who scan within '
+                'this time are present.',
+            choices: _validityChoices,
             value: _validity,
             onChanged: (minutes) => setState(() => _validity = minutes),
           ),
@@ -107,7 +125,7 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
             label: 'Grace period',
             keyPrefix: 'qr-grace',
             hint: 'After the QR time, scans still count as late for this long.',
-            choices: qrGraceMinuteChoices,
+            choices: _graceChoices,
             value: _grace,
             onChanged: (minutes) => setState(() => _grace = minutes),
           ),
@@ -153,15 +171,21 @@ Future<CheckpointQrSettings?> showCheckpointQrDialog(
   required int initialValiditySeconds,
   required int initialGraceMinutes,
   String? rememberedPin,
+  SchoolQrTiming school = const SchoolQrTiming(),
 }) {
   return showDialog<CheckpointQrSettings>(
     context: context,
     builder: (dialogContext) => _CheckpointQrDialog(
       isStart: isStart,
       regenerating: regenerating,
-      initialValiditySeconds: initialValiditySeconds,
-      initialGraceMinutes: initialGraceMinutes,
+      initialValiditySeconds: school.locked
+          ? school.onlineMinutes * 60
+          : initialValiditySeconds,
+      initialGraceMinutes: school.locked
+          ? school.onlineGraceMinutes
+          : initialGraceMinutes,
       rememberedPin: rememberedPin,
+      school: school,
     ),
   );
 }
@@ -172,6 +196,7 @@ class _CheckpointQrDialog extends StatefulWidget {
     required this.regenerating,
     required this.initialValiditySeconds,
     required this.initialGraceMinutes,
+    required this.school,
     this.rememberedPin,
   });
 
@@ -180,19 +205,32 @@ class _CheckpointQrDialog extends StatefulWidget {
   final int initialValiditySeconds;
   final int initialGraceMinutes;
   final String? rememberedPin;
+  final SchoolQrTiming school;
 
   @override
   State<_CheckpointQrDialog> createState() => _CheckpointQrDialogState();
 }
 
 class _CheckpointQrDialogState extends State<_CheckpointQrDialog> {
+  late final List<int> _timerChoices = widget.school.locked
+      ? [widget.school.onlineMinutes]
+      : withMinuteChoice(
+          onlineCheckpointMinuteChoices,
+          widget.school.onlineMinutes,
+        );
+  late final List<int> _graceChoices = widget.school.locked
+      ? [widget.school.onlineGraceMinutes]
+      : withMinuteChoice(
+          onlineStartGraceMinuteChoices,
+          widget.school.onlineGraceMinutes,
+        );
   late int _timerMinutes = nearestMinuteChoice(
     widget.initialValiditySeconds / 60,
-    onlineCheckpointMinuteChoices,
+    _timerChoices,
   );
   late int _grace = nearestMinuteChoice(
     widget.initialGraceMinutes,
-    onlineStartGraceMinuteChoices,
+    _graceChoices,
   );
   late final TextEditingController _pin = TextEditingController(
     text: (widget.regenerating ? widget.rememberedPin : null) ?? '',
@@ -252,11 +290,15 @@ class _CheckpointQrDialogState extends State<_CheckpointQrDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.school.locked) ...[
+            const Text(schoolTimingNote),
+            const SizedBox(height: 10),
+          ],
           MinuteChoices(
             label: 'QR timer',
             keyPrefix: 'checkpoint-timer',
             hint: 'The QR code stays open this long, counting down on screen.',
-            choices: onlineCheckpointMinuteChoices,
+            choices: _timerChoices,
             value: _timerMinutes,
             onChanged: (minutes) => setState(() => _timerMinutes = minutes),
           ),
@@ -268,7 +310,7 @@ class _CheckpointQrDialogState extends State<_CheckpointQrDialog> {
               hint:
                   'Optional. Scans after the timer and within this window '
                   'count as late.',
-              choices: onlineStartGraceMinuteChoices,
+              choices: _graceChoices,
               value: _grace,
               onChanged: (minutes) => setState(() => _grace = minutes),
             ),

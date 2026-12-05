@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Copy, Loader2, Plus, Trash2 } from 'lucide-react'
 import {
   CAMPUS_COURSES,
+  CLASS_SCHEDULE_MAX_MEETINGS,
+  type ScheduleProfessor,
   type DayOfWeek,
   type ScheduleClassInput,
   type ScheduledClass,
@@ -31,8 +33,10 @@ const selectClass =
 const labelClass = 'mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400'
 
 interface Props {
+  /** Empty when the dialog is opened from the professor list: the form then asks which professor. */
   teacherId: string
   professorName: string
+  professors?: ScheduleProfessor[] | null
   /** The class being edited, or null to add one. */
   editing: ScheduledClass | null
   termLabel: string
@@ -43,15 +47,28 @@ interface Props {
 }
 
 /** Adds or edits one class by hand. The server applies the same checks as an upload. */
-export function ScheduleClassDialog({ teacherId, professorName, editing, termLabel, subjects, rooms, onSubmit, onClose }: Props) {
+const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh']
+
+export function ScheduleClassDialog({
+  teacherId,
+  professorName,
+  professors,
+  editing,
+  termLabel,
+  subjects,
+  rooms,
+  onSubmit,
+  onClose,
+}: Props) {
+  const [chosenTeacher, setChosenTeacher] = useState(teacherId)
   const [term, setTerm] = useState(() => termInputFrom(editing?.semester ?? termLabel))
   const [subjectCode, setSubjectCode] = useState(editing?.subjectCode ?? '')
   const [subjectTitle, setSubjectTitle] = useState(editing?.subjectName ?? '')
   const [course, setCourse] = useState(editing?.course ?? '')
   const [section, setSection] = useState(editing?.section ?? '')
   const [meetings, setMeetings] = useState<MeetingForm[]>(() => {
-    const current = (editing?.meetings ?? []).slice(0, 2).map((meeting) => ({ ...meeting }))
-    return [current[0] ?? { ...EMPTY_MEETING }, current[1] ?? { ...EMPTY_MEETING }]
+    const current = (editing?.meetings ?? []).slice(0, CLASS_SCHEDULE_MAX_MEETINGS).map((meeting) => ({ ...meeting }))
+    return current.length > 0 ? current : [{ ...EMPTY_MEETING }]
   })
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState('')
@@ -62,15 +79,34 @@ export function ScheduleClassDialog({ teacherId, professorName, editing, termLab
 
   const setMeeting = (index: number, patch: Partial<MeetingForm>) =>
     setMeetings((current) => current.map((meeting, at) => (at === index ? { ...meeting, ...patch } : meeting)))
+  // A new meeting starts with the previous one's times and room, so only the day needs picking.
+  const addMeeting = () =>
+    setMeetings((current) => {
+      if (current.length >= CLASS_SCHEDULE_MAX_MEETINGS) return current
+      const last = current[current.length - 1] ?? EMPTY_MEETING
+      return [...current, { ...last, day: '' }]
+    })
+  const removeMeeting = (index: number) => setMeetings((current) => current.filter((_, at) => at !== index))
+  const copyToAll = (index: number) =>
+    setMeetings((current) =>
+      current.map((meeting, at) =>
+        at === index ? meeting : { ...meeting, startTime: current[index].startTime, endTime: current[index].endTime, room: current[index].room },
+      ),
+    )
+  const professorLabel = professorName || professors?.find((item) => item.id === chosenTeacher)?.fullName || ''
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const filled = meetings.filter((meeting, index) => index === 0 || !isBlank(meeting))
+    if (!chosenTeacher) {
+      setProblem('Choose the professor first.')
+      return
+    }
     setSaving(true)
     setProblem('')
     try {
       await onSubmit({
-        teacherId,
+        teacherId: chosenTeacher,
         term,
         row: {
           row: 1,
@@ -92,9 +128,31 @@ export function ScheduleClassDialog({ teacherId, professorName, editing, termLab
       <DialogContent className="max-h-[92vh] w-[95vw] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{editing ? 'Edit class' : 'Add class'}</DialogTitle>
-          <DialogDescription>{professorName}</DialogDescription>
+          <DialogDescription>
+            {professorLabel || 'Type one class instead of uploading the schedule file. The same checks apply.'}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
+          {!teacherId && !editing ? (
+            <div>
+              <label className={labelClass} htmlFor="class-professor">Professor</label>
+              <select
+                id="class-professor"
+                className={selectClass}
+                value={chosenTeacher}
+                required
+                onChange={(e) => setChosenTeacher(e.target.value)}
+              >
+                <option value="">Choose a professor</option>
+                {(professors ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.fullName}
+                    {item.email ? ` (${item.email})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={labelClass} htmlFor="class-semester">Semester</label>
@@ -139,7 +197,7 @@ export function ScheduleClassDialog({ teacherId, professorName, editing, termLab
           {meetings.map((meeting, index) => (
             <fieldset key={index} className="border border-zinc-200 p-3 dark:border-zinc-800">
               <legend className="px-1 text-sm font-semibold">
-                {index === 0 ? 'First meeting' : 'Second meeting (leave blank if the class meets once)'}
+                {ORDINALS[index] ?? `Meeting ${index + 1}`} meeting{index > 0 ? ' (leave blank to skip)' : ''}
               </legend>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
@@ -162,8 +220,30 @@ export function ScheduleClassDialog({ teacherId, professorName, editing, termLab
                   <Input id={`meeting-${index}-room`} list="class-room-list" value={meeting.room} maxLength={100} onChange={(e) => setMeeting(index, { room: e.target.value })} />
                 </div>
               </div>
+              {meetings.length > 1 ? (
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => copyToAll(index)} disabled={!meeting.startTime || !meeting.endTime}>
+                    <Copy className="h-3.5 w-3.5" />
+                    Same time and room for all meetings
+                  </Button>
+                  {index > 0 ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => removeMeeting(index)} aria-label={`Remove the ${(ORDINALS[index] ?? `${index + 1}th`).toLowerCase()} meeting`}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
             </fieldset>
           ))}
+          {meetings.length < CLASS_SCHEDULE_MAX_MEETINGS ? (
+            <Button type="button" variant="outline" size="sm" onClick={addMeeting}>
+              <Plus className="h-4 w-4" />
+              Add another meeting
+            </Button>
+          ) : (
+            <p className="text-xs text-zinc-500">A class can meet up to {CLASS_SCHEDULE_MAX_MEETINGS} times a week.</p>
+          )}
 
           {problem ? (
             <p role="alert" className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">

@@ -112,6 +112,7 @@ export function StudentGovernanceActions({
         name: student.fullName,
         identifier: student.studentId ?? student.id,
         password: result.temporaryPassword,
+        expiresAt: result.temporaryPasswordExpiresAt,
       })
       onChanged?.()
     } catch (cause) {

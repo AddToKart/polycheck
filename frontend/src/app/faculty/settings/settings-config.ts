@@ -107,22 +107,44 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
   {
     key: 'default_qr_validity_minutes',
     tab: 'sessions',
-    label: 'Default QR validity (minutes)',
+    label: 'Face to face: minutes counted present (student handbook)',
     type: 'number',
-    defaultValue: '5',
+    defaultValue: '15',
     min: 1,
     max: 15,
-    caption: 'Session prefill — how long a generated QR code accepts scans.',
+    caption:
+      'Counted from the moment the professor actually starts the QR, not the scheduled time. Students who scan within this time are present.',
   },
   {
     key: 'default_grace_period_minutes',
     tab: 'sessions',
-    label: 'Default grace period (minutes)',
+    label: 'Face to face: minutes counted late after that',
     type: 'number',
     defaultValue: '15',
     min: 0,
     max: 60,
-    caption: 'Session prefill — the late window after the QR code expires.',
+    caption:
+      'After the present time, scans count as late for this long; then check-in closes and the rest are absent. 0 closes check-in right away.',
+  },
+  {
+    key: 'default_online_checkpoint_minutes',
+    tab: 'sessions',
+    label: 'Online class: minutes each QR stays open',
+    type: 'number',
+    defaultValue: '10',
+    min: 1,
+    max: 60,
+    caption: 'Online classes have a start-of-class and an end-of-class QR. Each stays open this long from when it is started.',
+  },
+  {
+    key: 'default_online_start_grace_minutes',
+    tab: 'sessions',
+    label: 'Online class: late window after the start QR (minutes)',
+    type: 'number',
+    defaultValue: '0',
+    min: 0,
+    max: 30,
+    caption: 'Scans of the start-of-class QR after its timer count as late for this long. 0 means no late window.',
   },
   {
     key: 'enrollment_code_expiry_days',
@@ -176,6 +198,28 @@ export const SETTING_FIELDS: readonly SettingFieldDefinition[] = [
     max: 365,
     caption:
       'After this many days a class can no longer be disputed or excused by the student, so old classes are not reopened after their marks are recorded. 0 means no limit.',
+  },
+  {
+    key: 'temporary_password_length',
+    tab: 'accounts',
+    label: 'Temporary password length (characters)',
+    type: 'number',
+    defaultValue: '8',
+    min: 6,
+    max: 16,
+    caption:
+      'Length of the passwords PolyCheck makes when an account is created or a password is reset. They use letters and digits only, without look-alike characters, so they are easy to read out and type.',
+  },
+  {
+    key: 'temporary_password_valid_hours',
+    tab: 'accounts',
+    label: 'Hours a temporary password works',
+    type: 'number',
+    defaultValue: '24',
+    min: 0,
+    max: 720,
+    caption:
+      'After this many hours an unused temporary password stops working and must be reset again. The person is asked to choose their own password at first sign-in. 0 means it never expires. Administrators’ own temporary passwords never expire.',
   },
   {
     key: 'device_cooldown_hours',
@@ -346,6 +390,14 @@ export const SETTING_SWITCHES: readonly SettingSwitchDefinition[] = [
     label: 'Email activation links for imported students',
     caption:
       'Lets administrators choose "Email an activation link" when importing students. Requires the mail provider to be configured on the server; turn it off to go back to temporary passwords only.',
+    defaultValue: 'false',
+  },
+  {
+    key: 'qr_timing_locked',
+    tab: 'sessions',
+    label: 'Professors must use the school QR timing',
+    caption:
+      'When on, every QR uses the handbook times above and professors cannot pick other minutes. When off, the times above are only the starting choice.',
     defaultValue: 'false',
   },
   {

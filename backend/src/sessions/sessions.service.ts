@@ -1,3 +1,4 @@
+import { assertInPersonTimingAllowed, assertOnlineTimingAllowed, readQrTimingPolicy } from '../common/qr-timing-policy'
 import {
   BadRequestException,
   ConflictException,
@@ -175,6 +176,7 @@ export class SessionsService {
       ...data
     } = dto
     const meeting = meetingForNewClass(mode, { onlinePlatform, meetingLink })
+    const timing = await readQrTimingPolicy(this.prisma)
     const onlineDefaults = this.onlineTimingColumns(mode, {
       startQrValiditySeconds,
       startGraceMinutes,
@@ -217,8 +219,8 @@ export class SessionsService {
         ...(resolvedRoom ? { roomId: resolvedRoom.id, room: resolvedRoom.code } : { roomId: null }),
         ...meeting,
         // Timing defaults — the authoritative values are set at QR generation time
-        qrValidityMinutes: qrValidityMinutes ?? 15,
-        gracePeriodMinutes: gracePeriodMinutes ?? 15,
+        qrValidityMinutes: timing.locked ? timing.validityMinutes : (qrValidityMinutes ?? timing.validityMinutes),
+        gracePeriodMinutes: timing.locked ? timing.graceMinutes : (gracePeriodMinutes ?? timing.graceMinutes),
         ...onlineDefaults,
         geofenceLatitude: geofence?.latitude ?? null,
         geofenceLongitude: geofence?.longitude ?? null,
@@ -284,6 +286,7 @@ export class SessionsService {
       throw new ConflictException(`Sessions already exist on ${conflictDates}${suffix}`)
     }
 
+    const timing = await readQrTimingPolicy(this.prisma)
     const onlineDefaults = this.onlineTimingColumns(mode, {
       startQrValiditySeconds: dto.startQrValiditySeconds,
       startGraceMinutes: dto.startGraceMinutes,
@@ -323,8 +326,12 @@ export class SessionsService {
                   : { roomId: null, room: dto.room }),
                 ...meeting,
                 // Timing defaults — the authoritative values are set at QR generation time
-                qrValidityMinutes: dto.qrValidityMinutes ?? 15,
-                gracePeriodMinutes: dto.gracePeriodMinutes ?? 15,
+                qrValidityMinutes: timing.locked
+                  ? timing.validityMinutes
+                  : (dto.qrValidityMinutes ?? timing.validityMinutes),
+                gracePeriodMinutes: timing.locked
+                  ? timing.graceMinutes
+                  : (dto.gracePeriodMinutes ?? timing.graceMinutes),
                 ...onlineDefaults,
                 teacherId: user.id,
                 geofenceLatitude: dto.geofence?.latitude ?? null,
@@ -873,6 +880,7 @@ export class SessionsService {
     if (payload.validityMinutes !== dto.validityMinutes || payload.gracePeriodMinutes !== gracePeriodMinutes) {
       throw new BadRequestException('QR token timing does not match the session')
     }
+    assertInPersonTimingAllowed(await readQrTimingPolicy(this.prisma), dto.validityMinutes, gracePeriodMinutes)
     if (!Number.isFinite(payload.issuedAt) || payload.issuedAt > Date.now() + 5 * 60_000) {
       throw new BadRequestException('QR token issuedAt is invalid')
     }
@@ -977,6 +985,7 @@ export class SessionsService {
     } else if (payload.gracePeriodMinutes !== 0) {
       throw new BadRequestException('End-of-class QR codes have no grace period')
     }
+    assertOnlineTimingAllowed(await readQrTimingPolicy(this.prisma), checkpoint, validitySeconds, graceMinutes)
 
     const pinRequired = payload.pinRequired === true
     const pinHash = pinRequired ? payload.pinHash : undefined

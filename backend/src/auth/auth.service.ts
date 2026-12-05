@@ -11,6 +11,11 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common'
+import {
+  readTemporaryPasswordPolicy,
+  TEMPORARY_PASSWORD_EXPIRED,
+  temporaryPasswordExpired,
+} from '../common/temporary-password'
 import { compare, hash } from '@node-rs/bcrypt'
 import { createHash } from 'crypto'
 import { randomUUID } from 'node:crypto'
@@ -170,6 +175,7 @@ export class AuthService {
     if (!user.isActive) {
       throw new ForbiddenException('Account is disabled')
     }
+    await this.assertTemporaryPasswordCurrent(user)
 
     // Maintenance mode is enforced after credential validation so an attacker
     // cannot learn the mode state from an unauthenticated probe. Rejecting here
@@ -234,6 +240,7 @@ export class AuthService {
     if (!user.isActive) {
       throw new ForbiddenException('Account is disabled')
     }
+    await this.assertTemporaryPasswordCurrent(user)
 
     // See loginStudent: only super admins and IT coordinators may sign in
     // while the institution is in maintenance mode.
@@ -248,6 +255,17 @@ export class AuthService {
     void mobile
     const result = await this.createSession(user, password, headers)
     return this.withMfaFlags(await this.withDelegatedPermissions(result, user), user)
+  }
+
+  /** A temporary password stops working after the school's validity time (super admins exempt). */
+  private async assertTemporaryPasswordCurrent(user: {
+    role: string
+    mustChangePassword: boolean
+    temporaryPasswordIssuedAt?: Date | null
+  }) {
+    if (!user.mustChangePassword || !user.temporaryPasswordIssuedAt) return
+    const { validHours } = await readTemporaryPasswordPolicy(this.prisma)
+    if (temporaryPasswordExpired(user, validHours)) throw new ForbiddenException(TEMPORARY_PASSWORD_EXPIRED)
   }
 
   async getProfile(userId: string) {

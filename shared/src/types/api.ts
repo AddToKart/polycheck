@@ -196,11 +196,15 @@ export interface CreateStudentInput {
 export interface CreateTeacherResult extends Teacher {
   /** Present only when the server generated the credential; shown exactly once. */
   temporaryPassword?: string;
+  /** When the temporary password stops working (super admin setting); null = never. Older servers omit it. */
+  temporaryPasswordExpiresAt?: string | null;
 }
 
 export interface CreateStudentResult extends Student {
   /** Present only when the server generated the credential; shown exactly once. */
   temporaryPassword?: string;
+  /** When the temporary password stops working (super admin setting); null = never. Older servers omit it. */
+  temporaryPasswordExpiresAt?: string | null;
 }
 
 export interface ResetUserPasswordResult {
@@ -208,6 +212,8 @@ export interface ResetUserPasswordResult {
   userId: string;
   /** Present only when the server generated the credential; shown exactly once. */
   temporaryPassword?: string;
+  /** When the temporary password stops working (super admin setting); null = never. Older servers omit it. */
+  temporaryPasswordExpiresAt?: string | null;
 }
 
 export type EmergencyDeviceReleaseReason =
@@ -233,6 +239,8 @@ export interface TeacherResetStudentPasswordResult {
   userId: string;
   /** Server-generated temporary password; shown exactly once. */
   temporaryPassword: string;
+  /** When the temporary password stops working (super admin setting); null = never. Older servers omit it. */
+  temporaryPasswordExpiresAt?: string | null;
   message: string;
 }
 

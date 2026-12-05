@@ -182,7 +182,7 @@ describe('ItAccountsService', () => {
   it('issues a temporary password once and forces a change', async () => {
     const h = accountsHarness()
     const result = await h.service.act(it_, 'stu-1', 'reset_password', 'Locked out before the exam')
-    expect(result.temporaryPassword).toMatch(/^PCK-/)
+    expect(result.temporaryPassword).toMatch(/^[A-Za-z2-9]{8}$/)
     expect(h.users.get('stu-1')!.mustChangePassword).toBe(true)
     expect(JSON.stringify(h.audits)).not.toContain(result.temporaryPassword)
   })

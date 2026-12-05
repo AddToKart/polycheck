@@ -10,6 +10,22 @@ export interface CredentialSummary {
   name: string
   identifier: string
   password: string
+  /** When the temporary password stops working; null or absent = no limit shown. */
+  expiresAt?: string | null
+}
+
+/** "Works until Dec 6, 3:00 PM" in campus time. */
+export function credentialExpiryText(expiresAt?: string | null): string | null {
+  if (!expiresAt) return null
+  const when = new Date(expiresAt)
+  if (Number.isNaN(when.getTime())) return null
+  return when.toLocaleString('en-PH', {
+    timeZone: 'Asia/Manila',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
 }
 
 async function copyText(value: string): Promise<boolean> {
@@ -46,6 +62,9 @@ export function CredentialResultDialog({
       `Name: ${credentials.name}`,
       `Identifier: ${credentials.identifier}`,
       `Temporary password: ${credentials.password}`,
+      ...(credentialExpiryText(credentials.expiresAt)
+        ? [`Works until: ${credentialExpiryText(credentials.expiresAt)}`]
+        : []),
       'Change this password on first sign-in.',
     ].join('\n')
     if (await copyText(text)) setCopied(true)
@@ -86,6 +105,12 @@ export function CredentialResultDialog({
                   {credentials.password}
                 </dd>
               </div>
+              {credentialExpiryText(credentials.expiresAt) ? (
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <dt className="text-zinc-500 dark:text-zinc-400">Works until</dt>
+                  <dd className="font-semibold text-foreground">{credentialExpiryText(credentials.expiresAt)}</dd>
+                </div>
+              ) : null}
             </dl>
 
             <div className="flex flex-col gap-2 sm:flex-row">

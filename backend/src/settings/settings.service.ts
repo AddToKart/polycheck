@@ -41,6 +41,12 @@ const INTEGER_SETTING_RANGES = {
   default_geofence_radius_meters: { min: 10, max: 500 },
   default_qr_validity_minutes: { min: 1, max: 15 },
   default_grace_period_minutes: { min: 0, max: 60 },
+  // Online classes: the school's timer for each of the two QR codes and the late window after the first.
+  default_online_checkpoint_minutes: { min: 1, max: 60 },
+  default_online_start_grace_minutes: { min: 0, max: 30 },
+  // Temporary passwords: how many characters, and how many hours they work (0 = never expire).
+  temporary_password_length: { min: 6, max: 16 },
+  temporary_password_valid_hours: { min: 0, max: 720 },
   enrollment_code_expiry_days: { min: 1, max: 90 },
   attendance_min_rate_percent: { min: 0, max: 100 },
   device_cooldown_hours: { min: 1, max: 24 },
@@ -72,6 +78,8 @@ const BOOLEAN_SETTING_KEYS = [
   'allow_code_entry',
   // Professors must set up two-step sign-in (super admins always must).
   'mfa_required_professors',
+  // Professors must use the school's QR timing (the student handbook values) instead of picking their own.
+  'qr_timing_locked',
   ADMIN_MANAGED_SCHEDULES_SETTING,
   AI_SHEET_READING_SETTING,
 ] as const
@@ -115,6 +123,9 @@ export const TEACHER_VISIBLE_SETTING_KEYS = [
   'default_geofence_radius_meters',
   'default_qr_validity_minutes',
   'default_grace_period_minutes',
+  'default_online_checkpoint_minutes',
+  'default_online_start_grace_minutes',
+  'qr_timing_locked',
   'allow_code_entry',
   // The class screens say until when marks can still be changed.
   'attendance_edit_window_hours',

@@ -27,6 +27,7 @@ import type { Prisma } from '../prisma/client'
 import { accountAdminScope } from '../common/designations/department-pin'
 import { ErrorCode } from '../common/constants/error-codes'
 import { generateTemporaryPassword, hashPasswords } from '../common/utils/password'
+import { readTemporaryPasswordPolicy } from '../common/temporary-password'
 import { MetricsService } from '../observability/metrics.service'
 import type { StudentImportRequestDto, StudentImportRowDto } from './dto/import-students.dto'
 
@@ -578,7 +579,8 @@ export class StudentImportService {
 
   private async prepareCredentials(rows: PlannedStudentRow[]): Promise<Map<string, PreparedCredential>> {
     const creating = rows.filter((row) => row.action === 'create')
-    const passwords = creating.map((row) => row.row.studentId).map(() => generateTemporaryPassword())
+    const { length } = await readTemporaryPasswordPolicy(this.prisma)
+    const passwords = creating.map(() => generateTemporaryPassword(length))
     const hashes = await hashPasswords(passwords)
     const prepared = new Map<string, PreparedCredential>()
     creating.forEach((row, index) => {

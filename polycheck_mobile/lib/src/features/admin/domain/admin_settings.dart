@@ -140,22 +140,51 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
   SettingFieldDef(
     key: 'default_qr_validity_minutes',
     tab: SettingsTab.sessions,
-    label: 'Default QR validity (minutes)',
+    label: 'Face to face: minutes counted present (student handbook)',
     type: SettingFieldType.number,
-    defaultValue: '5',
+    defaultValue: '15',
     min: 1,
     max: 15,
-    caption: 'Session prefill — how long a generated QR code accepts scans.',
+    caption:
+        'Counted from the moment the professor actually starts the QR, not '
+        'the scheduled time. Students who scan within this time are present.',
   ),
   SettingFieldDef(
     key: 'default_grace_period_minutes',
     tab: SettingsTab.sessions,
-    label: 'Default grace period (minutes)',
+    label: 'Face to face: minutes counted late after that',
     type: SettingFieldType.number,
     defaultValue: '15',
     min: 0,
     max: 60,
-    caption: 'Session prefill — the late window after the QR code expires.',
+    caption:
+        'After the present time, scans count as late for this long; then '
+        'check-in closes and the rest are absent. 0 closes check-in right '
+        'away.',
+  ),
+  SettingFieldDef(
+    key: 'default_online_checkpoint_minutes',
+    tab: SettingsTab.sessions,
+    label: 'Online class: minutes each QR stays open',
+    type: SettingFieldType.number,
+    defaultValue: '10',
+    min: 1,
+    max: 60,
+    caption:
+        'Online classes have a start-of-class and an end-of-class QR. Each '
+        'stays open this long from when it is started.',
+  ),
+  SettingFieldDef(
+    key: 'default_online_start_grace_minutes',
+    tab: SettingsTab.sessions,
+    label: 'Online class: late window after the start QR (minutes)',
+    type: SettingFieldType.number,
+    defaultValue: '0',
+    min: 0,
+    max: 30,
+    caption:
+        'Scans of the start-of-class QR after its timer count as late for '
+        'this long. 0 means no late window.',
   ),
   SettingFieldDef(
     key: 'enrollment_code_expiry_days',
@@ -222,6 +251,32 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
         'After this many days a class can no longer be disputed or excused '
         'by the student, so old classes are not reopened after their marks '
         'are recorded. 0 means no limit.',
+  ),
+  SettingFieldDef(
+    key: 'temporary_password_length',
+    tab: SettingsTab.accounts,
+    label: 'Temporary password length (characters)',
+    type: SettingFieldType.number,
+    defaultValue: '8',
+    min: 6,
+    max: 16,
+    caption:
+        'Length of the passwords PolyCheck makes when an account is created '
+        'or a password is reset. Letters and digits only, without look-alike '
+        'characters.',
+  ),
+  SettingFieldDef(
+    key: 'temporary_password_valid_hours',
+    tab: SettingsTab.accounts,
+    label: 'Hours a temporary password works',
+    type: SettingFieldType.number,
+    defaultValue: '24',
+    min: 0,
+    max: 720,
+    caption:
+        'After this many hours an unused temporary password stops working and '
+        'must be reset again. 0 means it never expires. Administrators’ own '
+        'temporary passwords never expire.',
   ),
   SettingFieldDef(
     key: 'device_cooldown_hours',
@@ -371,6 +426,16 @@ const List<SettingSwitchDef> settingSwitches = <SettingSwitchDef>[
     caption:
         'Let professors auto-provision inactive student accounts when importing '
         'an enrollment list for a student without an account.',
+    defaultValue: false,
+  ),
+  SettingSwitchDef(
+    key: 'qr_timing_locked',
+    tab: SettingsTab.sessions,
+    label: 'Professors must use the school QR timing',
+    caption:
+        'When on, every QR uses the handbook times above and professors '
+        'cannot pick other minutes. When off, the times above are only the '
+        'starting choice.',
     defaultValue: false,
   ),
   SettingSwitchDef(

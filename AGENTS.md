@@ -1357,6 +1357,34 @@ import { haversineDistance } from '@polycheck/shared/utils'
     picks Year 1-5 and Section 1-7 and saves "4-1"; "Type another name" keeps free text. Year level on the user
     forms is a 1-5 list (`YearLevelSelect` / `YearLevelDropdown`; an older value outside it stays a choice).
 
+- **Evaluation revisions (2026-12-05, website, app and server):**
+  - **Share the QR to Messenger.** The class screen (website: card, online checkpoint card, full screen; app: Share on
+    the QR panel and full screen) shares the QR picture with text: subject, how to scan, the meeting PIN (online), and
+    the typed class code only when students may type it (online, or the professor allowed it). Website
+    `lib/share-qr.ts`: the system share menu where the browser supports files (phones: Messenger is listed), otherwise
+    picture and text are copied (or the picture saved) and messenger.com opens to paste. App
+    `widgets/qr_share.dart` (picture drawn with `QrPainter`, white margin, `share_plus`).
+  - **Temporary passwords are short and expire.** Settings `temporary_password_length` (default 8, 6-16; letters and
+    digits without look-alikes, no symbols) and `temporary_password_valid_hours` (default 24, 0-720, 0 = never),
+    Accounts tab. `backend/src/common/temporary-password.ts` is the only generator. `User.temporaryPasswordIssuedAt` is
+    stamped by a **database trigger** (migration `20261205180000_temporary_password_expiry`) whenever a password is
+    written with `mustChangePassword` on, and cleared when it is turned off, so every issuing path is covered. Sign-in
+    with an expired one answers `403 temporary_password_expired`. Super admins never expire (nobody could reset the
+    only one). Temporary passwords issued before the upgrade have no stamp and never expire. Replies that hand out a
+    password carry `temporaryPasswordExpiresAt`; the website credential dialog shows "Works until".
+  - **Student handbook QR timing in Institution Settings (Sessions tab).** `default_qr_validity_minutes` (present,
+    default 15), `default_grace_period_minutes` (late after that, 15), `default_online_checkpoint_minutes` (10),
+    `default_online_start_grace_minutes` (0), all counted from the moment the QR is actually started, plus
+    `qr_timing_locked` (default off). Unlocked they are the professor's starting choice (added to the choice lists when
+    not in them); locked, the QR prompts offer only the school's values and the server refuses any other timing at
+    activation (`400 qr_timing_locked`, `backend/src/common/qr-timing-policy.ts`, mirrored in shared
+    `schoolQrTimingFromSettings` and Dart `SchoolQrTiming`). Session creation also takes these defaults. The five keys
+    are in the teacher read allowlist.
+  - **Add class.** Class Schedules has Add class in the header, also before choosing a professor (the form then asks
+    which one). A class can now list up to 7 weekly meetings (`CLASS_SCHEDULE_MAX_MEETINGS`; the upload template still
+    has two), with Add another meeting, Remove and "Same time and room for all meetings"; every pair is checked for
+    overlap.
+
 ### Blocked
 - (none)
 

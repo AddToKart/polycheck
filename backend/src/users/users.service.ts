@@ -32,7 +32,7 @@ import { ErrorCode } from '../common/constants/error-codes'
 import { DeviceBindingService } from './device-binding.service'
 import { AccountActivationService } from '../account-activation/account-activation.service'
 import { MailService } from '../mail/mail.service'
-import { generateTemporaryPassword } from './password-generator'
+import { issueTemporaryPassword } from '../common/temporary-password'
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -269,7 +269,8 @@ export class UsersService {
     })
     if (exists) throw new ConflictException('A user with this email already exists')
     const generated = dto.password === undefined
-    const temporaryPassword = dto.password ?? generateTemporaryPassword()
+    const issued = generated ? await issueTemporaryPassword(this.prisma) : null
+    const temporaryPassword = dto.password ?? issued!.password
     const password = await hash(temporaryPassword, { cost: PASSWORD_HASH_COST })
     const id = randomUUID()
     const now = new Date()
@@ -314,7 +315,10 @@ export class UsersService {
         role: 'teacher',
         generatedPassword: generated,
       })
-      return { ...created, ...(generated ? { temporaryPassword } : {}) }
+      return {
+        ...created,
+        ...(generated ? { temporaryPassword, temporaryPasswordExpiresAt: issued?.expiresAt ?? null } : {}),
+      }
     } catch (error) {
       this.rethrowUniqueConflict(error)
     }
@@ -339,7 +343,8 @@ export class UsersService {
     if (exists) throw new ConflictException('A user with this student ID or email already exists')
 
     const generated = dto.password === undefined
-    const temporaryPassword = dto.password ?? generateTemporaryPassword()
+    const issued = generated ? await issueTemporaryPassword(this.prisma) : null
+    const temporaryPassword = dto.password ?? issued!.password
     const password = await hash(temporaryPassword, { cost: PASSWORD_HASH_COST })
     const id = randomUUID()
     const now = new Date()
@@ -390,7 +395,11 @@ export class UsersService {
         role: 'student',
         generatedPassword: generated,
       })
-      return { ...student, enrolledSectionIds: [], ...(generated ? { temporaryPassword } : {}) }
+      return {
+        ...student,
+        enrolledSectionIds: [],
+        ...(generated ? { temporaryPassword, temporaryPasswordExpiresAt: issued?.expiresAt ?? null } : {}),
+      }
     } catch (error) {
       this.rethrowUniqueConflict(error)
     }
@@ -409,7 +418,8 @@ export class UsersService {
     this.assertDepartmentScope(user, target.department ?? undefined)
 
     const generated = password === undefined
-    const temporaryPassword = password ?? generateTemporaryPassword()
+    const issued = await issueTemporaryPassword(this.prisma)
+    const temporaryPassword = password ?? issued.password
     const passwordHash = await hash(temporaryPassword, { cost: PASSWORD_HASH_COST })
     await this.prisma.$transaction([
       this.prisma.user.update({
@@ -455,6 +465,7 @@ export class UsersService {
       message: 'Password reset successfully',
       userId: id,
       ...(generated ? { temporaryPassword } : {}),
+      temporaryPasswordExpiresAt: issued.expiresAt,
     }
   }
 
@@ -483,7 +494,8 @@ export class UsersService {
       throw new HttpException('Too many password resets. Try again later.', HttpStatus.TOO_MANY_REQUESTS)
     }
 
-    const temporaryPassword = generateTemporaryPassword()
+    const issued = await issueTemporaryPassword(this.prisma)
+    const temporaryPassword = issued.password
     const passwordHash = await hash(temporaryPassword, { cost: PASSWORD_HASH_COST })
     const now = new Date()
     await this.prisma.$transaction(async (tx) => {
@@ -523,6 +535,7 @@ export class UsersService {
     return {
       userId: studentId,
       temporaryPassword,
+      temporaryPasswordExpiresAt: issued.expiresAt,
       message: "Temporary password generated. It must be changed on the student's next login.",
     }
   }

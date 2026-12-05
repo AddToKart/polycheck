@@ -164,6 +164,7 @@ describe('UsersService', () => {
     await expect(service.resetPassword('teacher-1', 'Replacement1!Secure', institutionAdmin)).resolves.toEqual({
       message: 'Password reset successfully',
       userId: 'teacher-1',
+      temporaryPasswordExpiresAt: expect.any(String),
     })
 
     const updateData = prisma.user.update.mock.calls[0][0].data
@@ -1018,7 +1019,7 @@ describe('UsersService', () => {
       )
 
       expect(result.userId).toBe('student-1')
-      expect(result.temporaryPassword).toMatch(/^PCK-[A-Z2-9]{8}-[a-z]{2}[!@#$%_-]$/)
+      expect(result.temporaryPassword).toMatch(/^[A-Za-z2-9]{8}$/)
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'student-1' },
         data: expect.objectContaining({
@@ -1185,7 +1186,7 @@ describe('UsersService', () => {
         institutionAdmin,
       )
 
-      expect(result.temporaryPassword).toMatch(/^PCK-/)
+      expect(result.temporaryPassword).toMatch(/^[A-Za-z2-9]{8}$/)
       expect(prisma.user.create.mock.calls[0][0].data).toMatchObject({ mustChangePassword: true })
       expect(prisma.auditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({

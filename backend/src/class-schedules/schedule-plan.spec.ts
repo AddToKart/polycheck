@@ -150,11 +150,28 @@ describe('planSchedule', () => {
       ],
       /overlap each other/,
     ],
+    [
+      'a third meeting that overlaps the first',
+      [
+        { day: 'Monday', startTime: '08:00', endTime: '10:00' },
+        { day: 'Wednesday', startTime: '08:00', endTime: '10:00' },
+        { day: 'Monday', startTime: '09:30', endTime: '11:00' },
+      ],
+      /First meeting and third meeting overlap/,
+    ],
   ])('blocks %s', (_label, meetings, expected) => {
     const { preview } = planSchedule(request([{ ...twice, meetings }]), context())
 
     expect(preview.rows[0].problems.join(' ')).toMatch(expected)
     expect(preview.canSave).toBe(false)
+  })
+
+  it('accepts up to seven weekly meetings typed by hand', () => {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+    const meetings = days.map((day) => ({ day, startTime: '08:00', endTime: '09:00' }))
+    const { preview } = planSchedule(request([{ ...twice, meetings }]), context())
+
+    expect(preview.rows[0].problems).toEqual([])
   })
 
   it('blocks an unknown course and a missing subject code', () => {

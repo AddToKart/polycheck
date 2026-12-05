@@ -10,7 +10,8 @@ import type { DayOfWeek } from './subject'
 
 export const CLASS_SCHEDULE_MAX_ROWS = 40
 /** The template holds two weekly meetings; a manual edit may need no more. */
-export const CLASS_SCHEDULE_MAX_MEETINGS = 2
+/** Weekly meetings one class may list (the upload template has two columns; Add class allows up to seven). */
+export const CLASS_SCHEDULE_MAX_MEETINGS = 7
 /** The code of the refusal professors get while the office manages schedules. */
 export const SCHEDULES_MANAGED_BY_ADMIN = 'schedules_managed_by_admin'
 export const SCHEDULES_MANAGED_MESSAGE =

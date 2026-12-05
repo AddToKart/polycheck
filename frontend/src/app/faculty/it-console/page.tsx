@@ -199,6 +199,7 @@ function ItConsoleContent() {
             name: account.fullName,
             identifier: account.studentId ?? account.email ?? account.id,
             password: result.temporaryPassword,
+            expiresAt: result.temporaryPasswordExpiresAt,
           })
         }
         afterChange()

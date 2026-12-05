@@ -300,7 +300,8 @@ function ClassSchedulesContent() {
   const submitClass = async (input: ScheduleClassInput) => {
     const editing = classForm?.editing
     await (editing ? api.editScheduledClass(editing.sectionId, input) : api.addScheduledClass(input))
-    addNotification('success', editing ? 'Class updated' : 'Class added', `${professorName}’s schedule is saved.`)
+    const owner = professorName || professors?.find((item) => item.id === input.teacherId)?.fullName || 'The professor'
+    addNotification('success', editing ? 'Class updated' : 'Class added', `${owner}’s schedule is saved.`)
     setClassForm(null)
     reload()
   }
@@ -367,6 +368,10 @@ function ClassSchedulesContent() {
                 </Button>
                 {canEdit ? (
                   <>
+                    <Button variant="outline" onClick={() => setClassForm({ editing: null })}>
+                      <Plus className="h-4 w-4" />
+                      Add class
+                    </Button>
                     <input
                       ref={fileInput}
                       type="file"
@@ -534,12 +539,6 @@ function ClassSchedulesContent() {
                     { value: 'classes', label: 'Classes', count: shown.length },
                   ]}
                 />
-                {canEdit ? (
-                  <Button variant="outline" size="sm" onClick={() => setClassForm({ editing: null })}>
-                    <Plus className="h-4 w-4" />
-                    Add class
-                  </Button>
-                ) : null}
               </div>
 
               <div className="mt-3">
@@ -592,6 +591,7 @@ function ClassSchedulesContent() {
         <ScheduleClassDialog
           teacherId={professorId}
           professorName={professorName}
+          professors={professors}
           editing={classForm.editing}
           termLabel={termLabel}
           subjects={subjects}

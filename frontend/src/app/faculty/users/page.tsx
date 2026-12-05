@@ -442,6 +442,7 @@ function UsersContent() {
           name: created.fullName,
           identifier: created.email ?? '',
           password: created.temporaryPassword,
+          expiresAt: created.temporaryPasswordExpiresAt,
         })
       }
     } catch (cause) {
@@ -478,6 +479,7 @@ function UsersContent() {
           name: created.fullName,
           identifier: created.studentId,
           password: created.temporaryPassword,
+          expiresAt: created.temporaryPasswordExpiresAt,
         })
       }
     } catch (cause) {
@@ -506,6 +508,7 @@ function UsersContent() {
           name: resetTarget.fullName,
           identifier: resetTarget.studentId ?? resetTarget.email ?? resetTarget.id,
           password: result.temporaryPassword,
+          expiresAt: result.temporaryPasswordExpiresAt,
         })
       }
     } catch (cause) {
