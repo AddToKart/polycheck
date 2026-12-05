@@ -1334,8 +1334,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                           else if (!online) ...[
                             if (!session.isActive) ...[
                               CampusButton(
-                                label: 'Generate QR',
-                                icon: Icons.qr_code_2,
+                                label: 'Start class & generate QR',
+                                icon: Icons.play_arrow,
                                 loading: _busyAction == 'activation',
                                 onPressed: _busyAction == null
                                     ? _generateInPersonQr
@@ -1367,8 +1367,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                   Expanded(
                                     child: CampusButton(
                                       label: startArmed
-                                          ? 'Regenerate start'
-                                          : 'Arm start',
+                                          ? 'Regenerate start QR'
+                                          : 'Start class & generate QR',
                                       icon: startArmed
                                           ? Icons.refresh
                                           : Icons.play_arrow,
@@ -1385,8 +1385,8 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                                   Expanded(
                                     child: CampusButton(
                                       label: endArmed
-                                          ? 'Regenerate end'
-                                          : 'Arm end',
+                                          ? 'Regenerate end QR'
+                                          : 'Generate end QR',
                                       icon: endArmed
                                           ? Icons.refresh
                                           : Icons.stop_circle_outlined,

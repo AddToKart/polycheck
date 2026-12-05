@@ -85,8 +85,8 @@ test.describe('V2 — concurrent-session conflict', () => {
       await page.goto(`/faculty/sessions/${sessionId}`)
       await expect(page.getByText(/Online · No GPS/)).toBeVisible({ timeout: 20_000 })
       await page.getByRole('tab', { name: /Step 1/ }).click()
-      await page.getByRole('button', { name: /Generate Start QR/ }).click()
-      await page.getByRole('button', { name: 'Generate', exact: true }).click()
+      await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+      await page.getByRole('button', { name: 'Start class', exact: true }).click()
       await expect(page.getByText(/QR is live/)).toBeVisible({ timeout: 20_000 })
     }
     const tokenA = (
@@ -270,10 +270,10 @@ test.describe('V4 — teacher activation geofence', () => {
 
     await loginFaculty(page)
     await page.goto(`/faculty/sessions/${inPersonSession}`)
-    await expect(page.getByRole('button', { name: /Generate QR code/i })).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('button', { name: /Generate QR code/i }).click()
+    await expect(page.getByRole('button', { name: /Start class & generate QR/i })).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
     // The default validity (15) + grace (15) are accepted as-is.
-    await page.getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('button', { name: 'Start class', exact: true }).click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog.getByText(/Outside the class area/)).toBeVisible({ timeout: 20_000 })
     await expect(dialog.getByText(/recorded in the institutional audit log/)).toBeVisible()
@@ -320,8 +320,8 @@ test.describe('V4 — teacher activation geofence', () => {
 
     await loginFaculty(page)
     await page.goto(`/faculty/sessions/${inRangeSession}`)
-    await page.getByRole('button', { name: /Generate QR code/i }).click()
-    await page.getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+    await page.getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByText(/QR Code Generated/)).toBeVisible({ timeout: 20_000 })
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
     await context.close()

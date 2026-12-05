@@ -23,10 +23,10 @@ test.describe('Offline check-in that arrives after the class ended', () => {
     await loginFaculty(page)
     const sessionId = await createDisposableSession(page, { daysFromNow: 17 })
     await page.goto(`/faculty/sessions/${sessionId}`)
-    await page.getByRole('button', { name: /Generate QR Code/i }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
     await page.getByRole('radiogroup', { name: 'Grace period' }).getByRole('radio', { name: '5 min' }).click()
     await page.getByRole('radiogroup', { name: 'Considered absent after' }).getByRole('radio', { name: '10 min' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByAltText('Scannable session QR code').first()).toBeVisible({ timeout: 20_000 })
 
     const session = (await (await page.request.get(`${API_BASE}/sessions/${sessionId}`)).json()) as {

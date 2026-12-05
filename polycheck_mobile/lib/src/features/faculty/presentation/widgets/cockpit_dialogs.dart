@@ -91,7 +91,7 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
   @override
   Widget build(BuildContext context) {
     return CampusDialog(
-      title: widget.regenerating ? 'Regenerate QR' : 'Generate QR',
+      title: widget.regenerating ? 'Regenerate QR' : 'Start class',
       description:
           'Within the grace period students are present. After it, scans '
           'count as late until the absent time; then the rest are absent.',
@@ -100,7 +100,10 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        TextButton(onPressed: _submit, child: const Text('Generate')),
+        TextButton(
+          onPressed: _submit,
+          child: Text(widget.regenerating ? 'Regenerate' : 'Start class'),
+        ),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -273,9 +276,11 @@ class _CheckpointQrDialogState extends State<_CheckpointQrDialog> {
   Widget build(BuildContext context) {
     final tokens = BrandTheme.of(context);
     return CampusDialog(
-      title:
-          '${widget.regenerating ? 'Regenerate' : 'Generate'} '
-          '${widget.isStart ? 'start' : 'end'} QR',
+      title: widget.regenerating
+          ? 'Regenerate ${widget.isStart ? 'start' : 'end'} QR'
+          : widget.isStart
+          ? 'Start class'
+          : 'Generate end QR',
       description: widget.isStart
           ? 'Students scan this when the online class starts. It stays open '
                 'for the time you pick, with an optional late window.'
@@ -286,7 +291,16 @@ class _CheckpointQrDialogState extends State<_CheckpointQrDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        TextButton(onPressed: _submit, child: const Text('Generate')),
+        TextButton(
+          onPressed: _submit,
+          child: Text(
+            widget.regenerating
+                ? 'Regenerate'
+                : widget.isStart
+                ? 'Start class'
+                : 'Generate',
+          ),
+        ),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,

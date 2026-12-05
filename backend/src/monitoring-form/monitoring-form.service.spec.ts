@@ -373,5 +373,12 @@ describe('monitoring forms', () => {
         contentType: 'application/pdf',
       })
     })
+
+    it('puts the class photos on their own page after the signatures', async () => {
+      const { service, storage } = setup([session({ proofsOfClass: [{ id: 'p-1', photoUrl: 'missing' }] })])
+      storage.read.mockRejectedValue(new Error('gone'))
+      const document = await service.classForm(TEACHER, 'ses-1', NOW)
+      expect(pages(document.body)).toBe(2)
+    })
   })
 })

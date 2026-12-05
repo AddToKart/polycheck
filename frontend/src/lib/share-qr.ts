@@ -35,9 +35,25 @@ export function qrShareText(details: QrShareDetails): string {
 export const qrShareFileName = (subjectName: string) =>
   `polycheck-qr-${subjectName.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'class'}.png`
 
-export async function dataUrlToFile(dataUrl: string, fileName: string): Promise<File> {
-  const blob = await (await fetch(dataUrl)).blob()
-  return new File([blob], fileName, { type: blob.type || 'image/png' })
+/**
+ * Turns the QR's `data:` URL into a file without `fetch`: the site's Content Security Policy (`connect-src`) does not
+ * allow `data:` URLs, so `fetch(dataUrl)` failed on every browser. Done synchronously so the share menu still opens
+ * inside the tap (phones refuse `navigator.share` once the tap's moment has passed).
+ */
+export function dataUrlToFile(dataUrl: string, fileName: string): File {
+  const comma = dataUrl.indexOf(',')
+  const header = dataUrl.slice(0, comma)
+  const body = dataUrl.slice(comma + 1)
+  const type = /^data:([^;,]+)/.exec(header)?.[1] || 'image/png'
+  let bytes: Uint8Array<ArrayBuffer>
+  if (header.includes(';base64')) {
+    const binary = atob(body)
+    bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  } else {
+    bytes = new TextEncoder().encode(decodeURIComponent(body)) as Uint8Array<ArrayBuffer>
+  }
+  return new File([bytes], fileName, { type })
 }
 
 export type QrShareOutcome = 'shared' | 'cancelled' | 'copied' | 'saved'
@@ -51,7 +67,7 @@ const MESSENGER_URL = 'https://www.messenger.com/'
 export async function shareQr(dataUrl: string, details: QrShareDetails): Promise<QrShareOutcome> {
   const text = qrShareText(details)
   const fileName = qrShareFileName(details.subjectName)
-  const file = await dataUrlToFile(dataUrl, fileName)
+  const file = dataUrlToFile(dataUrl, fileName)
   const nav = typeof navigator !== 'undefined' ? navigator : undefined
 
   if (nav?.share && nav.canShare?.({ files: [file] })) {

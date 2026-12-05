@@ -1362,7 +1362,8 @@ import { haversineDistance } from '@polycheck/shared/utils'
     the QR panel and full screen) shares the QR picture with text: subject, how to scan, the meeting PIN (online), and
     the typed class code only when students may type it (online, or the professor allowed it). Website
     `lib/share-qr.ts`: the system share menu where the browser supports files (phones: Messenger is listed), otherwise
-    picture and text are copied (or the picture saved) and messenger.com opens to paste. App
+    picture and text are copied (or the picture saved) and messenger.com opens to paste. **Never `fetch()` a `data:` URL on the
+    website**: the CSP's `connect-src` blocks it (this made every Share fail); decode it as `dataUrlToFile` does. App
     `widgets/qr_share.dart` (picture drawn with `QrPainter`, white margin, `share_plus`).
   - **Temporary passwords are short and expire.** Settings `temporary_password_length` (default 8, 6-16; letters and
     digits without look-alikes, no symbols) and `temporary_password_valid_hours` (default 24, 0-720, 0 = never),
@@ -1402,6 +1403,19 @@ import { haversineDistance } from '@polycheck/shared/utils'
   what the screen calls the absent time. Browser specs pick `radiogroup 'Grace period'` and
   `'Considered absent after'`. The section page's enrollment code has Copy and Share (website
   `lib/share-enrollment.ts`, app `_shareCode` in `section_detail_screen.dart`).
+
+- **Class Monitoring Form photos on their own page (2026-12-05):** the form ends with its signatures right under the
+  class list; class photos ("Attachments:") start on a new page after it (`layoutSheet` in
+  `monitoring-form/logic/forms-pdf.ts`). So the small copy in the monthly form's evidence column (page 1) no longer
+  shows photos.
+
+- **"Start class" and a full-screen enrollment code (2026-12-05, website and app):** the class screen's QR button says
+  **Start class & generate QR** (face to face and the online start QR); its prompt is titled and confirmed with
+  **Start class**. The online end QR keeps "Generate end QR". Behaviour is unchanged (starting still means generating
+  the first QR). Browser specs click `'Start class & generate QR'` then the dialog's `'Start class'`; app tests tap
+  `find.widgetWithText(TextButton, 'Start class')` because the title says it too. The section page's enrollment code
+  has **Full screen** (website `components/sections/EnrollmentCodeFullscreen.tsx`, app `EnrollmentCodeFullscreen` in
+  `section_detail_screen.dart`): the code large on maroon with how to enroll, Copy and Share.
 
 ### Blocked
 - (none)

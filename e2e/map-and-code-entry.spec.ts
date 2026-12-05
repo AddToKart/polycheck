@@ -29,13 +29,13 @@ test.describe('Class code switch and check-in map', () => {
     const sessionId = await createDisposableSession(page, { daysFromNow: 15 })
     await page.goto(`/faculty/sessions/${sessionId}`)
 
-    await page.getByRole('button', { name: /Generate QR Code/i }).click()
-    await expect(page.getByRole('dialog')).toContainText('QR Settings')
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+    await expect(page.getByRole('dialog')).toContainText('Start class')
     // The switch starts off: typing the class code is something the professor opts into.
     await expect(page.getByLabel('Let students type or upload the code')).not.toBeChecked()
     await page.getByRole('radiogroup', { name: 'Grace period' }).getByRole('radio', { name: '5 min' }).click()
     await page.getByRole('radiogroup', { name: 'Considered absent after' }).getByRole('radio', { name: '10 min' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByAltText('Scannable session QR code').first()).toBeVisible({ timeout: 20_000 })
 
     const session = (await (await page.request.get(`${API_BASE}/sessions/${sessionId}`)).json()) as {

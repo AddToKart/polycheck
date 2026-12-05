@@ -211,7 +211,7 @@ class QrTokenPanel extends StatelessWidget {
               border: Border.all(color: tokens.borderSubtle),
             ),
             child: Text(
-              'Generate the token to open attendance.',
+              'Start the class to show its QR code.',
               textAlign: TextAlign.center,
               style: Theme.of(
                 context,

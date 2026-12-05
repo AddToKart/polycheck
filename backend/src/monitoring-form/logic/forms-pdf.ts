@@ -175,7 +175,14 @@ export function layoutSheet(doc: Doc, data: SheetData): Block[][] {
     from = to
   } while (from < count)
 
+  // The form ends with its signatures under the class list; the class photos follow on their own page(s), as the
+  // campus asked (they were squeezed between the list and the signatures).
+  if (y + SIGN_HEIGHT > SHEET_BOTTOM) newPage()
+  page().push({ kind: 'sign', y })
+  y += SIGN_HEIGHT
+
   let photo = 0
+  if (data.photos.length) newPage()
   while (photo < data.photos.length) {
     const heading = photo === 0
     const headingHeight = heading ? 14 : 0
@@ -189,9 +196,6 @@ export function layoutSheet(doc: Doc, data: SheetData): Block[][] {
     y += headingHeight + Math.ceil((to - photo) / 2) * (PHOTO_HEIGHT + 9) + 4
     photo = to
   }
-
-  if (y + SIGN_HEIGHT > SHEET_BOTTOM) newPage()
-  page().push({ kind: 'sign', y })
   return pages
 }
 

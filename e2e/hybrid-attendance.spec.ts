@@ -60,10 +60,10 @@ test.describe('Hybrid online attendance', () => {
 
     // Step 1: start-of-class checkpoint with a 2-digit PIN.
     await page.getByRole('tab', { name: /Step 1/ }).click()
-    await page.getByRole('button', { name: /Generate Start QR/ }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
     await page.getByLabel('Require meeting PIN').check()
     await page.getByLabel('Meeting PIN', { exact: true }).fill('83')
-    await page.getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByText(/PIN 83/)).toBeVisible({ timeout: 20_000 })
 
     const armed = (await (await page.request.get(`${API_BASE}/sessions/${sessionId}`)).json()) as {
@@ -153,8 +153,8 @@ test.describe('Hybrid online attendance', () => {
 
     // Arm only the START checkpoint (no meeting PIN in this journey).
     await page.getByRole('tab', { name: /Step 1/ }).click()
-    await page.getByRole('button', { name: /Generate Start QR/ }).click()
-    await page.getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+    await page.getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByText(/QR is live/)).toBeVisible({ timeout: 20_000 })
     const armed = (await (await page.request.get(`${API_BASE}/sessions/${sessionId}`)).json()) as {
       startQrToken?: string

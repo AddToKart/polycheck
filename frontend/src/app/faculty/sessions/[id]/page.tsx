@@ -929,12 +929,12 @@ export default function SessionDetailPage() {
                     </div>
                   </>
                 ) : session.isActive ? (
-                  <p className="text-sm text-zinc-500 dark:text-zinc-400">Generating QR...</p>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">Starting the class…</p>
                 ) : (
                   <>
-                    <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">Generate a QR code to start the session</p>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">Start the class to show its QR code. The time counts from now.</p>
                     <Button className="bg-maroon hover:bg-maroon-dark dark:bg-golden dark:hover:bg-golden-dark dark:text-maroon-dark flex items-center gap-2" onClick={() => setShowValidityPrompt(true)}>
-                      <Play className="w-4 h-4" /> Generate QR Code
+                      <Play className="w-4 h-4" /> Start class &amp; generate QR
                     </Button>
                   </>
                 )}
@@ -1056,7 +1056,7 @@ export default function SessionDetailPage() {
                       <>
                         <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-1 text-center max-w-md">
                           {checkpointTab === 'start'
-                            ? 'Generate the start-of-class QR. Students scan it once at the beginning of the lecture.'
+                            ? 'Start the class to show the start-of-class QR. Students scan it once at the beginning of the lecture.'
                             : 'Generate the end-of-class QR in the final 5–10 minutes. Zero grace: late check-outs are rejected.'}
                         </p>
                         <Button
@@ -1064,7 +1064,7 @@ export default function SessionDetailPage() {
                           onClick={() => openCheckpointPrompt(checkpointTab)}
                           disabled={checkpointTab === 'end' && !session.isActive}
                         >
-                          <Play className="w-4 h-4" /> {checkpointTab === 'start' ? 'Generate Start QR' : 'Generate End QR'}
+                          <Play className="w-4 h-4" /> {checkpointTab === 'start' ? 'Start class & generate QR' : 'Generate End QR'}
                         </Button>
                         {checkpointTab === 'end' && !session.isActive ? (
                           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -1393,7 +1393,7 @@ export default function SessionDetailPage() {
         <DialogContent className="w-[92vw] max-h-[92vh] overflow-y-auto max-w-sm dark:bg-surface-dark dark:border-golden/15 p-8">
           <DialogHeader className="items-center text-center">
             <Timer className="w-10 h-10 text-maroon dark:text-golden mx-auto mb-3" />
-            <DialogTitle className="dark:text-white">QR Settings</DialogTitle>
+            <DialogTitle className="dark:text-white">Start class</DialogTitle>
             <DialogDescription className="text-xs text-center">
               Within the grace period students are present. After it, scans count as late until the absent time; then check-in closes and the rest are absent.
             </DialogDescription>
@@ -1438,7 +1438,7 @@ export default function SessionDetailPage() {
                 onClick={() => void handleGenerateQr(false)}
                 disabled={generatingQr}
               >
-                {generatingQr ? 'Generating…' : 'Generate'}
+                {generatingQr ? 'Starting…' : 'Start class'}
               </Button>
             </div>
         </DialogContent>
@@ -1570,7 +1570,11 @@ export default function SessionDetailPage() {
           <DialogHeader className="items-center text-center">
             <KeyRound className="w-10 h-10 text-maroon dark:text-golden mx-auto mb-3" />
             <DialogTitle className="dark:text-white">
-              {regeneratingCheckpoint ? 'Regenerate' : 'Generate'} {checkpointTab === 'start' ? 'Start' : 'End'} QR
+              {regeneratingCheckpoint
+                ? `Regenerate ${checkpointTab === 'start' ? 'start' : 'end'} QR`
+                : checkpointTab === 'start'
+                  ? 'Start class'
+                  : 'Generate end QR'}
             </DialogTitle>
             <DialogDescription className="text-xs text-center">
               {checkpointTab === 'start'
@@ -1655,7 +1659,13 @@ export default function SessionDetailPage() {
               onClick={() => void handleGenerateCheckpointQr()}
               disabled={generatingQr}
             >
-              {generatingQr ? 'Generating…' : regeneratingCheckpoint ? 'Regenerate' : 'Generate'}
+              {generatingQr
+                ? 'Starting…'
+                : regeneratingCheckpoint
+                  ? 'Regenerate'
+                  : checkpointTab === 'start'
+                    ? 'Start class'
+                    : 'Generate'}
             </Button>
           </div>
         </DialogContent>

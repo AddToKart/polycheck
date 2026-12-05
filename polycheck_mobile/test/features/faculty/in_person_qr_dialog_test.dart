@@ -54,7 +54,7 @@ void main() {
         isFalse,
       );
 
-      await tester.tap(find.text('Generate'));
+      await tester.tap(find.widgetWithText(TextButton, 'Start class'));
       await tester.pumpAndSettle();
 
       expect(results.single?.allowCodeEntry, isFalse);
@@ -67,7 +67,7 @@ void main() {
     final results = await _open(tester);
     await tester.tap(find.byKey(const ValueKey<String>('allow-code-entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Generate'));
+    await tester.tap(find.widgetWithText(TextButton, 'Start class'));
     await tester.pumpAndSettle();
 
     expect(results.single?.allowCodeEntry, isTrue);
@@ -83,7 +83,7 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.text('Generate'));
+      await tester.tap(find.widgetWithText(TextButton, 'Start class'));
       await tester.pumpAndSettle();
 
       expect(results.single?.allowCodeEntry, isFalse);

@@ -209,8 +209,8 @@ describe('faculty session cockpit', () => {
       .mockReturnValueOnce(new Promise((resolve) => { resolveTrailingRead = resolve }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh session data' }))
-    fireEvent.click(screen.getByRole('button', { name: /Generate QR Code/i }))
-    fireEvent.click(await screen.findByRole('button', { name: /^Generate$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Start class & generate QR/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Start class$/ }))
 
     expect(await screen.findByText('Active')).toBeInTheDocument()
     await act(async () => {
@@ -234,13 +234,13 @@ describe('faculty session cockpit', () => {
       apiMock.generateQrCode.mockResolvedValue({ ...inactiveSession, isActive: true, qrToken: 'token' })
       render(<SessionDetailPage />)
       await screen.findByRole('heading', { name: 'Software Engineering' })
-      fireEvent.click(screen.getByRole('button', { name: /Generate QR Code/i }))
+      fireEvent.click(screen.getByRole('button', { name: /Start class & generate QR/i }))
     }
 
     it('is off unless the professor turns it on', async () => {
       await open()
       expect(await screen.findByRole('switch', { name: /Let students type or upload the code/i })).not.toBeChecked()
-      fireEvent.click(await screen.findByRole('button', { name: /^Generate$/ }))
+      fireEvent.click(await screen.findByRole('button', { name: /^Start class$/ }))
       await waitFor(() => expect(apiMock.generateQrCode).toHaveBeenCalled())
       expect(apiMock.generateQrCode.mock.calls[0][4]).toEqual({ allowCodeEntry: false })
     })
@@ -248,7 +248,7 @@ describe('faculty session cockpit', () => {
     it('signs the choice into the QR when the professor turns it on', async () => {
       await open()
       fireEvent.click(await screen.findByRole('switch', { name: /Let students type or upload the code/i }))
-      fireEvent.click(await screen.findByRole('button', { name: /^Generate$/ }))
+      fireEvent.click(await screen.findByRole('button', { name: /^Start class$/ }))
       await waitFor(() => expect(apiMock.generateQrCode).toHaveBeenCalled())
       expect(apiMock.generateQrCode.mock.calls[0][4]).toEqual({ allowCodeEntry: true })
     })
@@ -257,7 +257,7 @@ describe('faculty session cockpit', () => {
       apiMock.getSettings.mockResolvedValue([{ key: 'allow_code_entry', value: 'false', updatedAt: '' }])
       await open()
       await waitFor(() => expect(apiMock.getSettings).toHaveBeenCalled())
-      await screen.findByRole('button', { name: /^Generate$/ })
+      await screen.findByRole('button', { name: /^Start class$/ })
       expect(screen.queryByRole('switch', { name: /Let students type or upload the code/i })).not.toBeInTheDocument()
     })
   })
@@ -302,8 +302,8 @@ describe('faculty session cockpit', () => {
     expect(await screen.findByRole('heading', { name: 'Software Engineering' })).toBeInTheDocument()
     apiMock.getSession.mockResolvedValue(serverActivated)
 
-    fireEvent.click(screen.getByRole('button', { name: /Generate QR Code/i }))
-    fireEvent.click(await screen.findByRole('button', { name: /^Generate$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Start class & generate QR/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Start class$/ }))
 
     expect(await screen.findByText('Active')).toBeInTheDocument()
     expect(apiMock.getSession).toHaveBeenCalledTimes(2)
@@ -438,7 +438,7 @@ describe('faculty session cockpit', () => {
     render(<SessionDetailPage />)
 
     expect(await screen.findByText('Session completed')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Generate QR Code/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Start class & generate QR/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Export PDF' })).toBeInTheDocument()
 

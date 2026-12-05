@@ -196,7 +196,8 @@ const List<AppTourStep> facultyAppTourSteps = <AppTourStep>[
     description:
         'Choose a section, date, and meeting type. Repeat a session on selected '
         'dates if needed. In-person classes use a check-in area. In an online '
-        'session, use Arm start and Arm end for the two attendance codes.',
+        'class, Start class shows the first QR and Generate end QR the '
+        'second.',
     targetId: 'faculty-create-session',
     route: '/faculty/sessions',
   ),

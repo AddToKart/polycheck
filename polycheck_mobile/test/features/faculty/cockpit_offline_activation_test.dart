@@ -118,9 +118,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Generate QR'));
+      await tester.tap(find.text('Start class & generate QR'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Generate'));
+      await tester.tap(find.widgetWithText(TextButton, 'Start class'));
       for (
         var frame = 0;
         frame < 50 && find.byType(QrImageView).evaluate().isEmpty;

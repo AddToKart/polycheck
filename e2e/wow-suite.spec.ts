@@ -80,8 +80,8 @@ test.describe('Wow-factor suite (F1–F9)', () => {
     await expect(page.getByRole('heading', { name: 'Software Engineering' })).toBeVisible({ timeout: 20_000 })
 
     // Activate in person (this browser provisions its teacher signing key).
-    await page.getByRole('button', { name: /Generate QR Code/i }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByAltText('Scannable session QR code').first()).toBeVisible({ timeout: 20_000 })
 
     const session = (await (await request.get(`${API_BASE}/sessions/${sessionId}`)).json()) as {
@@ -340,8 +340,8 @@ test.describe('Wow-factor suite (F1–F9)', () => {
     // end() only closes an active session, so activate from the cockpit first.
     await page.goto(`/faculty/sessions/${sessionId}`)
     await expect(page.getByRole('heading', { name: 'Software Engineering' })).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('button', { name: /Generate QR Code/i }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByAltText('Scannable session QR code').first()).toBeVisible({ timeout: 20_000 })
 
     // The projector stage runs in a second tab of the same signed-in context.

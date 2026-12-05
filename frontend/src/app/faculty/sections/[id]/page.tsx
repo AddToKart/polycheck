@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, Copy, FileUp, Search, RefreshCw, Ban, Send, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
+import { AlertTriangle, Copy, FileUp, Maximize, Search, RefreshCw, Ban, Send, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
 import { api, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
 import { formatCampusDate, SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
 import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
 import { enrollmentShareText, shareEnrollment } from '@/lib/share-enrollment'
+import { EnrollmentCodeFullscreen } from '@/components/sections/EnrollmentCodeFullscreen'
 import { Sidebar } from '@/components/layout/sidebar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
 import type { FilterDefinition } from '@/lib/list-filters'
@@ -81,6 +82,7 @@ export default function SectionDetailPage() {
   const [expiredPermissionIds, setExpiredPermissionIds] = useState<Set<string>>(new Set())
 
   const { addNotification } = useNotifications()
+  const [codeFullscreen, setCodeFullscreen] = useState(false)
 
   const applyPermissions = (permissions: SessionPermission[]) => {
     const now = Date.now()
@@ -490,6 +492,28 @@ export default function SectionDetailPage() {
     count: item.value === 'meetings' ? sessions.length : item.value === 'students' ? students.length : undefined,
   }))
 
+  const copyEnrollmentCode = () => {
+    void navigator.clipboard
+      .writeText(section.enrollmentCode ?? '')
+      .then(() => addNotification('success', 'Enrollment code copied', `${section.enrollmentCode} is on the clipboard.`))
+      .catch(() => addNotification('error', 'Copy failed', 'Select the code and copy it by hand.'))
+  }
+  const shareEnrollmentCode = () => {
+    const text = enrollmentShareText({
+      subjectName,
+      sectionLabel: formatSectionHeading(section),
+      code: section.enrollmentCode ?? '',
+      expiry: section.enrollmentCodeExpiry,
+    })
+    void shareEnrollment(text)
+      .then((outcome) => {
+        if (outcome === 'copied') {
+          addNotification('success', 'Message copied', 'Paste it in the Messenger group chat of the class.')
+        }
+      })
+      .catch(() => addNotification('error', 'Share failed', 'Copy the code instead.'))
+  }
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-50 dark:bg-brand-black">
       <Sidebar user={user} onLogout={handleLogout} backHref={`/faculty/subjects/${section.subjectId}`} backLabel="Back to Subject" />
@@ -743,12 +767,7 @@ export default function SectionDetailPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        void navigator.clipboard
-                          .writeText(section.enrollmentCode ?? '')
-                          .then(() => addNotification('success', 'Enrollment code copied', `${section.enrollmentCode} is on the clipboard.`))
-                          .catch(() => addNotification('error', 'Copy failed', 'Select the code and copy it by hand.'))
-                      }}
+                      onClick={copyEnrollmentCode}
                     >
                       <Copy className="w-3.5 h-3.5 mr-1.5" /> Copy
                     </Button>
@@ -756,23 +775,12 @@ export default function SectionDetailPage() {
                       variant="outline"
                       size="sm"
                       title="Send the code to Messenger, SMS or email"
-                      onClick={() => {
-                        const text = enrollmentShareText({
-                          subjectName,
-                          sectionLabel: formatSectionHeading(section),
-                          code: section.enrollmentCode ?? '',
-                          expiry: section.enrollmentCodeExpiry,
-                        })
-                        void shareEnrollment(text)
-                          .then((outcome) => {
-                            if (outcome === 'copied') {
-                              addNotification('success', 'Message copied', 'Paste it in the Messenger group chat of the class.')
-                            }
-                          })
-                          .catch(() => addNotification('error', 'Share failed', 'Copy the code instead.'))
-                      }}
+                      onClick={shareEnrollmentCode}
                     >
                       <Send className="w-3.5 h-3.5 mr-1.5" /> Share
+                    </Button>
+                    <Button variant="outline" size="sm" title="Show the code big, to project in class" onClick={() => setCodeFullscreen(true)}>
+                      <Maximize className="w-3.5 h-3.5 mr-1.5" /> Full screen
                     </Button>
                   </>
                 ) : null}
@@ -1055,6 +1063,18 @@ export default function SectionDetailPage() {
             }}
           />
 
+          {section.enrollmentCode ? (
+            <EnrollmentCodeFullscreen
+              open={codeFullscreen}
+              onOpenChange={setCodeFullscreen}
+              code={section.enrollmentCode}
+              subjectName={subjectName}
+              sectionLabel={formatSectionHeading(section)}
+              expiry={section.enrollmentCodeExpiry}
+              onCopy={copyEnrollmentCode}
+              onShare={shareEnrollmentCode}
+            />
+          ) : null}
         </div>
       </main>
     </div>

@@ -119,9 +119,9 @@ void main() {
       findsOneWidget,
     );
 
-    expect(find.text('Generate QR'), findsNothing);
-    expect(find.text('Arm start'), findsNothing);
-    expect(find.text('Arm end'), findsNothing);
+    expect(find.text('Start class & generate QR'), findsNothing);
+    expect(find.text('Start class & generate QR'), findsNothing);
+    expect(find.text('Generate end QR'), findsNothing);
     expect(find.text('End session'), findsNothing);
   });
 }

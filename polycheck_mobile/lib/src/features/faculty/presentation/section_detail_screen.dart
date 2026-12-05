@@ -127,6 +127,30 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
     );
   }
 
+  /// The code filling the screen, to project or show the class.
+  Future<void> _showCodeFullscreen() async {
+    final section = _section;
+    final code = section?.enrollmentCode;
+    if (section == null || code == null || code.isEmpty) return;
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close enrollment code',
+      pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+          EnrollmentCodeFullscreen(
+            code: code,
+            subjectName: _subject?.name,
+            sectionLabel: formatSectionHeading(
+              section: section.section,
+              course: section.course,
+            ),
+            expiry: section.enrollmentCodeExpiry,
+            onCopy: _copyCode,
+            onShare: _shareCode,
+          ),
+    );
+  }
+
   Future<void> _resetCode() async {
     final section = _section;
     if (section == null) return;
@@ -666,6 +690,7 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                         expiry: section.enrollmentCodeExpiry,
                         onCopy: _copyCode,
                         onShare: _shareCode,
+                        onFullscreen: _showCodeFullscreen,
                         onReset: _resetCode,
                         onDisable: _disableCode,
                       ),
@@ -1000,6 +1025,7 @@ class _EnrollmentCodeRow extends StatelessWidget {
     required this.expiry,
     required this.onCopy,
     required this.onShare,
+    required this.onFullscreen,
     required this.onReset,
     required this.onDisable,
   });
@@ -1008,6 +1034,7 @@ class _EnrollmentCodeRow extends StatelessWidget {
   final String? expiry;
   final VoidCallback onCopy;
   final VoidCallback onShare;
+  final VoidCallback onFullscreen;
   final VoidCallback onReset;
   final VoidCallback onDisable;
 
@@ -1060,6 +1087,11 @@ class _EnrollmentCodeRow extends StatelessWidget {
             tooltip: 'Share enrollment code',
             onPressed: active ? onShare : null,
             icon: const Icon(Icons.share_outlined, size: 18),
+          ),
+          IconButton(
+            tooltip: 'Show the code full screen',
+            onPressed: active ? onFullscreen : null,
+            icon: const Icon(Icons.fullscreen, size: 20),
           ),
           IconButton(
             tooltip: 'Reset enrollment code',
@@ -1339,4 +1371,127 @@ String enrollmentShareText({
     if (until != null) 'The code works until ${formatDisplayDate(expiry)}.',
   ];
   return lines.join('\n');
+}
+
+/// The enrollment code filling the screen, with how to use it.
+class EnrollmentCodeFullscreen extends StatelessWidget {
+  const EnrollmentCodeFullscreen({
+    super.key,
+    required this.code,
+    required this.sectionLabel,
+    required this.onCopy,
+    required this.onShare,
+    this.subjectName,
+    this.expiry,
+  });
+
+  final String code;
+  final String? subjectName;
+  final String sectionLabel;
+  final String? expiry;
+  final VoidCallback onCopy;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: BrandColors.brandDeepMaroon,
+      appBar: AppBar(
+        backgroundColor: BrandColors.brandDeepMaroon,
+        foregroundColor: Colors.white,
+        title: const Text('Enrollment code'),
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                subjectName == null || subjectName!.isEmpty
+                    ? 'Join this class'
+                    : subjectName!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                sectionLabel,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 16),
+              ),
+              const SizedBox(height: 28),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SelectableText(
+                  code,
+                  style: const TextStyle(
+                    color: BrandColors.brandGold,
+                    fontFamily: 'monospace',
+                    fontSize: 72,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 6,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'Open PolyCheck, tap Enroll, and type this code.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 18),
+              ),
+              if (expiry != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Works until ${formatDisplayDate(expiry)}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ],
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onCopy,
+                      icon: const Icon(Icons.copy_all_outlined, size: 18),
+                      label: const Text('Copy'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white38),
+                        minimumSize: const Size(0, 48),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: onShare,
+                      icon: const Icon(Icons.share_outlined, size: 18),
+                      label: const Text('Share'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: BrandColors.brandGold,
+                        foregroundColor: BrandColors.brandDeepMaroon,
+                        minimumSize: const Size(0, 48),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

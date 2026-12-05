@@ -165,7 +165,7 @@ describe('AdminSessionInspector', () => {
 
     expect(await screen.findByText('Ana Reyes')).toBeInTheDocument()
     expect(screen.getByText('pending')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Generate QR Code/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Start class & generate QR/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /End Session/i })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }))

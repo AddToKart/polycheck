@@ -160,12 +160,12 @@ test.describe('Faculty (Teacher) Flows', () => {
     const errors = trackErrors(page)
     const sessionId = await createDisposableSession(page)
     await page.goto(`/faculty/sessions/${sessionId}`)
-    await page.getByRole('button', { name: /Generate QR Code/i }).click()
-    // QR Settings dialog — use a short validity so the flow is fast and capped at 15
-    await expect(page.getByRole('dialog')).toContainText('QR Settings')
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
+    // Start class dialog — use a short validity so the flow is fast and capped at 15
+    await expect(page.getByRole('dialog')).toContainText('Start class')
     await page.getByRole('radiogroup', { name: 'Grace period' }).getByRole('radio', { name: '5 min' }).click()
     await page.getByRole('radiogroup', { name: 'Considered absent after' }).getByRole('radio', { name: '10 min' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start class', exact: true }).click()
     // QR image renders and countdown starts
     await expect(page.getByAltText('Scannable session QR code').first()).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText(/Expires in: \d{2}:\d{2}/)).toBeVisible()
@@ -182,10 +182,10 @@ test.describe('Faculty (Teacher) Flows', () => {
     const errors = trackErrors(page)
     const sessionId = await createDisposableSession(page, { daysFromNow: 11 })
     await page.goto(`/faculty/sessions/${sessionId}`)
-    await page.getByRole('button', { name: /Generate QR Code/i }).click()
+    await page.getByRole('button', { name: /Start class & generate QR/i }).click()
     await page.getByRole('radiogroup', { name: 'Grace period' }).getByRole('radio', { name: '5 min' }).click()
     await page.getByRole('radiogroup', { name: 'Considered absent after' }).getByRole('radio', { name: '10 min' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Generate', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start class', exact: true }).click()
     await expect(page.getByAltText('Scannable session QR code').first()).toBeVisible({ timeout: 20_000 })
     // Fresh session → all students pending. Since 9e5c6a0 the roster tap opens
     // the student dialog; manual status control lives on its status buttons.
