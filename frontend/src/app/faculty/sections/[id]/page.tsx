@@ -69,7 +69,7 @@ export default function SectionDetailPage() {
     setTab(next as SectionTab)
     const url = new URL(window.location.href)
     url.searchParams.set('tab', next)
-    window.history.replaceState(window.history.state, '', url)
+    window.history.replaceState(null, '', url)
   }
   const importAutoOpened = useRef(false)
   const [enrollSearch, setEnrollSearch] = useState('')

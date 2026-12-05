@@ -16,10 +16,14 @@ import {
  * string of a page that renders in the browser, and `router.replace` would fetch the route from the server on every
  * change (one round trip per keystroke in a search box). Next keeps `useSearchParams` in step with the browser's own
  * `history.replaceState`. Falls back to the router where there is no browser history.
+ *
+ * The state must be `null` (or any object without Next's `__NA` marker): Next treats a state carrying `__NA` as its
+ * own write and skips updating its router, so the router keeps the old address and the next page change fails until
+ * a reload. Next copies its internal state onto the entry itself.
  */
 export function replaceAddress(router: { replace: (url: string, options?: { scroll?: boolean }) => void }, url: string) {
   if (typeof window !== 'undefined' && typeof window.history?.replaceState === 'function') {
-    window.history.replaceState(window.history.state, '', url)
+    window.history.replaceState(null, '', url)
     return
   }
   router.replace(url, { scroll: false })

@@ -472,7 +472,7 @@ export function AppTourProvider({ user, children }: { user: User; children: Reac
       checkedAccountRef.current = accountKey
       observer.disconnect()
       if (replay) {
-        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
         requestStart()
         return
       }

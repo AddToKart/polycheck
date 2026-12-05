@@ -1335,7 +1335,8 @@ import { haversineDistance } from '@polycheck/shared/utils'
   - **Filters never call `router.replace`.** `useUrlFilters` (and the global search page) change the address with
     `replaceAddress` → `window.history.replaceState`, which Next keeps in step with `useSearchParams`; `router.replace`
     fetched the route from the server on every change, one round trip per keystroke. Use `replaceAddress` for any new
-    query-string-only change. Page tests: `src/test/navigation.ts` follows `history.replaceState` too.
+    query-string-only change, always with `null` state (`window.history.state` carries Next's `__NA` marker, so Next skips
+    the sync and the next page change needs a reload). Page tests: `src/test/navigation.ts` follows `history.replaceState` too.
   - **The shared search box (`FilterToolbar` `SearchField`) shows each letter at once and searches after a 300 ms
     pause** (`SEARCH_PAUSE_MS`); clearing or Enter searches at once; an outside change (Clear all) replaces the text.
   - **Manual enroll searches the server:** `GET /sections/:id/enroll-candidates?q=` (section's own professor, 2-80
