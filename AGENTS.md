@@ -1385,6 +1385,24 @@ import { haversineDistance } from '@polycheck/shared/utils'
     has two), with Add another meeting, Remove and "Same time and room for all meetings"; every pair is checked for
     overlap.
 
+- **Short class code (2026-12-05, website, app and server):** Copy and Share on the class screen now give an
+  8-character code such as `K7MQ-2XPA` instead of the long signed QR text (also shown big under the QR in full screen
+  and on the app panel). It is the first 40 bits of SHA-256 of the QR text (`shared/src/utils/short-class-code.ts`,
+  mirrored in `core/utils/short_class_code.dart`, parity fixture `QRDKAPJT`); nothing is stored. A student who types it
+  calls `POST /attendance/code` (`attendance/class-code.service.ts`): the server hashes the QR codes of the student's own
+  running classes (enrolled, not ended), refuses when typing is not allowed (professor or school switch; online always
+  allowed), limits guessing to 20 per 10 min, and returns the QR text, which the client then submits as a normal typed
+  check-in (class area, window and PIN still apply). Typing the short code needs internet; the long QR text still works
+  offline when pasted. A regenerated QR has a new code.
+
+- **QR timing wording and enrollment code sharing (2026-12-05, website and app):** at the evaluators' request the
+  face-to-face QR prompt says **Grace period** for the present window (`qrValidityMinutes`) and **Considered absent
+  after** for the late window (`gracePeriodMinutes`); the online start QR's late window is also "Considered absent
+  after". Only labels changed: field names, settings keys and the server are as before, so `gracePeriodMinutes` is
+  what the screen calls the absent time. Browser specs pick `radiogroup 'Grace period'` and
+  `'Considered absent after'`. The section page's enrollment code has Copy and Share (website
+  `lib/share-enrollment.ts`, app `_shareCode` in `section_detail_screen.dart`).
+
 ### Blocked
 - (none)
 

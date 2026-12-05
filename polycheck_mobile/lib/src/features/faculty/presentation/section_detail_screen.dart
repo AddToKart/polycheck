@@ -106,6 +106,27 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
     await copyToClipboard(context, code, label: 'Enrollment code copied.');
   }
 
+  /// Sends the code with how to use it through the share menu (Messenger,
+  /// SMS, email...).
+  Future<void> _shareCode() async {
+    final section = _section;
+    final code = section?.enrollmentCode;
+    if (section == null || code == null || code.isEmpty) return;
+    await sharePlainText(
+      context,
+      enrollmentShareText(
+        subjectName: _subject?.name,
+        sectionLabel: formatSectionHeading(
+          section: section.section,
+          course: section.course,
+        ),
+        code: code,
+        expiry: section.enrollmentCodeExpiry,
+      ),
+      subject: 'PolyCheck enrollment code',
+    );
+  }
+
   Future<void> _resetCode() async {
     final section = _section;
     if (section == null) return;
@@ -644,6 +665,7 @@ class _SectionDetailScreenState extends ConsumerState<SectionDetailScreen> {
                         code: section.enrollmentCode,
                         expiry: section.enrollmentCodeExpiry,
                         onCopy: _copyCode,
+                        onShare: _shareCode,
                         onReset: _resetCode,
                         onDisable: _disableCode,
                       ),
@@ -977,6 +999,7 @@ class _EnrollmentCodeRow extends StatelessWidget {
     required this.code,
     required this.expiry,
     required this.onCopy,
+    required this.onShare,
     required this.onReset,
     required this.onDisable,
   });
@@ -984,6 +1007,7 @@ class _EnrollmentCodeRow extends StatelessWidget {
   final String? code;
   final String? expiry;
   final VoidCallback onCopy;
+  final VoidCallback onShare;
   final VoidCallback onReset;
   final VoidCallback onDisable;
 
@@ -1031,6 +1055,11 @@ class _EnrollmentCodeRow extends StatelessWidget {
             tooltip: 'Copy enrollment code',
             onPressed: active ? onCopy : null,
             icon: const Icon(Icons.copy_all_outlined, size: 18),
+          ),
+          IconButton(
+            tooltip: 'Share enrollment code',
+            onPressed: active ? onShare : null,
+            icon: const Icon(Icons.share_outlined, size: 18),
           ),
           IconButton(
             tooltip: 'Reset enrollment code',
@@ -1293,4 +1322,21 @@ class _RoleAssignmentFormState extends State<_RoleAssignmentForm> {
       ],
     );
   }
+}
+
+/// The message sent with a shared enrollment code. Mirrors
+/// `enrollmentShareText` in `frontend/src/lib/share-enrollment.ts`.
+String enrollmentShareText({
+  required String? subjectName,
+  required String sectionLabel,
+  required String code,
+  String? expiry,
+}) {
+  final until = expiry == null ? null : DateTime.tryParse(expiry);
+  final lines = <String>[
+    'Join ${subjectName == null || subjectName.isEmpty ? 'our class' : subjectName} ($sectionLabel) in PolyCheck.',
+    'Open PolyCheck, tap Enroll, and type this code: $code',
+    if (until != null) 'The code works until ${formatDisplayDate(expiry)}.',
+  ];
+  return lines.join('\n');
 }

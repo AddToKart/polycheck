@@ -174,7 +174,7 @@ class QrTokenPanel extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'MANUAL ENTRY TOKEN',
+                'CLASS CODE',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: tokens.muted,
                   fontWeight: FontWeight.w700,
@@ -189,12 +189,13 @@ class QrTokenPanel extends StatelessWidget {
                   border: Border.all(color: tokens.borderSubtle),
                 ),
                 child: SelectableText(
-                  token!,
-                  maxLines: 3,
+                  shortClassCode(token!),
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'monospace',
-                    fontSize: 9,
-                    height: 1.35,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 4,
                     color: tokens.onSurface,
                   ),
                 ),
@@ -258,8 +259,8 @@ class QrTokenPanel extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             note ??
-                'Students scan this QR with the PolyCheck scanner. If a device '
-                    'cannot scan, copy the token for manual entry.',
+                'Students scan this QR with the PolyCheck scanner. If you '
+                    'allowed typing, they can type the class code instead.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: tokens.muted, height: 1.35),
@@ -350,7 +351,7 @@ Future<void> showTokenFullscreen(
                             ),
                           const SizedBox(height: 12),
                           const Text(
-                            'MANUAL ENTRY TOKEN',
+                            'CLASS CODE',
                             style: TextStyle(
                               color: BrandColors.brandGold,
                               fontWeight: FontWeight.w700,
@@ -360,13 +361,14 @@ Future<void> showTokenFullscreen(
                           ),
                           const SizedBox(height: 4),
                           SelectableText(
-                            token,
+                            shortClassCode(token),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              color: Colors.white70,
+                              color: Colors.white,
                               fontFamily: 'monospace',
-                              fontSize: 10,
-                              height: 1.4,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 5,
                             ),
                           ),
                         ],
@@ -387,8 +389,8 @@ Future<void> showTokenFullscreen(
                       ),
                     ),
                   const Text(
-                    'Students scan this QR from the PolyCheck scanner. If a '
-                    'device cannot scan, copy the token for manual entry.',
+                    'Students scan this QR from the PolyCheck scanner. If you '
+                    'allowed typing, they can type the class code instead.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white70,
@@ -403,7 +405,7 @@ Future<void> showTokenFullscreen(
                         child: OutlinedButton.icon(
                           onPressed: onCopy,
                           icon: const Icon(Icons.copy_all_outlined, size: 16),
-                          label: const Text('Copy token'),
+                          label: const Text('Copy code'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.white,
                             side: const BorderSide(color: Colors.white38),

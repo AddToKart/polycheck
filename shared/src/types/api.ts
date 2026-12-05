@@ -793,6 +793,8 @@ export interface ApiClient {
 
   // ── Forensics (F8/F9) ──
   getScanAttempts(sessionId?: string): Promise<ScanAttemptView[]>;
+  /** The short class code a student typed (`K7MQ-2XPA`), turned back into the class's QR text. Needs internet. */
+  resolveClassCode(code: string): Promise<{ token: string }>;
   /** Refused check-ins from phones faking their location, across the professor's classes (newest first). */
   getFakeGpsAttempts(): Promise<FakeGpsAttempt[]>;
   getRecordTimeline(recordId: string): Promise<RecordTimeline>;

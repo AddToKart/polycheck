@@ -93,6 +93,9 @@ void main() {
   testWidgets('the dialog describes the window in plain words', (tester) async {
     await _open(tester);
     expect(find.textContaining('signed'), findsNothing);
-    expect(find.textContaining('grace period they are Late'), findsOneWidget);
+    expect(
+      find.textContaining('Within the grace period students are present'),
+      findsOneWidget,
+    );
   });
 }

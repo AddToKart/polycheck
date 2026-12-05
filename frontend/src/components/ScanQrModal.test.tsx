@@ -18,7 +18,7 @@ const zxingMock = vi.hoisted(() => ({
 
 // ── Module mocks (vi.mock is hoisted) ──────────────────────────────────────
 vi.mock("@/lib/api-client", () => ({
-  api: { submitScan: vi.fn() },
+  api: { submitScan: vi.fn(), resolveClassCode: vi.fn() },
 }));
 
 vi.mock("@/lib/device-id", () => ({
@@ -27,6 +27,10 @@ vi.mock("@/lib/device-id", () => ({
 
 vi.mock("@polycheck/shared/utils", () => ({
   decodeTokenPayload: vi.fn(),
+  normalizeShortClassCode: (input: string) => {
+    const cleaned = input.trim().toUpperCase().replace(/[\s-]+/g, "");
+    return /^[2-9A-HJ-NP-Z]{8}$/.test(cleaned) ? cleaned : null;
+  },
   // The same rule as the shared helper: online classes always allow it, face-to-face only when signed in.
   codeEntryAllowed: (payload: { mode?: string; allowCodeEntry?: boolean }) =>
     (payload.mode ?? "in_person") === "online" || payload.allowCodeEntry === true,
@@ -260,7 +264,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     expect(input).toBeTruthy();
   });
 
@@ -269,7 +273,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "test-token-123" } });
     });
@@ -301,13 +305,61 @@ describe("ScanQrModal", () => {
     });
   });
 
+  it("looks up a short class code on the server, then checks in with the class QR", async () => {
+    (api.resolveClassCode as any).mockResolvedValue({ token: "resolved-token" });
+    await act(async () => {
+      render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
+    });
+    switchToManualMode();
+    await act(async () => {
+      fireEvent.change(screen.getByPlaceholderText(/type the class code/i), { target: { value: "k7mq-2xpa" } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /check in/i }));
+    });
+
+    await waitFor(() => expect(api.resolveClassCode).toHaveBeenCalledWith("K7MQ2XPA"));
+    await waitFor(() => expect(decodeTokenPayload).toHaveBeenCalledWith("resolved-token"));
+    await waitFor(() =>
+      expect(api.submitScan).toHaveBeenCalledWith(
+        "sess-1",
+        "stu-1",
+        "Test Student",
+        14.5863,
+        120.9842,
+        "web-test-installation",
+        "resolved-token",
+        expect.any(String),
+        expect.objectContaining({ inputChannel: "manual" }),
+        undefined,
+      ),
+    );
+  });
+
+  it("shows the server's reason when a short class code is not found", async () => {
+    (api.resolveClassCode as any).mockRejectedValue(new Error("None of your running classes has this code."));
+    await act(async () => {
+      render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
+    });
+    switchToManualMode();
+    await act(async () => {
+      fireEvent.change(screen.getByPlaceholderText(/type the class code/i), { target: { value: "ZZZZ-ZZZZ" } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /check in/i }));
+    });
+
+    expect(await screen.findByText(/none of your running classes has this code/i)).toBeInTheDocument();
+    expect(api.submitScan).not.toHaveBeenCalled();
+  });
+
   it("shows error for invalid QR token", async () => {
     (decodeTokenPayload as any).mockReturnValue(null);
     await act(async () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "bad-token" } });
     });
@@ -333,7 +385,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} sessionId="sess-1" />);
     });
     await switchToManualMode();
-    fireEvent.change(screen.getByPlaceholderText(/paste or type.*class code/i), { target: { value: "typed-code" } });
+    fireEvent.change(screen.getByPlaceholderText(/type the class code/i), { target: { value: "typed-code" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /check in/i }));
     });
@@ -358,7 +410,7 @@ describe("ScanQrModal", () => {
       );
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "wrong-token" } });
     });
@@ -376,7 +428,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "valid-token" } });
     });
@@ -393,7 +445,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "valid-token" } });
     });
@@ -413,7 +465,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "late-token" } });
     });
@@ -448,7 +500,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "valid-token" } });
     });
@@ -471,7 +523,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "valid-token" } });
     });
@@ -499,7 +551,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     const submitBtn = screen.getByRole("button", { name: /check in/i });
     // Initially disabled
     expect(submitBtn).toBeDisabled();
@@ -721,7 +773,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, {
         target: { value: '  "clean-teacher-token"  ' },
@@ -790,7 +842,7 @@ describe("ScanQrModal", () => {
     // Upload fallback is available for online tokens regardless of env policy.
     expect(screen.getByText("Upload QR photo")).toBeTruthy();
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "online-token" } });
     });
@@ -843,7 +895,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "online-token" } });
     });
@@ -903,7 +955,7 @@ describe("ScanQrModal", () => {
       render(<ScanQrModal user={mockUser} onClose={vi.fn()} />);
     });
     switchToManualMode();
-    const input = screen.getByPlaceholderText(/paste or type.*class code/i);
+    const input = screen.getByPlaceholderText(/type the class code/i);
     await act(async () => {
       fireEvent.change(input, { target: { value: "online-token" } });
     });

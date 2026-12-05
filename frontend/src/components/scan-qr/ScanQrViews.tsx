@@ -384,8 +384,8 @@ function ManualQrView(props: ScanQrViewsProps) {
             <Input
               value={props.manualToken}
               onChange={(event) => props.setManualToken(event.target.value)}
-              placeholder="Paste or type the class code from your professor…"
-              className="rounded-none font-mono text-xs h-10 border-zinc-300 dark:border-zinc-700 focus:border-maroon dark:focus:border-golden"
+              placeholder="Type the class code, like K7MQ-2XPA"
+              className="rounded-none font-mono text-sm uppercase tracking-widest h-10 border-zinc-300 dark:border-zinc-700 focus:border-maroon dark:focus:border-golden"
               aria-label="Class code"
               autoComplete="off"
               spellCheck={false}

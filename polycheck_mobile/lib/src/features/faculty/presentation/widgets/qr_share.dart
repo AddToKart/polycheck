@@ -49,7 +49,9 @@ Future<void> shareQrPicture(
     subjectName: subjectName,
     online: online,
     pin: pin,
-    code: shareIncludesCode(token, online: online) ? token : null,
+    code: shareIncludesCode(token, online: online)
+        ? shortClassCode(token)
+        : null,
   );
   try {
     final painter = QrPainter(

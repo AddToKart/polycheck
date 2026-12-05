@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, FileUp, Search, RefreshCw, Ban, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
+import { AlertTriangle, Copy, FileUp, Search, RefreshCw, Ban, Send, Crown, Camera, Clock, XCircle, CheckCircle, CalendarDays, ChevronRight, Percent, Plus, Users } from 'lucide-react'
 import { api, ApiHttpError, requestUserLogout } from '@/lib/api-client'
 import type { User, Section, Session, Student, SectionRole, SessionPermission } from '@polycheck/shared'
 import { formatCampusDate, SESSION_PERMISSION_MAX_HOURS, SESSION_PERMISSION_MAX_SESSIONS, SESSION_PERMISSION_PRESET_HOURS } from '@polycheck/shared'
 import { formatSectionHeading, formatDateTime, formatDisplayDate, formatTimeRange } from '@polycheck/shared/utils'
+import { enrollmentShareText, shareEnrollment } from '@/lib/share-enrollment'
 import { Sidebar } from '@/components/layout/sidebar'
 import { FilterToolbar } from '@/components/list/FilterToolbar'
 import type { FilterDefinition } from '@/lib/list-filters'
@@ -737,6 +738,44 @@ export default function SectionDetailPage() {
                 <p className="text-sm text-zinc-400 italic mb-3">Enrollment code is disabled</p>
               )}
               <div className="flex flex-wrap gap-2">
+                {section.enrollmentCode ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(section.enrollmentCode ?? '')
+                          .then(() => addNotification('success', 'Enrollment code copied', `${section.enrollmentCode} is on the clipboard.`))
+                          .catch(() => addNotification('error', 'Copy failed', 'Select the code and copy it by hand.'))
+                      }}
+                    >
+                      <Copy className="w-3.5 h-3.5 mr-1.5" /> Copy
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      title="Send the code to Messenger, SMS or email"
+                      onClick={() => {
+                        const text = enrollmentShareText({
+                          subjectName,
+                          sectionLabel: formatSectionHeading(section),
+                          code: section.enrollmentCode ?? '',
+                          expiry: section.enrollmentCodeExpiry,
+                        })
+                        void shareEnrollment(text)
+                          .then((outcome) => {
+                            if (outcome === 'copied') {
+                              addNotification('success', 'Message copied', 'Paste it in the Messenger group chat of the class.')
+                            }
+                          })
+                          .catch(() => addNotification('error', 'Share failed', 'Copy the code instead.'))
+                      }}
+                    >
+                      <Send className="w-3.5 h-3.5 mr-1.5" /> Share
+                    </Button>
+                  </>
+                ) : null}
                 <Button variant="default" size="sm" disabled={isPending('code:reset')} onClick={() => void handleResetCode()}>
                   <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Reset
                 </Button>

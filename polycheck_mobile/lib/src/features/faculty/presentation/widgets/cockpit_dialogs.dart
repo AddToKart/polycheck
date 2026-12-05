@@ -93,8 +93,8 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
     return CampusDialog(
       title: widget.regenerating ? 'Regenerate QR' : 'Generate QR',
       description:
-          'Students who scan while the QR is valid are Present; during the '
-          'grace period they are Late.',
+          'Within the grace period students are present. After it, scans '
+          'count as late until the absent time; then the rest are absent.',
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -111,7 +111,7 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
             const SizedBox(height: 10),
           ],
           MinuteChoices(
-            label: 'QR validity',
+            label: 'Grace period',
             keyPrefix: 'qr-validity',
             hint:
                 'Counted from when you start the QR. Students who scan within '
@@ -122,9 +122,11 @@ class _InPersonQrDialogState extends State<_InPersonQrDialog> {
           ),
           const SizedBox(height: 14),
           MinuteChoices(
-            label: 'Grace period',
+            label: 'Considered absent after',
             keyPrefix: 'qr-grace',
-            hint: 'After the QR time, scans still count as late for this long.',
+            hint:
+                'Counted after the grace period. Scans until then are late; '
+                'after it students are absent.',
             choices: _graceChoices,
             value: _grace,
             onChanged: (minutes) => setState(() => _grace = minutes),
@@ -305,11 +307,11 @@ class _CheckpointQrDialogState extends State<_CheckpointQrDialog> {
           if (widget.isStart) ...[
             const SizedBox(height: 14),
             MinuteChoices(
-              label: 'Grace period',
+              label: 'Considered absent after',
               keyPrefix: 'checkpoint-grace',
               hint:
-                  'Optional. Scans after the timer and within this window '
-                  'count as late.',
+                  'Optional, counted after the QR timer. Scans until then are '
+                  'late; after it students are absent.',
               choices: _graceChoices,
               value: _grace,
               onChanged: (minutes) => setState(() => _grace = minutes),

@@ -207,7 +207,7 @@ class _SessionBody extends ConsumerWidget {
                         : Icons.location_on_outlined,
                   ),
                   _DetailStat(
-                    label: 'QR validity',
+                    label: 'Grace period',
                     value: '${session.qrValidityMinutes} min',
                     icon: Icons.qr_code_2,
                   ),

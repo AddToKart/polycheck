@@ -350,6 +350,33 @@ class _StudentScanScreenState extends ConsumerState<StudentScanScreen> {
       _promptOpen = false;
     }
     if (token == null || token.trim().isEmpty || !mounted) return;
+    // A short code (K7MQ-2XPA) is looked up by the server among this student's
+    // running classes; the long QR text still works offline.
+    final shortCode = normalizeShortClassCode(token);
+    if (shortCode != null) {
+      try {
+        token = await ref
+            .read(attendanceApiProvider)
+            .resolveClassCode(shortCode);
+      } on ApiRequestError catch (error) {
+        if (!mounted) return;
+        _showTransientOutcome(
+          StudentScanOutcome(
+            kind: ScanOutcomeKind.rejected,
+            title: error.isNetworkFailure
+                ? 'NO CONNECTION'
+                : 'CODE NOT ACCEPTED',
+            message: error.isNetworkFailure
+                ? 'Typing the short class code needs internet. Connect, or '
+                      'scan the QR code on your professor’s screen (that works '
+                      'offline).'
+                : error.message,
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+    }
     // Typing the code obeys the same rule as uploading it: a face-to-face class
     // only allows it when its professor turned it on.
     final payload = decodeTokenPayload(token.trim());

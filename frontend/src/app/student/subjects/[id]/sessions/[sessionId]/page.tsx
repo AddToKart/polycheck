@@ -131,11 +131,11 @@ export default function StudentSessionDetailPage() {
                   </Badge>
                 </div>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">QR Validity</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Grace period</p>
                   <p className="text-sm font-bold text-foreground">{session.qrValidityMinutes} min</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Grace Period</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Absent after (late window)</p>
                   <p className="text-sm font-bold text-foreground">{session.gracePeriodMinutes} min</p>
                 </div>
                 {session.room && (

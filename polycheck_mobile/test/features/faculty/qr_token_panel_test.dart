@@ -63,8 +63,8 @@ void main() {
 
     expect(find.byType(QrImageView), findsOneWidget);
     expect(find.byKey(const ValueKey('cockpit-qr-image')), findsOneWidget);
-    expect(find.text('MANUAL ENTRY TOKEN'), findsOneWidget);
-    expect(find.text(token), findsOneWidget);
+    expect(find.text('CLASS CODE'), findsOneWidget);
+    expect(find.text(shortClassCode(token)), findsOneWidget);
     expect(find.text('Expires in 02:00'), findsOneWidget);
     expect(find.text('Copy'), findsOneWidget);
     expect(find.text('Share'), findsOneWidget);

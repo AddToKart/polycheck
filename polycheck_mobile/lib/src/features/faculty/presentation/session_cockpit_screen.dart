@@ -1267,7 +1267,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                             deviceNow: _deviceNow,
                             onCopy: () => copyToClipboard(
                               context,
-                              activeToken ?? '',
+                              shortClassCode(activeToken ?? ''),
                               label: 'Class code copied.',
                             ),
                             onShare: () => shareQrPicture(
@@ -1288,7 +1288,7 @@ class _SessionCockpitScreenState extends ConsumerState<SessionCockpitScreen> {
                               deviceNow: _deviceNow,
                               onCopy: () => copyToClipboard(
                                 context,
-                                activeToken ?? '',
+                                shortClassCode(activeToken ?? ''),
                                 label: 'Class code copied.',
                               ),
                               onShare: () => shareQrPicture(

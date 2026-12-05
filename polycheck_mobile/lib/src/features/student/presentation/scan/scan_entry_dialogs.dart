@@ -54,7 +54,8 @@ class _ManualTokenEntryDialogState extends State<ManualTokenEntryDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Paste the class code from your professor. This only works if your '
+            'Type the class code from your professor, like K7MQ-2XPA (needs '
+            'internet), or paste the long code. This only works if your '
             'professor allowed it for this class, and you still have to be in '
             'the class area.',
             style: Theme.of(
@@ -66,12 +67,17 @@ class _ManualTokenEntryDialogState extends State<ManualTokenEntryDialog> {
             key: const ValueKey('scan-manual-input'),
             controller: _controller,
             autofocus: true,
-            minLines: 3,
-            maxLines: 6,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            decoration: const InputDecoration(
-              hintText: 'Paste the class code here',
+            minLines: 1,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.characters,
+            autocorrect: false,
+            enableSuggestions: false,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 16,
+              letterSpacing: 2,
             ),
+            decoration: const InputDecoration(hintText: 'K7MQ-2XPA'),
           ),
         ],
       ),

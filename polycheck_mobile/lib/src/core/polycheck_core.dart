@@ -57,6 +57,7 @@ export 'utils/section_label.dart';
 export 'utils/session_rules.dart';
 export 'utils/session_slots.dart';
 export 'utils/qr_timing.dart';
+export 'utils/short_class_code.dart';
 export 'utils/term.dart';
 export 'utils/token_crypto.dart';
 export 'widgets/form_feedback.dart';

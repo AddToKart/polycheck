@@ -1,6 +1,7 @@
 export * from './haversine'
 export * from './token'
 export * from './pin-hash'
+export * from './short-class-code'
 export * from './calendar'
 export * from './classify-sync-error'
 export * from './import'

@@ -2365,6 +2365,9 @@ const apiBase = {
     const qs = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : "";
     return get(`/attendance/attempts${qs}`);
   },
+  resolveClassCode(code: string): Promise<{ token: string }> {
+    return post("/attendance/code", { code });
+  },
   getFakeGpsAttempts(): Promise<FakeGpsAttempt[]> {
     return get("/attendance/fake-gps");
   },

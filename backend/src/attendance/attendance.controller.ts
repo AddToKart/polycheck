@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Request } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Request } from '@nestjs/common'
+import { ClassCodeService } from './class-code.service'
+import { ResolveClassCodeDto } from './dto/resolve-class-code.dto'
 import { Roles } from '../common/decorators/roles.decorator'
 import {
   AtRiskPageQueryDto,
@@ -36,7 +38,17 @@ export class AttendanceController {
     private readonly forensics: AttendanceForensicsService,
     private readonly referrals: AttendanceReferralService,
     private readonly insights: AttendanceInsightsService,
+    private readonly classCodes?: ClassCodeService,
   ) {}
+
+  /** The short class code a student typed, turned back into the class's QR text (their own running classes only). */
+  @Post('code')
+  @HttpCode(HttpStatus.OK)
+  @Roles('student')
+  @RequiresPrivacyConsent()
+  resolveClassCode(@Request() req: AuthenticatedRequest, @Body() dto: ResolveClassCodeDto) {
+    return this.classCodes!.resolve(req.user, dto.code)
+  }
 
   @Get()
   findAll(@Request() req: AuthenticatedRequest, @Query() query: AttendanceListQueryDto) {

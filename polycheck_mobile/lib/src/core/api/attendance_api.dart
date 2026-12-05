@@ -255,6 +255,16 @@ class AttendanceApi extends ApiBase {
         .toList(growable: false);
   }
 
+  /// The short class code a student typed (`K7MQ-2XPA`), turned back into the
+  /// class's QR text by the server. Needs internet.
+  Future<String> resolveClassCode(String code) async {
+    final data = await postJson(
+      '/attendance/code',
+      body: <String, dynamic>{'code': code},
+    );
+    return asMap(data)['token'] as String;
+  }
+
   Future<List<ScanAttemptView>> getScanAttempts({String? sessionId}) async {
     final data = await getJson(
       '/attendance/attempts',

@@ -31,7 +31,7 @@ import { StatusChangeDialog } from '@/components/faculty/StatusChangeDialog'
 import { AdminSessionInspector } from '@/components/admin/AdminSessionInspector'
 import { downloadSessionAttendance } from '@/lib/download'
 import { shareQr } from '@/lib/share-qr'
-import { decodeTokenPayload } from '@polycheck/shared'
+import { decodeTokenPayload, shortClassCode } from '@polycheck/shared'
 import { deriveSessionStatus } from '@/lib/session-status'
 import { editLockOf, useAttendanceEditWindow } from '@/lib/attendance-edit'
 import { MeetingAttendancePanel } from '@/components/meetings/MeetingAttendancePanel'
@@ -479,12 +479,13 @@ export default function SessionDetailPage() {
 
   const handleCopyToken = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
-    const token = qrToken
-    if (!token) return
+    if (!qrToken) return
+    // The short code (K7MQ-2XPA) instead of the long QR text: easy to read out, type or send in a chat.
+    const token = shortClassCode(qrToken)
     try {
       await navigator.clipboard.writeText(token)
       setCopiedToken(true)
-      addNotification('success', 'Class Code Copied', 'Students can paste it only if you allowed typing the code for this class.')
+      addNotification('success', `Class code ${token} copied`, 'Students can type it only if you allowed typing the code for this class (online classes always can). It needs internet on their phone.')
       setTimeout(() => setCopiedToken(false), 2500)
     } catch {
       addNotification('error', 'Copy Failed', 'Could not access system clipboard')
@@ -502,7 +503,7 @@ export default function SessionDetailPage() {
         subjectName: session.subjectName,
         online,
         pin,
-        code: qrToken && (online || decodeTokenPayload(qrToken)?.allowCodeEntry) ? qrToken : null,
+        code: qrToken && (online || decodeTokenPayload(qrToken)?.allowCodeEntry) ? shortClassCode(qrToken) : null,
       })
       if (outcome === 'copied') {
         addNotification('success', 'Ready to paste in Messenger', 'The QR picture and its text are copied. Paste them in the Messenger chat that just opened.')
@@ -1121,7 +1122,7 @@ export default function SessionDetailPage() {
                 </div>
                 {session.isActive && !onlineMode && session.qrValidityMinutes ? (
                   <div>
-                    <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">QR Validity</p>
+                    <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Grace period</p>
                     <p className="text-sm font-semibold dark:text-white">{session.qrValidityMinutes} min</p>
                   </div>
                 ) : null}
@@ -1131,7 +1132,7 @@ export default function SessionDetailPage() {
                       <p className="text-xs uppercase tracking-[0.5px] text-zinc-500 dark:text-zinc-400 mb-1">Start checkpoint</p>
                       <p className="text-sm font-semibold dark:text-white">
                         {timerText(session.startQrValiditySeconds ?? Number(DEFAULT_CHECKPOINT_VALIDITY_SECONDS))}
-                        {session.startGraceMinutes ? ` + ${session.startGraceMinutes} min grace` : ' · no grace'}
+                        {session.startGraceMinutes ? ` · absent after ${session.startGraceMinutes} more min` : ' · absent right after'}
                       </p>
                     </div>
                     <div>
@@ -1394,13 +1395,13 @@ export default function SessionDetailPage() {
             <Timer className="w-10 h-10 text-maroon dark:text-golden mx-auto mb-3" />
             <DialogTitle className="dark:text-white">QR Settings</DialogTitle>
             <DialogDescription className="text-xs text-center">
-              Set the duration for this session. After validity expires, scans are marked Late. After the grace period ends, scans are blocked.
+              Within the grace period students are present. After it, scans count as late until the absent time; then check-in closes and the rest are absent.
             </DialogDescription>
           </DialogHeader>
             <div className="space-y-4 mb-6">
               {schoolTiming.locked ? <SchoolTimingNote /> : null}
               <MinuteChoices
-                label="QR Validity"
+                label="Grace period"
                 hint="Counted from when you start the QR. Students who scan within this time are present."
                 choices={schoolTiming.locked ? [schoolTiming.validityMinutes] : withMinuteChoice(QR_VALIDITY_MINUTE_CHOICES, schoolTiming.validityMinutes)}
                 value={Number(validityMinutes)}
@@ -1408,8 +1409,8 @@ export default function SessionDetailPage() {
                 onChange={(minutes) => setValidityMinutes(String(minutes))}
               />
               <MinuteChoices
-                label="Grace Period"
-                hint="After the QR time, scans still count as late for this long. None closes check-in right away."
+                label="Considered absent after"
+                hint="Counted after the grace period. Scans until then are late; after it students are absent. None: absent right after the grace period."
                 choices={schoolTiming.locked ? [schoolTiming.graceMinutes] : withMinuteChoice(QR_GRACE_MINUTE_CHOICES, schoolTiming.graceMinutes)}
                 value={Number(graceMinutes)}
                 disabled={schoolTiming.locked}
@@ -1515,6 +1516,12 @@ export default function SessionDetailPage() {
               <Image src={qrDataUrl} width={340} height={340} unoptimized alt="Scannable session QR code" />
             </div>
 
+            {qrToken && (onlineMode || decodeTokenPayload(qrToken)?.allowCodeEntry) ? (
+              <p className="font-mono text-2xl font-bold tracking-[0.3em] text-maroon dark:text-golden" aria-label="Class code">
+                {shortClassCode(qrToken)}
+              </p>
+            ) : null}
+
             {onlineMode && (checkpointTab === 'start' ? startPinPlain : endPinPlain) ? (
               <div className="flex items-center gap-2 border border-golden bg-maroon px-4 py-2">
                 <KeyRound className="w-4 h-4 text-golden" />
@@ -1583,8 +1590,8 @@ export default function SessionDetailPage() {
             />
             {checkpointTab === 'start' ? (
               <MinuteChoices
-                label="Grace period"
-                hint="Optional. Scans after the timer and within this window count as late."
+                label="Considered absent after"
+                hint="Optional, counted after the QR timer. Scans until then are late; after it students are absent."
                 choices={schoolTiming.locked ? [schoolTiming.onlineGraceMinutes] : withMinuteChoice(ONLINE_START_GRACE_MINUTE_CHOICES, schoolTiming.onlineGraceMinutes)}
                 value={Number(checkpointGraceMinutes)}
                 disabled={schoolTiming.locked}

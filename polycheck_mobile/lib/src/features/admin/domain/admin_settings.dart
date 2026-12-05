@@ -140,7 +140,9 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
   SettingFieldDef(
     key: 'default_qr_validity_minutes',
     tab: SettingsTab.sessions,
-    label: 'Face to face: minutes counted present (student handbook)',
+    label:
+        'Face to face: grace period, minutes counted present (student '
+        'handbook)',
     type: SettingFieldType.number,
     defaultValue: '15',
     min: 1,
@@ -152,7 +154,9 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
   SettingFieldDef(
     key: 'default_grace_period_minutes',
     tab: SettingsTab.sessions,
-    label: 'Face to face: minutes counted late after that',
+    label:
+        'Face to face: considered absent after (minutes late after the '
+        'grace period)',
     type: SettingFieldType.number,
     defaultValue: '15',
     min: 0,
@@ -177,7 +181,9 @@ const List<SettingFieldDef> settingFields = <SettingFieldDef>[
   SettingFieldDef(
     key: 'default_online_start_grace_minutes',
     tab: SettingsTab.sessions,
-    label: 'Online class: late window after the start QR (minutes)',
+    label:
+        'Online class: considered absent after (minutes late after the '
+        'start QR timer)',
     type: SettingFieldType.number,
     defaultValue: '0',
     min: 0,

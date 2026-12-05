@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Camera, Keyboard, QrCode, ShieldCheck, Upload, X } from "lucide-react";
 import type { ScanInputChannel, SessionMode, Student } from "@polycheck/shared";
-import { codeEntryAllowed, decodeTokenPayload } from "@polycheck/shared/utils";
+import { codeEntryAllowed, decodeTokenPayload, normalizeShortClassCode } from "@polycheck/shared/utils";
 import { acquirePosition, locationFailureMessage } from "@/lib/geolocation";
 import { ScanQrViews } from "@/components/scan-qr/ScanQrViews";
 import {
@@ -400,10 +400,33 @@ export default function ScanQrModal({
 
   const handleManualSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const token = manualToken.trim().replace(/^["']|["']$/g, "");
+    let token = manualToken.trim().replace(/^["']|["']$/g, "");
     if (!token) return;
     scannedRef.current = true;
     stopCamera();
+    // A short code (K7MQ-2XPA) is looked up by the server among the student's running classes; the long QR text
+    // works as before, offline too.
+    const shortCode = normalizeShortClassCode(token);
+    if (shortCode) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setErrorMessage(
+          "Typing the short class code needs internet. Connect, or scan the QR code on your professor's screen (that works offline).",
+        );
+        setPhase("error");
+        return;
+      }
+      try {
+        token = (await api.resolveClassCode(shortCode)).token;
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error && error.message
+            ? error.message
+            : "That class code could not be checked. Try again, or scan the QR code.",
+        );
+        setPhase("error");
+        return;
+      }
+    }
     await handleToken(token, "manual");
   };
 

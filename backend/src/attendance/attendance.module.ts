@@ -1,3 +1,4 @@
+import { ClassCodeService } from './class-code.service'
 import { Module } from '@nestjs/common'
 import { AttendanceController } from './attendance.controller'
 import { AttendanceService } from './attendance.service'
@@ -31,6 +32,7 @@ import { UsersModule } from '../users/users.module'
     LedgerService,
     ScanValidatorService,
     AttendanceService,
+    ClassCodeService,
     // Off unless INGEST_FALLBACK_DRAIN=true: replays buffered gateway entries
     // through the normal scan path when polycheck-ingest is unavailable.
     IngestFallbackService,
