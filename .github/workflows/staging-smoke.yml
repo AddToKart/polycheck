@@ -28,7 +28,7 @@ jobs:
       STAGING_BASE_URL: ${{ inputs.base_url || vars.STAGING_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Run read-only staging smoke checks
